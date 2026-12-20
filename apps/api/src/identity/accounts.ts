@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpCode, HttpException, Injectable, Module, Patch, Post, Req, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Logger, ForbiddenException, Get, Header, HttpCode, HttpException, Injectable, Module, Patch, Post, Req, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { IdentityPurpose, Prisma, User, UserRole } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { endedOrderStatuses } from '../cod/live-config';
@@ -6,15 +6,19 @@ import { PrismaService } from '../database/prisma.service';
 import { object, password, phone, text } from '../validation';
 import { AttemptLimit, AuthRequest, FirstStep, guessOnPhone, IdentityService, isStaff, mfaRequired, onSide, phoneGuessesDaily, Public, sideOf, workerFirst } from './identity';
 import { hashPassword, hashToken, verifyPassword } from './password';
-import { smsAllowance, smsReachable, smsSender } from './sms';
-import { attachReferral } from '../referrals/engine';
-import { base32, codeHash, matchTotp, normalCode, sameHash, seal, smsCode, spokenCode, ticket, unseal } from './secrets';
+import { emailAllowance, emailReady, sendEmail } from './email';
+import { base32, codeHash, matchTotp, normalCode, numberCode, sameHash, seal, spokenCode, ticket, unseal } from './secrets';
 import { requestOrigin } from '../request-context';
 import { longEnough, newPassword, notPhone, passwordMinimum } from './password-policy';
 
 type Db = Prisma.TransactionClient;
-type Sms = 'SIGN_UP' | 'RECOVER' | 'CHANGE_PHONE';
-const smsPurposes: Sms[] = ['SIGN_UP', 'RECOVER', 'CHANGE_PHONE'];
+/**
+ * A phone account's codes go to the email on that account (owner, 18 December 2026: no SMS; email instead): a shop
+ * (or a customer or Rider) who forgot the password types the phone and gets the code by email, and a phone change is
+ * confirmed by a code sent to the account's own email. Sign-up is by email (email-accounts.ts).
+ */
+type Code = 'RECOVER' | 'CHANGE_PHONE';
+const codePurposes: Code[] = ['RECOVER', 'CHANGE_PHONE'];
 const minute = 60_000, maxAttempts = 5;
 const invalidCode = () => new BadRequestException('Invalid or expired code');
 /** Activation answers the same for a wrong code and for a password shorter than the account's role allows. */
@@ -28,6 +32,7 @@ const ticketValue = (value: unknown): string => { if (typeof value !== 'string' 
 @Injectable()
 export class AccountService {
   private readonly attempts = new AttemptLimit('account', 20, 'Too many attempts');
+  private readonly logger = new Logger('Accounts');
   constructor(private readonly db: PrismaService, private readonly identity: IdentityService) {}
   private audit(tx: Db, actorId: string, action: string) { return tx.auditLog.create({ data: { ...requestOrigin(), actorId, action, entityKind: 'User', entityId: actorId } }); }
   private async challenge(tx: Db, data: { purpose: IdentityPurpose; phone: string; userId?: string; expiresAt: Date; createdAt: Date }, code: string) {
@@ -37,27 +42,38 @@ export class AccountService {
     return row.id;
   }
 
-  /** The answer is the same whether or not the phone has an account. */
-  async sendCode(purpose: Sms, rawPhone: unknown, ip: string, userId?: string) {
+  /**
+   * The answer is the same whether or not the phone has an account, and whether or not that account has an email: the
+   * code is only sent where it belongs. A phone change needs an email on the signed-in account (409 otherwise).
+   */
+  async sendCode(purpose: Code, rawPhone: unknown, ip: string, userId?: string, rawSide?: unknown) {
     await this.attempts.hit(this.db, ip);
-    const number = phone(rawPhone);
-    const sender = smsSender();
-    if (!sender) throw new ServiceUnavailableException('Phone messages are not enabled');
-    if (!smsReachable(number)) throw new BadRequestException('Codes go to Egyptian mobile numbers only');
-    await smsAllowance(this.db, number, ip);
-    const code = smsCode(), now = new Date(), expiresAt = new Date(now.getTime() + 5 * minute);
+    const number = phone(rawPhone), side = sideOf(rawSide);
+    if (!emailReady()) throw new ServiceUnavailableException('Email codes are not enabled');
+    // One phone may hold a customer and a Rider/shop account (#244): the code goes to the account recover() will pick.
+    const owner = userId ? null : workerFirst(await this.db.user.findMany({ where: { phone: number, isActive: true, ...(side ? onSide(side) : {}) }, select: { role: true, email: true }, take: 2 }))[0];
+    const to = userId
+      ? (await this.db.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } })).email
+      : owner && !isStaff(owner.role) ? owner.email : null;
+    if (userId && !to) throw new ConflictException('Add an email to your account first');
+    await emailAllowance(this.db, ip);
+    const code = numberCode(), now = new Date(), expiresAt = new Date(now.getTime() + 10 * minute);
     // Phones that only asked for a code are not kept.
     await this.db.identityChallenge.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 7 * 24 * 60 * minute) } } });
     const challengeId = await this.identity.transaction(async tx => {
-      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${'sms:' + number}, 0))`;
-      const recent = await tx.identityChallenge.findMany({ where: { phone: number, purpose: { in: smsPurposes }, createdAt: { gt: new Date(now.getTime() - 60 * minute) } }, select: { createdAt: true }, orderBy: { createdAt: 'desc' }, take: 5 });
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${'code:' + number}, 0))`;
+      const recent = await tx.identityChallenge.findMany({ where: { phone: number, purpose: { in: codePurposes }, createdAt: { gt: new Date(now.getTime() - 60 * minute) } }, select: { createdAt: true }, orderBy: { createdAt: 'desc' }, take: 5 });
       if (recent.length >= 5 || (recent[0] && now.getTime() - recent[0].createdAt.getTime() < minute)) throw new HttpException('Wait before asking for another code', 429);
       await tx.identityChallenge.updateMany({ where: { phone: number, purpose, consumedAt: null }, data: { consumedAt: now } });
       return this.challenge(tx, { purpose, phone: number, userId, expiresAt, createdAt: now }, code);
     });
-    await sender.send(number, `كود طيارك: ${code}. ماتقولهوش لحد.`);
-    // Only the simulator, which runs only against the local test database, puts the code in the answer.
-    return { challengeId, expiresAt, resendAt: new Date(now.getTime() + minute), delivery: sender.delivery, ...(sender.delivery === 'SIMULATED' ? { simulatedCode: code } : {}) };
+    if (to) {
+      const what = purpose === 'RECOVER' ? 'كود تغيير كلمة المرور' : 'كود تأكيد رقم الموبايل الجديد';
+      // Sent after the answer, so how long it takes does not tell whether the phone has an account with an email.
+      void sendEmail({ to, subject: `كود طيارك: ${code}`, text: `${what} في طيارك: ${code}\nالكود صالح 10 دقايق.\n\nماتقولش الكود لحد، وطيارك عمره ما هيطلبه منك. لو مش انت اللي طلبته، سيب الرسالة.` })
+        .catch(error => this.logger.warn({ event: 'email.code.failed', code: (error as { code?: string })?.code ?? 'unknown' }));
+    }
+    return { challengeId, expiresAt, resendAt: new Date(now.getTime() + minute), delivery: 'EMAIL' as const };
   }
   async verifyCode(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
@@ -66,7 +82,7 @@ export class AccountService {
     // A wrong guess must stay counted, so it is committed rather than thrown inside the transaction.
     const ok = await this.identity.transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "IdentityChallenge" WHERE id = ${id} FOR UPDATE`;
-      const row = await tx.identityChallenge.findFirst({ where: { id, purpose: { in: smsPurposes }, verifiedAt: null, consumedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: maxAttempts } } });
+      const row = await tx.identityChallenge.findFirst({ where: { id, purpose: { in: codePurposes }, verifiedAt: null, consumedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: maxAttempts } } });
       if (!row?.codeHash) return false;
       const match = sameHash(row.codeHash, codeHash(id, code));
       await tx.identityChallenge.update({ where: { id }, data: match ? { verifiedAt: new Date(), ticketHash: hashToken(value), expiresAt } : { attempts: { increment: 1 } } });
@@ -75,7 +91,7 @@ export class AccountService {
     if (!ok) throw invalidCode();
     return { ticket: value, expiresAt };
   }
-  private async useTicket(tx: Db, value: string, purpose: Sms, userId: string | null = null) {
+  private async useTicket(tx: Db, value: string, purpose: Code, userId: string | null = null) {
     const row = await tx.identityChallenge.findFirst({ where: { ticketHash: hashToken(value), purpose, userId, verifiedAt: { not: null }, consumedAt: null, expiresAt: { gt: new Date() } }, select: { id: true, phone: true } });
     if (!row || (await tx.identityChallenge.updateMany({ where: { id: row.id, consumedAt: null }, data: { consumedAt: new Date() } })).count !== 1) throw invalidTicket();
     return row.phone;
@@ -86,24 +102,6 @@ export class AccountService {
     await tx.identityChallenge.updateMany({ where: { userId, consumedAt: null }, data: { consumedAt: new Date() } });
   }
 
-  /** Only a customer account can be made this way. Every other role is created by staff. */
-  async signUp(body: unknown, ip: string) {
-    await this.attempts.hit(this.db, ip);
-    const input = object(body, ['ticket', 'displayName', 'password', 'referralCode']), value = ticketValue(input.ticket), displayName = text(input.displayName, 'displayName', 80), secret = longEnough(newPassword(input.password), UserRole.CUSTOMER), passwordHash = await hashPassword(secret);
-    // An optional friend's code (F10.8). A wrong code refuses the whole sign-up, so the ticket stays usable.
-    const referralCode = input.referralCode === undefined || input.referralCode === null || input.referralCode === '' ? null : input.referralCode;
-    if (referralCode !== null && (typeof referralCode !== 'string' || referralCode.length > 40)) throw new BadRequestException('Invalid referral code');
-    try {
-      return await this.identity.transaction(async tx => {
-        const number = await this.useTicket(tx, value, 'SIGN_UP');
-        // The phone is known only now; refusing here rolls the ticket back, so the person can choose again.
-        notPhone(secret, number);
-        const user = await tx.user.create({ data: { phone: number, displayName, role: UserRole.CUSTOMER, passwordHash, passwordSetAt: new Date() }, select: { id: true, role: true } });
-        if (referralCode !== null) await attachReferral(tx, user.id, referralCode, 'SIGN_UP');
-        return this.identity.openSession(tx, user, false, 'CUSTOMER_SIGNED_UP');
-      });
-    } catch (error) { throw phoneTaken(error); }
-  }
   /** Staff cannot recover by phone alone: an administrator verifies them and gives a new setup code. */
   async recover(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
@@ -363,10 +361,8 @@ class AccountController {
   @Public() @Post('login') @HttpCode(200) @Header('Cache-Control', 'no-store') login(@Body() b: unknown, @Req() r: AuthRequest) { return this.identity.login(b, address(r)); }
   @Public() @Post('refresh') @HttpCode(200) @Header('Cache-Control', 'no-store') refresh(@Body() b: unknown, @Req() r: AuthRequest) { return this.identity.refresh(b, address(r)); }
   @Public() @Post('login/second-step') @HttpCode(200) @Header('Cache-Control', 'no-store') finish(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.finishLogin(b, address(r)); }
-  @Public() @Post('sign-up/code') @HttpCode(200) @Header('Cache-Control', 'no-store') signUpCode(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.sendCode('SIGN_UP', object(b, ['phone']).phone, address(r)); }
-  @Public() @Post('recovery/code') @HttpCode(200) @Header('Cache-Control', 'no-store') recoveryCode(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.sendCode('RECOVER', object(b, ['phone']).phone, address(r)); }
+  @Public() @Post('recovery/code') @HttpCode(200) @Header('Cache-Control', 'no-store') recoveryCode(@Body() b: unknown, @Req() r: AuthRequest) { const input = object(b, ['phone', 'role']); return this.accounts.sendCode('RECOVER', input.phone, address(r), undefined, input.role); }
   @Public() @Post('code/verify') @HttpCode(200) @Header('Cache-Control', 'no-store') verify(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.verifyCode(b, address(r)); }
-  @Public() @Post('sign-up') @Header('Cache-Control', 'no-store') signUp(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.signUp(b, address(r)); }
   @Public() @Post('recovery') @HttpCode(204) recover(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.recover(b, address(r)); }
   @Public() @Post('activate') @HttpCode(204) activate(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.activate(b, address(r)); }
 

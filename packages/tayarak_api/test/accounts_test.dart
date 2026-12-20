@@ -16,13 +16,12 @@ Json session() => {
   'accessToken': 'A' * 43,
   'expiresAt': DateTime.now().add(const Duration(hours: 1)).toIso8601String(),
 };
-Json sms() => {
+Json codeSent() => {
   'challengeId': 'challenge',
   'resendAt': DateTime.now()
       .toUtc()
       .add(const Duration(seconds: 60))
       .toIso8601String(),
-  'simulatedCode': '123456',
 };
 const phrase = 'حصان أزرق بيحب المانجة';
 
@@ -93,63 +92,6 @@ void main() {
     }
   });
 
-  testWidgets('a customer signs up with one verified phone', (tester) async {
-    final calls = <String, Json>{};
-    var guesses = 0;
-    final api = TayarakApi(
-      base: Uri.parse('https://synthetic.example/api/'),
-      transport: MockClient((request) async {
-        final path = request.url.path.replaceFirst('/api/auth/', '');
-        if (request.body.isNotEmpty) {
-          calls[path] = jsonDecode(request.body) as Json;
-        }
-        if (path != 'me') {
-          expect(request.headers.containsKey('Authorization'), isFalse);
-        }
-        return switch (path) {
-          'sign-up/code' => json(sms()),
-          'code/verify' =>
-            ++guesses == 1 ? json({}, 400) : json({'ticket': 'ticket'}),
-          'sign-up' => json(session(), 201),
-          _ => json({'id': 'new', 'displayName': 'نهى', 'role': 'CUSTOMER'}),
-        };
-      }),
-    );
-    addTearDown(api.close);
-    await openPhoneCode(tester, api, AccountTask.signUp, (_) {});
-    await tester.tap(find.text('إرسال الكود'));
-    await tester.pumpAndSettle();
-    expect(find.text('اكتب رقم زي 01012345678'), findsOneWidget);
-    await tester.enterText(field('رقم الموبايل'), '٠١٠١٢٣٤٥٦٧٨');
-    await tester.tap(find.text('إرسال الكود'));
-    await tester.pump();
-    await tester.pump();
-    expect(calls['sign-up/code'], {'phone': '+201012345678'});
-    expect(find.textContaining('رسالة تجريبية'), findsOneWidget);
-    expect(find.textContaining('كود جديد بعد'), findsOneWidget);
-    for (final code in ['000000', '123456']) {
-      await tester.enterText(find.byKey(const ValueKey('code')), code);
-      await tester.tap(find.text('تأكيد الكود'));
-      await tester.pump();
-      await tester.pump();
-      if (code == '000000') {
-        expect(find.text('الكود غلط أو خلص وقته.'), findsOneWidget);
-      }
-    }
-    await tester.enterText(field('اسمك'), ' نهى ');
-    await tester.enterText(field('كلمة المرور الجديدة'), phrase);
-    await tester.tap(find.text('إنشاء الحساب'));
-    await tester.pumpAndSettle();
-    expect(calls['sign-up'], {
-      'ticket': 'ticket',
-      'displayName': 'نهى',
-      'password': phrase,
-    });
-    expect(api.authenticated, isTrue);
-    expect(api.identity!.name, 'نهى');
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('recovery returns to sign-in with the same number', (
     tester,
   ) async {
@@ -157,7 +99,7 @@ void main() {
       base: Uri.parse('https://synthetic.example/api/'),
       transport: MockClient(
         (request) async => switch (request.url.path) {
-          '/api/auth/recovery/code' => json(sms()),
+          '/api/auth/recovery/code' => json(codeSent()),
           '/api/auth/code/verify' => json({'ticket': 'ticket'}),
           '/api/auth/recovery' => json(null, 204),
           _ => json({}, 500),
@@ -212,7 +154,7 @@ void main() {
           case 'account' when request.method == 'PATCH':
             view = {...view, 'displayName': 'نهى علي'};
           case 'phone/code':
-            return json(sms());
+            return json(codeSent());
           case 'code/verify':
             return json({'ticket': 'ticket'});
           case 'phone':

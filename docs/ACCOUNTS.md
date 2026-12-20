@@ -19,23 +19,22 @@ Code: `apps/api/src/identity/`. Migration: `20261203002000_identity_accounts`. T
 - Disabling an account ends its sessions at once. Enabling it does not bring them back.
 - A Rider still needs a vehicle and limits in `/riders` before they get offers. Their region changes there, not in the account.
 
-## Phone codes are simulated
+## Codes go by email, never by SMS
 
-No SMS company is contracted, and no message is ever sent. Codes go through `SmsSender` (`apps/api/src/identity/sms.ts`), which has two settings:
-- **Off, the default everywhere.** The code routes answer 503, and nothing is counted or stored.
-- **The simulator.** It needs `IDENTITY_SANDBOX_SMS_ENABLED=true`, `NODE_ENV=test` and a `_test` database. It sends nothing, and returns the code inside its own answer, so the apps can show it as a simulated message.
+Owner, 18 December 2026: no SMS. Every code goes by email (`EMAIL_PROVIDER`, `apps/api/src/identity/email.ts`):
+- **Sign-up and its recovery** by email address: customers and Riders (CUSTOMER_SIGN_UP.md, RIDER_SIGN_UP.md).
+- **A phone account's codes** (`POST /api/auth/recovery/code` with a phone, `POST /api/auth/phone/code` signed in) go to the email **on that account**:
+  - a shop, customer or Rider who forgot the password types the phone; the code reaches the account's email;
+  - a phone change is confirmed by a code to the account's own email. Without an email on the account it answers 409.
+- Staff (support, finance, admin, super admin) never recover by code: their administrator gives a setup code.
+- Staff may give a shop, Rider or staff account its email when creating or editing it (`email` on `POST /api/admin/users` and `PATCH /api/admin/users/:id`; `null` removes it). A customer's email is only theirs to change.
+- Phone sign-up (`/api/auth/sign-up/code`, `/api/auth/sign-up`) is gone; `SmsSender`, `IDENTITY_SANDBOX_SMS_ENABLED` and `SMS_DAILY_LIMIT` were removed.
 
-A provider adapter (owner decision D5) implements the same interface and never puts the code in the answer.
+**Limits**, counted in PostgreSQL (`AttemptCounter`), so they hold across API instances:
+- 10 email codes an hour from one address, `EMAIL_DAILY_LIMIT` in 24 hours for the whole service (default 300); past it, 503.
+- The answer is the same for a phone with or without an account, and with or without an email; the code is never in the answer, and the email is sent after the answer.
 
-**SMS-pumping protection** (roadmap F5a), counted in PostgreSQL (`AttemptCounter`), so it holds across API instances:
-- Codes go to Egyptian mobile numbers only: `+201` and nine more digits. Other numbers get 400.
-- 10 codes an hour from one address.
-- 10 codes an hour to one block of 10,000 consecutive numbers.
-- `SMS_DAILY_LIMIT` codes in 24 hours across the whole service, default 1000. Past it, the routes answer 503 until the window ends. A value that is not a whole number from 1 to 1,000,000 turns sending off rather than lifting the cap.
-- Every request that reaches these checks counts, even if a later check refuses it. One caller can use up the daily cap only from many addresses, and the cap then stops costs rather than service for everyone else's existing accounts: sign-in does not need a code.
-
-
-- A code has 6 digits, lasts 5 minutes and allows 5 wrong guesses. One phone can ask once a minute and five times an hour.
+- A code has 6 digits, lasts 10 minutes and allows 5 wrong guesses. One phone can ask once a minute and five times an hour.
 - A correct code gives a ticket for 15 minutes, for one purpose and one use.
 - Answers are the same for phones with and without an account.
 

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
+import { fakeInbox } from '../dist/identity/email.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
 let L, S, P, base, address = 0, other;
-const names = ['IDENTITY_SANDBOX_SMS_ENABLED', 'IDENTITY_MFA_KEY', 'IDENTITY_STAFF_MFA_REQUIRED'], saved = {};
-const secret = () => randomBytes(12).toString('hex'), newPhone = () => '+201' + String(randomBytes(5).readUIntBE(0, 5) % 1e9).padStart(9, '0');
+const names = ['EMAIL_PROVIDER', 'EMAIL_DAILY_LIMIT', 'IDENTITY_MFA_KEY', 'IDENTITY_STAFF_MFA_REQUIRED'], saved = {};
+const secret = () => randomBytes(12).toString('hex'), newPhone = () => '+2010' + String(randomBytes(5).readUIntBE(0, 5) % 1e8).padStart(8, '0');
 /** Every call comes from a new address unless one is given, so each limit is tested on its own. */
 async function call(path, body, { token, method = 'POST', ip, key = randomUUID() } = {}) {
   const r = await fetch(`${base}/api/${path}`, { method, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, 'X-Forwarded-For': ip ?? `203.0.${address >> 8 & 255}.${address++ & 255}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -13,8 +14,17 @@ async function call(path, body, { token, method = 'POST', ip, key = randomUUID()
 }
 const yes = async promise => { const r = await promise; assert.ok([200, 201, 204].includes(r.status), JSON.stringify(r)); return r.body; };
 const later = (phone, minutes = 2) => L.db.$executeRaw`UPDATE "IdentityChallenge" SET "createdAt"="createdAt"-make_interval(mins=>${minutes}::int) WHERE phone=${phone}`;
-const verified = async (kind, phone, options) => { const sent = await yes(call(`${kind}/code`, { phone }, options)); return (await yes(call('auth/code/verify', { challengeId: sent.challengeId, code: sent.simulatedCode }))).ticket; };
-const signUp = async (phone = newPhone(), password = secret(), displayName = 'عميل جديد') => { const token = (await yes(call('auth/sign-up', { ticket: await verified('auth/sign-up', phone), displayName, password }))).accessToken; return { phone, password, token }; };
+// No SMS (owner, 18 December 2026): a phone account's codes go to the email on that account; here, the fake inbox.
+const emailOf = phone => `p${phone.replace(/\D/g, '')}@example.test`, mails = to => fakeInbox.filter(m => m.to === to);
+async function codeTo(to, before) {
+  for (let i = 0; i < 50 && mails(to).length <= before; i++) await new Promise(r => setTimeout(r, 20));
+  return mails(to).length > before ? /\d{6}/.exec(mails(to).at(-1).subject)[0] : null;
+}
+/** Asks for a phone code; `code` is what reached `to` (null when nothing did). */
+async function codeCall(path, body, options, to) { const before = mails(to).length, r = await call(path, body, options); if (r.status === 200) r.body.code = await codeTo(to, before); return r; }
+const verified = async (kind, phone, options, to = emailOf(phone)) => { const sent = await yes(codeCall(`${kind}/code`, { phone, ...(options?.password ? { password: options.password } : {}) }, options, to)); return (await yes(call('auth/code/verify', { challengeId: sent.challengeId, code: sent.code }))).ticket; };
+async function emailTicket(email) { const before = mails(email).length, sent = await yes(call('auth/customer/sign-up/code', { email })); return (await yes(call('auth/email/verify', { challengeId: sent.challengeId, code: await codeTo(email, before) }))).ticket; }
+const signUp = async (phone = newPhone(), password = secret(), displayName = 'عميل جديد') => { const email = emailOf(phone), token = (await yes(call('auth/customer/sign-up', { ticket: await emailTicket(email), displayName, phone: '0' + phone.slice(3), password }))).accessToken; return { phone, password, token, email }; };
 const login = (phone, password, options) => call('auth/login', { phone, password }, options);
 const row = phone => L.db.user.findFirstOrThrow({ where: { phone } });
 const base32 = text => { let bits = ''; for (const c of text) bits += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'); return Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2))); };
@@ -28,15 +38,16 @@ async function person(role, { mfa = false } = {}) {
   return result;
 }
 
-describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: false }, () => {
+describe('Accounts, email codes for phone accounts, recovery and two-step sign-in', { concurrency: false }, () => {
   before(async () => {
     for (const name of names) saved[name] = process.env[name];
-    Object.assign(process.env, { IDENTITY_SANDBOX_SMS_ENABLED: 'true', IDENTITY_MFA_KEY: randomBytes(32).toString('hex'), IDENTITY_STAFF_MFA_REQUIRED: 'false' });
+    delete process.env.EMAIL_DAILY_LIMIT;
+    Object.assign(process.env, { EMAIL_PROVIDER: 'fake', IDENTITY_MFA_KEY: randomBytes(32).toString('hex'), IDENTITY_STAFF_MFA_REQUIRED: 'false' });
     L = await openRecoveryLab({ vendors: 2 }); S = await import('../dist/identity/secrets.js'); P = await import('../dist/identity/password.js');
     L.app.set('trust proxy', 'loopback'); base = await L.app.getUrl();
     other = await L.db.region.create({ data: { slug: 'accounts-' + randomUUID(), name: 'Synthetic other region' } });
-    // Earlier runs on this test database may have used up the shared SMS limits; they are counted per hour and per day.
-    await L.db.attemptCounter.deleteMany({ where: { scope: { startsWith: 'sms:' } } });
+    // Earlier runs on this test database may have used up the shared email limits; they are counted per hour and per day.
+    await L.db.attemptCounter.deleteMany({ where: { scope: { startsWith: 'email:' } } });
   }, { timeout: 180_000 });
   after(async () => { await L?.close(); for (const name of names) if (saved[name] === undefined) delete process.env[name]; else process.env[name] = saved[name]; });
 
@@ -48,28 +59,22 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     const box = S.seal(key, 'a'); assert.deepEqual(S.unseal(box, 'a'), key); assert.throws(() => S.unseal(box, 'b')); assert.ok(!box.includes(key.toString('base64url')));
   });
 
-  it('signs up a customer with a verified phone and nothing else', async () => {
-    const phone = newPhone(), password = secret(), ticket = await verified('auth/sign-up', phone);
-    for (const extra of [{ role: 'ADMIN' }, { phone: newPhone() }]) assert.equal((await call('auth/sign-up', { ticket, displayName: 'x', password, ...extra })).status, 400);
-    assert.equal((await call('auth/sign-up', { ticket, displayName: 'x', password: 'short' })).status, 400);
-    const done = await yes(call('auth/sign-up', { ticket, displayName: ' نهى ', password })), me = await yes(call('auth/me', undefined, { method: 'GET', token: done.accessToken }));
-    assert.deepEqual([me.role, me.phone, me.displayName], ['CUSTOMER', phone, 'نهى']);
-    assert.equal((await call('auth/sign-up', { ticket, displayName: 'x', password })).status, 400, 'a ticket works once');
-    await later(phone); const again = await verified('auth/sign-up', phone); assert.equal((await call('auth/sign-up', { ticket: again, displayName: 'x', password })).status, 409);
-    assert.equal((await yes(login(phone, password))).tokenType, 'Bearer');
-    const stored = JSON.stringify([await L.db.identityChallenge.findMany({ where: { phone } }), await L.db.auditLog.findMany({ where: { actorId: me.id } })]);
-    assert.ok(!stored.includes(ticket) && !stored.includes(password));
-    await yes(call('cart', { regionId: L.region.id }, { token: done.accessToken }));
+  it('has no phone sign-up any more: customers sign up by email, then sign in with their phone', async () => {
+    for (const path of ['auth/sign-up/code', 'auth/sign-up']) assert.equal((await call(path, { phone: newPhone() })).status, 404, path);
+    const p = await signUp(undefined, undefined, ' نهى '), me = await yes(call('auth/me', undefined, { method: 'GET', token: p.token }));
+    assert.deepEqual([me.role, me.phone, me.displayName], ['CUSTOMER', p.phone, 'نهى']);
+    assert.equal((await yes(login(p.phone, p.password))).tokenType, 'Bearer');
+    await yes(call('cart', { regionId: L.region.id }, { token: p.token }));
   });
 
   it('limits codes per phone and guesses per code, also in parallel', async () => {
-    const phone = newPhone(), sent = await yes(call('auth/sign-up/code', { phone })); assert.equal((await call('auth/sign-up/code', { phone })).status, 429);
-    const wrong = sent.simulatedCode === '000000' ? '111111' : '000000', guess = code => call('auth/code/verify', { challengeId: sent.challengeId, code });
+    const { phone, email } = await signUp(), sent = (await yes(codeCall('auth/recovery/code', { phone }, undefined, email))); assert.equal((await call('auth/recovery/code', { phone })).status, 429);
+    const wrong = sent.code === '000000' ? '111111' : '000000', guess = code => call('auth/code/verify', { challengeId: sent.challengeId, code });
     assert.deepEqual((await Promise.all(Array.from({ length: 5 }, () => guess(wrong)))).map(r => r.status), Array(5).fill(400));
-    assert.equal((await guess(sent.simulatedCode)).status, 400, 'five wrong guesses end the code'); assert.equal((await L.db.identityChallenge.findUnique({ where: { id: sent.challengeId } })).attempts, 5);
-    for (let i = 0; i < 4; i++) { await later(phone); await yes(call('auth/sign-up/code', { phone })); } await later(phone); assert.equal((await call('auth/sign-up/code', { phone })).status, 429, 'five codes an hour');
-    const second = newPhone(), old = await yes(call('auth/sign-up/code', { phone: second })); await later(second); await yes(call('auth/sign-up/code', { phone: second })); assert.equal((await call('auth/code/verify', { challengeId: old.challengeId, code: old.simulatedCode })).status, 400, 'a new code replaces the old one');
-    const third = newPhone(), expired = await yes(call('auth/sign-up/code', { phone: third })); await L.db.$executeRaw`UPDATE "IdentityChallenge" SET "createdAt"=now()-interval '10 minutes',"expiresAt"=now()-interval '5 minutes' WHERE id=${expired.challengeId}`; assert.equal((await call('auth/code/verify', { challengeId: expired.challengeId, code: expired.simulatedCode })).status, 400);
+    assert.equal((await guess(sent.code)).status, 400, 'five wrong guesses end the code'); assert.equal((await L.db.identityChallenge.findUnique({ where: { id: sent.challengeId } })).attempts, 5);
+    for (let i = 0; i < 4; i++) { await later(phone); await yes(call('auth/recovery/code', { phone })); } await later(phone); assert.equal((await call('auth/recovery/code', { phone })).status, 429, 'five codes an hour');
+    const second = await signUp(), old = await yes(codeCall('auth/recovery/code', { phone: second.phone }, undefined, second.email)); await later(second.phone); await yes(call('auth/recovery/code', { phone: second.phone })); assert.equal((await call('auth/code/verify', { challengeId: old.challengeId, code: old.code })).status, 400, 'a new code replaces the old one');
+    const third = await signUp(), expired = await yes(codeCall('auth/recovery/code', { phone: third.phone }, undefined, third.email)); await L.db.$executeRaw`UPDATE "IdentityChallenge" SET "createdAt"=now()-interval '20 minutes',"expiresAt"=now()-interval '5 minutes' WHERE id=${expired.challengeId}`; assert.equal((await call('auth/code/verify', { challengeId: expired.challengeId, code: expired.code })).status, 400);
     const ip = '198.51.100.7', many = []; for (let i = 0; i < 22; i++) many.push((await call('auth/code/verify', { challengeId: 'x', code: '1' }, { ip })).status); assert.deepEqual([many[19], many[20]], [400, 429]);
   });
 
@@ -125,11 +130,11 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     for (const easy of ['mohamed2024', 'Zamalek1911!', 'qwerty123', 'P@ssw0rd', '2024ahmed', 'bismillah', 'iloveyou123', '1q2w3e4r5t', 'alahly1907', 'abcd1234']) assert.throws(() => newPassword(easy), /easy/, easy);
     for (const fine of ['correct horse battery staple', 'Nile-boat-7x', 'mohamed walks 2km']) assert.equal(newPassword(fine, '+201001234567'), fine);
 
-    // Sign-up: the phone is known from the ticket; the refusal leaves the ticket usable.
-    const phone = newPhone(), local = '0' + phone.slice(3), ticket = await verified('auth/sign-up', phone);
-    const refused = await call('auth/sign-up', { ticket, displayName: 'x', password: local + 'x' }); assert.equal(refused.status, 400); assert.match(refused.body.message, /phone/);
-    assert.equal((await call('auth/sign-up', { ticket, displayName: 'x', password: 'ab' + phone.slice(-9) })).status, 400, 'the last 9 digits');
-    const token = (await yes(call('auth/sign-up', { ticket, displayName: 'x', password: 'Nile-boat-7x' }))).accessToken;
+    // Sign-up: a refusal leaves the email ticket usable.
+    const phone = newPhone(), local = '0' + phone.slice(3), ticket = await emailTicket(emailOf(phone)), join = password => call('auth/customer/sign-up', { ticket, displayName: 'x', phone: local, password });
+    const refused = await join(local + 'x'); assert.equal(refused.status, 400); assert.match(refused.body.message, /phone/);
+    assert.equal((await join('ab' + phone.slice(-9))).status, 400, 'the last 9 digits');
+    const token = (await yes(join('Nile-boat-7x'))).accessToken;
     // Changing the password: the account's own phone.
     assert.match((await call('auth/password', { currentPassword: 'Nile-boat-7x', newPassword: phone.slice(3) + 'Zz' }, { token })).body.message, /phone/, 'the national number');
     assert.equal((await call('auth/password', { currentPassword: 'Nile-boat-7x', newPassword: 'qwerty2026!' }, { token })).status, 400);
@@ -198,13 +203,17 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     assert.equal((await call('auth/account/deletion', { password: staff.password, confirm: 'DELETE' }, { token: staff.token })).status, 403);
   });
 
-  it('answers the same for known and unknown phones, and keeps the simulator out of real environments', async () => {
-    const known = await signUp(), unknown = newPhone(); await later(known.phone);
-    const shape = async phone => { const r = await call('auth/recovery/code', { phone }); return [r.status, Object.keys(r.body)]; }; assert.deepEqual(await shape(known.phone), await shape(unknown));
-    for (const [name, value] of [['IDENTITY_SANDBOX_SMS_ENABLED', 'false'], ['NODE_ENV', 'production'], ['NODE_ENV', 'development'], ['DATABASE_URL', process.env.DATABASE_URL.replace('_test', '_dev')]]) {
-      const before = process.env[name]; process.env[name] = value;
-      try { const r = await call('auth/sign-up/code', { phone: newPhone() }); assert.equal(r.status, 503, name); assert.equal(r.body.simulatedCode, undefined); } finally { process.env[name] = before; }
-    }
+  it('answers the same for known, unknown and email-less phones; the code only reaches the account\'s own email', async () => {
+    const known = await signUp(), unknown = newPhone(), shop = await person('MERCHANT'), staff = await person('SUPPORT');
+    await L.db.user.update({ where: { id: staff.id }, data: { email: emailOf(staff.phone) } });
+    const shape = async phone => { const r = await call('auth/recovery/code', { phone }); return [r.status, Object.keys(r.body).sort()]; };
+    const answers = await Promise.all([known.phone, unknown, shop.phone, staff.phone].map(shape));
+    for (const a of answers) assert.deepEqual(a, answers[0]);
+    assert.equal(answers[0][0], 200); assert.ok(!answers[0][1].includes('code') && !answers[0][1].includes('simulatedCode'), 'the code is never in the answer');
+    await new Promise(r => setTimeout(r, 200));
+    assert.equal(mails(known.email).length > 0, true); assert.equal(mails(emailOf(staff.phone)).filter(m => /كلمة المرور/.test(m.text)).length, 0, 'staff recover through their administrator, never by email');
+    const before = process.env.EMAIL_PROVIDER;
+    try { process.env.EMAIL_PROVIDER = 'disabled'; assert.equal((await call('auth/recovery/code', { phone: newPhone() })).status, 503); } finally { process.env.EMAIL_PROVIDER = before; }
   });
 
   it('keeps five sessions per account, signs staff out after 30 idle minutes, and purges expired sessions', async () => {
@@ -272,39 +281,40 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     assert.equal((await call('auth/refresh', { refreshToken: last.refreshToken, extra: 1 })).status, 400);
   });
 
-  it('guards against SMS pumping: Egyptian mobiles only, per address, per number block and a daily cap, all shared in PostgreSQL', async () => {
-    for (const foreign of ['+447700900123', '+2021234567', '+20212345678901']) assert.equal((await call('auth/sign-up/code', { phone: foreign })).status, 400, foreign);
-    // Ten numbers from one block of 10,000, each from its own address: the eleventh is refused, and other blocks are not.
-    const block = '+2010' + String(randomBytes(3).readUIntBE(0, 3) % 1e4).padStart(4, '0'), inBlock = n => block + String(n).padStart(4, '0');
-    for (let n = 0; n < 10; n++) await yes(call('auth/sign-up/code', { phone: inBlock(n) }));
-    assert.equal((await call('auth/sign-up/code', { phone: inBlock(10) })).status, 429);
-    await yes(call('auth/sign-up/code', { phone: newPhone() }));
-    // Ten codes from one address, each to another block: the eleventh is refused.
+  it('limits email codes per address and per day, counted in PostgreSQL, with hashed counters', async () => {
     const ip = '198.51.100.' + (20 + Number(randomBytes(1)[0] % 200));
     for (let n = 0; n < 10; n++) await yes(call('auth/recovery/code', { phone: newPhone() }, { ip }));
     assert.equal((await call('auth/recovery/code', { phone: newPhone() }, { ip })).status, 429);
-    // Counters hold hashes only.
-    const rows = JSON.stringify(await L.db.attemptCounter.findMany({ where: { scope: { startsWith: 'sms:' } } }));
-    assert.ok(!rows.includes(block) && !rows.includes(ip));
-    // The daily cap for the whole service, and a broken setting turns sending off rather than lifting the cap.
-    const before = process.env.SMS_DAILY_LIMIT;
+    assert.ok(!JSON.stringify(await L.db.attemptCounter.findMany({ where: { scope: { startsWith: 'email:' } } })).includes(ip));
+    const before = process.env.EMAIL_DAILY_LIMIT;
     try {
-      const used = (await L.db.attemptCounter.findMany({ where: { scope: 'sms:all' } }))[0]?.count ?? 0;
-      process.env.SMS_DAILY_LIMIT = String(used + 2);
-      await yes(call('auth/sign-up/code', { phone: newPhone() })); await yes(call('auth/sign-up/code', { phone: newPhone() }));
-      const paused = await call('auth/sign-up/code', { phone: newPhone() }); assert.equal(paused.status, 503); assert.equal(paused.body.simulatedCode, undefined);
-      for (const broken of ['0', 'abc', '1e3', '-5', '99999999']) { process.env.SMS_DAILY_LIMIT = broken; assert.equal((await call('auth/sign-up/code', { phone: newPhone() })).status, 503, broken); }
-    } finally { if (before === undefined) delete process.env.SMS_DAILY_LIMIT; else process.env.SMS_DAILY_LIMIT = before; await L.db.attemptCounter.deleteMany({ where: { scope: 'sms:all' } }); }
-    assert.equal((await yes(call('auth/sign-up/code', { phone: newPhone() }))).delivery, 'SIMULATED');
+      const used = (await L.db.attemptCounter.findMany({ where: { scope: 'email:all' } }))[0]?.count ?? 0;
+      process.env.EMAIL_DAILY_LIMIT = String(used + 1);
+      await yes(call('auth/recovery/code', { phone: newPhone() }));
+      assert.equal((await call('auth/recovery/code', { phone: newPhone() })).status, 503, 'the daily cap');
+    } finally { if (before === undefined) delete process.env.EMAIL_DAILY_LIMIT; else process.env.EMAIL_DAILY_LIMIT = before; await L.db.attemptCounter.deleteMany({ where: { scope: 'email:all' } }); }
   });
 
-  it('recovers a password, ends every session, and refuses staff and unknown phones', async () => {
-    const p = await signUp(), next = secret(); await later(p.phone); const ticket = await verified('auth/recovery', p.phone);
-    assert.equal((await call('auth/sign-up', { ticket, displayName: 'x', password: next })).status, 400, 'a ticket has one purpose');
+  it('recovers a password by a code to the account email, ends every session, and refuses staff and unknown phones', async () => {
+    const p = await signUp(), next = secret(); const ticket = await verified('auth/recovery', p.phone);
+    assert.equal((await call('auth/customer/sign-up', { ticket, displayName: 'x', phone: '01012345678', password: next })).status, 400, 'a ticket has one purpose');
     await yes(call('auth/recovery', { ticket, password: next }));
     assert.equal((await call('auth/me', undefined, { method: 'GET', token: p.token })).status, 401); assert.equal((await login(p.phone, p.password)).status, 401); assert.equal((await login(p.phone, next)).status, 200);
-    const staff = await person('SUPPORT'); assert.equal((await call('auth/recovery', { ticket: await verified('auth/recovery', staff.phone), password: next })).status, 409); assert.equal((await login(staff.phone, staff.password)).status, 200);
-    assert.equal((await call('auth/recovery', { ticket: await verified('auth/recovery', newPhone()), password: next })).status, 409);
+    // A shop with an email set by staff recovers the same way (the portal's «نسيت كلمة المرور»); 15 characters for shops.
+    const shop = await person('MERCHANT'), shopNext = 'shop-' + secret(); await L.db.user.update({ where: { id: shop.id }, data: { email: emailOf(shop.phone) } });
+    await yes(call('auth/recovery', { ticket: await verified('auth/recovery', shop.phone), password: shopNext })); assert.equal((await login(shop.phone, shopNext)).status, 200);
+    // Staff and unknown phones get no code at all.
+    const staff = await person('SUPPORT'); await L.db.user.update({ where: { id: staff.id }, data: { email: emailOf(staff.phone) } });
+    for (const phone of [staff.phone, newPhone()]) assert.equal((await yes(codeCall('auth/recovery/code', { phone }, undefined, emailOf(phone)))).code, null, phone);
+    assert.equal((await login(staff.phone, staff.password)).status, 200);
+    // One phone with a shop and a customer account (#244): without a side the code goes to the shop (the portal's
+    // account, the one recover() picks); with role CUSTOMER it goes to the customer's own email.
+    const both = await person('MERCHANT'), shopMail = `shop.${both.phone.slice(-8)}@example.test`;
+    await L.db.user.update({ where: { id: both.id }, data: { email: shopMail } }); const buyer = await signUp(both.phone);
+    assert.notEqual((await yes(codeCall('auth/recovery/code', { phone: both.phone }, undefined, shopMail))).code, null, 'the shop email');
+    await L.db.identityChallenge.deleteMany({ where: { phone: both.phone } });
+    assert.notEqual((await yes(codeCall('auth/recovery/code', { phone: both.phone, role: 'CUSTOMER' }, undefined, buyer.email))).code, null, 'the customer email');
+    assert.equal((await call('auth/recovery/code', { phone: both.phone, role: 'SHOP' })).status, 400);
   });
 
   it('lets a person change their own name, password and phone, and end other sessions', async () => {
@@ -314,11 +324,13 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     const next = secret(); assert.equal((await call('auth/password', { currentPassword: 'not my password', newPassword: next }, own)).status, 400); assert.equal((await call('auth/password', { currentPassword: p.password, newPassword: p.password }, own)).status, 400);
     await yes(call('auth/password', { currentPassword: p.password, newPassword: next }, own)); assert.equal((await call('auth/me', undefined, { method: 'GET', token: second })).status, 401); assert.equal((await call('auth/me', undefined, { method: 'GET', ...own })).status, 200);
     const phone = newPhone(); assert.equal((await call('auth/phone/code', { phone, password: p.password }, own)).status, 400);
-    const ticket = await verified('auth/phone', phone, own).catch(() => null); assert.equal(ticket, null, 'the password is needed');
-    const sent = await yes(call('auth/phone/code', { phone, password: next }, own)), change = (await yes(call('auth/code/verify', { challengeId: sent.challengeId, code: sent.simulatedCode }))).ticket;
+    const sent = await yes(codeCall('auth/phone/code', { phone, password: next }, own, p.email)), change = (await yes(call('auth/code/verify', { challengeId: sent.challengeId, code: sent.code }))).ticket;
+    assert.match(mails(p.email).at(-1).text, /رقم الموبايل/, 'the code went to the account\'s own email');
     const thief = await signUp(); assert.equal((await call('auth/phone', { ticket: change }, { token: thief.token })).status, 400, 'a ticket belongs to one account');
     assert.equal((await yes(call('auth/phone', { ticket: change }, own))).phone, phone); assert.equal((await login(p.phone, next)).status, 401); const more = (await yes(login(phone, next))).accessToken;
-    await later(thief.phone); const taken = await yes(call('auth/phone/code', { phone: thief.phone, password: next }, own)), t2 = (await yes(call('auth/code/verify', { challengeId: taken.challengeId, code: taken.simulatedCode }))).ticket; assert.equal((await call('auth/phone', { ticket: t2 }, own)).status, 409);
+    const taken = await yes(codeCall('auth/phone/code', { phone: thief.phone, password: next }, own, p.email)), t2 = (await yes(call('auth/code/verify', { challengeId: taken.challengeId, code: taken.code }))).ticket; assert.equal((await call('auth/phone', { ticket: t2 }, own)).status, 409);
+    // An account without an email cannot move its phone by itself: staff help.
+    const bare = await person('MERCHANT'); assert.equal((await call('auth/phone/code', { phone: newPhone(), password: bare.password }, { token: bare.token })).status, 409);
     await yes(call('auth/sessions/end-others', undefined, own)); assert.equal((await call('auth/me', undefined, { method: 'GET', token: more })).status, 401);
   });
 
@@ -362,8 +374,9 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     assert.equal(short.length, 8);
     const customer = await signUp(newPhone(), short);
     assert.ok((await yes(login(customer.phone, short))).accessToken, 'an 8-character customer password signs in');
-    for (const easy of ['password', '12345678', 'aaaaaaaa', 'tayarak1']) assert.equal((await call('auth/sign-up', { ticket: await verified('auth/sign-up', newPhone()), displayName: 'x', password: easy })).status, 400, easy);
-    assert.equal((await call('auth/sign-up', { ticket: await verified('auth/sign-up', newPhone()), displayName: 'x', password: 'Ab3$xyz' })).status, 400, 'seven characters are refused');
+    const ticket = await emailTicket(emailOf(newPhone())), join = password => call('auth/customer/sign-up', { ticket, displayName: 'x', phone: '0' + newPhone().slice(3), password });
+    for (const easy of ['password', '12345678', 'aaaaaaaa', 'tayarak1']) assert.equal((await join(easy)).status, 400, easy);
+    assert.equal((await join('Ab3$xyz')).status, 400, 'seven characters are refused');
     const next = 'Delta' + randomBytes(2).toString('hex').slice(0, 3);
     await yes(call('auth/password', { currentPassword: short, newPassword: next }, { token: customer.token }));
     assert.ok((await yes(login(customer.phone, next))).accessToken);
@@ -408,7 +421,20 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     await L.ok(L.admin, '/admin/riders', 'PUT', profile); await yes(call('rider/availability', { online: true, locationConsent: true }, { token: r.token }));
     const change = async body => yes(call(`admin/users/${r.id}`, { expectedVersion: (await row(r.phone)).version, reason: 'Synthetic', ...body }, { ...own, method: 'PATCH' })); await change({ isActive: false });
     assert.equal((await call('auth/me', undefined, { method: 'GET', token: r.token })).status, 401); assert.equal((await login(r.phone, r.password)).status, 401); assert.equal((await L.db.rider.findUniqueOrThrow({ where: { userId: r.id } })).online, false); assert.equal((await call(`admin/users/${r.id}/setup-code`, { reason: 'x' }, own)).status, 409);
-    assert.equal((await call('auth/recovery', { ticket: await verified('auth/recovery', r.phone), password: secret() })).status, 409); await change({ isActive: true }); assert.equal((await call('auth/me', undefined, { method: 'GET', token: r.token })).status, 401); assert.equal((await login(r.phone, r.password)).status, 200);
+    await L.db.user.update({ where: { id: r.id }, data: { email: emailOf(r.phone) } }); assert.equal((await yes(codeCall('auth/recovery/code', { phone: r.phone }, undefined, emailOf(r.phone)))).code, null, 'a disabled account gets no code'); await change({ isActive: true }); assert.equal((await call('auth/me', undefined, { method: 'GET', token: r.token })).status, 401); assert.equal((await login(r.phone, r.password)).status, 200);
     const locked = await person('SUPPORT', { mfa: true }); await yes(call(`admin/users/${locked.id}/mfa-reset`, { reason: 'Lost phone, checked in person' }, own)); assert.equal((await call('auth/me', undefined, { method: 'GET', token: locked.token })).status, 401); assert.equal((await yes(login(locked.phone, locked.password))).tokenType, 'Bearer'); assert.equal((await call(`admin/users/${locked.id}/mfa-reset`, { reason: 'x' }, own)).status, 409);
+  });
+
+  it('lets staff give a shop or Rider account the email its codes go to, never a customer\'s', async () => {
+    const admin = await person('ADMIN'), own = { token: admin.token }, shopEmail = `shop.${randomBytes(4).toString('hex')}@example.test`;
+    const made = await yes(call('admin/users', { phone: newPhone(), displayName: 'محل', role: 'RIDER', regionIds: [L.region.id], reason: 'Synthetic', email: shopEmail.toUpperCase() }, own));
+    assert.equal(made.email, shopEmail, 'stored in small letters');
+    const again = await call('admin/users', { phone: newPhone(), displayName: 'تاني', role: 'RIDER', regionIds: [L.region.id], reason: 'Synthetic', email: shopEmail }, own);
+    assert.equal(again.status, 409); assert.match(again.body.message, /email/);
+    const moved = await yes(call(`admin/users/${made.id}`, { expectedVersion: made.version, reason: 'Synthetic', email: null }, { ...own, method: 'PATCH' }));
+    assert.equal(moved.email, null);
+    assert.equal((await call(`admin/users/${made.id}`, { expectedVersion: moved.version, reason: 'Synthetic', email: 'not an email' }, { ...own, method: 'PATCH' })).status, 400);
+    const customer = await signUp(), row = await L.db.user.findFirstOrThrow({ where: { phone: customer.phone, role: 'CUSTOMER' } });
+    assert.equal((await call(`admin/users/${row.id}`, { expectedVersion: row.version, reason: 'Synthetic', email: 'x@example.test' }, { ...(await person('SUPER_ADMIN')), method: 'PATCH' })).status, 403, 'a customer changes their own email');
   });
 });

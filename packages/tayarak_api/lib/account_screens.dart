@@ -170,7 +170,6 @@ class CodeStep extends StatelessWidget {
     required this.onChange,
     required this.wait,
     required this.onResend,
-    this.simulatedCode,
     this.note,
   });
   final TextEditingController controller;
@@ -184,19 +183,12 @@ class CodeStep extends StatelessWidget {
 
   /// Seconds until a new code may be asked for; null where a new code is not offered.
   final int? wait;
-  final String? simulatedCode, note;
+  final String? note;
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       StepHeading(tr('اكتب الكود'), message: sentTo),
-      if (simulatedCode != null)
-        Notice(
-          tr('رسالة تجريبية: الكود {code}. مفيش SMS اتبعتت.', {
-            'code': '\u2066$simulatedCode\u2069',
-          }),
-          tone: Tone.info,
-        ),
       const SizedBox(height: 6),
       CodeBoxes(
         fieldKey: const ValueKey('code'),
@@ -239,8 +231,8 @@ class SignInCard extends StatefulWidget {
   });
   final TayarakApi api;
 
-  /// Both sign up and recover by email code (a Rider then waits for staff), or activate an account staff made. The phone
-  /// code screens below stay for the day an SMS provider is connected.
+  /// Both sign up and recover by email code (a Rider then waits for staff), or activate an account staff made. There is
+  /// no SMS (owner, 18 December 2026): codes for a phone account go to the email on that account.
   ///
   final String role;
   final Future<void> Function() onSignedIn;
@@ -347,18 +339,15 @@ class _SignInCardState extends State<SignInCard> with _Step {
 }
 
 enum AccountTask {
-  signUp,
   recover,
   activate;
 
   String get title => switch (this) {
-    signUp => tr('حساب جديد'),
     recover => tr('نسيت كلمة المرور'),
     activate => tr('تفعيل الحساب'),
   };
   String get intro => switch (this) {
-    signUp => tr('هنبعت لك كود على رقمك علشان نتأكد إنه بتاعك.'),
-    recover => tr('هنبعت لك كود على الرقم المسجل في حسابك.'),
+    recover => tr('اكتب رقمك، وهنبعت كود على الإيميل اللي على حسابك.'),
     activate => tr('اكتب الكود اللي أخدته من الإدارة.'),
   };
 }
@@ -394,9 +383,7 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
       : sent!.resendAt.difference(serviceNow()).inSeconds.clamp(0, 60);
   Future<void> sendCode() async {
     final value = await widget.api.sendPhoneCode(
-      widget.task == AccountTask.signUp
-          ? CodePurpose.signUp
-          : CodePurpose.recovery,
+      CodePurpose.recovery,
       phoneNumber(phone.text)!,
     );
     if (!mounted) return;
@@ -440,23 +427,10 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
                 );
                 if (mounted) setState(() => ticket = value);
               }),
-              _ => foot(
-                widget.task == AccountTask.signUp
-                    ? tr('إنشاء الحساب')
-                    : tr('حفظ كلمة المرور'),
-                () async {
-                  if (widget.task == AccountTask.signUp) {
-                    await widget.api.signUp(
-                      ticket!,
-                      name.text.trim(),
-                      password.text,
-                    );
-                  } else {
-                    await widget.api.recoverPassword(ticket!, password.text);
-                  }
-                  if (mounted) finish();
-                },
-              ),
+              _ => foot(tr('حفظ كلمة المرور'), () async {
+                await widget.api.recoverPassword(ticket!, password.text);
+                if (mounted) finish();
+              }),
             },
       body: PageBody(
         children: [
@@ -510,48 +484,24 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
   List<Widget> codeStep() => [
     CodeStep(
       controller: code,
-      sentTo: tr('بعتنا الكود على {phone}.', {
-        'phone': '\u2066${phoneNumber(phone.text) ?? phone.text}\u2069',
-      }),
+      // No SMS (owner, 18 December 2026): the code goes to the email on the account, if it has one.
+      sentTo: tr('لو الرقم عليه حساب وعليه إيميل، الكود وصل على الإيميل.'),
+      note: tr('الكود 6 أرقام وصالح 10 دقايق.'),
       change: tr('تغيير الرقم'),
       onChange: busy ? null : () => setState(() => sent = null),
       wait: wait,
       onResend: busy ? null : () => run(sendCode, check: false),
-      simulatedCode: sent!.simulatedCode,
     ),
     problem(),
   ];
   List<Widget> lastStep() => [
     Hint(
-      widget.task == AccountTask.signUp
-          ? tr('رقمك اتأكد. باقي اسمك وكلمة المرور.')
-          : tr('رقمك اتأكد. بعد الحفظ هتخرج من كل الأجهزة.'),
+      tr('الكود صح. بعد الحفظ هتخرج من كل الأجهزة.'),
       icon: Icons.check_circle_outline,
       tone: Tone.success,
     ),
-    StepHeading(
-      widget.task == AccountTask.signUp
-          ? tr('اسمك وكلمة المرور')
-          : tr('كلمة المرور الجديدة'),
-    ),
-    if (widget.task == AccountTask.signUp) ...[
-      TextFormField(
-        controller: name,
-        textInputAction: TextInputAction.next,
-        autofillHints: const [AutofillHints.name],
-        maxLength: 80,
-        decoration: InputDecoration(
-          labelText: tr('اسمك'),
-          counterText: '',
-          prefixIcon: const Icon(Icons.person_outline),
-        ),
-        validator: _checkText,
-      ),
-      const SizedBox(height: 12),
-    ],
+    StepHeading(tr('كلمة المرور الجديدة')),
     PasswordField(password, label: tr('كلمة المرور الجديدة'), fresh: true),
-    if (widget.task == AccountTask.signUp)
-      Hint(tr('المحل والمندوب مش بيشوفوا رقمك.'), icon: Icons.lock_outline),
     problem(),
   ];
 }
@@ -835,6 +785,12 @@ class _EditScreenState extends State<_EditScreen> with _Step {
               ],
               _Edit.phone when sent == null => [
                 const SizedBox(height: 6),
+                Hint(
+                  tr(
+                    'هنبعت كود على الإيميل اللي على حسابك علشان نتأكد إنه انت.',
+                  ),
+                ),
+                const SizedBox(height: 12),
                 PhoneField(phone, label: tr('الرقم الجديد')),
                 const SizedBox(height: 12),
                 PasswordField(password, label: tr('كلمة المرور الحالية')),
@@ -843,15 +799,11 @@ class _EditScreenState extends State<_EditScreen> with _Step {
               _Edit.phone => [
                 CodeStep(
                   controller: code,
-                  sentTo: tr('بعتنا الكود على {phone}.', {
-                    'phone':
-                        '\u2066${phoneNumber(phone.text) ?? phone.text}\u2069',
-                  }),
+                  sentTo: tr('اكتب الكود اللي وصل على إيميلك.'),
                   change: tr('تغيير الرقم'),
                   onChange: busy ? null : () => setState(() => sent = null),
                   wait: null,
                   onResend: null,
-                  simulatedCode: sent!.simulatedCode,
                 ),
                 problem(),
               ],
