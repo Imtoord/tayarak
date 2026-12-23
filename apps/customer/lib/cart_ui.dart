@@ -59,6 +59,7 @@ class QtyStepper extends StatelessWidget {
     required this.name,
     required this.onSet,
     this.enabled = true,
+    this.canAdd = true,
     this.addTooltip,
     this.floating = false,
     this.min = 0,
@@ -67,6 +68,9 @@ class QtyStepper extends StatelessWidget {
   final String name;
   final ValueChanged<int> onSet;
   final bool enabled;
+
+  /// False keeps «+» off while fewer or none still works: a cart line that cannot grow until it is reviewed.
+  final bool canAdd;
 
   /// Over a product picture: white with a shadow instead of a thin edge.
   final bool floating;
@@ -121,7 +125,7 @@ class QtyStepper extends StatelessWidget {
               _round(
                 Icons.add,
                 addTooltip ?? tr('زيادة {name}', {'name': name}),
-                () => onSet(qty + 1),
+                canAdd ? () => onSet(qty + 1) : null,
               ),
               AnimatedSwitcher(
                 duration: motion(context, 180),

@@ -37,6 +37,37 @@ Future<void> openOrderTracking(
   ),
 );
 
+/// Opens a real order's own page: its receipt, a problem, a return, a cancellation and the shop's changes.
+Future<void> openLiveOrder(
+  BuildContext context,
+  TayarakApi api,
+  String orderId,
+) => Navigator.push<void>(
+  context,
+  MaterialPageRoute(
+    settings: withoutFloatingCart,
+    builder: (_) => CustomerLiveOrdersScreen(
+      api: api,
+      openMap: openShopMap,
+      onlyOrderId: orderId,
+    ),
+  ),
+);
+
+/// Whether the customer still has to say that a delivered order arrived whole.
+bool awaitingReceipt(LiveCustomerOrder order) =>
+    order.status == 'DELIVERED' && order.receivedConfirmedAt == null;
+
+/// «وصلك الطلب كله؟», with the way to answer it.
+Widget receiptPrompt(VoidCallback answer) => Notice(
+  tr('وصلك الطلب كله؟ أكّد أو قول لو فيه مشكلة.'),
+  tone: Tone.info,
+  action: Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: OutlinedButton(onPressed: answer, child: Text(tr('أكّد'))),
+  ),
+);
+
 /// The four steps of a delivered order, or of one collected at the shop.
 List<String> get deliverySteps => [
   tr('المحل وافق'),
@@ -149,17 +180,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
     }
   }
 
-  void details() => Navigator.push<void>(
-    context,
-    MaterialPageRoute(
-      settings: withoutFloatingCart,
-      builder: (_) => CustomerLiveOrdersScreen(
-        api: widget.api,
-        openMap: openShopMap,
-        onlyOrderId: widget.orderId,
-      ),
-    ),
-  );
+  void details() => openLiveOrder(context, widget.api, widget.orderId);
 
   void chat(String channel, String title) => Navigator.push<void>(
     context,
@@ -387,15 +408,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
           child: OutlinedButton(onPressed: details, child: Text(tr('رد عليه'))),
         ),
       ),
-    if (value.status == 'DELIVERED' && value.receivedConfirmedAt == null)
-      Notice(
-        tr('وصلك الطلب كله؟ أكّد أو قول لو فيه مشكلة.'),
-        tone: Tone.info,
-        action: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: OutlinedButton(onPressed: details, child: Text(tr('أكّد'))),
-        ),
-      ),
+    if (awaitingReceipt(value)) receiptPrompt(details),
   ];
 
   Widget riderCard(LiveCustomerOrder value, OrderTrackingView? view) =>
@@ -441,15 +454,16 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
 
   /// The shops, how many items and the code, and what is paid in cash.
   Widget orderCard(LiveCustomerOrder value) {
-    final items = value.shops.fold<int>(
-      0,
-      (sum, s) =>
-          sum + s.lines.fold<int>(0, (n, l) => n + l.qty - l.removedQty),
-    );
     final cancelled = const [
       'CANCELLED',
       'CANCELLATION_REQUESTED',
     ].contains(value.status);
+    // Only what the amount beside it is for: a shop that refused its part sends nothing.
+    final items = value.billed.fold<int>(
+      0,
+      (sum, s) =>
+          sum + s.lines.fold<int>(0, (n, l) => n + l.qty - l.removedQty),
+    );
     final paid = const ['DELIVERED', 'DISPUTED'].contains(value.status);
     final payLine = cancelled
         ? tr('مفيش حاجة تدفعها')

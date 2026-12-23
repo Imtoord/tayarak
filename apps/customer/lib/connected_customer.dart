@@ -35,6 +35,7 @@ import 'package:tayarak_api/recently_viewed.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/live_return_screen.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/pickup_card.dart';
 
@@ -2442,23 +2443,23 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
   }
 
-  /// Real cash-on-delivery orders are open in the cart's region (roadmap F3i), and whether «استلام من المحل» is on.
-  bool live = false, pickup = false, promotionCodes = false;
-  List<String>? vehicles;
+  /// What the cart's region offers for real cash-on-delivery orders (roadmap F3i); null until it was asked. «Closed» is
+  /// only said when the service says it: an answer that did not come offers to try again.
+  LiveRegionStatus? region;
+  bool get live => region?.live ?? false;
+  bool get pickup => region?.pickup ?? false;
+  bool get promotionCodes => region?.promotionCodes ?? false;
+  List<String>? get vehicles => region?.vehicles;
   Future<void> load() => work(() async {
     final value = await widget.api.cart();
-    final region = value.regionId;
-    final status = region == null
+    final id = value.regionId;
+    final status = id == null
         ? const LiveRegionStatus()
-        : await widget.api.liveRegionStatus(region);
+        : await widget.api.liveRegionStatus(id);
     store.replace(value);
-    if (mounted) {
-      setState(() {
-        live = status.live;
-        pickup = status.pickup;
-        promotionCodes = status.promotionCodes;
-        vehicles = status.vehicles;
-      });
+    // A later read that fails keeps the last answer: the service checks it again with the order.
+    if (mounted && (status.known || region == null)) {
+      setState(() => region = status);
     }
   });
 
@@ -2527,22 +2528,33 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
     }
   }
 
-  /// Removing a line asks nothing: it can be undone from the message.
+  /// The page's own messages, so «تراجع» never stays on screen after the cart it belongs to.
+  final messages = GlobalKey<ScaffoldMessengerState>();
+
+  /// Removing a line asks nothing: it can be undone from the message for a few seconds, unless the shop no longer has
+  /// it.
   void remove(CartLine line) {
     final before = store.qtyOf(line.key);
     store.setQty(line.key, 0);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+    messages.currentState
+      ?..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(tr('شلنا {name} من السلة', {'name': line.name})),
-          action: SnackBarAction(
-            label: tr('تراجع'),
-            onPressed: () => store.setQty(line.key, before),
-          ),
+          duration: const Duration(seconds: 5),
+          persist: false,
+          action: line.available
+              ? SnackBarAction(
+                  label: tr('تراجع'),
+                  onPressed: () => store.setQty(line.key, before),
+                )
+              : null,
         ),
       );
   }
+
+  /// The region's answer is on its way, or about to be asked.
+  bool get waiting => busy || (region == null && error == null);
 
   bool get blocked =>
       cart == null ||
@@ -2573,76 +2585,80 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
   );
 
   @override
-  Widget build(BuildContext context) => CartMessages(
-    api: widget.api,
-    child: ListenableBuilder(
-      listenable: store,
-      builder: (context, _) {
-        final groups = <String, List<CartLine>>{};
-        for (final line in cart?.lines ?? <CartLine>[]) {
-          if (store.qtyOf(line.key) > 0) {
-            (groups[line.branchId] ??= []).add(line);
-          }
+  Widget build(BuildContext context) => ScaffoldMessenger(
+    key: messages,
+    child: CartMessages(api: widget.api, child: cartPage()),
+  );
+
+  Widget cartPage() => ListenableBuilder(
+    listenable: store,
+    builder: (context, _) {
+      final groups = <String, List<CartLine>>{};
+      for (final line in cart?.lines ?? <CartLine>[]) {
+        if (store.qtyOf(line.key) > 0) {
+          (groups[line.branchId] ??= []).add(line);
         }
-        final filled = groups.isNotEmpty && cart != null;
-        // Real orders open here: the cart and the confirmation are one screen (owner, 18 December 2026), with the
-        // lines still editable above the address, the price and «أكّد الطلب».
-        if (live && filled && widget.api.authenticated) {
-          return oneScreen(groups);
-        }
-        return Scaffold(
-          appBar: AppBar(title: Text(tr('السلة')), actions: [refresh()]),
-          bottomNavigationBar: widget.api.authenticated && filled
-              ? summary()
-              : null,
-          body: !widget.api.authenticated
-              ? sessionLost(context)
-              : ListView(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  children: [
+      }
+      final filled = groups.isNotEmpty && cart != null;
+      // Real orders open here: the cart and the confirmation are one screen (owner, 18 December 2026), with the
+      // lines still editable above the address, the price and «أكّد الطلب».
+      if (live && filled && widget.api.authenticated) {
+        return oneScreen(groups);
+      }
+      return Scaffold(
+        appBar: AppBar(title: Text(tr('السلة')), actions: [refresh()]),
+        bottomNavigationBar: widget.api.authenticated && filled
+            ? summary()
+            : null,
+        body: !widget.api.authenticated
+            ? sessionLost(context)
+            : ListView(
+                padding: const EdgeInsets.only(bottom: 16),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: stateNotice(),
+                  ),
+                  if (error != null)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: stateNotice(),
+                      child: OutlinedButton(
+                        onPressed: busy ? null : load,
+                        child: Text(tr('تحديث السلة قبل المحاولة')),
+                      ),
                     ),
-                    if (error != null)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: OutlinedButton(
-                          onPressed: busy ? null : load,
-                          child: Text(tr('تحديث السلة قبل المحاولة')),
-                        ),
+                  if (groups.isEmpty && !busy && error == null)
+                    EmptyState(
+                      icon: Icons.shopping_bag_outlined,
+                      title: tr('السلة لسه فاضية'),
+                      message: tr('ضيف احتياجاتك من أي عدد محلات في منطقتك.'),
+                      action: FilledButton.icon(
+                        onPressed: browse,
+                        icon: const Icon(Icons.storefront_outlined),
+                        label: Text(tr('تصفح المحلات')),
                       ),
-                    if (groups.isEmpty && !busy && error == null)
-                      EmptyState(
-                        icon: Icons.shopping_bag_outlined,
-                        title: tr('السلة لسه فاضية'),
-                        message: tr('ضيف احتياجاتك من أي عدد محلات في منطقتك.'),
-                        action: FilledButton.icon(
-                          onPressed: browse,
-                          icon: const Icon(Icons.storefront_outlined),
-                          label: Text(tr('تصفح المحلات')),
-                        ),
-                      ),
-                    if (filled) countLine(groups),
-                    for (final (i, group) in groups.values.indexed) ...[
-                      if (i > 0) const GreyBand(margin: 4),
-                      shopCard(group),
-                    ],
-                    if (filled && !live)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Notice(
-                          tr(
-                            'الطلب الحقيقي لسه مش متاح في منطقتك. تقدر تشوف سعر التوصيل بس.',
-                          ),
-                          tone: Tone.info,
-                        ),
-                      ),
+                    ),
+                  if (filled) countLine(groups),
+                  for (final (i, group) in groups.values.indexed) ...[
+                    if (i > 0) const GreyBand(margin: 4),
+                    shopCard(group),
                   ],
-                ),
-        );
-      },
-    ),
+                  if (region case final region? when filled && !live)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Notice(
+                        region.known
+                            ? tr(
+                                'الطلب الحقيقي لسه مش متاح في منطقتك. تقدر تشوف سعر التوصيل بس.',
+                              )
+                            : tr('مقدرناش نعرف الطلب متاح في منطقتك ولا لأ.'),
+                        tone: region.known ? Tone.info : Tone.warning,
+                      ),
+                    ),
+                ],
+              ),
+      );
+    },
   );
 
   /// «السلة» and «تأكيد الطلب» together: the editable lines on top of [LiveCheckoutScreen].
@@ -2654,6 +2670,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       title: tr('السلة'),
       actions: [refresh()],
       settling: blocked,
+      onStale: store.load,
       pickupAvailable: pickup,
       promotionCodes: promotionCodes,
       vehicles: vehicles,
@@ -2839,9 +2856,13 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 QtyStepper(
                   qty: qty,
                   name: line.name,
-                  enabled: !busy && !line.priceChanged,
-                  onSet: (value) =>
-                      value == 0 ? remove(line) : store.setQty(line.key, value),
+                  enabled: !busy,
+                  // More of it waits for the customer's review; taking less, or none, is never locked.
+                  canAdd: line.available && !line.priceChanged,
+                  // A choice the shop no longer has cannot be ordered in any quantity.
+                  onSet: (value) => value == 0 || line.optionsProblem != null
+                      ? remove(line)
+                      : store.setQty(line.key, value),
                 ),
               ],
             ),
@@ -2851,10 +2872,14 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 tr(
                   'الحجم أو الإضافات اللي اخترتها اتغيّرت. احذف المنتج وضيفه تاني من المحل.',
                 ),
+                action: removeButton(line),
               ),
             ] else if (!line.available) ...[
               const SizedBox(height: 8),
-              Notice(tr('المنتج مش متاح بالكمية دي. احذفه أو حدّث السلة.')),
+              Notice(
+                tr('المنتج مش متاح بالكمية دي. احذفه أو حدّث السلة.'),
+                action: removeButton(line),
+              ),
             ],
             if (line.priceChanged && line.optionsProblem == null) ...[
               const SizedBox(height: 8),
@@ -2863,12 +2888,16 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                   'amount': egp(line.currentPiasters),
                 }),
                 tone: Tone.warning,
-                action: OutlinedButton(
-                  onPressed: busy
-                      ? null
-                      : () => store.setQty(line.key, line.qty, force: true),
-                  child: Text(tr('الموافقة على السعر الجديد')),
-                ),
+                // The service refuses the new price too while there is not enough of the product.
+                action: !line.available
+                    ? null
+                    : OutlinedButton(
+                        onPressed: busy
+                            ? null
+                            : () =>
+                                  store.setQty(line.key, line.qty, force: true),
+                        child: Text(tr('الموافقة على السعر الجديد')),
+                      ),
               ),
             ],
           ],
@@ -2876,6 +2905,12 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       ),
     );
   }
+
+  /// What a line's notice asks for, as a button: the swipe says nothing to a new customer or a screen reader.
+  Widget removeButton(CartLine line) => OutlinedButton(
+    onPressed: busy ? null : () => remove(line),
+    child: Text(tr('احذف المنتج')),
+  );
 
   Widget summary() => DecoratedBox(
     decoration: const BoxDecoration(
@@ -2903,7 +2938,12 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
               ),
               const SizedBox(height: 10),
-              if (live)
+              if (region?.known != true)
+                FilledButton(
+                  onPressed: waiting ? null : load,
+                  child: Text(waiting ? tr('جاري التحديث') : tr('جرّب تاني')),
+                )
+              else if (live)
                 FilledButton(
                   onPressed: busy || blocked ? null : reviewDelivery,
                   child: Text(
@@ -2951,8 +2991,15 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   /// «اطلب أي حاجة» requests (owner, 16 December 2026), in their own part of the page.
   List<AnythingOrder> anything = [];
 
+  /// The real orders as their own page has them: the one on its way, and what a delivered one still offers.
+  List<LiveCustomerOrder> real = const [];
+
   /// The real order on its way, with its shops and progress, for the card on top.
-  LiveCustomerOrder? moving;
+  LiveCustomerOrder? get moving => real
+      .where(
+        (o) => !const ['DELIVERED', 'CANCELLED', 'DISPUTED'].contains(o.status),
+      )
+      .firstOrNull;
 
   /// Personal rides, in their own part once the customer has taken one.
   List<RideSummary> rides = const [];
@@ -2976,18 +3023,10 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     }
   }
 
-  Future<void> loadMoving() async {
+  Future<void> loadReal() async {
     try {
-      final found = (await widget.api.liveCustomerOrders())
-          .where(
-            (o) => !const [
-              'DELIVERED',
-              'CANCELLED',
-              'DISPUTED',
-            ].contains(o.status),
-          )
-          .firstOrNull;
-      if (mounted) setState(() => moving = found);
+      final rows = await widget.api.liveCustomerOrders();
+      if (mounted) setState(() => real = rows);
     } catch (_) {
       // Real orders closed in this area: the list alone.
     }
@@ -3007,7 +3046,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   /// Newest page again, in place: shown orders get their new status, new ones come on top, older pages stay.
   Future<void> quietRefresh() async {
     unawaited(loadAnything());
-    unawaited(loadMoving());
+    unawaited(loadReal());
     unawaited(loadRides());
     try {
       final page = await widget.api.orders();
@@ -3029,7 +3068,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   Future<void> load([bool next = false]) => work(() async {
     if (!next) {
       unawaited(loadAnything());
-      unawaited(loadMoving());
+      unawaited(loadReal());
       unawaited(loadRides());
     }
     final page = await widget.api.orders(cursor: next ? cursor : null);
@@ -3247,7 +3286,13 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
 
   Future<void> openTracking(String id) async {
     await openOrderTracking(context, widget.api, id);
-    if (mounted) unawaited(loadMoving());
+    if (mounted) unawaited(loadReal());
+  }
+
+  /// A delivered real order's own page: the receipt, a problem or a return. The list shows what changed there.
+  Future<void> openDelivered(String id) async {
+    await openLiveOrder(context, widget.api, id);
+    if (mounted) await quietRefresh();
   }
 
   /// A «اطلب أي حاجة» request, shaped like the other order cards.
@@ -3491,6 +3536,18 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                   onPressed: details,
                   child: Text(tr('تفاصيل الطلب')),
                 ),
+                if (real.where((o) => o.id == order.id).firstOrNull
+                    case final done?
+                    when done.returnsOpen || awaitingReceipt(done))
+                  TextButton(
+                    style: TextButton.styleFrom(foregroundColor: tayarakInk),
+                    onPressed: () => openDelivered(order.id),
+                    child: Text(
+                      done.returnsOpen
+                          ? tr('مشكلة أو مرتجع؟')
+                          : tr('في مشكلة؟'),
+                    ),
+                  ),
                 if (order.cancellable &&
                     !const [
                       'REQUESTED',
@@ -3726,6 +3783,10 @@ class CustomerOrderDetail extends StatefulWidget {
 class _CustomerOrderDetailState extends State<CustomerOrderDetail>
     with ApiWork {
   Json? order;
+
+  /// This order after its delivery as its own page has it (a real order only): whether the customer confirmed it, and
+  /// whether returns are open. A help only: without it the details still show.
+  LiveCustomerOrder? delivered;
   int deliveryRefresh = 0, readEpoch = 0;
   late final TayarakApi pageApi;
   late final String? pageActor;
@@ -3741,6 +3802,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
       widget.api.sessionRevision == pageRevision;
   void clearPrivate() {
     order = null;
+    delivered = null;
     deliveryRefresh = 0;
     readEpoch++;
   }
@@ -3777,6 +3839,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
         order = result;
         if (changed) deliveryRefresh++;
       });
+      if (changed || delivered == null) await readDelivered(result);
     } on ApiException catch (e) {
       if (mounted && const [401, 403, 404].contains(e.status)) {
         setState(clearPrivate);
@@ -3802,7 +3865,32 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
         deliveryRefresh++;
       });
     }
+    await readDelivered(result);
   });
+
+  Future<void> readDelivered(Json value) async {
+    if (value['isSandbox'] == true ||
+        !const ['DELIVERED', 'DISPUTED'].contains(value['status'])) {
+      return;
+    }
+    final epoch = readEpoch;
+    try {
+      final rows = await widget.api.liveCustomerOrders();
+      if (!mounted || !currentPage || epoch != readEpoch) return;
+      setState(
+        () => delivered = rows.where((o) => o.id == pageOrder).firstOrNull,
+      );
+    } catch (_) {
+      // The next refresh asks again.
+    }
+  }
+
+  /// The order's own page, or its return; the details show what changed there.
+  Future<void> openAndReload(Future<void> Function() open) async {
+    await open();
+    if (mounted) await load();
+  }
+
   @override
   void dispose() {
     sessionTimer?.cancel();
@@ -3867,6 +3955,35 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       ),
                       tone: Tone.warning,
                     ),
+                  if (delivered case final done?) ...[
+                    if (awaitingReceipt(done))
+                      receiptPrompt(
+                        () => openAndReload(
+                          () => openLiveOrder(
+                            context,
+                            widget.api,
+                            widget.orderId,
+                          ),
+                        ),
+                      ),
+                    if (done.returnsOpen)
+                      LinkRow(
+                        icon: Icons.assignment_return_outlined,
+                        title: tr('رجّع منتجات'),
+                        onTap: () => openAndReload(
+                          () => Navigator.push<void>(
+                            context,
+                            MaterialPageRoute(
+                              settings: withoutFloatingCart,
+                              builder: (_) => LiveReturnScreen(
+                                api: widget.api,
+                                orderId: widget.orderId,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                   if (sandbox)
                     DeliveryEntry(
                       api: widget.api,
