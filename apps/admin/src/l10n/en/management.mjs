@@ -224,6 +224,11 @@ export default {
   'الفرع المقفول مش بيظهر للعملاء، وطلباته اللي المندوب لسه مااستلمهاش بتقف لحد ما يفتح.': 'A closed branch is hidden from customers, and its orders the rider has not picked up yet wait until it opens.',
   'محل جديد بأول فرع': 'New shop with its first branch',
   'حفظ المحل': 'Save shop',
+  // Refused forms for something new (refusals.mjs)
+  'البيانات دي متسجلة قبل كده، زي رقم الموبايل أو الاسم المختصر. راجعها.': 'This is already registered, such as the mobile number or the short name. Check it.',
+  'الإيميل ده على حساب تاني.': 'This email is on another account.',
+  'مكان الفرع بره حدود المنطقة. راجع خط العرض وخط الطول.': 'The branch is outside the region boundary. Check the latitude and longitude.',
+  'الكود ده مستخدم في المنطقة. اختار كود تاني.': 'This code is already used in the region. Choose another code.',
   'المحل اتضاف. ضيف منتجاته من صفحة المنتجات.': 'Shop added. Add its products from the products page.',
   'اسم المحل': 'Shop name',
   'النوع': 'Type',

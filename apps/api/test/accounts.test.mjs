@@ -78,6 +78,17 @@ describe('Accounts, email codes for phone accounts, recovery and two-step sign-i
     const ip = '198.51.100.7', many = []; for (let i = 0; i < 22; i++) many.push((await call('auth/code/verify', { challengeId: 'x', code: '1' }, { ip })).status); assert.deepEqual([many[19], many[20]], [400, 429]);
   });
 
+  it('reads a code typed on an Arabic or Persian keyboard', async () => {
+    const typed = (code, zero) => code.replace(/\d/g, d => String.fromCharCode(zero + Number(d)));
+    for (const zero of [0x660, 0x6f0]) {
+      const { phone, email } = await signUp(), sent = await yes(codeCall('auth/recovery/code', { phone }, undefined, email));
+      await yes(call('auth/code/verify', { challengeId: sent.challengeId, code: typed(sent.code, zero) }));
+      assert.equal(S.codeHash('a', typed(sent.code, zero)), S.codeHash('a', sent.code));
+    }
+    const shop = await person('MERCHANT', { mfa: true }), first = await yes(login(shop.phone, shop.password));
+    await yes(call('auth/login/second-step', { ticket: first.ticket, code: typed(codeAt(shop.key), 0x660) }));
+  });
+
   it('lets an administrator make a customer account with a one-time setup code, only when switched on (F5b)', async () => {
     const admin = await person('ADMIN'), phone = newPhone(), body = { phone, displayName: 'عميل التجربة', reason: 'Pilot customer checked by phone call' };
     assert.equal((await call('admin/users/customers', body, { token: admin.token })).status, 503, 'off by default');

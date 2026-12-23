@@ -7,7 +7,7 @@ import { boolean, object, text } from '../validation';
 import { emailAddress, emailAllowance, emailReady, sendEmail } from './email';
 import { googleIdentity } from './google';
 import { googleClientId, googleReady } from './google-config';
-import { AttemptLimit, AuthRequest, IdentityService, onSide, phoneGuessesDaily, Public, Side, sideOf } from './identity';
+import { AttemptLimit, AuthRequest, endSessions, IdentityService, onSide, phoneGuessesDaily, Public, Side, sideOf, staysSignedIn } from './identity';
 import { randomBytes } from 'node:crypto';
 import { hashPassword, hashToken } from './password';
 import { longEnough, newPassword, notPhone } from './password-policy';
@@ -43,7 +43,6 @@ const noPassword = () => hashPassword(randomBytes(48).toString('hex'));
 const signUp = (role: Side): Purpose => role === 'RIDER' ? 'RIDER_SIGN_UP' : 'CUSTOMER_SIGN_UP';
 /** The mailbox name without its dots, for an address Gmail runs; null for any other. */
 const gmailBox = (email: string) => /^([^@]+)@(?:gmail|googlemail)\.com$/.exec(email)?.[1].replace(/\./g, '') ?? null;
-const keep = (value: unknown) => value !== undefined && boolean(value, 'keepSignedIn');
 
 @Injectable()
 export class EmailAccounts {
@@ -156,7 +155,7 @@ export class EmailAccounts {
   async riderSignUp(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
     const input = object(body, ['ticket', 'displayName', 'phone', 'regionId', 'vehicleType', 'password', 'keepSignedIn']);
-    const displayName = text(input.displayName, 'displayName', 80), phone = joinPhone(input.phone), regionId = text(input.regionId, 'regionId', 64), vehicleType = input.vehicleType as VehicleType, keepSignedIn = keep(input.keepSignedIn);
+    const displayName = text(input.displayName, 'displayName', 80), phone = joinPhone(input.phone), regionId = text(input.regionId, 'regionId', 64), vehicleType = input.vehicleType as VehicleType, keepSignedIn = staysSignedIn(input.keepSignedIn);
     if (!Object.values(VehicleType).includes(vehicleType)) throw new BadRequestException('Invalid vehicle');
     const chosen = await this.firstPassword(input.password, phone, 'RIDER');
     try {
@@ -176,7 +175,7 @@ export class EmailAccounts {
   /** A customer's account works at once. Every other role is still made or accepted by staff. */
   async customerSignUp(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const input = object(body, ['ticket', 'displayName', 'phone', 'password', 'referralCode', 'keepSignedIn']), displayName = text(input.displayName, 'displayName', 80), phone = joinPhone(input.phone), keepSignedIn = keep(input.keepSignedIn);
+    const input = object(body, ['ticket', 'displayName', 'phone', 'password', 'referralCode', 'keepSignedIn']), displayName = text(input.displayName, 'displayName', 80), phone = joinPhone(input.phone), keepSignedIn = staysSignedIn(input.keepSignedIn);
     // An optional friend's code (F10.8), as the old phone sign-up took it. A wrong code refuses the whole sign-up, so
     // the ticket stays usable.
     const referralCode = input.referralCode === undefined || input.referralCode === null || input.referralCode === '' ? null : input.referralCode;
@@ -199,7 +198,7 @@ export class EmailAccounts {
    */
   async recover(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const input = object(body, ['ticket', 'password', 'role', 'signIn', 'keepSignedIn']), side = sideOf(input.role), signIn = input.signIn !== undefined && boolean(input.signIn, 'signIn'), keepSignedIn = keep(input.keepSignedIn);
+    const input = object(body, ['ticket', 'password', 'role', 'signIn', 'keepSignedIn']), side = sideOf(input.role), signIn = input.signIn !== undefined && boolean(input.signIn, 'signIn'), keepSignedIn = staysSignedIn(input.keepSignedIn);
     const secret = newPassword(input.password), passwordHash = await hashPassword(secret);
     return this.identity.transaction(async tx => {
       const { email } = await this.useTicket(tx, input.ticket, 'RECOVER');
@@ -209,8 +208,8 @@ export class EmailAccounts {
       const [user] = found;
       notPhone(secret, user.phone); longEnough(secret, user.role);
       await tx.user.update({ where: { id: user.id }, data: { passwordHash, passwordSetAt: new Date(), version: { increment: 1 } } });
-      await tx.authSession.deleteMany({ where: { userId: user.id } });
-      await tx.identityChallenge.updateMany({ where: { userId: user.id, consumedAt: null }, data: { consumedAt: new Date() } });
+      await endSessions(tx, user.id);
+      await tx.identityChallenge.updateMany({ where: { OR: [{ userId: user.id }, { forUserId: user.id }], consumedAt: null }, data: { consumedAt: new Date() } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PASSWORD_RECOVERED', entityKind: 'User', entityId: user.id } });
       await phoneGuessesDaily.forget(tx, user.phone);
       return signIn ? { ...await this.identity.openSession(tx, user, false, 'AUTH_LOGIN', keepSignedIn), phone: user.phone } : null;
@@ -231,7 +230,7 @@ export class EmailAccounts {
    */
   async google(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const input = object(body, ['idToken', 'role', 'keepSignedIn']), role = sideOf(input.role), keepSignedIn = keep(input.keepSignedIn);
+    const input = object(body, ['idToken', 'role', 'keepSignedIn']), role = sideOf(input.role), keepSignedIn = staysSignedIn(input.keepSignedIn);
     if (!role) throw new BadRequestException('Invalid role');
     const person = await googleIdentity(input.idToken);
     try {
@@ -273,7 +272,7 @@ export class EmailAccounts {
   }
   /** The code proved the mailbox, so the Google account opens what is on it: the same answers as `google`. */
   async googleVerify(body: unknown, ip: string) {
-    const input = object(body, ['challengeId', 'code', 'keepSignedIn']), keepSignedIn = keep(input.keepSignedIn);
+    const input = object(body, ['challengeId', 'code', 'keepSignedIn']), keepSignedIn = staysSignedIn(input.keepSignedIn);
     const proved = await this.verify({ challengeId: input.challengeId, code: input.code }, ip);
     try {
       return await this.identity.transaction(async tx => {

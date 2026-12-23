@@ -1,6 +1,5 @@
 'use client';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useT } from '../l10n/provider';
 import { connectBrowser, needsHomeScreen } from './browser-push.mjs';
@@ -21,7 +20,7 @@ export default function InboxBell({ session, onCounts }: { session: WebSession; 
   const t = useT();
   const [inbox, setInbox] = useState<Inbox | null>(remembered?.session === session ? remembered.inbox : null), [open, setOpen] = useState(false), [failed, setFailed] = useState(false);
   const [alerts, setAlerts] = useState<NotificationPermission | 'unsupported'>('unsupported'), [pushed, setPushed] = useState(false), [iphone, setIphone] = useState(false);
-  const router = useRouter(), byServer = useRef(false), box = useRef<HTMLDivElement>(null), panel = useId(), shown = useRef<string[]>([]);
+  const byServer = useRef(false), box = useRef<HTMLDivElement>(null), panel = useId(), shown = useRef<string[]>([]);
   // The same counts beside the menu's links (design v5): one number per screen, and a screen with nothing left goes back to none.
   useEffect(() => {
     if (!inbox || !onCounts) return;
@@ -46,14 +45,6 @@ export default function InboxBell({ session, onCounts }: { session: WebSession; 
     setIphone(needsHomeScreen()); window.addEventListener('pointerdown', readySound, { once: true });
     return () => window.removeEventListener('pointerdown', readySound);
   }, [connect]);
-  // A touched alert asks this tab to open its screen (public/sw.js), keeping the sign-in that lives in the tab.
-  useEffect(() => {
-    const worker = navigator.serviceWorker;
-    if (!worker) return;
-    const go = (event: MessageEvent) => { const url = event.data?.url; if (event.data?.type === 'tayarak-open' && typeof url === 'string' && /^\/[a-z/-]*$/.test(url)) router.push(url); };
-    worker.addEventListener('message', go);
-    return () => worker.removeEventListener('message', go);
-  }, [router]);
   useEffect(() => {
     if (!open) return;
     const away = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false); };

@@ -10,6 +10,8 @@ export default {
   'صور المشكلة': 'Photos of the problem',
   'صور التسليم من المندوب': "The Rider's delivery photos",
   // Help requests (support.mjs, support/page.tsx, support-thread.tsx)
+  'عندك 5 طلبات مساعدة مفتوحة. كمّل في واحد منهم أو اقفله الأول.': 'You have 5 open help requests. Continue in one of them or close one first.',
+  'طلب المساعدة ده قديم. افتح طلب جديد.': 'This help request is old. Open a new one.',
   'الطلب متأخر': 'Order is late',
   'مشكلة في المنتجات': 'Problem with products',
   'الفلوس والدفع': 'Money and payment',

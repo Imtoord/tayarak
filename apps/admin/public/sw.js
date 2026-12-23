@@ -22,7 +22,7 @@ self.addEventListener('notificationclick', event => {
     // The sign-in lives in the page: a tab already on that screen is brought forward as it is, never reloaded.
     const same = open.find(client => new URL(client.url).pathname === url);
     if (same) { await same.focus(); return; }
-    // Another portal tab is asked to move there itself (inbox-bell.tsx): loading the page again would sign it out.
+    // Another portal tab is asked to move there itself (session-gate.tsx): loading the page again would sign it out.
     const tab = open[0];
     if (tab) { await tab.focus(); tab.postMessage({ type: 'tayarak-open', url }); } else await self.clients.openWindow(url);
   })());

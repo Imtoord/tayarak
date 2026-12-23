@@ -16,6 +16,18 @@ export async function browserToken(scope = globalThis) {
   return found ? JSON.stringify(found.toJSON()) : null;
 }
 
+/**
+ * A touched alert asks the open tab to move to its screen itself (public/sw.js), because the sign-in lives in the tab.
+ * `open` gets the address, only ever one of the portal's own pages. Gives back what stops listening.
+ */
+export function onAlertTouched(open, scope = globalThis) {
+  const worker = scope.navigator?.serviceWorker;
+  if (!worker) return () => {};
+  const go = ({ data }) => { if (data?.type === 'tayarak-open' && typeof data.url === 'string' && /^\/[a-z/-]*$/.test(data.url)) open(data.url); };
+  worker.addEventListener('message', go);
+  return () => worker.removeEventListener('message', go);
+}
+
 let connecting = null;
 /** What the server already has for each sign-in, so moving between pages does not register again. */
 const registered = new WeakMap();

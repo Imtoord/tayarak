@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { orderAnswer, parseFound, parseOrderFacts, parseThread, parseTickets, plain, ticketState } from '../src/app/support.mjs';
-import { ApiError } from '../src/app/web-session.mjs';
+import { ApiError, WebSession } from '../src/app/web-session.mjs';
 
 const at = '2026-12-03T10:00:00.000Z';
 const ticket = (change = {}) => ({ id: 't1', code: 'ABC123', topic: 'LATE', status: 'OPEN', version: 0, orderId: null, orderCode: null, createdAt: at, lastMessageAt: at, preview: 'x', ...change });
@@ -15,6 +16,13 @@ test('reads help requests strictly', () => {
   for (const bad of [ticket(), { ...ticket(), messages: [message({ body: null })] }, { ...ticket(), messages: [message({ fromStaff: 1 })] }]) assert.throws(() => parseThread(bad), ApiError);
   assert.equal(parseFound({ items: [{ id: 'o1', code: 'A', status: 'DELIVERED', createdAt: at, customerName: 'م', shopCount: 2 }] }).length, 1); assert.throws(() => parseFound({ items: [{ id: 'o1', status: 'NOPE' }] }), ApiError);
   assert.equal(parseOrderFacts(facts()).id, 'o1'); assert.throws(() => parseOrderFacts(facts({ productsTotalPiasters: 1.5 })), ApiError);
+});
+test('a refused help request says what to do next, in the words of the service', async () => {
+  const service = readFileSync(new URL('../../api/src/support/support.ts', import.meta.url), 'utf8');
+  for (const [message, text] of [['Finish an open request first', /5 طلبات مساعدة مفتوحة/], ['Open a new request', /افتح طلب جديد/]]) {
+    assert.ok(service.includes(`ConflictException('${message}')`), message);
+    await assert.rejects(new WebSession(async () => Response.json({ message }, { status: 409 })).request('support/tickets', { method: 'POST', body: {}, public: true }), error => error.status === 409 && text.test(error.message), message);
+  }
 });
 test('says whose turn it is, for the team and for the shop', () => {
   assert.equal(ticketState(ticket(), true).label, 'مستني ردنا'); assert.equal(ticketState(ticket(), false).label, 'مستني رد طيارك');
