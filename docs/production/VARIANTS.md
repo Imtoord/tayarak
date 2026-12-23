@@ -12,7 +12,7 @@ A shop decides per product whether it has choices. A product without choices wor
 | `ADDONS` (up to 9 more) | between `minChoices` and `maxChoices` (0 ≤ min ≤ max ≤ number of options, max ≤ 20) | each chosen add-on **adds** its own price (may be 0) |
 
 - A size group has 2 to 20 sizes; any group has 1 to 20 options. Names are 1–60 characters, unique inside their group (and group names unique inside the product).
-- An option price is whole piasters, 0 to 10,000,000 (100,000 EGP).
+- An option price is whole piasters, up to 10,000,000 (100,000 EGP). A size starts at 1, like a product price: it is what the customer pays, and the Rider pays the shop its goods in cash, so goods worth 0 could never be picked up. An add-on may be 0.
 - An option can be switched off (`isAvailable: false`). It stays on the menu as «خلصان» and cannot be chosen. A product whose required group has no available option cannot be ordered.
 - **Options have no stock of their own.** The product's `stockQuantity` counts every unit of every line of that product.
 - Unit price of a line = (chosen size price, or the product price) + the sum of the chosen add-ons. **Only the server computes it**; the customer app shows the same number before the server answers, and the server is always the judge.

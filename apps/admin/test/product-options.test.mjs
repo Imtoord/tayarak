@@ -38,6 +38,7 @@ it('explains every mistake in Egyptian Arabic before sending', () => {
     [[{ ...drafts[1], maxChoices: '5' }], 'x', /أكبر من عدد الاختيارات/],
     [[{ ...drafts[1], options: [drafts[1].options[0], { ...drafts[1].options[0], id: null, name: ' جبنة ' }] }], 'x', /متكرر/],
     [[{ ...drafts[1], options: [{ ...drafts[1].options[0], price: 'عشرة' }] }], 'x', /سعر «جبنة»/],
+    [[{ ...drafts[0], options: [{ ...drafts[0].options[0], price: '0' }, drafts[0].options[1]] }], 'x', /سعر «صغير»/],
     [[drafts[0], { ...drafts[1], name: 'الحجم' }], 'x', /مجموعتين/],
     [[{ ...drafts[1], name: ' ' }], 'x', /اسم كل مجموعة/],
   ];

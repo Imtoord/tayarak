@@ -68,7 +68,7 @@ export function optionsBody(drafts, expectedVersion, reason) {
       if (label.length > 60) fail(fill('اسم «{slice}…» طويل.', { slice: label.slice(0, 20) }));
       if (optionNames.has(same(label))) fail(fill('«{label}» متكرر في «{title}».', { label, title }));
       optionNames.add(same(label));
-      const pricePiasters = scaled(option.price, 100, fill('سعر «{label}»', { label }), { max: 10_000_000 });
+      const pricePiasters = scaled(option.price, 100, fill('سعر «{label}»', { label }), { min: group.kind === 'SIZE' ? 1 : 0, max: 10_000_000 });
       return { ...(option.id ? { id: option.id } : {}), name: label, pricePiasters, isAvailable: option.isAvailable !== false };
     });
     if (group.kind === 'SIZE') {

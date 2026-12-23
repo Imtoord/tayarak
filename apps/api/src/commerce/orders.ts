@@ -146,6 +146,9 @@ export class OrdersService {
         // The server prices the choice again now; the snapshot below keeps what was chosen and at what price.
         const choice = priced(product, line.optionIds);
         if (choice.unitPricePiasters !== line.observedUnitPricePiasters) throw new ConflictException('Product price changed; update the cart to acknowledge it');
+        // The Rider pays each shop its goods in cash, so a shop part worth 0 could never be picked up. New prices start at
+        // one piaster (catalog.ts, options.ts); this stops a product saved at 0 before that rule.
+        if (live && choice.unitPricePiasters < 1) throw new ConflictException('Product has no price yet');
         const amount = checkedMoney(choice.unitPricePiasters * line.qty);
         total = checkedMoney(total + amount);
         const version = versions.get(product.id) ?? product.version;

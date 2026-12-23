@@ -75,7 +75,8 @@ export function groupsInput(value: unknown): GroupInput[] {
     if (!Array.isArray(g.options) || !g.options.length || g.options.length > maxOptionsPerGroup) throw new BadRequestException(`A group has 1 to ${maxOptionsPerGroup} options`);
     const options = g.options.map(rawOption => {
       const o = object(rawOption, ['id', 'name', 'pricePiasters', 'isAvailable']);
-      const pricePiasters = integer(o.pricePiasters, 'pricePiasters');
+      // A size is what the customer pays, so it is never free; an add-on may be.
+      const pricePiasters = integer(o.pricePiasters, 'pricePiasters', kind === 'SIZE' ? 1 : 0);
       if (pricePiasters > maxOptionPiasters) throw new BadRequestException('Invalid pricePiasters');
       return { id: seen(o.id === undefined || o.id === null ? null : text(o.id, 'option id', 64)), name: text(o.name, 'option name', 60), pricePiasters, isAvailable: o.isAvailable === undefined ? true : boolean(o.isAvailable, 'isAvailable') };
     });

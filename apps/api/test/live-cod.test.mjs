@@ -292,6 +292,18 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     assert.deepEqual([refused.status, refused.body.message], [429, 'Quote rate limit; retry later']);
   });
 
+  it('takes no real order for goods that cost nothing: the Rider could never pay the shop for them', async () => {
+    open();
+    const { id, pricePiasters } = L.products[2];
+    await L.db.product.update({ where: { id }, data: { pricePiasters: 0, version: { increment: 1 } } });
+    try {
+      const { customer, cart: c, quote } = await cart(1, 1, 2);
+      const refused = await L.api(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id });
+      assert.equal(refused.status, 409); assert.match(refused.body.message, /no price/);
+      assert.equal(await L.db.order.count({ where: { customerId: customer.id } }), 0);
+    } finally { await L.db.product.update({ where: { id }, data: { pricePiasters, version: { increment: 1 } } }); }
+  });
+
   it('a customer who cancels from «طلباتي» is not locked out of ordering again', async () => {
     open(); process.env.LIVE_COD_MAX_OPEN_ORDERS = '1';
     const o = await place(1), [v] = await parts(o);

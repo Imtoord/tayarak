@@ -18,6 +18,7 @@ it('sends only changed product fields and never approves for a merchant', () => 
   assert.throws(() => productChanges(product, form, 'x', true), /مفيش تغيير/);
   assert.deepEqual(productChanges(product, { ...form, price: '11' }, 'x', false), { pricePiasters: 1100, expectedVersion: 3, reason: 'x' });
   const renamed = productChanges(product, { ...form, name: 'عيش بلدي', isApproved: true }, 'x', false); assert.equal('isApproved' in renamed, false); assert.equal(needsReview(renamed), true); assert.equal(needsReview({ pricePiasters: 1 }), false);
+  assert.throws(() => productChanges(product, { ...form, price: '0' }, 'x', false), /السعر/, 'a product is never free');
   assert.equal(productChanges({ ...product, isApproved: false }, form, 'x', true).isApproved, true);
   const created = productChanges(null, form, 'x', false); assert.equal('expectedVersion' in created, false); assert.equal(created.weightGrams, 500);
 });

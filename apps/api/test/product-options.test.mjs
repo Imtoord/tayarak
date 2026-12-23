@@ -40,6 +40,7 @@ describe('Product sizes and add-ons', { concurrency: false }, () => {
       [[{ kind: 'ADDONS', name: 'إضافات', maxChoices: 5, options: menu[1].options }], /Invalid limits/],
       [[{ kind: 'ADDONS', name: 'إضافات', options: [{ name: 'زيتون', pricePiasters: 1 }, { name: ' زيتون ', pricePiasters: 2 }] }], /same name/],
       [[{ kind: 'ADDONS', name: 'إضافات', options: [{ name: 'غالي', pricePiasters: 10_000_001 }] }], /pricePiasters/],
+      [[{ kind: 'SIZE', name: 'الحجم', options: [{ name: 'صغير', pricePiasters: 0 }, { name: 'كبير', pricePiasters: 9000 }] }], /pricePiasters/],
       [[{ kind: 'COLOR', name: 'لون', options: [{ name: 'أحمر', pricePiasters: 0 }] }], /kind/],
     ];
     for (const [groups, problem] of bad) { const r = await put(shop, pizza.id, groups); assert.equal(r.status, 400, JSON.stringify(groups)); assert.match(r.body.message, problem); }

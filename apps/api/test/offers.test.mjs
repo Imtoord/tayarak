@@ -22,7 +22,7 @@ describe('Customer offers tab', { concurrency: false }, () => {
 
   it('lets the shop and the region staff put a product on offer, above its price, until a future time', async () => {
     const [merchant] = L.merchants, product = L.products[0];
-    for (const bad of [{ wasPricePiasters: 1000 }, { wasPricePiasters: 900 }, { wasPricePiasters: 0 }, { wasPricePiasters: 12.5 }, { wasPricePiasters: '1500' },
+    for (const bad of [{ pricePiasters: 0 }, { wasPricePiasters: 1000 }, { wasPricePiasters: 900 }, { wasPricePiasters: 0 }, { wasPricePiasters: 12.5 }, { wasPricePiasters: '1500' },
       { wasPricePiasters: 1500, offerEndsAt: '2020-01-01T00:00:00Z' }, { wasPricePiasters: 1500, offerEndsAt: 'tomorrow' }, { offerEndsAt: soon() }]) {
       assert.equal((await edit(merchant, product, bad)).status, 400, JSON.stringify(bad));
     }
@@ -43,6 +43,7 @@ describe('Customer offers tab', { concurrency: false }, () => {
     assert.equal(created.status, 201, JSON.stringify(created.body));
     assert.equal(created.body.wasPricePiasters, 6500); assert.equal(created.body.offerEndsAt, null); assert.equal(created.body.isApproved, false);
     assert.equal((await L.api(merchant, `/branches/${L.branches[0].id}/products`, 'POST', { name: 'Synthetic bad deal', pricePiasters: 5000, wasPricePiasters: 5000, stockQuantity: 3, reason: 'Synthetic' })).status, 400);
+    assert.equal((await L.api(merchant, `/branches/${L.branches[0].id}/products`, 'POST', { name: 'Synthetic free', pricePiasters: 0, stockQuantity: 3, reason: 'Synthetic' })).status, 400, 'a product is never free');
     const listed = (await L.ok(merchant, `/branches/${L.branches[0].id}/products`)).find(row => row.id === product.id);
     assert.equal(listed.wasPricePiasters, 1500);
     // Ending the offer clears its end too.
