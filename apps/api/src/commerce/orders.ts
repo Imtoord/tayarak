@@ -6,6 +6,7 @@ import { Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { coordinate, integer, object, text } from '../validation';
 import { QuoteService } from '../logistics/quotes';
+import type { Plan, Stop } from '../logistics/routing';
 import { freezeForCancellation } from '../logistics/safety';
 import { assertOrderingOpen, branchScope, currentCustomer, customer } from './access';
 import { assertInsideRegion } from './service-area';
@@ -369,6 +370,23 @@ export async function dropStops(tx: Prisma.TransactionClient, orderId: string, m
   if (!Array.isArray(plan?.stops)) return;
   const stops = plan.stops.filter(stop => !(stop.orderId === orderId && match(stop)));
   if (stops.length !== plan.stops.length) await tx.dispatchRoute.update({ where: { id: assignment.routeId }, data: { plan: JSON.parse(JSON.stringify({ ...plan, stops })), version: { increment: 1 } } });
+}
+
+/**
+ * Puts a shop back first on its Rider's route when its payment is undone: the goods wait there again. The worker times
+ * the route afresh (dispatch.ts retimeRoutes); until then the arrival at the customer is the old one.
+ */
+export async function restorePickupStop(tx: Prisma.TransactionClient, vendorOrderId: string) {
+  const shop = await tx.vendorOrder.findUniqueOrThrow({ where: { id: vendorOrderId }, select: { orderId: true, branchId: true, items: true, order: { select: { quote: { select: { snapshot: true } }, dispatchAssignment: { include: { route: true } } } } } });
+  const { quote, dispatchAssignment: assignment } = shop.order;
+  if (!assignment?.active) return;
+  const plan = assignment.route.plan as unknown as Plan, drop = plan?.stops?.find(stop => stop.orderId === shop.orderId && stop.kind === 'DROPOFF');
+  // The point the customer's delivery was priced with, as dispatch itself plans it.
+  const point = (quote?.snapshot as unknown as { plan?: Plan } | undefined)?.plan?.stops.find(stop => stop.kind === 'PICKUP' && stop.key === shop.branchId);
+  if (!drop || !point || plan.stops.some(stop => stop.key === vendorOrderId)) return;
+  const load = (unit: 'weightGramsSnapshot' | 'volumeCm3Snapshot') => shop.items.reduce((sum, item) => sum + (item.qty - item.removedQty) * (item[unit] ?? 0), 0);
+  const stop: Stop = { key: vendorOrderId, vendorOrderId, orderId: shop.orderId, kind: 'PICKUP', lat: point.lat, lng: point.lng, weightGrams: load('weightGramsSnapshot'), volumeCm3: load('volumeCm3Snapshot'), readyAt: Date.now(), deadline: drop.deadline };
+  await tx.dispatchRoute.update({ where: { id: assignment.routeId }, data: { plan: JSON.parse(JSON.stringify({ ...plan, stops: [stop, ...plan.stops] })), version: { increment: 1 } } });
 }
 
 /**

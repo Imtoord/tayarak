@@ -88,6 +88,8 @@ describe('Shop-funded discounts on real cash orders', { concurrency: false }, ()
     assert.equal((await L.ok(customer, '/live/customer/orders')).find(x => x.id === o.id).toPayPiasters, 4002 - 333 + quote.feePiasters);
     await ready(o.id);
     const r = await L.rider();
+    await L.ok(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Synthetic matching' });
+    assert.equal((await L.ok(r, '/rider/self')).offers.find(f => f.job.orderId === o.id).cashNeededPiasters, 1667 + 2002, 'the offer names the cash the shops really take');
     await L.assign(o, r);
     const mine = (await L.ok(r, '/live/rider/orders')).find(x => x.id === o.id);
     assert.deepEqual(mine.vendorOrders.map(v => [v.itemTotalPiasters, v.shopDiscountPiasters, v.cashPiasters]), [[2000, 333, 1667], [2002, 0, 2002]]);

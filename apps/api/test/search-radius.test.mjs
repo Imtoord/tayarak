@@ -164,4 +164,23 @@ describe('Expanding search: nearest first, a circle that grows each second, offe
     await L.ok(loser, `/dispatch/offers/${await offerOf(second, loser)}/accept`, 'POST', {});
     assert.equal((await job(second.jobId)).state, 'ASSIGNED');
   });
+
+  it('asks the free Rider behind twenty nearer ones who cannot take the order, and times at most twenty on the road', async () => {
+    // Twenty Riders at the shop's door without any cash left for goods; a free one a little farther.
+    const all = await ridersAt(...Array(20).fill(0.1), 0.5), full = all.slice(0, 20), free = all[20], routing = L.app.get(RoadRouting), usual = routing.provider;
+    await L.db.rider.updateMany({ where: { id: { in: full.map(r => r.profileId) } }, data: { cashLimitPiasters: 0 } });
+    const o = await placed(); await dispatch.advance(o.jobId);
+    assert.deepEqual(await holders(o.jobId), [free.profileId]);
+    // The road provider is paid per question: the look stops after twenty, whatever the answers are.
+    await L.db.rider.updateMany({ where: { id: { in: full.map(r => r.profileId) } }, data: { cashLimitPiasters: 10000000 } });
+    const extra = await L.rider(); riders.push(extra); await L.ok(extra, '/rider/location', 'POST', at(0.4));
+    const next = await placed(); let asked = 0;
+    routing.provider = { matrix: async () => { asked++; throw new Error('synthetic outage'); } };
+    try { await dispatch.advance(next.jobId); } finally { routing.provider = usual; }
+    assert.equal(asked, 20); assert.deepEqual(await holders(next.jobId), []);
+    await dispatch.advance(next.jobId);
+    assert.deepEqual(await holders(next.jobId), full.map(r => r.profileId).sort(), 'the nearest twenty first');
+    await dispatch.advance(next.jobId);
+    assert.equal((await holders(next.jobId)).length, 22, 'the others in the next look');
+  });
 });

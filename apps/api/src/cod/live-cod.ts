@@ -7,7 +7,7 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { riderSelf } from '../logistics/controls';
 import { branchScope, currentCustomer } from '../commerce/access';
-import { cancelLiveOrder, closeLiveOrder, dropStops, refuseVendorOrder } from '../commerce/orders';
+import { cancelLiveOrder, closeLiveOrder, dropStops, refuseVendorOrder, restorePickupStop } from '../commerce/orders';
 import { customerMayCancelPickup, noShowOpensAt, noShowReason, pickupView } from '../commerce/pickup';
 import { deliveryPhotos, orderPhotoFacts } from './order-photos';
 import { settleAfterCommit } from '../referrals/engine';
@@ -598,8 +598,10 @@ export class LiveCodService {
       if (input.approve && e.kind === 'MERCHANT_GOODS_PAYMENT' && e.orderId && e.vendorOrderId) {
         await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${e.orderId} FOR UPDATE`;
         const order = await tx.order.findUniqueOrThrow({ where: { id: e.orderId }, select: { status: true } });
-        if (['PICKING_UP', 'OUT_FOR_DELIVERY'].includes(order.status) && (await tx.vendorOrder.updateMany({ where: { id: e.vendorOrderId, status: 'PICKED_UP' }, data: { status: 'READY', version: { increment: 1 } } })).count)
+        if (['PICKING_UP', 'OUT_FOR_DELIVERY'].includes(order.status) && (await tx.vendorOrder.updateMany({ where: { id: e.vendorOrderId, status: 'PICKED_UP' }, data: { status: 'READY', version: { increment: 1 } } })).count) {
           await tx.order.update({ where: { id: e.orderId }, data: { status: 'PICKING_UP', version: { increment: 1 } } });
+          await restorePickupStop(tx, e.vendorOrderId);
+        }
       }
       // The shop owes this refund again and records it on the same return; the customer is asked about the new row.
       if (input.approve && e.kind === 'SHOP_CUSTOMER_REFUND' && e.orderId && e.vendorOrderId) await emitOrderNotice(tx, e.orderId, 'RETURN_UPDATED', `refund-reversed:${e.id}`, e.vendorOrderId);

@@ -16,7 +16,7 @@
 
 - **Pickup is one step.** `POST /api/live/rider/vendor-orders/:id/payment` writes the same `MERCHANT_GOODS_PAYMENT` row as before and moves the goods to `PICKED_UP` in one transaction. The goods must be `READY` and the amount exact.
 - **The shop confirms nothing.** It is told, and may say «فيه مشكلة»: the payment is marked disputed and a `PAYMENT` support request opens with the shop's words. The order is not stopped by it; staff decide.
-- **If staff undo that payment** (a reversal, two people), the goods go back to `READY` and the Rider can pay again.
+- **If staff undo that payment** (a reversal, two people), the goods go back to `READY`, the shop is the first stop on the Rider's route again, and the Rider can pay again.
 - **The customer's cancellation** after that tap goes to support, as after any pickup (FIN-01). Staff can still cancel; the refund and the return keep both their confirmations.
 - **A scheduled order** taken before its time is only accepted; its second tap is «جاهز للاستلام».
 - Older clients still work: each old status step is accepted, and the old handover call answers with the current state.

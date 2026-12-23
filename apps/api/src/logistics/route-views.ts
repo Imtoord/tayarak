@@ -64,15 +64,18 @@ export class RouteViews {
       const fingerprint = createHash('sha256').update(JSON.stringify({ id: route.id, version: route.version, rider: rider.operationVersion, policy: policy!.version, points, road: plan.road })).digest('hex');
       const now = Date.now();
       for (const [key, entry] of this.cache) if (entry.expires <= now) this.cache.delete(key);
-      if (!this.cache.has(fingerprint)) {
-        if (this.cache.size >= 100) throw new ServiceUnavailableException('Geometry request budget reached; retry later');
-        await this.budgets.hit(this.db, user.id);
-        const result = this.directions.directions(points, rider.vehicleType, plan.road.profile, plan.road.isMock);
-        this.cache.set(fingerprint, { expires: now + 10000, result });
-        void result.catch(() => this.cache.delete(fingerprint));
-      }
-      try { geometry = await this.cache.get(fingerprint)!.result; }
-      catch { geometryState = 'UNAVAILABLE'; }
+      // The budget protects the paid road line only. Past it, as when the provider fails, the stops still come without the
+      // line: the Rider must see the next step, whatever the map shows.
+      try {
+        if (!this.cache.has(fingerprint)) {
+          if (this.cache.size >= 100) throw new ServiceUnavailableException('Geometry request budget reached; retry later');
+          await this.budgets.hit(this.db, user.id);
+          const result = this.directions.directions(points, rider.vehicleType, plan.road.profile, plan.road.isMock);
+          this.cache.set(fingerprint, { expires: now + 10000, result });
+          void result.catch(() => this.cache.delete(fingerprint));
+        }
+        geometry = await this.cache.get(fingerprint)!.result;
+      } catch { geometryState = 'UNAVAILABLE'; }
     }
     // Recheck after slow provider/cache awaits. Grant revocation, cancellation,
     // assignment or consent changes must not release an obsolete private route.

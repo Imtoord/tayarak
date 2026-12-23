@@ -236,6 +236,13 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     assert.equal((await L.db.dispatchAssignment.findUniqueOrThrow({ where: { orderId: shop.id } })).active, true);
   });
 
+  it('asks the free Rider behind twenty nearer ones who cannot take the ride', async () => {
+    const full = []; for (let i = 0; i < 20; i++) full.push(await riderAt(27.0011, 31.0011));
+    await L.db.dispatchRoute.createMany({ data: full.map(r => ({ riderId: r.profileId, plan: {}, isFrozen: true })) });
+    const free = await riderAt(27.003, 31.003), { id } = await request();
+    assert.deepEqual((await L.db.rideOffer.findMany({ where: { rideId: id } })).map(o => o.riderId), [free.profileId]);
+  });
+
   it('gives the ride to exactly one of two Riders who accept together, and that Rider gets a real route', async () => {
     const first = await riderAt(27.003, 31.003), a = await riderAt(27.004, 31.004), b = await riderAt(27.005, 31.005);
     const { customer, id } = await request();
@@ -249,6 +256,11 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     const stored = await row(id);
     assert.equal(stored.stage, 'ASSIGNED'); assert.equal(stored.riderId, winner.profileId);
     assert.deepEqual((await L.db.rideOffer.findMany({ where: { rideId: id } })).map(o => o.state).sort(), ['ACCEPTED', 'REJECTED', 'REVOKED']);
+    // The first answer was lost and the Rider taps again: the ride is theirs, and nothing is written twice.
+    const won = winner === a ? offerA : offerB, tap = await L.api(winner, `/live/rides/offers/${won.id}/accept`, 'POST', {});
+    assert.deepEqual([tap.status, tap.body], [201, { rideId: id, stage: 'ASSIGNED' }], JSON.stringify(tap.body));
+    assert.equal(await L.db.rideEvent.count({ where: { rideId: id, action: 'RIDER_ACCEPTED' } }), 1);
+    assert.equal((await L.api(loser, `/live/rides/offers/${(winner === a ? offerB : offerA).id}/accept`, 'POST', {})).body.message, 'Another Rider already took this order');
     assert.equal((await home(loser)).offers.length, 0); assert.equal((await home(loser)).ride, null);
     assert.equal((await L.db.order.findUniqueOrThrow({ where: { id } })).status, 'PICKING_UP');
     // The customer now sees who is coming, where they are, when, and the code to read to them.

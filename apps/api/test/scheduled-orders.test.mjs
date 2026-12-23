@@ -305,4 +305,22 @@ describe('Scheduled orders', { concurrency: false }, () => {
     assert.equal(await stock(), 0);
     await L.db.product.update({ where: { id: product.id }, data: { stockQuantity: shelf } });
   });
+
+  it('takes from the shelf at dispatch start only what the order still holds', async () => {
+    const product = L.products[2], stock = async () => (await L.db.product.findUniqueOrThrow({ where: { id: product.id } })).stockQuantity, shelf = await stock();
+    on({ SCHEDULED_HOLD_STOCK: 'false' }); useLiveRoads();
+    try {
+      const { customer, cart } = await basket(1, 2), two = await L.ok(customer, `/cart/items/${product.id}`, 'PUT', { qty: 2, expectedVersion: cart.version });
+      const quote = await L.ok(customer, '/quotes', 'POST', { cartVersion: two.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
+      const o = await L.ok(customer, '/live/orders', 'POST', { cartVersion: two.version, quoteId: quote.id, scheduledFor: (await slots(customer)).slots.find(s => s.available).startsAt });
+      const v = await L.db.vendorOrder.findFirstOrThrow({ where: { orderId: o.id }, include: { items: true } });
+      await L.ok(customer, `/live/orders/${o.id}/items/${v.items[0].id}/removal`, 'POST', { expectedVersion: v.version, qty: 1 });
+      // One is left on the shelf, and one is left in the order.
+      await L.db.product.update({ where: { id: product.id }, data: { stockQuantity: 1 } });
+      await L.db.order.update({ where: { id: o.id }, data: { dispatchAt: new Date(Date.now() - 1000) } });
+      await tick();
+      const started = await L.db.order.findUniqueOrThrow({ where: { id: o.id } });
+      assert.deepEqual([started.scheduleIssue, started.stockReserved, await stock()], [null, true, 0]);
+    } finally { sandboxRoadsBack(); await L.db.product.update({ where: { id: product.id }, data: { stockQuantity: shelf } }); }
+  });
 });

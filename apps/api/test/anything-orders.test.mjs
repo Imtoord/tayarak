@@ -109,6 +109,11 @@ describe('Order anything', { concurrency: false }, () => {
     const [a, b] = await Promise.all([L.api(r, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: order.version }), L.api(other, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: order.version })]);
     assert.deepEqual([a.status, b.status].sort(), [201, 409]);
     const holder = a.status === 201 ? r : other, loser = holder === r ? other : r;
+    // The first answer was lost and the Rider taps again: the request is theirs, and nothing is written twice.
+    const again = await L.api(holder, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: order.version });
+    assert.equal(again.status, 201, JSON.stringify(again.body)); assert.deepEqual(again.body, (a.status === 201 ? a : b).body);
+    assert.equal(await L.db.anythingOrderEvent.count({ where: { anythingOrderId: order.id, kind: 'ACCEPTED' } }), 1);
+    assert.equal((await L.api(loser, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: order.version })).status, 409);
     assert.equal((await L.api(loser, `/anything/rider/orders/${order.id}/purchase`, 'POST', { receiptPiasters: 100, imageId: 'x' })).status, 404, 'only the holder works it');
     assert.equal((await L.ok(customer, `/anything/orders/${order.id}`)).rider.name, 'Synthetic', 'the customer sees a first name only');
 

@@ -10,6 +10,7 @@ import { RoadRouting, GraphHopperProvider } from '../dist/logistics/routing.js';
 import { DispatchService } from '../dist/logistics/dispatch.js';
 import { PrismaService } from '../dist/database/prisma.service.js';
 import { DirectionsRouting } from '../dist/logistics/directions.js';
+import { RouteViews } from '../dist/logistics/route-views.js';
 import { hashPassword, hashToken } from '../dist/identity/password.js';
 
 if (!process.env.TEST_DATABASE_URL || !new URL(process.env.TEST_DATABASE_URL).pathname.endsWith('_test')) throw new Error('Isolated test DB required');
@@ -262,7 +263,13 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     const directions=app.get(DirectionsRouting),original=directions.provider,flag=process.env.ROUTE_GEOMETRY_ENABLED;let calls=0;
     process.env.ROUTE_GEOMETRY_ENABLED='true';directions.provider={directions:async()=>{calls++;throw new Error('synthetic outage');}};
     try{for(let i=0;i<6;i++){await db.rider.update({where:{id:assigned.id},data:{operationVersion:{increment:1}}});const result=await api(assigned.user,'/rider/route');assert.equal(result.status,200);assert.equal(result.body.geometryState,'UNAVAILABLE');assert.equal(result.body.route.geometry,null);assert.equal(result.body.route.stops.length,2);}
-      await db.rider.update({where:{id:assigned.id},data:{operationVersion:{increment:1}}});assert.equal((await api(assigned.user,'/rider/route')).status,429);assert.equal(calls,6);
+      // Past the budget the provider is not asked, and the Rider still gets the stops: the budget protects the road line, not the trip.
+      const spent=async()=>{await db.rider.update({where:{id:assigned.id},data:{operationVersion:{increment:1}}});const result=await api(assigned.user,'/rider/route');assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(result.body.geometryState,'UNAVAILABLE');assert.equal(result.body.route.geometry,null);assert.deepEqual(result.body.route.stops.map(s=>s.kind),['PICKUP','DROPOFF']);assert.equal(calls,6);};
+      await spent();await spent();
+      // The same when this server already holds its hundred road lines.
+      await db.attemptCounter.deleteMany({where:{scope:'route:geometry'}});const {cache}=app.get(RouteViews),held=Array.from({length:100},(_,i)=>`held-${i}`);
+      for(const key of held)cache.set(key,{expires:Date.now()+60000,result:Promise.resolve(null)});
+      try{await spent();}finally{for(const key of held)cache.delete(key);}
     }finally{directions.provider=original;if(flag===undefined)delete process.env.ROUTE_GEOMETRY_ENABLED;else process.env.ROUTE_GEOMETRY_ENABLED=flag;}
   });
   it('does not expose past destinations through legacy rider self after assignments close',async()=>{

@@ -2,6 +2,10 @@
 
 Prices, delivery times and Rider offers use road distances and durations from a routing server. Nothing estimates a road: if the server cannot answer, quoting and dispatch refuse.
 
+## The promised time and the planned road
+
+`Order.deliveryBy` is the time the customer was promised. It is set once and is what the on-time figure counts. It never decides whether a Rider may have the order: dispatch plans the road within the longest trip the region allows (`maxDeliverySeconds`) counted from now, so a real order that is late can still be offered, accepted and delivered (practice orders keep the promise as their limit: their database rules compare the plan with it). A second order is refused for a Rider only when it would make an order late that arrives in time without it.
+
 ## Self-hosted OSRM (recommended; owner decision D2)
 
 **Why OSRM:**
@@ -29,7 +33,7 @@ Prices, delivery times and Rider offers use road distances and durations from a 
   - An approved vehicle is labelled with the graph it really used, for example `osrm-car-graph-for-motorcycle`, in quotes and route snapshots.
   - Listing a vehicle is an owner decision (D2), made after the real-trip check below has passed for it.
 - `OSRM_MATRIX_BLOCK`: 2–100, default 50.
-- `ROUTE_GEOMETRY_ENABLED=true` for map lines.
+- `ROUTE_GEOMETRY_ENABLED=true` for map lines. One person's screens ask the provider for at most 6 lines a minute. Past that, as when the provider fails, `/rider/route` still answers with every stop, `geometry: null` and `geometryState: "UNAVAILABLE"`.
 
 The API refuses to start with a malformed value.
 
