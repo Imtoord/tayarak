@@ -210,8 +210,6 @@ export default {
   'مفيش نشاط في الفترة دي': 'No activity in this period',
 
   // Shops and branches.
-  'خط العرض': 'Latitude',
-  'خط الطول': 'Longitude',
   'وقت التجهيز بالدقايق': 'Preparation time in minutes',
   'من قبول الطلب لحد ما يبقى جاهز': 'From accepting the order until it is ready',
   'اسم الفرع': 'Branch name',
@@ -228,7 +226,6 @@ export default {
   'البيانات دي متسجلة قبل كده، زي رقم الموبايل أو الاسم المختصر. راجعها.': 'This is already registered, such as the mobile number or the short name. Check it.',
   'الإيميل ده على حساب تاني.': 'This email is on another account.',
   'الدفعة دي متسجلة قبل كده بنفس الإيصال والمبلغ. لو دي دفعة تانية، اكتب رقم إيصالها هي.': 'This payment is already recorded with the same receipt and amount. If this is another payment, enter its own receipt number.',
-  'مكان الفرع بره حدود المنطقة. راجع خط العرض وخط الطول.': 'The branch is outside the region boundary. Check the latitude and longitude.',
   'الكود ده مستخدم في المنطقة. اختار كود تاني.': 'This code is already used in the region. Choose another code.',
   'المحل اتضاف. ضيف منتجاته من صفحة المنتجات.': 'Shop added. Add its products from the products page.',
   'اسم المحل': 'Shop name',
@@ -336,9 +333,6 @@ export default {
   'مقفولة': 'Closed',
   'حدود المنطقة': 'Region boundary',
   'المناطق': 'Regions',
-  'كل نقطة لازم تكون [خط الطول، خط العرض] وأرقام بس.': 'Every point must be [longitude, latitude] and numbers only.',
-  'خط الطول لازم يبقى بين -180 و180.': 'Longitude must be between -180 and 180.',
-  'خط العرض لازم يبقى بين -90 و90.': 'Latitude must be between -90 and 90.',
   'الحلقة لازم تكون قايمة نقط.': 'A ring must be a list of points.',
   'الحلقة محتاجة 4 نقط على الأقل.': 'A ring needs at least 4 points.',
   'الحدود فيها نقط كتير. الحد الأقصى {max} نقطة.': 'The boundary has too many points. The maximum is {max} points.',

@@ -12,6 +12,7 @@ import { Badge, Icon } from '../../ui';
 import { useRecovery } from '../../use-recovery';
 import type { WebSession } from '../../web-session.mjs';
 import MerchantSummary from '../summary';
+import ShopPlace from '../shop-place';
 import Today from '../today';
 
 /** The shop as customers see it (design v5): its pictures, its branches, its food types and its alerts. */
@@ -31,7 +32,7 @@ function Shop({ session, expired }: { session: WebSession; expired: () => void }
         <section className="panel" aria-label={t('صور {name}', { name: vendor.name })}><h2>{vendor.name}</h2><p className="small-note">{t('الصور بتتراجع من الإدارة قبل ما تظهر للعملاء.')}</p>
           <div className="shop-pictures">{(['logo', 'cover'] as const).map(kind => <ShopPicture key={kind} session={session} vendor={vendor} kind={kind} state={vendor.pictures?.[kind]} staff={false} desk={desk} reload={load} />)}</div></section>
         <section className="panel" aria-labelledby={`branches-${vendor.id}`}><h2 id={`branches-${vendor.id}`}>{t('بيانات الفرع')}</h2>
-          <ul className="branch-list">{vendor.branches.map(branch => <li key={branch.id}><div><strong>{branch.label}</strong><span><Icon name="map" /> {branch.addressText}</span><span>{branch.readyInSeconds === null ? t('لسه مفيش وقت تجهيز') : t('بيجهز في {minutes} دقيقة', { minutes: Math.ceil(branch.readyInSeconds / 60) })}</span></div><Badge tone={branch.isActive ? 'success' : 'neutral'}>{branch.isActive ? t('فاتح') : t('مقفول')}</Badge></li>)}</ul>
+          <ul className="branch-list">{vendor.branches.map(branch => <li key={branch.id}><div><strong>{branch.label}</strong><span><Icon name="map" /> {branch.addressText}</span><span>{branch.readyInSeconds === null ? t('لسه مفيش وقت تجهيز') : t('بيجهز في {minutes} دقيقة', { minutes: Math.ceil(branch.readyInSeconds / 60) })}</span></div><Badge tone={branch.isActive ? 'success' : 'neutral'}>{branch.isActive ? t('فاتح') : t('مقفول')}</Badge><ShopPlace session={session} branch={branch} desk={desk} reload={load} /></li>)}</ul>
           <p className="small-note">{t('الاسم والعنوان بتغيّرهم الإدارة. كلّمها من «المساعدة».')} <Link href="/merchant/hours">{t('مواعيد الشغل ووقت التجهيز')}</Link></p></section></div>
       <div className="screen-part">
         {vendor.category !== 'PHARMACY' && <CuisinePicker session={session} expired={expired} vendorId={vendor.id} saved={vendor.cuisines} reload={load} />}</div>
