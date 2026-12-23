@@ -25,6 +25,7 @@ export const vehicleKinds: Record<string, string>;
 export const vendorCategories: Record<string, string>;
 export const riderStates: Record<string, { label: string; tone: Tone }>;
 export const orderStates: Record<string, { label: string; tone: Tone }>;
+export function foundOrder(row: { id: string; kind?: string; status: string }): { kind: string; href: string; state: { label: string; tone: Tone } };
 export const paymentLabels: Record<string, string>;
 export const policyFields: PolicyField[];
 export function parseProducts(rows: unknown): Product[];

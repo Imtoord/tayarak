@@ -166,6 +166,8 @@ export default {
   'مندوب': 'Rider',
 
   // Search
+  'طرد': 'Parcel',
+  'مشوار': 'Ride',
   'طلب أو حساب أو محل في منطقتك.': 'An order, account or shop in your region.',
   'رقم الطلب (6 حروف) أو الموبايل أو الاسم': 'Order number (6 characters), mobile number or name',
   'مالقيناش حاجة في المنطقة دي': 'Nothing found in this region',

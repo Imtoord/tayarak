@@ -16,6 +16,8 @@ export function phone(value: unknown): string {
   if (!/^\+[1-9]\d{7,14}$/.test(result)) throw new BadRequestException('Use E.164 phone format');
   return result;
 }
+/** Arabic (٠١٢) and Persian (۰۱۲) digits as the 0-9 that phones and order numbers are stored in. */
+export const latinDigits = (value: string) => value.replace(/[٠-٩۰-۹]/g, d => String(d.charCodeAt(0) & 0xf));
 /** A password typed to sign in or to prove ownership: 8–128 characters (the shortest a customer may choose, D10). */
 export function password(value: unknown): string {
   if (typeof value !== 'string' || value.length < 8 || value.length > 128) throw new BadRequestException('Password must contain 8–128 characters');

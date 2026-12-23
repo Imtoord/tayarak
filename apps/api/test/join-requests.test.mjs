@@ -11,7 +11,7 @@ describe('Join requests', { concurrency: false }, () => {
   const send = body => fetch(`${base}/api/join`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
   it('reads phones the way people write them', () => {
-    assert.equal(joinPhone('01012345678'), '+201012345678'); assert.equal(joinPhone('٠١٠١٢٣٤٥٦٧٨'), '+201012345678'); assert.equal(joinPhone('+44 7700 900123'), '+447700900123');
+    assert.equal(joinPhone('01012345678'), '+201012345678'); assert.equal(joinPhone('٠١٠١٢٣٤٥٦٧٨'), '+201012345678'); assert.equal(joinPhone('۰۱۰۱۲۳۴۵۶۷۸'), '+201012345678', 'Persian digits too'); assert.equal(joinPhone('+44 7700 900123'), '+447700900123');
     assert.throws(() => joinPhone('12345'));
   });
 

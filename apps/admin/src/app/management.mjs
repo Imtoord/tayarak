@@ -58,6 +58,12 @@ export function parseOrders(page) {
   return { items: list(page.items, row => { id(row.id); known(row.status, orderStates); count(row.vendorOrderCount); count(row.productsTotalPiasters); return row; }), nextCursor: page.pageInfo.nextCursor ?? null };
 }
 
+/** One order in the search results: what it is, its state in words, and the page that shows its kind. A parcel and a ride have no /orders panel. */
+export function foundOrder(row) {
+  const at = { PARCEL: { kind: 'طرد', href: '/parcels' }, RIDE: { kind: 'مشوار', href: '/rides' } }[row.kind] ?? { kind: 'طلب', href: `/orders?id=${encodeURIComponent(row.id)}` };
+  return { ...at, state: orderStates[row.status] ?? { label: 'الحالة محتاجة تحديث', tone: 'neutral' } };
+}
+
 /** What each audited action means to the person reading the log. */
 export const activityLabels = { VENDOR_CREATED: 'ضاف محل', BRANCH_CREATED: 'ضاف فرع', BRANCH_UPDATED: 'عدّل فرع', BRANCH_OPENED: 'فتح فرع', BRANCH_CLOSED: 'قفل فرع', PRODUCT_CREATED: 'ضاف منتج', PRODUCT_UPDATED: 'عدّل منتج', PRODUCT_IMAGE_UPLOADED: 'ضاف صورة لمنتج', PRODUCT_IMAGE_APPROVED: 'وافق على صورة منتج', PRODUCT_IMAGE_REJECTED: 'رفض صورة منتج', PRODUCT_IMAGE_REMOVED: 'شال صورة منتج', VEHICLE_POLICY_SET: 'غيّر حدود التشغيل', TARIFF_VERSION_CREATED: 'حط سعر جديد', RIDER_SETTINGS_SET: 'عدّل ملف مندوب', RIDER_STOPPED: 'وقف مندوب', ACCOUNT_CREATED: 'عمل حساب', ACCOUNT_UPDATED: 'عدّل حساب', ACCOUNT_DISABLED: 'قفل حساب', ACCOUNT_ENABLED: 'فتح حساب', ACCOUNT_SETUP_CODE_ISSUED: 'عمل كود تفعيل', ACCOUNT_MFA_RESET: 'لغى الخطوة التانية لحساب', SANDBOX_RETURN_POLICY_SET: 'غيّر سياسة المرتجعات', REGION_SERVICE_SET: 'قفل أو فتح خدمة في المنطقة',
   // The service lists these too (api management/overview.ts actions); without them one such row failed the whole log.

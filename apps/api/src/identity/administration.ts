@@ -3,7 +3,7 @@ import { Prisma, UserRole } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { Mutations } from '../management/mutations';
-import { boolean, integer, object, phone, text } from '../validation';
+import { boolean, integer, latinDigits, object, phone, text } from '../validation';
 import { AccountModule, AccountService } from './accounts';
 import { AuthRequest, IdentityService, isAdmin, Principal } from './identity';
 import { hashPassword } from './password';
@@ -52,7 +52,7 @@ export class AccountAdministration {
     if (!regionId && own) throw new BadRequestException('Choose a region');
     if (regionId && own && !own.has(regionId)) throw new NotFoundException();
     const inRegion: Prisma.UserWhereInput = regionId ? { OR: [{ regions: { some: { regionId } } }, { branches: { some: { branch: { regionId } } } }, { role: 'CUSTOMER', orders: { some: { regionId } } }] } : {};
-    const number = search?.replace(/[\s-]/g, '');
+    const number = search && latinDigits(search).replace(/[\s-]/g, '');
     const found: Prisma.UserWhereInput = !search ? {} : /^\+?\d{8,15}$/.test(number!) ? { phone: number!.startsWith('+') ? number : number!.startsWith('0') ? '+2' + number : '+' + number } : { displayName: { contains: search, mode: 'insensitive' } };
     const rows = await this.db.user.findMany({ where: { AND: [inRegion, found, role ? { role } : {}, after ? { id: { gt: after } } : {}] }, select, orderBy: { id: 'asc' }, take: pageSize + 1 });
     return { items: rows.slice(0, pageSize).map(row => this.view(user, own, row)), nextAfter: rows.length > pageSize ? rows[pageSize - 1].id : null, creatableRoles: managedBy[user.role]!.filter(value => value !== 'CUSTOMER') };
