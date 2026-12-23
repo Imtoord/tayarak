@@ -24,8 +24,8 @@ function BannerFields({ banner, shops }: { banner?: Banner; shops: Vendor[] }) {
     <label>{t('الكلمة الحمرا تحته (اختياري، لحد 24 حرف)')}<input name="badge" maxLength={24} autoComplete="off" defaultValue={banner?.badge ?? ''} /></label>
     <label>{t('بيفتح محل (اختياري)')}<Select name="branchId" defaultValue={banner?.branchId ?? ''}><option value="">{t('مش بيفتح محل')}</option>{shops.flatMap(vendor => vendor.branches.map(branch => <option key={branch.id} value={branch.id}>{vendor.name} – {branch.label}</option>))}</Select></label>
     <label>{t('الترتيب (الأصغر الأول)')}<input name="sortOrder" type="number" min={0} max={99} defaultValue={banner?.sortOrder ?? 0} inputMode="numeric" /></label>
-    <label>{t('يبدأ (اختياري)')}<input name="startsAt" type="datetime-local" defaultValue={localValue(banner?.startsAt ?? null)} /></label>
-    <label>{t('ينتهي (اختياري)')}<input name="endsAt" type="datetime-local" defaultValue={localValue(banner?.endsAt ?? null)} /></label>
+    <label>{t('يبدأ (اختياري، بتوقيت القاهرة)')}<input name="startsAt" type="datetime-local" defaultValue={localValue(banner?.startsAt ?? null)} /></label>
+    <label>{t('ينتهي (اختياري، بتوقيت القاهرة)')}<input name="endsAt" type="datetime-local" defaultValue={localValue(banner?.endsAt ?? null)} /></label>
   </>;
 }
 

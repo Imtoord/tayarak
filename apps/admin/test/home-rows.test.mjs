@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { categoryBody, featureBody, parseCategories, parseFeatured, sectionList } from '../src/app/home-rows.mjs';
 
+// The end typed in the form is Cairo's wherever the computer is.
+process.env.TZ = 'America/New_York';
+
 const arabic = error => error.status === 400 && /[؀-ۿ]/.test(error.message);
 
 test('reads shop sections typed one per line or with commas, without empties or repeats', () => {
@@ -19,7 +22,7 @@ test('checks a category the way the service does, in Egyptian Arabic', () => {
 test('features a shop with an order and an end that has not passed', () => {
   const now = new Date('2030-01-01T00:00:00Z');
   assert.deepEqual(featureBody({ branchId: 'b1', sortOrder: '3', endsAt: '' }, now), { branchId: 'b1', sortOrder: 3 });
-  assert.equal(featureBody({ branchId: 'b1', endsAt: '2030-02-01T10:00' }, now).endsAt, new Date('2030-02-01T10:00').toISOString());
+  assert.equal(featureBody({ branchId: 'b1', endsAt: '2030-02-01T10:00' }, now).endsAt, '2030-02-01T08:00:00.000Z', '10:00 in Cairo');
   for (const values of [{}, { branchId: 'b1', endsAt: '2029-12-01T00:00' }, { branchId: 'b1', sortOrder: '-1' }, { branchId: 'b1', endsAt: 'soon' }]) assert.throws(() => featureBody(values, now), arabic);
   assert.throws(() => featureBody({ branchId: '../x' }, now), error => error.status === 502);
 });

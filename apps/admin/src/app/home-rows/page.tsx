@@ -85,7 +85,7 @@ function HomeRows({ session, expired, region }: { session: WebSession; expired: 
       }}>
         <label>{t('المحل')}<Select name="branchId" required defaultValue=""><option value="" disabled>{t('اختار محل')}</option>{shops.filter(vendor => vendor.isActive).flatMap(vendor => vendor.branches.filter(branch => branch.isActive && !featuredIds.has(branch.id)).map(branch => <option key={branch.id} value={branch.id}>{vendor.name} – {branch.label}</option>))}</Select></label>
         <label>{t('الترتيب (الأصغر الأول)')}<input name="sortOrder" type="number" min={0} max={99} defaultValue={0} inputMode="numeric" /></label>
-        <label>{t('ينتهي (اختياري)')}<input name="endsAt" type="datetime-local" /></label>
+        <label>{t('ينتهي (اختياري، بتوقيت القاهرة)')}<input name="endsAt" type="datetime-local" /></label>
         {problem && <p role="alert" className="portal-error">{t(problem)}</p>}
         <div className="button-row"><button className="primary" disabled={locked}>{t('حفظ')}</button><button type="button" onClick={() => setOpen('')}>{t('رجوع')}</button></div>
       </form>}

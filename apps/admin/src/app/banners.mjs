@@ -1,3 +1,4 @@
+import { cairoInstant, cairoLocal } from './promotions.mjs';
 import { ApiError } from './web-session.mjs';
 
 const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
@@ -13,12 +14,10 @@ export const parseBanners = rows => Array.isArray(rows) ? rows.map(row => {
   return { ...row, caption: row.caption ?? null, badge: row.badge ?? null };
 }) : bad();
 
-/** A local date and time from the form (datetime-local) as an ISO moment, or nothing when the field is empty. */
+/** A date and time from the form (datetime-local, Cairo time wherever the computer is) as an ISO moment, or nothing when the field is empty. */
 export function moment(value) {
   if (value === undefined || value === null || String(value).trim() === '') return undefined;
-  const at = new Date(String(value));
-  if (Number.isNaN(at.getTime())) throw new ApiError(400, 'التاريخ مش مفهوم.');
-  return at.toISOString();
+  try { return cairoInstant(value); } catch { throw new ApiError(400, 'التاريخ مش مفهوم.'); }
 }
 
 /**
@@ -49,12 +48,8 @@ export function bannerEdit(values) {
   return { title: d.title, caption: d.caption || null, badge: d.badge || null, branchId: d.branchId || null, sortOrder: d.sortOrder, startsAt: d.startsAt ?? null, endsAt: d.endsAt ?? null };
 }
 
-/** For the edit form: an ISO moment as the local value a datetime-local field shows. */
-export function localValue(iso) {
-  if (!iso) return '';
-  const at = new Date(iso), two = n => String(n).padStart(2, '0');
-  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
-}
+/** For the edit form: an ISO moment as the Cairo time a datetime-local field shows. */
+export const localValue = iso => iso ? cairoLocal(iso) : '';
 
 export function bannerQuery(values) {
   const d = details(values);
