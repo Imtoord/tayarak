@@ -81,6 +81,57 @@ void main() {
   });
 
   testWidgets(
+    'outside the demo an address is saved only at a point the customer chose',
+    (t) async {
+      final sent = <(String, Json)>[];
+      final api = await apiFor((r) async {
+        if (r.method == 'GET') return reply({'items': <Json>[]});
+        sent.add((r.method, jsonDecode(r.body) as Json));
+        return reply({'id': 'a1', 'version': 3}, 201);
+      }, preview: false);
+      await show(t, AddressForm(api: api, samplePoints: false));
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.textContaining('تجريبية'), findsNothing);
+      await t.enterText(find.byType(TextFormField).first, 'البيت');
+      await t.enterText(find.byType(TextFormField).last, 'شارع الجمهورية');
+      await t.tap(find.text('حفظ العنوان'));
+      await t.pumpAndSettle();
+      expect(sent, isEmpty);
+      expect(
+        find.text('حدد المكان على الخريطة أو بموقعك الأول.'),
+        findsOneWidget,
+      );
+
+      // A saved address keeps its own point, even one the demo also uses.
+      final point = SyntheticQuoteDestination.second;
+      await t.pumpWidget(const SizedBox());
+      await show(
+        t,
+        AddressForm(
+          api: api,
+          samplePoints: false,
+          current: CustomerAddress.fromJson({
+            ...address('a1', 'البيت'),
+            'latitude': point.latitude,
+            'longitude': point.longitude,
+          }),
+        ),
+      );
+      await t.enterText(find.byType(TextFormField).last, 'شارع الجيش');
+      await t.tap(find.text('حفظ العنوان'));
+      await t.pumpAndSettle();
+      expect(sent.single.$1, 'PATCH');
+      expect(sent.single.$2['details'], 'شارع الجيش');
+      expect(
+        (sent.single.$2['latitude'], sent.single.$2['longitude']),
+        (point.latitude, point.longitude),
+      );
+      await t.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
+
+  testWidgets(
     'checkout uses the chosen address and asks again after a change',
     (t) async {
       Json? sent;

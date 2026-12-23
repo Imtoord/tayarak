@@ -187,7 +187,10 @@ const customerEnglish = <String, String>{
   'تعديل {address}': "Edit {address}",
   'مسح {address}': "Delete {address}",
   'شغّل الـ GPS من إعدادات الموبايل.': "Turn on GPS in your phone settings.",
-  'من غير إذن الموقع، حط الدبوس على الخريطة أو اكتب علامة مميزة.': "Without location permission, place the pin on the map or write a landmark.",
+  'من غير إذن الموقع، حط الدبوس على الخريطة.':
+      "Without location permission, place the pin on the map.",
+  'حدد المكان على الخريطة أو بموقعك الأول.':
+      "First choose the place, on the map or with your location.",
   'الموقع ده مش حقيقي.': "This location is not real.",
   'الخانة دي مطلوبة': "This field is required",
   'عنوان جديد': "New address",
