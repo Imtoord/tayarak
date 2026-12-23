@@ -25,7 +25,7 @@ The FCM sender signs its own OAuth token (RS256) from the key file and calls `ht
 
 - After every sign-in, sign-up or restored session it asks Android for the notification permission (once, on Android 13 and later), reads this phone's FCM token and sends it to `POST /api/devices`. A new token is sent again when FCM changes it.
 - At sign-out, while the session still works, it sends `DELETE /api/devices`. A failure there never blocks signing out.
-- Tapping a push opens what it is about over the app's notices list: the conversation, the order, the return or the route.
+- Tapping a push opens what it is about over the app's notices list: the conversation, the order, the order-anything request, the return or the route.
 - **Shops** work in the portal. See «Browser push» below.
 - While the app is in front Firebase shows nothing, so the app shows the same notice itself, except for the conversation already on the screen.
 - When notices are blocked in the phone's settings, the notices list says so and opens those settings. The phone registers either way.

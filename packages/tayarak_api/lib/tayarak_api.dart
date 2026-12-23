@@ -1706,8 +1706,13 @@ class TayarakApi {
   Future<Json> myChats({String? orderId}) async =>
       jsonObject(await _request('GET', 'chats', query: {'orderId': ?orderId}));
 
+  /// `anything=1` adds the «اطلب أي حاجة» notices, which name a request instead of an order.
   Future<Json> notifications({String? before}) async => jsonObject(
-    await _request('GET', 'notifications', query: {'before': ?before}),
+    await _request(
+      'GET',
+      'notifications',
+      query: {'before': ?before, 'anything': '1'},
+    ),
   );
   Future<void> readNotification(String id) async {
     await _request('POST', 'notifications/${Uri.encodeComponent(id)}/read');

@@ -163,6 +163,13 @@ void main() {
       'noticeId': 'n2',
     })!;
     expect((request.isChat, request.channel), (true, anythingChatChannel));
+    expect((request.isAnything, chat.isAnything), (false, false));
+    final budget = PushTarget.from({
+      'kind': 'ANYTHING_BUDGET_REQUEST',
+      'anythingOrderId': 'a1',
+      'noticeId': 'n3',
+    })!;
+    expect((budget.isChat, budget.isAnything, budget.id), (false, true, 'a1'));
     // An older service sends no channel: the list opens, not a wrong conversation.
     expect(
       PushTarget.from({'kind': 'CHAT_MESSAGE', 'orderId': 'o1'})!.isChat,
@@ -206,6 +213,39 @@ void main() {
       expect(PushNotices.showsInFront(target), isTrue);
     },
   );
+
+  testWidgets('a tapped push about a request opens it and reads its notice', (
+    tester,
+  ) async {
+    final service = _Service();
+    final api = _api(service);
+    await tester.runAsync(
+      () => api.login(
+        '+201000000000',
+        'long password!!',
+        requiredRole: 'CUSTOMER',
+      ),
+    );
+    final opened = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NotificationsScreen(
+          api: api,
+          first: const PushTarget(
+            kind: 'ANYTHING_BUDGET_REQUEST',
+            id: 'a1',
+            channel: anythingChatChannel,
+            noticeId: 'n3',
+          ),
+          onAnything: (context, id) async => opened.add(id),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(opened, ['a1']);
+    expect(service.calls, contains('POST notifications/n3/read'));
+    await tester.pumpWidget(const SizedBox());
+  });
 
   test(
     'without the Firebase build settings push stays off and adds no hooks',
