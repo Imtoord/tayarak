@@ -74,6 +74,7 @@ not_in_production = {
     'PROTOMAPS_TEST_ORIGIN': 'test only',
     'FCM_TEST_ORIGIN': 'test only',
     'WEB_PUSH_TEST_ORIGIN': 'test only',
+    'GOOGLE_TEST_KEYS_URL': 'test only',
     'GRAPHHOPPER_API_KEY': 'D2 alternative; the deployed provider is self-hosted OSRM (deploy/routing)',
     'GRAPHHOPPER_MATRIX_BLOCK': 'as above', 'GRAPHHOPPER_ROUTE_BLOCK': 'as above', 'GRAPHHOPPER_VERIFIED_PROFILES': 'as above',
 }

@@ -84,10 +84,21 @@ void main() {
       '010 1234-5678',
       '+20 10 1234 5678',
       '00201012345678',
+      // The 0 left in after the country code: it was stored as typed and never matched 010… again.
+      '+20 010 1234 5678',
+      '002001012345678',
+      '201012345678',
     ]) {
-      expect(phoneNumber(value), '+201012345678');
+      expect(phoneNumber(value), '+201012345678', reason: value);
     }
-    for (final value in ['', '0101234567', 'abc', '+0123456789']) {
+    expect(phoneNumber('+44 7700 900123'), '+447700900123');
+    for (final value in [
+      '',
+      '0101234567',
+      '1012345678',
+      'abc',
+      '+0123456789',
+    ]) {
       expect(phoneNumber(value), isNull);
     }
   });

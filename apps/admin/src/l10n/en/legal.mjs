@@ -7,6 +7,8 @@ export default {
   "للتواصل بشأن بياناتك: {emails} أو «الدعم» داخل التطبيق.": "Contact about your data: {emails} or \"Support\" in the app.",
   "البيانات التي نجمعها من كل المستخدمين": "What we collect from everyone",
   "البريد الإلكتروني لمن ينشئ حسابه بنفسه من التطبيق، لإرسال أكواد التأكيد واسترجاع كلمة المرور.": "The email address of anyone who makes their own account in the app, for confirmation codes and password recovery.",
+  "من يدخل بحساب Google: الاسم والبريد ورقم تعريف حسابه عند Google، لفتح حسابه في طيارك فقط. لا نرى كلمة مرور Google.": "Anyone who signs in with Google: the name, email and their account ID at Google, only to open their Tayarak account. We never see the Google password.",
+  "الدخول بحساب Google يتم عن طريق Google، وتعرف منه أنك دخلت على طيارك، ولا نرسل لها طلباتك أو رقمك أو موقعك.": "Signing in with Google goes through Google, which learns that you signed in to Tayarak. We do not send it your orders, number or location.",
   "الاسم ورقم الموبايل وكلمة المرور. كلمة المرور محفوظة بطريقة لا يمكن استرجاعها.": "Name, mobile number and password. The password is stored so that it cannot be recovered.",
   "سجل للإجراءات المهمة: من قام بها ومتى، وجزء من عنوان الشبكة فقط، واسم المتصفح أو التطبيق.": "A log of important actions: who did them and when, part of the network address only, and the browser or app name.",
   "رمز إشعارات الجهاز لو سمحت بالإشعارات.": "The device notification token, if you allow notifications.",

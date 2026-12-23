@@ -11,7 +11,7 @@ Status: **built, off until a mailbox is set** (`EMAIL_PROVIDER`). Asked for by t
    - **Accept:** the Rider becomes `ACTIVE` with the region's limits for that vehicle (change them on the Riders page), and gets an email.
    - **Decline:** the account closes, its sessions end, the phone and email are free again, and the person gets an email.
 
-A forgotten password in the Rider app goes by email too, and ends every session. A Rider whose account staff made has no email on it: staff give them a setup code as before. Customers have their own page: CUSTOMER_SIGN_UP.md.
+A forgotten password in the Rider app goes by email too, and ends every session. The app is then signed in with the new password. The Google button is another way in: GOOGLE_SIGN_IN.md. A Rider whose account staff made has no email on it: staff give them a setup code as before. Customers have their own page: CUSTOMER_SIGN_UP.md.
 
 ## Why staff must accept
 

@@ -17,6 +17,12 @@ describe('Administrator search', { concurrency: false }, () => {
     await L.db.user.update({ where: { id: o.customer.id }, data: { phone } });
     const byPhone = (await find(phone)).body;
     assert.ok(byPhone.orders.some(x => x.id === o.id)); assert.ok(byPhone.accounts.some(a => a.id === o.customer.id));
+    // However the caller's number is written down: the extra 0 after +20, 00 for +, Arabic digits.
+    const local = '0' + phone.slice(3), arabic = [...local].map(d => String.fromCharCode(0x660 + Number(d))).join('');
+    for (const typed of [local, `+20 ${local}`, `0020 ${phone.slice(3)}`, arabic]) {
+      const row = (await find(typed)).body; assert.ok(row.orders.some(x => x.id === o.id), typed); assert.ok(row.accounts.some(a => a.id === o.customer.id), typed);
+      const listed = await L.api(L.admin, `/admin/users?regionId=${L.region.id}&search=${encodeURIComponent(typed)}`); assert.deepEqual(listed.body.items.map(a => a.id), [o.customer.id], typed);
+    }
     assert.ok((await find('synthetic vendor')).body.shops.length >= 2);
     assert.ok((await find('Synthetic ADMIN')).body.accounts.some(a => a.id === L.admin.id));
     const other = await L.db.region.create({ data: { slug: 'search-other-' + Date.now(), name: 'Synthetic other' } });

@@ -5,7 +5,7 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { endedOrderStatuses, isLiveRegion } from '../cod/live-config';
 import { deliveryPhotos, orderPhotoFacts } from '../cod/order-photos';
 import { Mutations } from '../management/mutations';
-import { boolean, integer, object, text } from '../validation';
+import { boolean, integer, object, searchedPhone, text } from '../validation';
 import { requestOrigin } from '../request-context';
 
 type Db = Prisma.TransactionClient;
@@ -134,8 +134,9 @@ export class SupportService {
   async findOrders(user: Principal, query: unknown) {
     this.gate();
     const input = object(query, ['regionId', 'search']), regionId = await this.deskRegion(this.db, user, input.regionId), search = text(input.search, 'search', 40).replace(/[\s#-]/g, '');
+    const phone = searchedPhone(search, 10);
     let where: Prisma.OrderWhereInput;
-    if (/^\+?\d{10,15}$/.test(search)) where = { customer: { phone: search.startsWith('+') ? search : search.startsWith('0') ? `+2${search}` : `+${search}` } };
+    if (phone) where = { customer: { phone } };
     else if (/^[A-Za-z0-9]{6}$/.test(search)) where = { id: { in: (await this.db.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE upper(right(id,6))=${search.toUpperCase()} AND "regionId"=${regionId} LIMIT 20`).map(row => row.id) } };
     else throw new BadRequestException('Use the 6-character order number or the full phone');
     await this.db.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'SUPPORT_ORDER_SEARCHED', entityKind: 'Region', entityId: regionId } });

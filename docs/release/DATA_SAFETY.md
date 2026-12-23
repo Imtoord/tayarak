@@ -11,7 +11,7 @@ Play's terms used below: **collected** = sent off the device to us; **shared** =
 | Does the app collect or share any required user data types? | **Yes** | |
 | Is all user data encrypted in transit? | **Yes** | Release builds refuse a non-HTTPS `API_BASE_URL` (ANDROID_RELEASE.md); Caddy serves TLS. FCM uses HTTPS |
 | Do you provide a way for users to request that their data be deleted? | **Yes** | In the app: «حسابي» ← «امسح حسابي»; on the web: `[portal]/delete-account` (phone + password). Orders and cash records are kept under a pseudonymous ID (PRIVACY.md, ACCOUNTS.md F5e) **⚖** |
-| Account creation methods | Phone number and password, after a code sent to the person's email (staff may still make one during the pilot, D5) | Play also asks for the deletion URL |
+| Account creation methods | Phone number and password, after a code sent to the person's email; or a Google account (OAuth), once it is turned on (production/GOOGLE_SIGN_IN.md). Staff may still make one during the pilot (D5) | Play also asks for the deletion URL |
 | Independent security review (MASA) | No | Optional badge |
 | Families policy | Not applicable (18+) | |
 
@@ -23,9 +23,9 @@ Play's terms used below: **collected** = sent off the device to us; **shared** =
 | **Location → Approximate** | Yes | No | Yes | App functionality; Fraud prevention, security | Same as above (coarse permission is declared). The audit log keeps the network prefix (IPv4 /24, IPv6 /48) **⚖** whether an IP prefix must be declared here |
 | **Personal info → Name** | Yes | No | No | App functionality; Account management | `User.name`; for parcels also the recipient's name (another person's data) |
 | **Personal info → Phone number** | Yes | No | No | App functionality; Account management; Fraud prevention, security | Sign-in name; parcel recipient's phone; per-phone attempt limits (#198) |
-| **Personal info → Email address** | Yes | No | Yes (accounts made by staff have none) | Account management | `User.email`: codes for sign-up and password recovery; removed with the account. Sent through the mail provider |
+| **Personal info → Email address** | Yes | No | Yes (accounts made by staff have none) | Account management | `User.email`: codes for sign-up and password recovery, or the address of the Google account; removed with the account. Sent through the mail provider |
 | **Personal info → Address** | Yes | No | No (needed to order) | App functionality | Saved addresses and the order destination |
-| **Personal info → User IDs** | Yes | No | No | App functionality; Account management | Account ID |
+| **Personal info → User IDs** | Yes | No | No | App functionality; Account management | Account ID; the Google account ID of a person who signs in with Google |
 | **Financial info → Purchase history** | Yes | No | No | App functionality; Account management | Orders, amounts, returns, "order anything" receipts. No card or payment data: there is no in-app payment |
 | **Financial info → User payment info** | **No** | | | | Cash on delivery only |
 | **Messages → Other in-app messages** | Yes | No | Yes | App functionality; Fraud prevention, security | Order chat and support requests. Staff of the region may read an order's chat (audited) **⚖**. Pharmacy chat without an order (PHARMACY_CHAT.md): read by that pharmacy's staff only, a reported message by regional support; deleted 30 days after it was sent |
@@ -46,7 +46,7 @@ Play's terms used below: **collected** = sent off the device to us; **shared** =
 | **Location → Approximate** | Yes | No | No | App functionality; Fraud prevention, security | As above; audit network prefix **⚖** |
 | **Personal info → Name** | Yes | No | No | App functionality; Account management | |
 | **Personal info → Phone number** | Yes | No | No | App functionality; Account management; Fraud prevention, security | |
-| **Personal info → Email address** | Yes | No | Yes (accounts made by staff have none) | Account management | `User.email`: codes for sign-up and password recovery; removed with the account. Sent through the mail provider |
+| **Personal info → Email address** | Yes | No | Yes (accounts made by staff have none) | Account management | `User.email`: codes for sign-up and password recovery, or the address of the Google account; removed with the account. Sent through the mail provider |
 | **Personal info → User IDs** | Yes | No | No | App functionality; Account management | |
 | **Personal info → Other info** | Yes | No | No | App functionality | Vehicle type, account status |
 | **Financial info → Other financial info** | Yes | No | No | App functionality; Account management | Cash ledger: shop payments, refunds, collections, commission owed and paid, statements |
@@ -63,6 +63,7 @@ Play's terms used below: **collected** = sent off the device to us; **shared** =
 | Recipient | What it gets | Why it is not "sharing" under Play's definitions |
 |---|---|---|
 | Hosting provider (AWS, eu-north-1 for staging; production is D1) | Everything, stored on our servers | Service provider processing for us |
+| Google sign-in (once turned on) | That the person signed in to Tayarak | The person chooses it; Google sends us their name, email and Google account ID (`User.googleSub`), and we send Google nothing about them |
 | Google Firebase Cloud Messaging | Push token, notice title, order ID, notice kind | Service provider; no chat text, amount, address or position (PUSH.md) |
 | Cloudflare R2 (if `MEDIA_STORAGE=r2`) | Approved public product pictures only | Service provider; no user data |
 | Protomaps (hosted tiles, MAP-01) | Tile requests from our server, not from the phone | Our server proxies; no user identity or position is sent |

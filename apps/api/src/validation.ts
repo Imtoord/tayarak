@@ -14,7 +14,23 @@ export function text(value: unknown, name: string, max = 200): string {
 export function phone(value: unknown): string {
   const result = text(value, 'phone', 16);
   if (!/^\+[1-9]\d{7,14}$/.test(result)) throw new BadRequestException('Use E.164 phone format');
-  return result;
+  // Typed as +20 010…: the apps before 23 December 2026 send the extra 0 along. Dropped wherever a phone is read, so
+  // that signing up, signing in and changing the number all mean the same phone.
+  return result.replace(/^\+200(1[0125]\d{8})$/, '+20$1');
+}
+/** A phone as people type or paste it: Arabic digits, spaces, dashes, brackets and invisible direction marks. */
+export const plainPhone = (value: string): string => value.replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[\s().\-\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
+/** 010…, 2010…, +20 10… and +20 010… in the form phones are stored in; null for anything that is not an Egyptian mobile. */
+export function egyptianMobile(plain: string): string | null {
+  const found = /^(?:(?:\+|00)?20)?0?(1[0125]\d{8})$/.exec(plain);
+  return found && plain !== found[1] ? `+20${found[1]}` : null;
+}
+/** What staff type into a search, in the form phones are stored in; null when it is not a phone of `digits` or more. */
+export function searchedPhone(typed: string, digits: number): string | null {
+  const plain = plainPhone(typed), mobile = egyptianMobile(plain);
+  if (mobile) return mobile;
+  if (!/^\+?\d{1,15}$/.test(plain) || plain.replace('+', '').length < digits) return null;
+  return plain.startsWith('+') ? plain : plain.startsWith('00') ? `+${plain.slice(2)}` : plain.startsWith('0') ? `+2${plain}` : `+${plain}`;
 }
 /** A password typed to sign in or to prove ownership: 8–128 characters (the shortest a customer may choose, D10). */
 export function password(value: unknown): string {

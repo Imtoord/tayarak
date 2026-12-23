@@ -91,6 +91,9 @@ Future<TayarakApi> _api({
         });
       }
       if (path == 'auth/email/verify') return _json({'ticket': 't' * 43});
+      if (path == 'auth/google/options') {
+        return _json({'enabled': true, 'clientId': 'synthetic-client'});
+      }
       if (path == 'auth/rider/sign-up/options') {
         return _json({
           'enabled': true,
@@ -241,6 +244,17 @@ void main() {
       build: (api) =>
           EmailAccountScreen(api: api, recovery: false, rider: true),
       reach: _confirmCode,
+    ),
+    'v5-sign-up-google': (
+      signedIn: false,
+      role: 'CUSTOMER',
+      build: (api) => EmailAccountScreen(
+        api: api,
+        recovery: false,
+        rider: false,
+        google: GoogleNewAccount('t' * 43, 'ahmed@gmail.com', 'أحمد محمود'),
+      ),
+      reach: null,
     ),
     'v5-activation': (
       signedIn: false,

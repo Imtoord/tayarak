@@ -35,6 +35,7 @@ export function sideOf(value: unknown): Side | null {
   return value;
 }
 export const onSide = (side: Side) => side === 'CUSTOMER' ? { role: UserRole.CUSTOMER } : { role: { not: UserRole.CUSTOMER } };
+const inSide = (row: { role: UserRole }, side: Side) => (row.role === 'CUSTOMER') === (side === 'CUSTOMER');
 /** Without a side, the account that is not a customer's comes first: the portal never serves customers. */
 export const workerFirst = <T extends { role: UserRole }>(rows: T[]): T[] => [...rows].sort((a, b) => Number(a.role === 'CUSTOMER') - Number(b.role === 'CUSTOMER'));
 /** Staff two-step sign-in: always in staging and production, by default in development, opt-in in tests. See config.ts. */
@@ -121,7 +122,11 @@ export class IdentityService {
     const secret = password(input.password);
     // Expired sessions of every account are removed here, so none outlive their end even without the dispatch worker.
     await this.db.authSession.deleteMany({ where: endedSession(new Date()) });
-    const [user] = await this.matching(number, secret, side);
+    const all = await this.matching(number, secret, null), [user] = side ? all.filter(row => inSide(row, side)) : all;
+    // The right password in the wrong app: said only to somebody who knows the password. Without it, a person who reset
+    // the password of one account read "wrong password" in the other app, with one account on the number or with two.
+    // Still a 401: the apps before 23 December 2026 then say "wrong number or password", and newer ones read the words.
+    if (!user && side && all.length) throw new UnauthorizedException(await this.db.user.count({ where: { phone: number, ...onSide(side) } }) ? 'This password opens your account in the other app' : 'This account belongs to the other app');
     if (!user) throw new UnauthorizedException('Invalid credentials');
     return this.transaction(async tx => {
       // Recheck after the expensive password verification so a concurrent disable/reset wins.
