@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useT } from '../l10n/provider';
 import { connectBrowser, needsHomeScreen } from './browser-push.mjs';
-import { arrivedSince, countsByHref, inboxLabels, parseInbox, type Inbox } from './inbox.mjs';
+import { arrivedSince, countsByHref, inboxLabels, parseInbox, shownCount, type Inbox } from './inbox.mjs';
 import { readySound, ring } from './notice-alert.mjs';
 import { Icon } from './ui';
 import type { WebSession } from './web-session.mjs';
@@ -53,10 +53,11 @@ export default function InboxBell({ session, onCounts }: { session: WebSession; 
     return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', key); };
   }, [open]);
   const allow = () => { readySound(); void Notification.requestPermission().then(answer => { setAlerts(answer); if (answer === 'granted') void connect(); }); };
-  const total = inbox?.total ?? 0;
+  // The bell is read out as it is drawn, so whoever speaks its name says what they see.
+  const total = inbox?.total ?? 0, waiting = shownCount(total);
   return <div className="inbox" ref={box}>
-    <button type="button" className="inbox-button" aria-expanded={open} aria-controls={panel} aria-label={total ? t('مستنياك {count} حاجة', { count: total }) : t('مفيش حاجة مستنياك')} onClick={() => { readySound(); setOpen(value => !value); if (!open) void load(); }}>
-      <Icon name="bell" />{total > 0 && <span className="inbox-count" aria-hidden="true">{total > 99 ? '99+' : total}</span>}
+    <button type="button" className="inbox-button" aria-expanded={open} aria-controls={panel} aria-label={total ? t('مستنياك {count} حاجة', { count: waiting }) : t('مفيش حاجة مستنياك')} onClick={() => { readySound(); setOpen(value => !value); if (!open) void load(); }}>
+      <Icon name="bell" />{total > 0 && <span className="inbox-count" aria-hidden="true">{waiting}</span>}
     </button>
     {open && <section id={panel} className="inbox-panel" aria-label={t('مستني قرارك')}>
       <h2>{t('مستني قرارك')}</h2>

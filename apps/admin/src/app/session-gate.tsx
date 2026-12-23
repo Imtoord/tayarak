@@ -12,6 +12,7 @@ import type { Actor, WebSession } from './web-session.mjs';
 import { useSharedSession } from './session-provider';
 import { Brand, Empty, Icon, NavCounts, ScreenTitle, TopbarSlot } from './ui';
 import InboxBell from './inbox-bell';
+import { shownCount } from './inbox.mjs';
 import { moneyMode, readStatuses } from './money-mode.mjs';
 import { browserToken, onAlertTouched } from './browser-push.mjs';
 import { showsPharmacyMenu } from './pharmacy-chat.mjs';
@@ -166,7 +167,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
   const count = (href: string) => counts[href] ?? 0, realCash = mode?.tone === 'live' || mode?.tone === 'paused';
   // The count is read after the name (aria-describedby), so the link keeps its plain name: «خدمة العملاء», not «خدمة العملاء 3».
   const link = (screen: typeof screens[number], where: string, brief = false) => { const waiting = count(screen.href), note = `${where}-count-${screen.href.replace(/\W+/g, '-')}`;
-    return <Link key={screen.href} href={screen.href === '/finance' && realCash ? '/finance/live' : screen.href} className="nav-link" aria-current={pathname === screen.href ? 'page' : family[0]?.href === screen.href ? 'true' : undefined} aria-describedby={waiting > 0 ? note : undefined}><Icon name={screen.icon} /><span className="nav-label">{name(screen, brief)}</span>{waiting > 0 && <span className="nav-count" aria-hidden="true">{waiting > 99 ? '99+' : waiting}</span>}{waiting > 0 && <span id={note} hidden>{t('مستني {count}', { count: waiting })}</span>}</Link>; };
+    return <Link key={screen.href} href={screen.href === '/finance' && realCash ? '/finance/live' : screen.href} className="nav-link" aria-current={pathname === screen.href ? 'page' : family[0]?.href === screen.href ? 'true' : undefined} aria-describedby={waiting > 0 ? note : undefined}><Icon name={screen.icon} /><span className="nav-label">{name(screen, brief)}</span>{waiting > 0 && <span className="nav-count" aria-hidden="true">{shownCount(waiting)}</span>}{waiting > 0 && <span id={note} hidden>{t('مستني {count}', { count: waiting })}</span>}</Link>; };
   // A screen opened from its parent's tabs: the menu shows the parent, and the tabs sit on top of each of them.
   const parentOf = (screen: typeof screens[number]) => 'parent' in screen && screen.parent && mine.some(row => row.href === screen.parent) ? screen.parent : '';
   const here = mine.find(screen => screen.href === pathname), head = here ? parentOf(here) || here.href : '';
