@@ -16,6 +16,26 @@ export const staffChatEnabled = () => process.env.CHAT_STAFF_INBOX_ENABLED === '
 export const staffRoles = ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'];
 export const cairo = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' });
 export const preview = (body: string) => body.length > 80 ? `${body.slice(0, 79)}…` : body;
+/**
+ * Who stopped a conversation. Only a block by somebody who takes part now counts (`here`): one left behind by a Rider or
+ * a shop's worker who is gone would keep the others from writing, and nobody could lift it. `here` is null when the
+ * conversation has no two sides now (staff read an old one); every block is then shown. `blockedByMe`: only the person
+ * who stopped the messages can allow them again.
+ */
+export function blockState(blocks: { actorId: string }[], here: string[] | null, actorId?: string) {
+  const standing = here ? blocks.filter(b => here.includes(b.actorId)) : blocks;
+  return { blocked: standing.length > 0, blockedByMe: standing.some(b => b.actorId === actorId) };
+}
+/** Where a page of notices goes on: the last notice looked at, of any source (order, request or shop conversation). */
+export type NoticeCursor = { id: string; createdAt: Date };
+/** One notice of the merged list; `show` answers null when the person may no longer open what it is about. */
+export type NoticeRow = NoticeCursor & { show: () => Promise<(Record<string, unknown> & { read: boolean }) | null> };
+export const noticePageSize = 20;
+/** A person's notices of the last 24 hours, newest first, after the cursor: the same window and order for every source. */
+export const noticePage = (recipientId: string, cursor: NoticeCursor | null) => ({
+  where: { recipientId, createdAt: { gt: new Date(Date.now() - 24 * 3600000) }, ...(cursor ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] } : {}) },
+  orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }], take: noticePageSize + 1,
+});
 /** A picture message: what it carries, and the word an older app shows for it. */
 export type ChatPicture = { bytes: Buffer; width: number; height: number; sha256: string };
 export const photoBody = 'صورة';

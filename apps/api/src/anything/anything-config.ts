@@ -57,6 +57,9 @@ export function anythingProblems(env: Env = process.env): string[] {
 export const receiptAnswerDays = 7;
 export const receiptAnswerUntil = (deliveredAt: Date | null): Date | null => deliveredAt ? new Date(deliveredAt.getTime() + receiptAnswerDays * 86_400_000) : null;
 
+/** Why a request ended after the customer refused goods already bought (D19): the words both sides may read. Support's own note stays with staff. */
+export const refusedGoods = 'Customer refused the bought goods';
+
 export interface AnythingRules { live: LiveCodRules; maxGoodsPiasters: number; unpinnedMeters: number | null }
 
 /** Throws 503 unless order-anything is open in this region with every rule set. */

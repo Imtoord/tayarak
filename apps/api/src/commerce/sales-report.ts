@@ -17,6 +17,7 @@ import { object, text } from '../validation';
  * - Who sees it: a merchant, for the branches they are a member of; staff (FINANCE, ADMIN, SUPER_ADMIN) for the branches
  *   of a region they belong to (SUPER_ADMIN: any region). Only staff also get the delivery fees and the commission fixed
  *   at checkout on the same delivered orders, as separate totals: they are the Rider's and the platform's, not the shop's.
+ *   A problem the customer reports after the delivery (DISPUTED) moves no money, so the order still counts.
  * - Real and test orders are never mixed: `mode=LIVE` (default) or `mode=SANDBOX`.
  * - It is a report of what was sold, not a tax invoice and not a statement of money received (see the goods statement).
  */
@@ -78,7 +79,7 @@ export class SalesReports {
       if (!p.branchId) {
         const [row] = await tx.$queryRaw<{ orders: number; fees: bigint; commission: bigint }[]>`
           SELECT count(*)::int AS orders, COALESCE(sum(o."deliveryFeePiasters"), 0)::bigint AS fees, COALESCE(sum(o."commissionPiasters"), 0)::bigint AS commission
-          FROM "Order" o WHERE o."regionId" = ${regionId} AND o.status = 'DELIVERED' AND o."isSandbox" = ${p.mode === 'SANDBOX'}
+          FROM "Order" o WHERE o."regionId" = ${regionId} AND o.status IN ('DELIVERED', 'DISPUTED') AND o."isSandbox" = ${p.mode === 'SANDBOX'}
             AND o."createdAt" >= ${report.range.start} AND o."createdAt" < ${report.range.end}
             AND EXISTS (SELECT 1 FROM "VendorOrder" v WHERE v."orderId" = o.id AND v.status = 'DELIVERED')`;
         delivery = { orders: row.orders, deliveryFeesPiasters: Number(row.fees), commissionPiasters: Number(row.commission) };

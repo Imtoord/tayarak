@@ -168,6 +168,14 @@ describe('Retention purge (F8)', () => {
     } finally { await lock.$disconnect(); }
     assert.match((await run({ RETENTION_CHALLENGES_DAYS: '30' })).stdout, /RETENTION_CHALLENGES_DAYS=30 days/);
   });
+  it('tells the health page only about a complete purge: not a dry run, nor a run in which a category failed', async () => {
+    const beat = () => db.serviceHeartbeat.findUnique({ where: { name: 'retention' } });
+    await db.serviceHeartbeat.deleteMany({ where: { name: 'retention' } });
+    await run({ RETENTION_CHALLENGES_DAYS: '30', DRY: '1' }); assert.equal(await beat(), null, 'a dry run deleted nothing');
+    await assert.rejects(run({ RETENTION_CHALLENGES_DAYS: '30', RETENTION_CHAT_DAYS: 'thirty' }), e => e.code === 1); assert.equal(await beat(), null, 'chat was not purged');
+    await run({ RETENTION_CHALLENGES_DAYS: '30' }); const done = await beat(); assert.ok(done);
+    await assert.rejects(run({ RETENTION_CHAT_DAYS: 'thirty' })); assert.deepEqual((await beat()).at, done.at, 'the page keeps the time of the last complete one');
+  });
 });
 
 describe('settings left empty by compose', () => {

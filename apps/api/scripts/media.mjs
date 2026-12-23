@@ -1,6 +1,7 @@
 // Operator CLI for the picture bucket (docs/production/runbooks/media.md). Reads the same settings as the API.
 //   node scripts/media.mjs check    put, read back, fetch publicly and delete one small test object
-//   node scripts/media.mjs status   how many approved pictures are still only in the database, and how many in the bucket
+//   node scripts/media.mjs status   for product photos, shop logos and covers, and home banners: how many approved ones are
+//                                   still only in the database, and how many in the bucket
 //   node scripts/media.mjs move     run the media worker's rounds until nothing is left to move (the API does the same
 //                                   every 30 seconds; this only makes it happen now)
 // It never prints a secret: problems name settings, and storage errors give only the HTTP status.
@@ -33,13 +34,17 @@ if (command === 'check') {
 
 const db = new PrismaClient();
 try {
-  const counts = async () => ({
-    onlyInDatabase: await db.productImage.count({ where: { status: 'APPROVED', storedAt: null } }),
-    withoutSmallCopy: await db.productImage.count({ where: { status: 'APPROVED', storedAt: null, smallBytes: null } }),
-    inBucket: await db.productImage.count({ where: { status: 'APPROVED', storedAt: { not: null } } }),
-    retiredStillInBucket: await db.productImage.count({ where: { status: { in: ['REJECTED', 'REMOVED'] }, storedAt: { not: null } } }),
-  });
-  console.log(`mode ${mediaMode()}`, await counts());
+  // Every table the media worker moves (`tables` in src/media/media.ts), one line each: a line left out would hide the
+  // pictures that failed to move, or removed ones that are still public.
+  const counts = async () => {
+    for (const [name, rows] of [['ProductImage', db.productImage], ['ShopImage', db.shopImage], ['HomeBanner', db.homeBanner]]) console.log(name.padEnd(12), JSON.stringify({
+      onlyInDatabase: await rows.count({ where: { status: 'APPROVED', storedAt: null } }),
+      withoutSmallCopy: await rows.count({ where: { status: 'APPROVED', storedAt: null, smallBytes: null } }),
+      inBucket: await rows.count({ where: { status: 'APPROVED', storedAt: { not: null } } }),
+      retiredStillInBucket: await rows.count({ where: { status: { in: ['REJECTED', 'REMOVED'] }, storedAt: { not: null } } }),
+    }));
+  };
+  console.log(`mode ${mediaMode()}`); await counts();
   if (command === 'move') {
     const media = new MediaService(db);
     for (let round = 1; round <= 10_000; round++) {
@@ -47,6 +52,6 @@ try {
       console.log(`round ${round}`, result);
       if (!result.thumbnails && !result.stored && !result.unstored) break;
     }
-    console.log('after', await counts());
+    console.log('after'); await counts();
   }
 } finally { await db.$disconnect(); }

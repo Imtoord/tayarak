@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { after, before, describe, it } from 'node:test';
 import { RoadRouting } from '../dist/logistics/routing.js';
 import { PrismaService } from '../dist/database/prisma.service.js';
+import { DispatchService } from '../dist/logistics/dispatch.js';
 import { sendPendingPushes } from '../dist/notifications/push.js';
 import { encryptForBrowser, webPushProblems, webSubscription } from '../dist/notifications/web-push.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
@@ -104,5 +105,44 @@ describe('Browser push', { concurrency: false }, () => {
     server.removeAllListeners('request'); server.on('request', (req, res) => { req.resume(); res.statusCode = 410; res.end(); });
     await notice('ORDER_ASSIGNED'); await sendPendingPushes(db);
     assert.equal(await db.deviceToken.count({ where: { userId: shop.id } }), 0, 'a browser that is gone is forgotten');
+  });
+
+  it('a push service that does not answer holds up neither the dispatch round nor the other browsers', async () => {
+    on();
+    const dispatch = L.app.get(DispatchService), order = await liveOrder(await L.user('CUSTOMER')), part = await db.vendorOrder.findFirstOrThrow({ where: { orderId: order.id } });
+    await db.chatNotice.updateMany({ where: { pushedAt: null }, data: { pushedAt: new Date() } });
+    const person = async () => { const user = await L.user('MERCHANT'), one = browser(origin); await db.deviceToken.create({ data: { userId: user.id, token: JSON.stringify(one.subscription), platform: 'WEB' } }); return { user, path: one.path }; };
+    const notice = to => db.chatNotice.create({ data: { orderId: order.id, kind: 'ORDER_CREATED', channel: part.id, messageId: `synthetic:${randomBytes(6).toString('hex')}`, recipientId: to.user.id } });
+    // The two silent browsers were written to first, twice each: one after the other, that is 40 seconds.
+    const silent = [await person(), await person()], fine = await person(), waiting = [];
+    for (const one of silent) for (let i = 0; i < 2; i++) waiting.push(await notice(one));
+    const theirs = await notice(fine), hung = [], arrived = path => got.filter(g => g.path === path).length;
+    got.length = 0;
+    server.removeAllListeners('request'); server.on('request', (req, res) => { got.push({ path: req.url }); req.resume(); if (silent.some(one => one.path === req.url)) hung.push(res); else { res.statusCode = 201; res.end(); } });
+    const beatAt = async () => (await db.serviceHeartbeat.findUnique({ where: { name: 'dispatch-worker' } }))?.at.getTime() ?? 0;
+    const before = await beatAt(), start = Date.now();
+    assert.equal(await dispatch.leaderTick(), true);
+    assert.ok(Date.now() - start < 5000, `the dispatch round took ${Date.now() - start} ms`); assert.ok(await beatAt() > before, 'and says that it ran');
+    const round = dispatch.pushTick(), again = dispatch.pushTick();
+    for (let i = 0; i < 40 && !arrived(fine.path); i++) await new Promise(done => setTimeout(done, 100));
+    assert.equal(arrived(fine.path), 1, 'the other browser is told while the silent ones are still waited for');
+    assert.deepEqual([await round, await again], [true, true]);
+    assert.ok(Date.now() - start < 20_000, `the push round took ${Date.now() - start} ms`);
+    assert.deepEqual(silent.map(one => arrived(one.path)), [1, 1], 'a silent browser is waited for once, not once for each notice');
+    const next = Date.now(); assert.equal(await dispatch.pushTick(), true);
+    assert.ok(Date.now() - next < 5000); assert.equal(arrived(fine.path), 1, 'no notice twice');
+    assert.ok((await db.chatNotice.findUniqueOrThrow({ where: { id: theirs.id } })).pushedAt);
+    assert.equal(await db.chatNotice.count({ where: { id: { in: waiting.map(n => n.id) }, pushedAt: null } }), 4, 'theirs are tried again later');
+    for (const res of hung) res.destroy();
+    await db.chatNotice.updateMany({ where: { pushedAt: null }, data: { pushedAt: new Date() } });
+
+    // The worker stops in the middle of a round: what is on its way is finished and marked, nothing new starts.
+    const mine = [await notice(fine), await notice(fine), await notice(fine)], stopping = new DispatchService(db, dispatch.routing, dispatch.mutations);
+    server.removeAllListeners('request'); server.on('request', (req, res) => { got.push({ path: req.url }); req.resume(); setTimeout(() => { res.statusCode = 201; res.end(); }, 700); });
+    got.length = 0; void stopping.pushTick();
+    for (let i = 0; i < 40 && !got.length; i++) await new Promise(done => setTimeout(done, 50));
+    await stopping.onModuleDestroy();
+    assert.equal(arrived(fine.path), 1);
+    assert.equal(await db.chatNotice.count({ where: { id: { in: mine.map(n => n.id) }, pushedAt: null } }), 2);
   });
 });

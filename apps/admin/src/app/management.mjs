@@ -93,7 +93,7 @@ export const unscaled = (value, scale) => value === null || value === undefined 
 
 /** Only what changed, so two people editing different fields still conflict on version. */
 export function productChanges(product, form, reason, canReview) {
-  const next = { name: String(form.name).trim(), section: String(form.section ?? '').trim() || null, description: String(form.description ?? '').trim() || null, pricePiasters: scaled(form.price, 100, 'السعر'), stockQuantity: scaled(form.stock, 1, 'الكمية'), isAvailable: form.isAvailable === true };
+  const next = { name: String(form.name).trim(), section: String(form.section ?? '').trim() || null, description: String(form.description ?? '').trim() || null, pricePiasters: scaled(form.price, 100, 'السعر', { min: 1 }), stockQuantity: scaled(form.stock, 1, 'الكمية'), isAvailable: form.isAvailable === true };
   if (String(form.weight ?? '').trim()) next.weightGrams = scaled(form.weight, 1000, 'الوزن', { min: 1 });
   if (String(form.volume ?? '').trim()) next.volumeCm3 = scaled(form.volume, 1000, 'الحجم', { min: 1 });
   if (form.cargoClass) next.cargoClass = form.cargoClass;

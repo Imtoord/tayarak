@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
+import { promisify } from 'node:util';
 import { after, before, describe, it } from 'node:test';
 
 // Pictures go to the bucket in this file. The bucket itself is a MemoryStore put in place after the app starts.
@@ -199,7 +201,12 @@ describe('Product pictures in the bucket', { concurrency: false }, () => {
     const vendorId = (await L.db.vendorBranch.findUniqueOrThrow({ where: { id: L.branches[0].id } })).vendorId;
     const r = await fetch(`${base}/api/vendors/${vendorId}/images/logo`, { method: 'POST', headers: { Authorization: `Bearer ${await session(L.admin)}`, 'Content-Type': 'image/jpeg', 'Idempotency-Key': randomUUID() }, body: picture('milk') });
     const logo = await r.json(); assert.equal(logo.status, 'APPROVED');
+    // The operator's count (runbooks/media.md) covers every table the worker moves, not only product photos.
+    const status = async () => { const { stdout } = await promisify(execFile)(process.execPath, ['scripts/media.mjs', 'status'], { env: { ...process.env, DATABASE_URL: L.lab.databaseUrl }, windowsHide: true }); return Object.fromEntries([...stdout.matchAll(/^(\w+) +(\{.*\})$/gm)].map(m => [m[1], JSON.parse(m[2])])); };
+    const moves = [...readFileSync(new URL('../src/media/media.ts', import.meta.url), 'utf8').matchAll(/\{ name: '(\w+)', key:/g)].map(m => m[1]);
+    const waiting = await status(); assert.ok(moves.includes('ShopImage')); assert.deepEqual(Object.keys(waiting), moves); assert.deepEqual([waiting.ShopImage.onlyInDatabase, waiting.ShopImage.inBucket], [1, 0]);
     assert.ok((await media.sweep()).stored >= 1);
+    const moved = await status(); assert.deepEqual([moved.ShopImage.onlyInDatabase, moved.ShopImage.inBucket], [0, 1]);
     assert.ok(bucket.objects.has(`shops/${logo.id}/full.jpg`) && bucket.objects.has(`shops/${logo.id}/small.jpg`));
     const o = await L.order(1), shop = (await L.ok(o.customer, `/catalog/branches?regionId=${L.region.id}`)).find(row => row.id === L.branches[0].id);
     assert.equal(shop.vendor.logo.thumbUrl, `${publicUrl}/shops/${logo.id}/small.jpg`);

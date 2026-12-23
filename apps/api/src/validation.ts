@@ -51,3 +51,10 @@ export function boolean(value: unknown, name: string): boolean {
   if (typeof value !== 'boolean') throw new BadRequestException(`Invalid ${name}`);
   return value;
 }
+
+/** A day that exists on the calendar, YYYY-MM-DD, from 2000 on. JavaScript reads 2026-02-30 as 2 March, but PostgreSQL refuses it. */
+export function calendarDay(value: unknown, name: string): string {
+  const day = text(value, name, 10);
+  if (!/^20\d{2}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day) throw new BadRequestException(`${name} must be a real day, YYYY-MM-DD`);
+  return day;
+}

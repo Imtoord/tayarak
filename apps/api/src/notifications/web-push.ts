@@ -64,9 +64,28 @@ export function encryptForBrowser(text: string, keys: WebSubscription['keys'], s
   return Buffer.concat([salt, size, Buffer.from([mine.length]), mine, body]);
 }
 
+/** What a send that was not even tried says. */
+export const leftAlone = 'The push service does not answer; left alone for half a minute';
+/**
+ * A push service that is down lets every request run out of time (10 s). The phone or browser it happened to is then left
+ * alone for half a minute, and with three of them silent so is their whole service. A round of pushes costs seconds, not
+ * minutes, and the people on the other services do not wait for it. The notices stay and are tried again later.
+ */
+export class Patience {
+  private readonly silent = new Map<string, { service: string; until: number }>();
+  async send<T>(service: string, device: string, work: () => Promise<T>): Promise<T> {
+    const started = Date.now();
+    for (const [key, entry] of this.silent) if (entry.until <= started) this.silent.delete(key);
+    if (this.silent.has(device) || [...this.silent.values()].filter(entry => entry.service === service).length >= 3) throw new Error(leftAlone);
+    try { return await work(); }
+    catch (error) { if (Date.now() - started > 5000) this.silent.set(device, { service, until: Date.now() + 30_000 }); throw error; }
+  }
+}
+
 export class WebPushSender {
   readonly publicKey: string;
   private readonly signer: KeyObject;
+  private readonly patience = new Patience();
   constructor(key: string, private readonly subject: string) {
     const secret = Buffer.from(key, 'base64url'), open = publicKeyOf(secret);
     this.publicKey = open.toString('base64url');
@@ -82,8 +101,8 @@ export class WebPushSender {
     const to = webSubscription(token);
     if (!to) return 'UNREGISTERED';
     // Ten minutes: a computer that wakes up later gets the state from the page, not yesterday's alerts.
-    const res = await fetch(to.endpoint, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000), body: new Uint8Array(encryptForBrowser(JSON.stringify(message), to.keys)),
-      headers: { authorization: this.authorization(new URL(to.endpoint).origin), 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '600', urgency: 'high' } });
+    const { origin } = new URL(to.endpoint), res = await this.patience.send(origin, to.endpoint, () => fetch(to.endpoint, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000), body: new Uint8Array(encryptForBrowser(JSON.stringify(message), to.keys)),
+      headers: { authorization: this.authorization(origin), 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '600', urgency: 'high' } }));
     await res.body?.cancel().catch(() => undefined);
     // 403: the person allowed another key (ours changed); the portal subscribes again when it is next opened.
     if ([403, 404, 410].includes(res.status)) return 'UNREGISTERED';

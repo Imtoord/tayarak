@@ -109,6 +109,11 @@ describe('Order anything', { concurrency: false }, () => {
     const [a, b] = await Promise.all([L.api(r, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: order.version }), L.api(other, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: order.version })]);
     assert.deepEqual([a.status, b.status].sort(), [201, 409]);
     const holder = a.status === 201 ? r : other, loser = holder === r ? other : r;
+    // The first answer was lost and the Rider taps again: the request is theirs, and nothing is written twice.
+    const again = await L.api(holder, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: order.version });
+    assert.equal(again.status, 201, JSON.stringify(again.body)); assert.deepEqual(again.body, (a.status === 201 ? a : b).body);
+    assert.equal(await L.db.anythingOrderEvent.count({ where: { anythingOrderId: order.id, kind: 'ACCEPTED' } }), 1);
+    assert.equal((await L.api(loser, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: order.version })).status, 409);
     assert.equal((await L.api(loser, `/anything/rider/orders/${order.id}/purchase`, 'POST', { receiptPiasters: 100, imageId: 'x' })).status, 404, 'only the holder works it');
     assert.equal((await L.ok(customer, `/anything/orders/${order.id}`)).rider.name, 'Synthetic', 'the customer sees a first name only');
 
@@ -215,7 +220,7 @@ describe('Order anything', { concurrency: false }, () => {
     let held = await L.ok(r, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: order.version });
     assert.equal((await L.ok(customer, `/anything/orders/${order.id}/cancel`, 'POST', { reason: 'Synthetic: found it at home' })).status, 'CANCELLED');
     assert.equal((await L.db.anythingOrderNotice.count({ where: { anythingOrderId: order.id, kind: 'ANYTHING_CANCELLED' } })), 1);
-    assert.equal((await L.api(r, `/anything/rider/orders/${order.id}/purchase`, 'POST', { receiptPiasters: 100, imageId: 'x' })).status, 409);
+    for (const refused of [await L.api(r, `/anything/rider/orders/${order.id}/purchase`, 'POST', { receiptPiasters: 100, imageId: 'x' }), await upload(r, order.id)]) assert.deepEqual([refused.status, refused.body.message], [409, 'This request is cancelled'], 'the Rider in the shop reads why');
 
     // Giving it back makes it OPEN for others; a forbidden request is reported and ends.
     ({ customer, order } = await placed());
@@ -254,6 +259,14 @@ describe('Order anything', { concurrency: false }, () => {
     const r = await L.rider();
     const assigned = await L.ok(L.admin, `/anything/orders/${order.id}/assign`, 'POST', { riderId: r.profileId, reason: 'Synthetic: nobody took it', expectedVersion: order.version });
     assert.equal(assigned.status, 'ACCEPTED');
+    // The Rider reads that a job was given to them; the customer reads that a Rider took the request.
+    const told = await L.db.anythingOrderNotice.findMany({ where: { anythingOrderId: order.id }, select: { recipientId: true, kind: true } });
+    assert.deepEqual(told.map(n => [n.recipientId === r.id ? 'RIDER' : 'CUSTOMER', n.kind]).sort(), [['CUSTOMER', 'ANYTHING_ACCEPTED'], ['RIDER', 'ANYTHING_ASSIGNED']]);
+    assert.equal((await L.ok(r, '/notifications?anything=1')).items[0].title, 'اتعيّن عليك طلب «اطلب أي حاجة» جديد');
+    // Accepting a request one already holds (the first answer was lost) answers with it and changes nothing.
+    const again = await L.ok(r, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: order.version });
+    assert.deepEqual([again.id, again.status, again.version, (await row(order.id)).version], [order.id, 'ACCEPTED', assigned.version, assigned.version]);
+    assert.equal(await L.db.anythingOrderEvent.count({ where: { anythingOrderId: order.id, kind: 'ACCEPTED' } }), 0);
     const { order: second } = await placed();
     assert.equal((await L.api(r, `/anything/rider/orders/${second.id}/accept`, 'POST', { expectedVersion: second.version })).status, 409, 'one request at a time');
 

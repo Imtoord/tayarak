@@ -85,6 +85,33 @@ if missing_in_compose:
     print('API SETTINGS NOT PASSED BY deploy/compose.prod.yml:', ', '.join(missing_in_compose)); sys.exit(1)
 print(f'PASS: every production setting the API reads is passed by deploy/compose.prod.yml')
 
+# The runbooks restart the stack a server really runs. `$compose` is defined once, in runbooks/README.md, with the routing
+# file (without it no quote has a road price) and the dispatch worker, which sits behind a profile: a command that leaves
+# it out lets it run on with the old version and the old passwords, and nothing says so.
+runbooks = {f.name: f.read_text(encoding='utf-8') for f in sorted((root / 'docs/production/runbooks').glob('*.md'))}
+services = dict(re.findall(r'^  ([a-z][a-z-]*):\n((?:    .*\n|  #.*\n|\n)+)', (root / 'deploy/compose.prod.yml').read_text(encoding='utf-8'), re.M))
+# What a release replaces: everything that runs from this release's images, except the one-shot `migrate`.
+released = {name for name, block in services.items() if 'TAYARAK_VERSION' in ''.join(re.findall(r'^    image: .*$', block, re.M))} - {'migrate'}
+definition = re.search(r'^compose="(.*)"$', runbooks['README.md'], re.M)
+wrong = [f'README.md: $compose is defined without {part}' for part in ('-f deploy/compose.prod.yml', '-f deploy/routing/compose.routing.yml', '--env-file deploy/.env.prod', '--profile worker') if not definition or part not in definition[1]]
+if not {'api', 'worker', 'retention', 'portal'} <= released: wrong.append('the services of deploy/compose.prod.yml were not read')
+for name, text in runbooks.items():
+    if 'docker compose' in (text.replace(definition[0], '') if definition else text): wrong.append(f'{name}: use $compose, not a docker compose command of its own')
+    for command, verb, rest in re.findall(r'(\$compose (up|stop|restart)\b([^`\n]*))', text):
+        named = set(rest.split()) & set(services)
+        if 'api' in named and 'worker' not in named: wrong.append(f'{name}: "{command}" leaves the worker as it was')
+        # The previous version's `migrate` stops on a migration it has no file for, and the API would wait for it.
+        if name == 'rollback.md' and verb == 'up' and ('--no-deps' not in rest or not released <= named): wrong.append(f'{name}: "{command}" must use --no-deps and name {", ".join(sorted(released))}')
+    # A restart keeps the settings a container was made with: only `up -d` gives it a new secret.
+    if name == 'rotate-secret.md' and re.search(r'restart `', text): wrong.append(f'{name}: a restart does not read deploy/.env.prod again; use $compose up -d')
+# These two run from a file of the checkout: `up -d` sees no change in their settings and leaves them on the old file.
+wrong += [f'deploy.md: {s} is not restarted, so it keeps the previous release\'s {f}' for s, f in (('backup', 'backup.sh'), ('caddy', 'Caddyfile')) if f'$compose restart {s}' not in runbooks['deploy.md']]
+passwords = set(re.findall(r'\$\{([A-Z_]+_PASSWORD):\?', (root / 'deploy/compose.prod.yml').read_text(encoding='utf-8')))
+wrong += [f'rotate-secret.md: no steps for {p}' for p in sorted(passwords) if f'`{p}`' not in runbooks['rotate-secret.md']]
+if wrong:
+    print('RUNBOOKS THAT DO NOT COVER THE WHOLE STACK:\n  ' + '\n  '.join(wrong)); sys.exit(1)
+print(f'PASS: the runbooks cover the routing file, the worker and every released service ({", ".join(sorted(released))})')
+
 # A merge conflict left in a tracked text file (seen once in a test file that then failed to load).
 import subprocess
 marked = subprocess.run(['git', 'grep', '-l', '-E', '^(<<<<<<<|>>>>>>>) ', '--', '.', ':!*.png', ':!*.jpg'], cwd=root, capture_output=True, text=True).stdout.split()

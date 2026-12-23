@@ -16,7 +16,8 @@ no-show), migration `20261215110000_shop_pickup`. Tests: `apps/api/test/shop-pic
 4. «طلباتك» and the order details show where it stands: «طلبك هيبقى جاهز الساعة 4:15، تعالى استلمه من …», the
    branch address, and «افتح مكان المحل على الخريطة» (a maps search for the branch coordinates).
 5. The customer pays the **shop** cash at the counter. The customer may cancel alone only until the shop accepts;
-   after that the app says to contact the shop or support (the API answers 409 to both cancel routes).
+   after that the app says to contact the shop or support (the API answers 409 to both cancel routes, and
+   `canRequestCancellation` is false in the orders list and in the order details alike).
 
 ## What the shop does (portal, «طلبات فروعك»)
 

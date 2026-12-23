@@ -146,11 +146,17 @@ describe('Per-region rollout', { concurrency: false }, () => {
       assert.equal((await say()).status, 201);
       const mine = async () => (await L.ok(customer, '/live/customer/orders')).find(o => o.id === placed.body.id).chatAvailable;
       assert.equal(await mine(), true);
+      // The same for an order-anything request a Rider holds, in every answer the two of them read.
+      const asker = await L.user('CUSTOMER'), buyer = await L.rider(), priced = await L.ok(asker, '/anything/quotes', 'POST', anythingBody());
+      const request = await L.ok(asker, `/anything/orders/${priced.id}/confirm`, 'POST', { expectedVersion: priced.version, restrictedConsent: true });
+      const held = await L.ok(buyer, `/anything/rider/orders/${request.id}/accept`, 'POST', { expectedVersion: request.version });
+      const canChat = async () => [(await L.ok(asker, `/anything/orders/${request.id}`)).canChat, (await L.ok(asker, '/anything/orders'))[0].canChat, (await L.ok(buyer, `/anything/orders/${request.id}`)).canChat, (await L.ok(buyer, '/anything/rider/board')).mine[0].canChat];
+      assert.equal(held.canChat, true); assert.deepEqual(await canChat(), [true, true, true, true]);
       await flip('CHAT', false, 'Synthetic: chat abuse wave');
-      assert.equal((await say()).status, 503); assert.equal(await mine(), false);
+      assert.equal((await say()).status, 503); assert.equal(await mine(), false); assert.deepEqual(await canChat(), [false, false, false, false]);
       assert.equal((await L.ok(r, '/live/rider/orders')).find(o => o.id === placed.body.id).chatAvailable, false);
       await flip('CHAT', true);
-      assert.equal((await say()).status, 201); assert.equal(await mine(), true);
+      assert.equal((await say()).status, 201); assert.equal(await mine(), true); assert.deepEqual(await canChat(), [true, true, true, true]);
     } finally { delete process.env.LIVE_CHAT_ENABLED; }
   });
 

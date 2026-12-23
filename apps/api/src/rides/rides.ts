@@ -11,7 +11,7 @@ import { AttemptLimit, Principal } from '../identity/identity';
 import { errorSummary } from '../logger';
 import { regionAdmin, riderSelf } from '../logistics/controls';
 import { Plan, roadPlan, RoadRouting, Stop } from '../logistics/routing';
-import { takenByAnother } from '../logistics/dispatch';
+import { oneLook, takenByAnother } from '../logistics/dispatch';
 import { growMarginMs, growthMs, metersBetween, openOfferMs, searchRadius } from '../logistics/search-radius';
 import { Mutations } from '../management/mutations';
 import { requestOrigin } from '../request-context';
@@ -251,10 +251,10 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
 
   // ---- Searching for a Rider -----------------------------------------------------------------------------------
 
-  /** A Rider who may be offered a ride now: active, online, a fresh position, the right vehicle, and carrying nothing. */
+  /** A Rider who may be offered a ride now: active, online, a fresh position, the right vehicle, and carrying nothing: no order, no order-anything request, no other ride. */
   private async eligible(db: Tx, riderId: string, regionId: string, kind: VehicleType, locationMaxAgeSeconds: number) {
     const rider = await db.rider.findFirst({ where: { id: riderId, regionId, vehicleType: kind, status: 'ACTIVE', online: true, locationConsentAt: { not: null }, locationAt: { gte: new Date(Date.now() - locationMaxAgeSeconds * 1000) }, latitude: { not: null }, longitude: { not: null },
-      user: { isActive: true, role: 'RIDER' }, rides: { none: { stage: { in: inHand } } }, OR: [{ dispatchRoute: null }, { dispatchRoute: { isFrozen: false, assignments: { none: { active: true } } } }] } });
+      user: { isActive: true, role: 'RIDER' }, rides: { none: { stage: { in: inHand } } }, anythingOrders: { none: { status: { in: ['ACCEPTED', 'PURCHASED'] } } }, OR: [{ dispatchRoute: null }, { dispatchRoute: { isFrozen: false, assignments: { none: { active: true } } } }] } });
     if (!rider) return null;
     if ((await db.$queryRaw<{ cases: number }[]>`SELECT cases FROM sandbox_rider_held_returns(${riderId})`)[0].cases > 0) return null;
     if ((await commissionDue(db, riderId)).overdue) return null;
@@ -293,9 +293,9 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       const riders = await this.db.rider.findMany({ where: { regionId, vehicleType: kind, status: 'ACTIVE', online: true, id: { notIn: skip }, locationConsentAt: { not: null }, latitude: { not: null }, longitude: { not: null }, locationAt: { gte: new Date(now.valueOf() - policy.locationMaxAgeSeconds * 1000) } }, select: { id: true, latitude: true, longitude: true } });
       const pickup = { lat: Number(ride.pickupLat), lng: Number(ride.pickupLng) };
       // The straight line picks whom to check; the road decides the order. One road request for all of them.
-      const near = riders.map(r => ({ id: r.id, lat: Number(r.latitude), lng: Number(r.longitude) })).map(r => ({ ...r, meters: metersBetween(pickup, r) })).filter(r => r.meters <= radius && r.meters > inner).sort((a, b) => a.meters - b.meters || a.id.localeCompare(b.id)).slice(0, 20);
+      const near = riders.map(r => ({ id: r.id, lat: Number(r.latitude), lng: Number(r.longitude) })).map(r => ({ ...r, meters: metersBetween(pickup, r) })).filter(r => r.meters <= radius && r.meters > inner).sort((a, b) => a.meters - b.meters || a.id.localeCompare(b.id)).slice(0, oneLook.checked);
       const free: typeof near = [];
-      for (const r of near) if (await this.eligible(this.db, r.id, regionId, kind, policy.locationMaxAgeSeconds)) free.push(r);
+      for (const r of near) if (free.length < oneLook.onRoad && await this.eligible(this.db, r.id, regionId, kind, policy.locationMaxAgeSeconds)) free.push(r);
       if (free.length) try {
         const road = await this.routing.matrix([pickup, ...free], kind);
         free.forEach((r, i) => ranked.push({ riderId: r.id, meters: road.meters[i + 1][0], seconds: road.seconds[i + 1][0] }));
@@ -386,6 +386,13 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
     if (!offer) throw new NotFoundException();
     const replay = await this.mutations.replay(user, key, operation, body);
     if (replay) return replay;
+    // A second tap after a lost answer: the ride is this Rider's already, and they are told so again.
+    const mine = async (db: Tx) => {
+      const own = await db.rideOffer.findFirst({ where: { id, state: 'ACCEPTED', ride: { riderId: me.id, stage: { in: inHand } } }, select: { rideId: true, ride: { select: { stage: true } } } });
+      return own && { rideId: own.rideId, stage: own.ride.stage };
+    };
+    const held = await mine(this.db);
+    if (held) return held;
     const regionId = offer.ride.order.regionId, kind = offer.ride.order.chosenVehicleType!;
     assertRideRegion(regionId);
     if (!dispatchOn()) throw new ServiceUnavailableException('Rides are not being dispatched now');
@@ -394,7 +401,11 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
     const lost = (stage: RideStage, state: string) => state === 'REVOKED' && inHand.includes(stage) ? new ConflictException(takenByAnother) : closed();
     if (offer.state !== 'OFFERED' || offer.expiresAt <= new Date() || offer.ride.stage !== 'SEARCHING') throw lost(offer.ride.stage, offer.state);
     const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId, vehicleType: kind } } });
-    if (!policy || !await this.eligible(this.db, me.id, regionId, kind, policy.locationMaxAgeSeconds)) throw new ConflictException('You cannot take a ride now');
+    if (!policy || !await this.eligible(this.db, me.id, regionId, kind, policy.locationMaxAgeSeconds)) {
+      const taken = await mine(this.db); // the first tap ended a moment ago
+      if (taken) return taken;
+      throw new ConflictException('You cannot take a ride now');
+    }
     // The Rider's route for this ride: to the pickup point, then to the destination. Timed on real roads, or refused.
     const now = Date.now(), far = now + 86_400_000, orderId = offer.rideId;
     const stops: Stop[] = [
@@ -407,6 +418,8 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       const [{ acceptedAt }] = await tx.$queryRaw<{ acceptedAt: Date }[]>`SELECT transaction_timestamp()::timestamptz(3) AS "acceptedAt"`;
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "Rider" WHERE id = ${me.id} FOR UPDATE`;
+      const own = await mine(tx);
+      if (own) return own;
       const [current, ride, order] = [await tx.rideOffer.findUniqueOrThrow({ where: { id } }), await tx.ride.findUniqueOrThrow({ where: { orderId } }), await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true, customerId: true } })];
       if (current.state !== 'OFFERED' || current.expiresAt <= new Date() || ride.stage !== 'SEARCHING' || order.status !== 'CONFIRMED') throw lost(ride.stage, current.state);
       const rider = await this.eligible(tx, me.id, regionId, kind, policy.locationMaxAgeSeconds);
@@ -425,7 +438,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       await rideEvent(tx, orderId, 'RIDER_ACCEPTED', user.id, { offerId: id, riderId: rider.id, routeId: route.id });
       await rideNotice(tx, orderId, 'RIDE_ACCEPTED', `ride-accepted:${id}`, { customerId: order.customerId });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'RIDE_ACCEPTED', entityKind: 'Order', entityId: orderId, detailJson: { offerId: id, riderId: rider.id } } });
-      return { rideId: orderId, stage: 'ASSIGNED' };
+      return { rideId: orderId, stage: 'ASSIGNED' as const };
     });
   }
 

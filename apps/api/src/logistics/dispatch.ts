@@ -61,6 +61,9 @@ export { openOfferMs };
 export const takenByAnother = 'Another Rider already took this order';
 /** How often a job whose offers are open looks again at the whole circle, for Riders who came online or closer. */
 export const topUpMs = 20_000;
+/** The Riders one look times on the road at most (that provider is paid per question), and the nearest ones it goes
+ * through to find them. Riders who cannot take the order (full, no cash left) must not hide the free one behind them. */
+export const oneLook = { onRoad: 20, checked: 100 } as const;
 /** When the current cycle started, and the Riders who said no in it. */
 async function searchCycle(db: Tx, job: { id: string; createdAt: Date; searchFrom: Date | null; offers: { id: string; riderId: string }[] }) {
   const events = await db.dispatchEvent.findMany({ where: { jobId: job.id, action: { in: ['DISPATCH_RESTARTED', 'OFFER_REJECTED'] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { action: true, detail: true, createdAt: true } });
@@ -77,8 +80,11 @@ async function searchCycle(db: Tx, job: { id: string; createdAt: Date; searchFro
 export class DispatchService implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setInterval>;
   private ring?: ReturnType<typeof setInterval>;
+  private pusher?: ReturnType<typeof setInterval>;
   private ticking = false;
   private ringing = false;
+  private pushing?: Promise<boolean>;
+  private stopping = false;
   /** The circle each growing job was last looked at with, so the one-second loop checks only the new ring. */
   private readonly looked = new Map<string, { start: number; radius: number }>();
   private readonly logger = new Logger('Dispatch');
@@ -89,6 +95,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     if (this.timer) return;
     this.timer = setInterval(() => { void this.leaderTick().catch(error => this.logger.warn({ event: 'dispatch.tick.failed', ...errorSummary(error) })); /* jobs stay retryable */ }, 5000); this.timer.unref();
     this.ring = setInterval(() => { void this.ringTick().catch(error => this.logger.warn({ event: 'dispatch.ring.failed', ...errorSummary(error) })); }, 1000); this.ring.unref();
+    this.pusher = setInterval(() => { void this.pushTick(); }, 5000); this.pusher.unref();
   }
   /**
    * SEC-19: with several API instances, only one runs each worker round. The round holds a PostgreSQL advisory lock
@@ -102,11 +109,26 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       await this.tickSystem();
       // Referral decisions and reversals that a failure or a crash left behind (each in its own transaction; never throws).
       await sweepReferrals(this.db).catch(error => this.logger.warn({ event: 'referral.sweep.failed', ...errorSummary(error) }));
-      // Push for real-order notices (D9); off unless PUSH_PROVIDER is set. Never throws.
-      await sendPendingPushes(this.db);
       await beat(this.db, 'dispatch-worker').catch(() => undefined);
       return true;
     }, { maxWait: 5000, timeout: 55_000 });
+  }
+  /**
+   * Push for real-order notices (D9), off unless a push service is set. Its own round and advisory lock, outside
+   * [leaderTick]: Google or a browser's push service may not answer for a while, and no order waits for that. A second
+   * call while a round runs gets that same round. Never throws. Returns whether this instance ran it.
+   */
+  pushTick(): Promise<boolean> { return this.pushing ??= this.pushRound().finally(() => { this.pushing = undefined; }); }
+  private async pushRound(): Promise<boolean> {
+    try {
+      return await this.db.$transaction(async tx => {
+        const [row] = await tx.$queryRaw<{ leader: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtextextended('tayarak:push-worker', 0)) AS leader`;
+        if (!row?.leader) return false;
+        // Ends well inside the time of this transaction (push.ts), so the lock is held until the last notice is marked.
+        await sendPendingPushes(this.db, undefined, undefined, () => this.stopping);
+        return true;
+      }, { maxWait: 5000, timeout: 55_000 });
+    } catch (error) { this.logger.warn({ event: 'dispatch.push.failed', ...errorSummary(error) }); return false; }
   }
   /**
    * The one-second loop of the expanding search: only jobs whose circle still grows, and for each only the Riders who
@@ -133,9 +155,15 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const growing = new Set(jobs.map(job => job.id));
     for (const id of this.looked.keys()) if (!growing.has(id)) this.looked.delete(id);
   }
-  onModuleDestroy() { if (this.timer) clearInterval(this.timer); if (this.ring) clearInterval(this.ring); }
+  async onModuleDestroy() {
+    for (const timer of [this.timer, this.ring, this.pusher]) clearInterval(timer);
+    // Pushes already on their way are marked as sent before the database closes, or the next worker would ring again.
+    this.stopping = true;
+    if (this.pushing) await Promise.race([this.pushing, new Promise(resolve => setTimeout(resolve, 5000).unref())]);
+  }
 
-  async candidate(orderId: string, riderId: string): Promise<Candidate> {
+  /** Whether this Rider may have the order now, and their road with it. `roads` counts the ones still timed in this look. */
+  async candidate(orderId: string, riderId: string, roads?: { left: number }): Promise<Candidate> {
     const order = await this.db.order.findUnique({ where: { id: orderId }, include: orderInclude });
     if (!order) throw new NotFoundException(); operational(order);
     const rider = await this.db.rider.findUnique({ where: { id: riderId }, include: { user: true, dispatchRoute: { include: { assignments: { where: { active: true }, include: { order: { include: orderInclude } } } } } } });
@@ -153,6 +181,10 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     if (cash > Math.min(policy.maxCashPiasters,rider.cashLimitPiasters)) throw new ConflictException('Cash exposure limit');
     let initialWeight = 0, initialVolume = 0;
     const cargo = new Set<string>(); const orderVersions: Record<string,number> = {};
+    // Order.deliveryBy is what the customer was promised, and late is counted against it. The road is planned within the
+    // longest trip the region allows from now: an order close to its promise, or past it, must still be delivered. The
+    // database rules of the practice orders want the promise itself in the plan.
+    const planBy = (o: WorkOrder) => o.isSandbox ? o.deliveryBy!.valueOf() : Math.max(o.deliveryBy!.valueOf(),now+policy.maxDeliverySeconds*1000);
     const build = (orders: WorkOrder[]): Stop[] => orders.flatMap(o => {
       operational(o); if (o.regionId !== order.regionId || o.chosenVehicleType !== rider.vehicleType) throw new ConflictException('Incompatible batch region/vehicle');
       orderVersions[o.id] = o.version;
@@ -163,8 +195,11 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         let w = 0, v = 0;
         if (!child.items.length) throw new ConflictException('Unknown cargo');
         for (const item of child.items) {
+          // What a removal or a substitution took off the line is not carried. The database rules of the practice orders count the whole line.
+          const qty = o.isSandbox ? item.qty : item.qty-item.removedQty;
+          if (!qty) continue;
           if (!item.weightGramsSnapshot || !item.volumeCm3Snapshot || !item.cargoClassSnapshot || !rider.cargoClasses.includes(item.cargoClassSnapshot) || !policy.cargoClasses.includes(item.cargoClassSnapshot)) throw new ConflictException('Cargo not approved for vehicle');
-          w = checkedMoney(w+item.qty*item.weightGramsSnapshot); v = checkedMoney(v+item.qty*item.volumeCm3Snapshot); cargo.add(item.cargoClassSnapshot);
+          w = checkedMoney(w+qty*item.weightGramsSnapshot); v = checkedMoney(v+qty*item.volumeCm3Snapshot); cargo.add(item.cargoClassSnapshot);
         }
         weight += w; volume += v;
         if (child.status === 'PICKED_UP') { initialWeight += w; initialVolume += v; continue; }
@@ -174,9 +209,9 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         const q = o.quote!.snapshot as unknown as { plan: { stops: Stop[] } };
         const point = q.plan.stops.find(s => s.kind === 'PICKUP' && s.key === child.branchId);
         if (!point || point.lat !== Number(child.branch.latitude) || point.lng !== Number(child.branch.longitude)) throw new ConflictException('Missing or changed quoted pickup');
-        pickups.push({ key: child.id, vendorOrderId: child.id, orderId: o.id, kind: 'PICKUP', lat: point.lat, lng: point.lng, weightGrams: w, volumeCm3: v, readyAt: child.status === 'READY' ? now : child.expectedReadyAt.valueOf(), deadline: o.deliveryBy!.valueOf() });
+        pickups.push({ key: child.id, vendorOrderId: child.id, orderId: o.id, kind: 'PICKUP', lat: point.lat, lng: point.lng, weightGrams: w, volumeCm3: v, readyAt: child.status === 'READY' ? now : child.expectedReadyAt.valueOf(), deadline: planBy(o) });
       }
-      return [...pickups,{ key: o.id, orderId: o.id, kind: 'DROPOFF' as const, lat: Number(o.destinationLat), lng: Number(o.destinationLng), weightGrams: weight, volumeCm3: volume, readyAt: now, deadline: o.deliveryBy!.valueOf() }];
+      return [...pickups,{ key: o.id, orderId: o.id, kind: 'DROPOFF' as const, lat: Number(o.destinationLat), lng: Number(o.destinationLng), weightGrams: weight, volumeCm3: volume, readyAt: now, deadline: planBy(o) }];
     });
     /** A parcel (docs/production/PARCELS.md): one pickup at the sender's address, read from the quote, then the drop-off;
      * once picked up only the drop-off is left, and a parcel coming back is dropped off at the sender's address. */
@@ -185,7 +220,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       if (!p) throw new ConflictException('Unknown parcel');
       if (!rider!.cargoClasses.includes(p.cargoClass) || !policy!.cargoClasses.includes(p.cargoClass)) throw new ConflictException('Cargo not approved for vehicle');
       cargo.add(p.cargoClass);
-      const back = !!p.returnStartedAt, deadline = o.deliveryBy!.valueOf();
+      const back = !!p.returnStartedAt, deadline = planBy(o);
       const drop: Stop = { key: o.id, orderId: o.id, kind: 'DROPOFF', lat: back ? Number(p.pickupLat) : Number(o.destinationLat), lng: back ? Number(p.pickupLng) : Number(o.destinationLng), weightGrams: p.weightGrams, volumeCm3: p.volumeCm3, readyAt: now, deadline };
       if (p.pickedUpAt) { initialWeight += p.weightGrams; initialVolume += p.volumeCm3; return [drop]; }
       const quoted = (o.quote!.snapshot as unknown as { pickup?: { lat: number; lng: number } }).pickup;
@@ -197,11 +232,15 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     if (policy.incompatibleCargoPairs.some(pair => pair.split(':').every(c => cargo.has(c)))) throw new ConflictException('Incompatible batch cargo');
     const limits = { maxWeightGrams: Math.min(policy.maxWeightGrams,rider.capacityWeightGrams), maxVolumeCm3: Math.min(policy.maxVolumeCm3,rider.capacityVolumeCm3), maxReadyWaitSeconds: policy.maxReadyWaitSeconds };
     const start = { lat: Number(rider.latitude), lng: Number(rider.longitude) };
+    if (roads) roads.left--;
     const baseline = existingStops.length ? await roadPlan(this.routing,existingStops,rider.vehicleType,limits,now,start,existingWeight,existingVolume) : null;
     const plan = await roadPlan(this.routing,[...existingStops,...newStops],rider.vehicleType,limits,now,start,initialWeight,initialVolume);
     if (baseline) for (const stop of existingStops.filter(s => s.kind === 'DROPOFF')) {
       const delay = Math.max(0,Math.ceil((plan.arrivals[stop.key]-baseline.arrivals[stop.key])/1000));
       if (delay > policy.maxDetourSeconds || delay*10000 > Math.max(1,(baseline.arrivals[stop.key]-now)/1000)*policy.maxDetourBps) throw new ConflictException('Existing delivery detour limit');
+      // A second order may ride along, but never at the price of a promise the Rider would keep without it.
+      const promised = existing.find(o => o.id === stop.orderId)!.deliveryBy!.valueOf();
+      if (baseline.arrivals[stop.key] <= promised && plan.arrivals[stop.key] > promised) throw new ConflictException('Existing delivery would be late');
     }
     const firstPickup = plan.stops.find(s => s.orderId === orderId && s.kind === 'PICKUP');
     if (!firstPickup) throw new ConflictException('No new pickups');
@@ -274,9 +313,9 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const riders = await this.db.rider.findMany({ where: { regionId: job.regionId, vehicleType: job.order.chosenVehicleType!, status: 'ACTIVE', online: true, id: { notIn: [...cycle.refused, ...holders] }, locationConsentAt: { not: null }, latitude: { not: null }, longitude: { not: null }, locationAt: { gte: new Date(now.valueOf() - policy.locationMaxAgeSeconds * 1000) } }, select: { id: true, latitude: true, longitude: true } });
     const points = pickupPoints(job.order);
     const inside = riders.map(r => ({ id: r.id, meters: Math.min(...points.map(point => metersBetween(point, { lat: Number(r.latitude), lng: Number(r.longitude) }))) }))
-      .filter(r => r.meters <= radius && r.meters > inner).sort((a, b) => a.meters - b.meters || a.id.localeCompare(b.id)).slice(0, 20);
-    const ranked: Candidate[] = [];
-    for (const r of inside) try { ranked.push(await this.candidate(job.orderId,r.id)); } catch (error) { this.logger.debug({ event: 'dispatch.candidate.skipped', jobId: job.id, ...errorSummary(error) }); } /* fail closed; no coordinates or provider text */
+      .filter(r => r.meters <= radius && r.meters > inner).sort((a, b) => a.meters - b.meters || a.id.localeCompare(b.id)).slice(0, oneLook.checked);
+    const ranked: Candidate[] = [], roads = { left: oneLook.onRoad };
+    for (const r of inside) if (roads.left > 0) try { ranked.push(await this.candidate(job.orderId,r.id,roads)); } catch (error) { this.logger.debug({ event: 'dispatch.candidate.skipped', jobId: job.id, ...errorSummary(error) }); } /* fail closed; no coordinates or provider text */
     ranked.sort((a,b) => a.score-b.score || a.plan.seconds-b.plan.seconds || a.riderId.localeCompare(b.riderId));
     const legacy = job.offers.some(o => o.state === 'OFFERED' && o.expiresAt <= now);
     if (!ranked.length && !legacy) { this.looked.set(id, { start: cycle.start.valueOf(), radius }); if (!ring) await touch(); return; }
@@ -317,10 +356,20 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   async accept(user: Principal, id: string, key: unknown, body: unknown) {
     const r = await riderSelf(this.db,user); object(body,[]);
     const offer = await this.db.dispatchOffer.findFirst({ where: { id, riderId: r.id }, include: { job: true } }); if (!offer) throw new NotFoundException();
-    if (offer.state !== 'OFFERED' || offer.expiresAt <= new Date()) return this.mutations.run(user,key,`offer:${id}:accept`,body,async () => { throw new ConflictException(['ASSIGNED','COMPLETED'].includes(offer.job.state) ? takenByAnother : 'Offer expired or closed'); });
-    // Two Riders pressing at once: the one who came second is told the order was taken, not a technical reason.
-    const candidate = await this.candidate(offer.job.orderId,r.id).catch(async error => { throw await this.db.dispatchJob.count({ where: { id: offer.jobId, state: { in: ['ASSIGNED','COMPLETED'] } } }) ? new ConflictException(takenByAnother) : error; });
-    return this.assign(user,key,`offer:${id}:accept`,body,offer.id,offer.jobId,candidate);
+    const operation = `offer:${id}:accept`, closed = () => this.mutations.run(user,key,operation,body,tx => this.closedOffer(tx,id));
+    if (offer.state !== 'OFFERED' || offer.expiresAt <= new Date()) return closed();
+    let candidate: Candidate;
+    try { candidate = await this.candidate(offer.job.orderId,r.id); }
+    // Two presses at once: the one that came second is told who has the order, not a technical reason.
+    catch (error) { if (await this.db.dispatchJob.count({ where: { id: offer.jobId, state: { in: ['ASSIGNED','COMPLETED'] } } })) return closed(); throw error; }
+    return this.assign(user,key,operation,body,offer.id,offer.jobId,candidate);
+  }
+  /** «قبول» on an offer that is not open any more. The Rider who has the order (a second tap after a lost answer) gets the first answer again. */
+  private async closedOffer(tx: Tx, offerId: string) {
+    const offer = await tx.dispatchOffer.findUniqueOrThrow({ where: { id: offerId }, include: { job: { select: { orderId: true, state: true } } } }), { orderId, state } = offer.job;
+    const mine = offer.state === 'ACCEPTED' ? await tx.dispatchRoute.findFirst({ where: { riderId: offer.riderId, assignments: { some: { orderId, active: true } } }, select: { id: true, _count: { select: { assignments: { where: { active: true } } } } } }) : null;
+    if (mine) return { routeId: mine.id, orderId, activeMasterOrderCount: mine._count.assignments };
+    throw new ConflictException(offer.state !== 'ACCEPTED' && ['ASSIGNED','COMPLETED'].includes(state) ? takenByAnother : 'Offer expired or closed');
   }
   private async assign(user: Principal, key: unknown, operation: string, body: unknown, offerId: string, jobId: string, proposal: Candidate) {
     return this.mutations.run(user,key,operation,body,async tx => {
@@ -333,7 +382,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const rider = await tx.rider.findUniqueOrThrow({ where: { id: proposal.riderId }, include: { user: true } });
       const policy = await tx.vehiclePolicy.findUniqueOrThrow({ where: { regionId_vehicleType: { regionId: rider.regionId, vehicleType: rider.vehicleType } } });
       const route = await tx.dispatchRoute.findUnique({ where: { riderId: rider.id }, include: { assignments: { where: { active: true } } } });
-      if (offer.state !== 'OFFERED' && ['ASSIGNED','COMPLETED'].includes(offer.job.state)) throw new ConflictException(takenByAnother);
+      if (offer.state !== 'OFFERED' && ['ASSIGNED','COMPLETED'].includes(offer.job.state)) return this.closedOffer(tx,offerId);
       if (offer.state !== 'OFFERED' || offer.expiresAt <= new Date() || ['FROZEN','ASSIGNED','COMPLETED'].includes(offer.job.state) || rider.userId !== user.id || !rider.user.isActive || rider.user.role !== 'RIDER' || rider.status !== 'ACTIVE' || !rider.online || !rider.locationConsentAt || !rider.locationAt || Date.now()-rider.locationAt.valueOf() > policy.locationMaxAgeSeconds*1000 || rider.operationVersion !== proposal.riderVersion || policy.version !== proposal.policyVersion || (route?.version ?? 0) !== proposal.routeVersion || route?.isFrozen || (route?.assignments.length ?? 0) >= (rider.maxOrdersOverride ?? policy.maxOrders) || Date.now()-proposal.plan.road.obtainedAt > policy.routeMaxAgeSeconds*1000) throw new ConflictException('Offer, rider, route or policy changed; rematch');
       const activeIds = [...(route?.assignments.map(a => a.orderId) ?? []),offer.job.orderId].sort();
       if (JSON.stringify(activeIds) !== JSON.stringify(Object.keys(proposal.orderVersions).sort())) throw new ConflictException('Batch changed');
@@ -397,7 +446,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const fee = order.deliveryFeePiasters ?? 0, shops = order.vendorOrders;
       return { ...offer, job: { orderId }, kind: order.kind, parcelSize: order.parcel?.size ?? null, shops: shops.slice(0, 5).map(shop => shop.branch.vendor.name === shop.branch.label ? shop.branch.label : `${shop.branch.vendor.name} • ${shop.branch.label}`), shopCount: shops.length, routeMeters: order.routeMeters,
         earningsPiasters: fee - Number(BigInt(fee) * BigInt(order.commissionBpsSnapshot ?? 0) / 10000n),
-        cashNeededPiasters: shops.reduce((sum, shop) => sum + (!shop.sandboxFundingIntent || ['RIDER_COD', 'PLATFORM_RIDER'].includes(shop.sandboxFundingIntent.mode) ? shop.itemTotalPiasters : 0), 0),
+        // A real shop takes its goods after its own discount (payShop checks exactly that); practice payments are the full goods value.
+        cashNeededPiasters: shops.reduce((sum, shop) => sum + (!order.isSandbox ? shopCash(shop) : !shop.sandboxFundingIntent || ['RIDER_COD', 'PLATFORM_RIDER'].includes(shop.sandboxFundingIntent.mode) ? shop.itemTotalPiasters : 0), 0),
         // Design v5 «خُد من العميل»: what a real cash-on-delivery shop order asks the customer for, the same sum the Rider
         // collects after pickup (cod/live-cod.ts toCollectPiasters: each shop's goods after its discount, plus the fee).
         // Practice orders and parcels have other payers, so they say nothing.
@@ -429,12 +479,12 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   }
   async riders(user: Principal, regionId: string, after?: string) {
     await regionAdmin(this.db,user,regionId);
-    const rows = await this.db.rider.findMany({ where: { regionId, ...(after ? { id: { gt: after } } : {}) }, orderBy: { id: 'asc' }, take: 100, include: { user: { select: { displayName: true } }, photos: { where: { status: { in: ['APPROVED', 'PENDING'] } }, select: { id: true, status: true }, take: 2 }, dispatchRoute: { select: { isFrozen: true, _count: { select: { assignments: { where: { active: true } } } } } } } });
+    const rows = await this.db.rider.findMany({ where: { regionId, ...(after ? { id: { gt: after } } : {}) }, orderBy: { id: 'asc' }, take: 100, include: { user: { select: { displayName: true } }, photos: { where: { status: { in: ['APPROVED', 'PENDING'] } }, select: { id: true, status: true }, take: 2 }, anythingOrders: { where: { status: { in: ['ACCEPTED', 'PURCHASED'] } }, select: { id: true }, take: 1 }, dispatchRoute: { select: { isFrozen: true, _count: { select: { assignments: { where: { active: true } } } } } } } });
     const policies = await this.db.vehiclePolicy.findMany({ where: { regionId } });
-    return rows.map(({ user: identity, photos, ...r }) => {
+    return rows.map(({ user: identity, photos, anythingOrders, ...r }) => {
       const age = policies.find(p => p.vehicleType === r.vehicleType)?.locationMaxAgeSeconds ?? 0;
       const locationFresh = !!r.locationConsentAt && !!r.locationAt && Date.now()-r.locationAt.valueOf() <= age*1000;
-      return { ...r, displayName: identity.displayName, hasPhoto: photos.some(p => p.status === 'APPROVED'), waitingPhotoId: photos.find(p => p.status === 'PENDING')?.id ?? null, locationFresh, latitude: locationFresh ? r.latitude : null, longitude: locationFresh ? r.longitude : null, activeMasterOrderCount: r.dispatchRoute?._count.assignments ?? 0 };
+      return { ...r, displayName: identity.displayName, hasPhoto: photos.some(p => p.status === 'APPROVED'), waitingPhotoId: photos.find(p => p.status === 'PENDING')?.id ?? null, locationFresh, latitude: locationFresh ? r.latitude : null, longitude: locationFresh ? r.longitude : null, activeMasterOrderCount: r.dispatchRoute?._count.assignments ?? 0, holdsAnything: anythingOrders.length > 0 };
     });
   }
   async tick(user: Principal, regionId: string) { await regionAdmin(this.db,user,regionId); await this.tickSystem(regionId); return { processed: true }; }
