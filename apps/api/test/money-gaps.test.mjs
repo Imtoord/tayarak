@@ -215,6 +215,13 @@ describe('Money after delivery: return refunds, Rider fault, refused purchases',
     assert.equal((await L.api(L.admin, `/anything/orders/${id}/refusal`, 'POST', { note: 'again' })).status, 409, 'once');
     assert.equal((await L.db.anythingOrder.findUniqueOrThrow({ where: { id } })).status, 'CANCELLED');
     assert.equal(await audits('CUSTOMER_ORDERING_PAUSED', customer.id), 1);
+    // Support's note stays with staff; the customer and the Rider read only that the goods were refused.
+    const reasons = async () => { const seen = []; for (const actor of [customer, r, L.support]) { const one = await L.ok(actor, `/anything/orders/${id}`); seen.push([one.cancelReason, JSON.stringify(one).includes('call reviewed')]); } return seen; };
+    const words = 'Customer refused the bought goods', withNote = `${words}: Synthetic: customer refused at the door; call reviewed`;
+    assert.deepEqual(await reasons(), [[words, false], [words, false], [withNote, true]]);
+    assert.ok(!JSON.stringify(await L.ok(customer, '/anything/orders')).includes('call reviewed'));
+    await L.db.anythingOrder.update({ where: { id }, data: { cancelReason: withNote } });
+    assert.deepEqual(await reasons(), [[words, false], [words, false], [withNote, true]], 'a request ended before this rule reads the same');
     assert.equal((await position(r)).net_cash_piasters, -15000, 'confirming moves no money');
 
     // Paused: no new request (or real order); the customer can still see and answer.
