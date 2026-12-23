@@ -41,6 +41,13 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('code')), '12345678');
       await tester.pump();
       expect(code.text, '123456');
+      // Whatever digits the keyboard writes.
+      for (final typed in ['١٢٣٤٥٦', '۱۲۳۴۵۶']) {
+        await tester.enterText(find.byKey(const ValueKey('code')), '');
+        await tester.enterText(find.byKey(const ValueKey('code')), typed);
+        await tester.pump();
+        expect(code.text, '123456');
+      }
       expect(form.currentState!.validate(), isTrue);
       await tester.pump();
       expect(find.text('الكود 6 أرقام'), findsNothing);
@@ -48,6 +55,19 @@ void main() {
       for (final digit in ['1', '2', '3', '4', '5', '6']) {
         expect(find.text(digit), findsOneWidget);
       }
+    },
+  );
+
+  test(
+    'typed Arabic digits become 0-9, ٫ the decimal point, and the cursor stays',
+    () {
+      const typed = TextEditingValue(
+        text: 'A٠٩۰۹٫5',
+        selection: TextSelection.collapsed(offset: 3),
+      );
+      final value = latinDigits.formatEditUpdate(TextEditingValue.empty, typed);
+      expect(value.text, 'A0909.5');
+      expect(value.selection, typed.selection);
     },
   );
 

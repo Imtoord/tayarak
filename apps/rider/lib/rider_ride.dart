@@ -483,7 +483,10 @@ class _CodeDialogState extends State<_CodeDialog> {
             keyboardType: TextInputType.number,
             textAlign: TextAlign.center,
             maxLength: 4,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: [
+              latinDigits,
+              FilteringTextInputFormatter.digitsOnly,
+            ],
             style: const TextStyle(
               fontSize: 30,
               letterSpacing: 14,

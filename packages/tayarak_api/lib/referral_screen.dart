@@ -155,6 +155,7 @@ class _ReferralScreenState extends State<ReferralScreen>
       enabled: !sending,
       textDirection: TextDirection.ltr,
       textCapitalization: TextCapitalization.characters,
+      inputFormatters: [latinDigits],
       maxLength: 14,
       decoration: InputDecoration(
         labelText: tr('كود صاحبك'),

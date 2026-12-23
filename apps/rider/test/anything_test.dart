@@ -201,7 +201,8 @@ void main() {
       await t.enterText(find.byType(TextField), '250');
       await t.pump();
       expect(find.text('أكبر من حد العميل. اطلب زيادة الأول.'), findsOneWidget);
-      await t.enterText(find.byType(TextField), '180.5');
+      // As an Arabic keyboard writes 180.5.
+      await t.enterText(find.byType(TextField), '١٨٠٫٥');
       await t.pump();
       expect(
         t.widget<FilledButton>(bought).onPressed,
@@ -231,6 +232,43 @@ void main() {
       expect(find.text(egp(19150)), findsWidgets, reason: 'receipt + fee');
     },
   );
+
+  testWidgets('asks to spend more, in the digits of any keyboard', (t) async {
+    t.view.physicalSize = const Size(420, 1800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final sent = <http.Request>[];
+    final order = request('ACCEPTED', version: 2);
+    final api = await rider((r) async {
+      if (r.url.path.endsWith('/budget-request')) {
+        return reply({...order, 'requestedGoodsPiasters': 25050}, 201);
+      }
+      return reply(order);
+    }, sent);
+    await t.pumpWidget(
+      host(
+        RiderAnythingOrderScreen(
+          api: api,
+          order: AnythingOrder.fromJson(order),
+          photo: () async => null,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('محتاج أصرف أكتر'));
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      '٢٥٠٫٥',
+    );
+    await t.tap(find.text('تمام'));
+    await t.pumpAndSettle();
+    expect(jsonDecode(sent.single.body), {'amountPiasters': 25050});
+    await t.pumpWidget(const SizedBox());
+  });
 
   testWidgets('delivers by collecting exactly the receipt and the fee', (
     t,

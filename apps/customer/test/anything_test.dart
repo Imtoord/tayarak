@@ -306,6 +306,35 @@ void main() {
     },
   );
 
+  testWidgets('an own spending limit is read in the digits of any keyboard', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(420, 1400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    Map<String, dynamic>? quote;
+    final api = await logged((r) async {
+      if (r.url.path.endsWith('/anything/quotes')) {
+        quote = jsonDecode(r.body) as Map<String, dynamic>;
+        return response(anythingJson(), 201);
+      }
+      return common(r);
+    });
+    await t.pumpWidget(host(AnythingRequestScreen(api: api)));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).first, 'عيش بلدي');
+    await t.pump();
+    await t.tap(find.widgetWithText(FilledButton, 'التالي'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('مبلغ تاني'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).last, '٣٥٠');
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'احسب سعر التوصيل'));
+    await t.pumpAndSettle();
+    expect(quote?['maxGoodsPiasters'], 35000);
+  });
+
   testWidgets('a forbidden request says why, in plain words', (t) async {
     t.view.physicalSize = const Size(420, 1400);
     t.view.devicePixelRatio = 1;

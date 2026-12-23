@@ -92,6 +92,29 @@ void main() {
     }
   });
 
+  testWidgets('a setup code may be typed with Arabic digits', (tester) async {
+    Json? sent;
+    final api = TayarakApi(
+      base: Uri.parse('https://synthetic.example/api/'),
+      transport: MockClient((request) async {
+        sent = jsonDecode(request.body) as Json;
+        return json(null, 204);
+      }),
+    );
+    addTearDown(api.close);
+    await openPhoneCode(tester, api, AccountTask.activate, (_) {});
+    await tester.enterText(field('رقم الموبايل'), '٠١٠١٢٣٤٥٦٧٨');
+    await tester.enterText(field('كود التفعيل'), 'ABCDE١٢٣٤٥');
+    await tester.enterText(field('كلمة المرور الجديدة'), phrase);
+    await tester.tap(find.widgetWithText(FilledButton, 'تفعيل الحساب'));
+    await tester.pumpAndSettle();
+    expect(sent, {
+      'phone': '+201012345678',
+      'code': 'ABCDE12345',
+      'password': phrase,
+    });
+  });
+
   testWidgets('recovery returns to sign-in with the same number', (
     tester,
   ) async {

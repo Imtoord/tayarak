@@ -464,6 +464,7 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
       textDirection: TextDirection.ltr,
       textCapitalization: TextCapitalization.characters,
       autocorrect: false,
+      inputFormatters: [latinDigits],
       maxLength: 20,
       decoration: InputDecoration(
         labelText: tr('كود التفعيل'),
