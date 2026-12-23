@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:tayarak_api/email_account_screen.dart';
+import 'package:tayarak_api/keep_fresh.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_api/l10n.dart';
@@ -219,6 +220,76 @@ class CodeStep extends StatelessWidget {
         ],
       ),
     ],
+  );
+}
+
+/// Opens the app for a person who is still signed in from an earlier run ([TayarakApi.sessionWaiting],
+/// docs/ACCOUNTS.md). Without a connection it says so instead of showing the sign-in form, and tries again on its
+/// button, when the app comes back to the front and twice a minute. [onDone] runs once the service answered: signed
+/// in, or not any more.
+class SessionStart extends StatefulWidget {
+  const SessionStart({
+    super.key,
+    required this.api,
+    required this.role,
+    required this.onDone,
+  });
+  final TayarakApi api;
+  final String role;
+  final ValueChanged<Identity?> onDone;
+  @override
+  State<SessionStart> createState() => _SessionStartState();
+}
+
+class _SessionStartState extends State<SessionStart> {
+  late final KeepFresh fresh;
+
+  /// The first try, or one the person asked for; the others are quiet.
+  bool busy = true, asking = false;
+  @override
+  void initState() {
+    super.initState();
+    fresh = KeepFresh(this, ask, every: const Duration(seconds: 30));
+    ask();
+  }
+
+  @override
+  void dispose() {
+    fresh.dispose();
+    super.dispose();
+  }
+
+  Future<void> ask() async {
+    if (asking) return;
+    asking = true;
+    final me = await widget.api.restore(requiredRole: widget.role);
+    asking = false;
+    if (!mounted) return;
+    if (!widget.api.sessionWaiting) return widget.onDone(me);
+    setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560),
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (busy)
+            const LoadingState()
+          else
+            ErrorState(
+              title: tr('مفيش اتصال بالإنترنت'),
+              message: tr('انت لسه داخل بحسابك. اتأكد من النت وجرّب تاني.'),
+              onRetry: () {
+                setState(() => busy = true);
+                ask();
+              },
+            ),
+        ],
+      ),
+    ),
   );
 }
 

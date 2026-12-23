@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/ui.dart';
 
 http.Response json(Object? body, [int status = 200]) => http.Response(
   body == null ? '' : jsonEncode(body),
@@ -75,6 +76,22 @@ Future<void> openPhoneCode(
 }
 
 Finder field(String label) => find.widgetWithText(TextFormField, label);
+
+/// Signed in, with a phone that kept its session, while [online] says whether the service can be reached.
+TayarakApi keptSession(bool Function() online, {VoidCallback? onRefresh}) =>
+    TayarakApi(
+      base: Uri.parse('https://synthetic.example/api/'),
+      store: MemorySessionStore()..value = 'R' * 43,
+      transport: MockClient((request) async {
+        if (request.url.path.endsWith('auth/refresh')) onRefresh?.call();
+        if (!online()) throw http.ClientException('offline');
+        return json(
+          request.url.path.endsWith('auth/me')
+              ? {'id': 'one', 'displayName': 'نهى', 'role': 'CUSTOMER'}
+              : {...session(), 'refreshToken': 'N' * 43},
+        );
+      }),
+    );
 
 void main() {
   test('accepts Egyptian numbers the way people write them', () {
@@ -167,6 +184,68 @@ void main() {
     expect(await said(steps[0]), contains('الكود أو الرقم غلط'));
     expect(await said(steps[1]), 'الخطوة خلص وقتها. ابدأ من الأول.');
   });
+
+  testWidgets(
+    'opened offline: says so on a small phone, keeps trying, and never asks to sign in',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(320, 480)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var online = false, asked = 0;
+      final done = <Identity?>[];
+      final api = keptSession(() => online, onRefresh: () => asked++);
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: tayarakTheme(),
+          builder: (context, page) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: page!,
+            ),
+          ),
+          home: Scaffold(
+            body: SessionStart(api: api, role: 'CUSTOMER', onDone: done.add),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('مفيش اتصال بالإنترنت'), findsOneWidget);
+      expect(find.textContaining('انت لسه داخل بحسابك'), findsOneWidget);
+      expect(asked, 1);
+      final again = find.text('جرّب تاني');
+      await tester.scrollUntilVisible(again, 80);
+      await tester.ensureVisible(again);
+      await tester.pumpAndSettle();
+      await tester.tap(again);
+      await tester.pumpAndSettle();
+      expect(asked, 2);
+      expect(done, isEmpty);
+
+      // By itself, twice a minute.
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      expect(asked, 3);
+      expect(find.text('مفيش اتصال بالإنترنت'), findsOneWidget);
+
+      // At once when the app comes back to the front.
+      online = true;
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      await tester.pump();
+      expect(done.map((me) => me?.name), ['نهى']);
+      expect(api.authenticated, isTrue);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('a setup code may be typed with Arabic digits', (tester) async {
     Json? sent;

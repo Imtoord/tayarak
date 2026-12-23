@@ -34,6 +34,83 @@ Json trip() => {
 };
 
 void main() {
+  testWidgets(
+    'opened offline: the Rider is still signed in, and the work opens when the signal is back',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 3600);
+      addTearDown(tester.view.reset);
+      var offline = true, refused = false, reads = 0;
+      TayarakApi client(SessionStore store) => TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        store: store,
+        transport: MockClient((request) async {
+          if (offline) throw http.ClientException('offline');
+          final path = request.url.path;
+          if (path.endsWith('auth/refresh')) {
+            return refused
+                ? http.Response('{}', 401)
+                : response({
+                    'accessToken': 'A' * 43,
+                    'refreshToken': 'N' * 43,
+                    'expiresAt': DateTime.now()
+                        .add(const Duration(minutes: 15))
+                        .toIso8601String(),
+                  });
+          }
+          if (path.endsWith('auth/me')) {
+            return response({
+              'id': 'rider',
+              'displayName': 'مندوب',
+              'role': 'RIDER',
+            });
+          }
+          if (path.endsWith('rider/self')) {
+            reads++;
+            return response({
+              'activeMasterOrderCount': 1,
+              'rider': {'status': 'ACTIVE', 'online': false},
+              'offers': [],
+            });
+          }
+          if (path.endsWith('rider/route')) return response(trip());
+          return http.Response('{}', 404);
+        }),
+      );
+      final store = MemorySessionStore()..value = 'R' * 43;
+      final api = client(store);
+      await tester.pumpWidget(app(ConnectedRider(client: api)));
+      await tester.pumpAndSettle();
+      expect(find.text('مفيش اتصال بالإنترنت'), findsOneWidget);
+      expect(find.text('تسجيل الدخول'), findsNothing);
+      expect(store.value, 'R' * 43);
+
+      offline = false;
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('مفيش اتصال بالإنترنت'), findsNothing);
+      expect(find.text('سلّم للعميل'), findsOneWidget);
+      expect(reads, greaterThan(0));
+      expect(store.value, 'N' * 43);
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+
+      // A session the service ended is another matter: sign in again.
+      refused = true;
+      final ended = client(MemorySessionStore()..value = 'R' * 43);
+      await tester.pumpWidget(app(ConnectedRider(client: ended)));
+      await tester.pumpAndSettle();
+      expect(find.text('تسجيل الدخول'), findsOneWidget);
+      expect(find.text('مفيش اتصال بالإنترنت'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      ended.close();
+    },
+  );
+
   testWidgets('an expired offer or a failed map never hides the current trip', (
     tester,
   ) async {

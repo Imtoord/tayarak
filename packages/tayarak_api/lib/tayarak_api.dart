@@ -1086,6 +1086,7 @@ class TayarakApi {
     _expires = null;
     _refresh = null;
     identity = null;
+    _waiting = false;
     _generation++;
   }
 
@@ -1145,17 +1146,45 @@ class TayarakApi {
     }
   }
 
-  /// Signs in again from the refresh token kept in [store], if there is one and it still works.
-  Future<Identity?> restore({required String requiredRole}) async {
+  bool _waiting = false;
+  Future<Identity?>? _restoring;
+
+  /// This phone keeps a session from an earlier run and the service has not answered for it yet: [restore] is asking,
+  /// or could not reach it. The person is still signed in, so the apps show that and never the sign-in form.
+  bool get sessionWaiting => _waiting;
+
+  /// Looks for a session kept in [store]; [sessionWaiting] says whether there is one.
+  Future<void> findSession() async {
     final stored = await store?.read();
-    if (stored == null || !_opaque.hasMatch(stored)) return null;
+    if (stored != null && _opaque.hasMatch(stored) && !authenticated) {
+      _waiting = true;
+    }
+  }
+
+  /// Signs in again from the refresh token kept in [store], if there is one and it still works. Null when there is
+  /// none, when the service refuses it, or when the service cannot be reached: only then [sessionWaiting] stays true,
+  /// and it may be called again. One at a time, so the refresh token is never sent twice.
+  Future<Identity?> restore({required String requiredRole}) =>
+      _restoring ??= _restoreOnce(requiredRole)
+          .whenComplete(() => _restoring = null);
+  Future<Identity?> _restoreOnce(String requiredRole) async {
+    final stored = await store?.read();
+    if (stored == null || !_opaque.hasMatch(stored)) {
+      _waiting = false;
+      return null;
+    }
     _clear();
     _refresh = stored;
+    _waiting = true;
+    final epoch = _generation;
+    // Offline, or a service that has trouble: the stored token stays for the next try.
+    void wait() {
+      _clear();
+      _waiting = true;
+    }
+
     if (!await _renew()) {
-      // Offline: the stored token stays for the next launch.
-      if (_refresh != null) {
-        _clear();
-      }
+      if (epoch == _generation) wait();
       return null;
     }
     try {
@@ -1167,10 +1196,16 @@ class TayarakApi {
         return null;
       }
       identity = me;
+      _waiting = false;
       _signedIn();
       return me;
-    } on ApiException {
-      if (identity == null && _refresh != null) _clear();
+    } on ApiException catch (e) {
+      if (epoch != _generation) return null;
+      if (e.status == 0 || e.status == 429 || e.status >= 500) {
+        wait();
+      } else {
+        _clear();
+      }
       return null;
     }
   }

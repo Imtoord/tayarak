@@ -220,6 +220,60 @@ void main() {
         .login('+201000000000', 'long password!!', requiredRole: 'RIDER');
   });
 
+  test('opened offline: the session waits, and opens when the service answers again', () async {
+    final service = FakeService(), store = MemorySessionStore();
+    await apiFor(
+      service,
+      store,
+    ).login('+201000000000', 'long password!!', requiredRole: 'RIDER');
+    final kept = store.value;
+    final api = apiFor(service, store);
+    expect(api.sessionWaiting, isFalse);
+    await api.findSession();
+    expect(api.sessionWaiting, isTrue);
+
+    service.offline = true;
+    expect(await api.restore(requiredRole: 'RIDER'), isNull);
+    expect(api.sessionWaiting, isTrue);
+    expect(store.value, kept);
+    service.offline = false;
+    for (final status in [429, 503]) {
+      service.refreshStatus = status;
+      expect(await api.restore(requiredRole: 'RIDER'), isNull);
+      expect(api.sessionWaiting, isTrue, reason: '$status is not a refusal');
+      expect(store.value, kept);
+    }
+
+    service.refreshStatus = null;
+    final before = service.refreshes;
+    // The button and the app coming back may both ask at once.
+    final both = await Future.wait([
+      api.restore(requiredRole: 'RIDER'),
+      api.restore(requiredRole: 'RIDER'),
+    ]);
+    expect(both.map((me) => me?.role), ['RIDER', 'RIDER']);
+    expect(service.refreshes, before + 1, reason: 'the token is sent once');
+    expect(api.authenticated, isTrue);
+    expect(api.sessionWaiting, isFalse);
+  });
+
+  test(
+    'a session the service refuses does not wait: the person signs in again',
+    () async {
+      final service = FakeService()..refreshRefused = true;
+      final store = MemorySessionStore()..value = 'R' * 43;
+      final api = apiFor(service, store);
+      await api.findSession();
+      expect(await api.restore(requiredRole: 'RIDER'), isNull);
+      expect(api.sessionWaiting, isFalse);
+      expect(store.value, isNull);
+
+      final fresh = apiFor(service, MemorySessionStore());
+      await fresh.findSession();
+      expect(fresh.sessionWaiting, isFalse, reason: 'nothing is kept');
+    },
+  );
+
   test(
     'a new account stays signed in like a sign-in, and replaces an earlier one',
     () async {

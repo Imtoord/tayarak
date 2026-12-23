@@ -546,6 +546,8 @@ const enB = <String, String>{
   'مسار خدمة غير صالح.': 'Invalid service path.',
   'سجّل دخولك من جديد.': 'Sign in again.',
   'مفيش اتصال بالخدمة. جرّب تاني.': "Can't reach the service. Try again.",
+  'انت لسه داخل بحسابك. اتأكد من النت وجرّب تاني.':
+      'You are still signed in. Check your internet and try again.',
   'الجلسة انتهت. سجّل دخولك من جديد.': 'Your session ended. Sign in again.',
   'الاتصال أخد وقت طويل. لو عدّلت حاجة، حدّث البيانات قبل المحاولة تاني.': 'The connection took too long. If you changed something, refresh the data before trying again.',
   'رقم الموبايل أو كلمة المرور غلط.': 'Wrong mobile number or password.',

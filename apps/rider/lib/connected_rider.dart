@@ -138,7 +138,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // On Android the Rider stays signed in when the system closes the app mid-delivery (roadmap F5d).
     if (widget.client == null) {
       // Off unless the build carries the Firebase settings (docs/production/PUSH.md).
       PushNotices.attach(
@@ -147,16 +146,14 @@ class _ConnectedRiderState extends State<ConnectedRider>
           if (mounted && api.authenticated) openNotifications(target);
         },
       );
-      unawaited(
-        api.restore(requiredRole: 'RIDER').then((me) async {
-          if (me != null && mounted) {
-            await perform(read);
-            // Android closed the app while online: share again without a prompt when the permission is there (B3).
-            await keepSharing();
-          }
-        }),
-      );
     }
+    // On Android the Rider stays signed in when the system closes the app mid-delivery (roadmap F5d): [SessionStart]
+    // opens the kept session.
+    unawaited(
+      api.findSession().then((_) {
+        if (mounted && api.sessionWaiting) setState(() {});
+      }),
+    );
     timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       if (readerRevision != null && !currentReader) {
@@ -174,6 +171,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
         unawaited(refreshQuietly().then((_) => keepSharing()));
       }
     });
+  }
+
+  /// The service answered for the session this phone keeps.
+  Future<void> sessionStarted(Identity? me) async {
+    setState(() {});
+    if (me == null) return;
+    await perform(read);
+    // Android closed the app while online: share again without a prompt when the permission is there (B3).
+    await keepSharing();
   }
 
   @override
@@ -580,16 +586,20 @@ class _ConnectedRiderState extends State<ConnectedRider>
           actions: topActions(false),
         ),
         body: SafeArea(
-          child: ListView(
-            key: const ValueKey(-1),
-            padding: responsiveBodyPadding(context),
-            children: [
-              if (busy)
-                LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
-              if (error != null) Notice(error!),
-              ...signIn(),
-            ],
-          ),
+          child: api.sessionWaiting
+              ? SessionStart(api: api, role: 'RIDER', onDone: sessionStarted)
+              : ListView(
+                  key: const ValueKey(-1),
+                  padding: responsiveBodyPadding(context),
+                  children: [
+                    if (busy)
+                      LinearProgressIndicator(
+                        semanticsLabel: tr('جاري التحديث'),
+                      ),
+                    if (error != null) Notice(error!),
+                    ...signIn(),
+                  ],
+                ),
         ),
       );
     }

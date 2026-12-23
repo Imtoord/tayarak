@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
-import 'package:tayarak_api/account_screens.dart' show newPasswordMinimum;
+import 'package:tayarak_api/account_screens.dart'
+    show SessionStart, newPasswordMinimum;
 import 'package:tayarak_api/crash_reports.dart';
 import 'package:tayarak_api/cuisines.dart';
 import 'package:tayarak_api/parcel_screens.dart';
@@ -114,7 +115,6 @@ class _CustomerHomeState extends State<CustomerHome> {
   @override
   void initState() {
     super.initState();
-    // On Android the customer stays signed in between launches (roadmap F5d).
     if (widget.client == null) {
       // Off unless the build carries the Firebase settings (docs/production/PUSH.md).
       PushNotices.attach(
@@ -130,20 +130,21 @@ class _CustomerHomeState extends State<CustomerHome> {
     if (widget.client?.authenticated == true) {
       unawaited(loadRide().catchError((Object _) {}));
     }
-    // A client handed in with a stored session but not signed in yet is a cold start too (tests).
-    final client = widget.client;
-    if (client == null || (client.store != null && !client.authenticated)) {
-      unawaited(
-        api.restore(requiredRole: 'CUSTOMER').then((me) {
-          if (me != null && mounted) {
-            setState(() {});
-            // The home shows the area this account chose on this phone, as the shops page does (QA 1.0.0 re-test).
-            loadRegion();
-            loadRide();
-          }
-        }),
-      );
-    }
+    // On Android the customer stays signed in between launches (roadmap F5d): [SessionStart] opens a kept session.
+    unawaited(
+      api.findSession().then((_) {
+        if (mounted && api.sessionWaiting) setState(() {});
+      }),
+    );
+  }
+
+  /// The service answered for the session this phone keeps.
+  void sessionStarted(Identity? me) {
+    setState(() {});
+    if (me == null) return;
+    // The home shows the area this account chose on this phone, as the shops page does (QA 1.0.0 re-test).
+    unawaited(loadRegion());
+    unawaited(loadRide().catchError((Object _) {}));
   }
 
   @override
@@ -484,6 +485,11 @@ class _CustomerHomeState extends State<CustomerHome> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
               child: switch (tab) {
+                _ when api.sessionWaiting => SessionStart(
+                  api: api,
+                  role: 'CUSTOMER',
+                  onDone: sessionStarted,
+                ),
                 offersTab => Column(
                   children: [
                     TabHeader(
