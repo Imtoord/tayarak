@@ -42,6 +42,10 @@ export function parseQueue(page) {
   }
   return page.items;
 }
+/** The queue's two lists: what waits for a decision, and what already got one. */
+export const queueStates = [{ value: 'WAITING', label: 'محتاجة قرارك' }, { value: 'HANDLED', label: 'اتاخد فيها قرار' }];
+/** Where the next page of the queue starts, or null on the last one. */
+export const queueNext = page => page.nextAfter === null || page.nextAfter === undefined ? null : id(page.nextAfter);
 /** Stars as text for people and for screen readers: "4 من 5". */
 export const starsLabel = value => fill('{value} من 5', { value });
 export const starsText = value => '★'.repeat(value) + '☆'.repeat(5 - value);
