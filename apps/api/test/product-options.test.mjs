@@ -167,8 +167,11 @@ describe('Product sizes and add-ons', { concurrency: false }, () => {
     await L.ok(shop, `/products/${pizza.id}/options`, 'PUT', { groups: off, expectedVersion: now.version, reason: 'Synthetic out of olives' });
     const stale = (await L.ok(p.customer, '/cart')).items[0];
     assert.equal(stale.available, false); assert.match(stale.optionsProblem, /unavailable/);
+    assert.deepEqual([stale.priceChanged, stale.currentUnitPricePiasters], [false, null], 'no new price to accept: the line only waits to be removed');
     const quote = await L.api(p.customer, '/quotes', 'POST', { cartVersion: (await L.ok(p.customer, '/cart')).version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
     assert.equal(quote.status, 409);
+    const removed = await L.ok(p.customer, `/cart/items/${pizza.id}`, 'PUT', { qty: 0, expectedVersion: (await L.ok(p.customer, '/cart')).version, optionIds: stale.optionIds });
+    assert.deepEqual(removed.items, [], 'and removing it always works');
     const back = now.groups.map(({ position, ...g }) => ({ ...g, options: g.options.map(({ position, ...o }) => o) }));
     await L.ok(shop, `/products/${pizza.id}/options`, 'PUT', { groups: back, expectedVersion: now.version + 1, reason: 'Synthetic olives back' });
     pizza = { ...pizza, optionGroups: (await shown(pizza.id)).optionGroups };

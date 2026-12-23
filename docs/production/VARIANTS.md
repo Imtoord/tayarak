@@ -34,7 +34,7 @@ Migration `20261212600100_product_options`:
 | `GET /api/products/:id/options` | the shop, regional admin, super admin | `{ productId, version, groups }` |
 | `PUT /api/products/:id/options` | the shop, regional admin, super admin; `Idempotency-Key` | `{ groups, expectedVersion, reason }`: the **whole list in order**. A group or option with an `id` is kept and edited; without one it is created; anything left out is removed. Positions follow the list order. Bumps `Product.version`, audits `PRODUCT_OPTIONS_UPDATED`, answers the product as the catalog list shows it |
 | `PUT /api/cart/items/:productId` | customer | `{ qty, expectedVersion, optionIds? }`. `optionIds` picks the line; `qty: 0` removes only that line. Refused 409 with the reason: a required group not chosen, too many, an option of another product, a switched-off option, a plain product sent options, or not enough stock over all lines of the product. Any client price field is refused (400) |
-| `GET /api/cart` | customer | Each line adds `optionIds`, `options[{ groupId, optionId, group, kind, name, pricePiasters }]`, `optionsProblem` (null, or why the choices are no longer valid). `currentUnitPricePiasters` is null and `available` false when the choices are no longer valid |
+| `GET /api/cart` | customer | Each line adds `optionIds`, `options[{ groupId, optionId, group, kind, name, pricePiasters }]`, `optionsProblem` (null, or why the choices are no longer valid). `currentUnitPricePiasters` is null, and `available` and `priceChanged` are false, when the choices are no longer valid: there is no new price to accept, only a line to remove |
 
 Editing rules:
 - The editor's request is checked as a whole; one wrong group refuses everything (400 with the reason).
