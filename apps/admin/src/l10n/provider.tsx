@@ -1,6 +1,6 @@
 'use client';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
-import { type Args, type DatePreset, directionOf, formatDate, formatMoney, formatNumber, LOCALE_COOKIE, type Locale, preferenceCookie, readLocale, readTheme, THEME_COOKIE, type Theme, translate } from './l10n.mjs';
+import { type Args, type DatePreset, directionOf, formatDate, formatMoney, formatNumber, formatSignedMoney, LOCALE_COOKIE, type Locale, preferenceCookie, readLocale, readTheme, THEME_COOKIE, type Theme, translate } from './l10n.mjs';
 
 export type I18n = {
   locale: Locale; theme: Theme; dir: 'rtl' | 'ltr';
@@ -8,6 +8,8 @@ export type I18n = {
   t: (text: string, args?: Args) => string;
   /** Piasters as pounds, "12.50 ج.م" or "EGP 12.50". */
   money: (piasters: number) => string;
+  /** The same for a net or a balance, which may be below zero. */
+  signedMoney: (piasters: number) => string;
   number: (value: number, options?: Intl.NumberFormatOptions) => string;
   /** A date and time in Cairo. */
   date: (value: string | number | Date, preset?: DatePreset) => string;
@@ -37,6 +39,7 @@ export default function I18nProvider({ locale: first, theme: firstTheme, childre
     locale, theme, dir: directionOf(locale), setLocale, setTheme,
     t: (text, args) => translate(locale, text, args),
     money: piasters => formatMoney(locale, piasters),
+    signedMoney: piasters => formatSignedMoney(locale, piasters),
     number: (value, options) => formatNumber(locale, value, options),
     date: (value, preset) => formatDate(locale, value, preset),
   }), [locale, theme, setLocale, setTheme]);
