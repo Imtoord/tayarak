@@ -22,7 +22,7 @@ describe('Customer offers tab', { concurrency: false }, () => {
 
   it('lets the shop and the region staff put a product on offer, above its price, until a future time', async () => {
     const [merchant] = L.merchants, product = L.products[0];
-    for (const bad of [{ wasPricePiasters: 1000 }, { wasPricePiasters: 900 }, { wasPricePiasters: 0 }, { wasPricePiasters: 12.5 }, { wasPricePiasters: '1500' },
+    for (const bad of [{ pricePiasters: 0 }, { wasPricePiasters: 1000 }, { wasPricePiasters: 900 }, { wasPricePiasters: 0 }, { wasPricePiasters: 12.5 }, { wasPricePiasters: '1500' },
       { wasPricePiasters: 1500, offerEndsAt: '2020-01-01T00:00:00Z' }, { wasPricePiasters: 1500, offerEndsAt: 'tomorrow' }, { offerEndsAt: soon() }]) {
       assert.equal((await edit(merchant, product, bad)).status, 400, JSON.stringify(bad));
     }
@@ -43,6 +43,7 @@ describe('Customer offers tab', { concurrency: false }, () => {
     assert.equal(created.status, 201, JSON.stringify(created.body));
     assert.equal(created.body.wasPricePiasters, 6500); assert.equal(created.body.offerEndsAt, null); assert.equal(created.body.isApproved, false);
     assert.equal((await L.api(merchant, `/branches/${L.branches[0].id}/products`, 'POST', { name: 'Synthetic bad deal', pricePiasters: 5000, wasPricePiasters: 5000, stockQuantity: 3, reason: 'Synthetic' })).status, 400);
+    assert.equal((await L.api(merchant, `/branches/${L.branches[0].id}/products`, 'POST', { name: 'Synthetic free', pricePiasters: 0, stockQuantity: 3, reason: 'Synthetic' })).status, 400, 'a product is never free');
     const listed = (await L.ok(merchant, `/branches/${L.branches[0].id}/products`)).find(row => row.id === product.id);
     assert.equal(listed.wasPricePiasters, 1500);
     // Ending the offer clears its end too.
@@ -104,6 +105,21 @@ describe('Customer offers tab', { concurrency: false }, () => {
       assert.equal((await L.ok(shopper, `/catalog/regions/${L.region.id}/offers`)).deals.some(d => d.branchId === b2.id), false);
     } finally { await L.db.vendorBranch.update({ where: { id: b2.id }, data: { regionId: L.region.id } }); }
     assert.deepEqual((await offers(shopper, 'missing')).body, { deals: [], discounts: [], discountsEnabled: false });
+  });
+
+  it('is never filled by the deals of shops that are shut now', async () => {
+    const [b0, , b2] = L.branches, now = Date.now(), data = { branchId: b2.id, pricePiasters: 1000, wasPricePiasters: 2000, stockQuantity: 5, isApproved: true, offerEndsAt: new Date(now + 1_800_000) };
+    await L.db.product.createMany({ data: Array.from({ length: 101 }, (_, i) => ({ ...data, name: `Synthetic shut deal ${i}` })) });
+    const open = await make(b0, { name: 'Synthetic open deal', offerEndsAt: new Date(now + 3_600_000) });
+    const closure = await L.db.branchClosure.create({ data: { branchId: b2.id, startsAt: new Date(now - 60_000), endsAt: new Date(now + 3_600_000), reason: 'Synthetic closure', createdById: L.admin.id } });
+    try {
+      const { deals } = await L.ok(shopper, `/catalog/regions/${L.region.id}/offers`);
+      assert.ok(deals.some(d => d.id === open.id), 'the open shop is shown, however many shut deals end sooner');
+      assert.ok(deals.every(d => d.branchId !== b2.id));
+    } finally {
+      await L.db.branchClosure.update({ where: { id: closure.id }, data: { removedAt: new Date(), removedById: L.admin.id } });
+      await L.db.product.deleteMany({ where: { name: { startsWith: 'Synthetic shut deal' } } });
+    }
   });
 
   it('is for customers only', async () => {

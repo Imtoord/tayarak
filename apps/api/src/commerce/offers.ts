@@ -5,21 +5,14 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { productPicture } from '../media/links';
 import { promotionsApproved } from '../promotions/gate';
 import { text } from '../validation';
-import { activeBranch, customer, optionGroupsSelect, shownImage } from './access';
+import { activeBranch, customer, liveOffer, optionGroupsSelect, shownImage } from './access';
 import { branchSelect, publicPromotions, shown } from './home';
-import { orderable } from './hours';
+import { branchesWhere, orderable } from './hours';
 
 /** The «عروض» tab shows at most this many deals: one screen of cards, nearest end first. */
 export const maxDeals = 50;
 /** A quantity the deal sheet offers at most: the app's own stepper limit (the cart still checks the stock). */
 const maxSheetQty = 99;
-
-/** A product's offer as customers see it, or nothing: a price before it above the price, and an end not passed. */
-export function liveOffer(row: { pricePiasters: number; wasPricePiasters: number | null; offerEndsAt: Date | null }, now = new Date()) {
-  if (row.wasPricePiasters === null || row.wasPricePiasters <= row.pricePiasters) return null;
-  if (row.offerEndsAt !== null && row.offerEndsAt <= now) return null;
-  return { wasPricePiasters: row.wasPricePiasters, offerEndsAt: row.offerEndsAt };
-}
 
 /**
  * The customer «عروض» tab (owner, 17 December 2026; docs/production/OFFERS.md), for one region:
@@ -44,18 +37,19 @@ export class CustomerOffers {
   }
 
   private async deals(regionId: string, now: Date) {
+    const taking = await branchesWhere(this.db, regionId, branch => orderable(branch, now));
     const rows = await this.db.product.findMany({
       where: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 }, wasPricePiasters: { gt: this.db.product.fields.pricePiasters },
-        OR: [{ offerEndsAt: null }, { offerEndsAt: { gt: now } }], optionGroups: { none: { kind: 'SIZE' } }, branch: { ...activeBranch, regionId } },
+        OR: [{ offerEndsAt: null }, { offerEndsAt: { gt: now } }], optionGroups: { none: { kind: 'SIZE' } }, branch: { ...activeBranch, regionId, id: { in: taking } } },
       select: { id: true, branchId: true, name: true, section: true, description: true, pricePiasters: true, wasPricePiasters: true, offerEndsAt: true, stockQuantity: true,
         images: shownImage, optionGroups: optionGroupsSelect, branch: { select: branchSelect } },
-      // Ending soonest first, then the bigger saving; a few more than shown, as a shut shop drops out below.
-      orderBy: [{ offerEndsAt: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }], take: maxDeals * 2 });
+      // Ending soonest first. Only shops that take baskets now were asked, so the limit cuts what is shown and nothing else.
+      orderBy: [{ offerEndsAt: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }], take: maxDeals });
     return rows.flatMap(({ images, branch, stockQuantity, wasPricePiasters, offerEndsAt, ...row }) => {
       const offer = liveOffer({ pricePiasters: row.pricePiasters, wasPricePiasters, offerEndsAt }, now);
-      if (!offer || !orderable(branch, now)) return [];
+      if (!offer) return [];
       return [{ ...row, ...offer, ...productPicture(images[0]), maxQty: Math.min(stockQuantity, maxSheetQty), branch: shown(branch, now) }];
-    }).slice(0, maxDeals);
+    });
   }
 
   /** The home's offers row codes (publicPromotions: same guards, same public fields), with the whole shop to open. */

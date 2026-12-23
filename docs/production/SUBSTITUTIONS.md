@@ -26,7 +26,7 @@ A shop may be missing an item, fully or partly. The customer chose in advance wh
 ```
 
 - **REMOVE:** `keptQty` units of the line stay; the rest are missing.
-- **REPLACE:** the missing units are replaced by `replacementQty` of another product of the **same branch**. It must be approved, available and in stock.
+- **REPLACE:** the missing units are replaced by `replacementQty` of another product of the **same branch**. It must be approved, available, in stock and priced above 0.
 - **Allowed only while** the shop order is `PENDING`, `ACCEPTED` or `PREPARING`, the order is open and not being cancelled, and no cash row exists for the shop order. After READY, a Rider payment or a handover, it is refused.
 - **A replacement needs no Rider yet.** Once a Rider is assigned, only removals are allowed. The existing item-set seal (migration `20261124003000_accepted_item_set_fences`) protects the Rider's planned load; it was kept, not loosened.
 - **Snapshots:** the proposal stores the old and new names, unit prices, quantities and line totals, and the difference.
@@ -66,7 +66,7 @@ The customer answers with `POST /api/substitutions/:id/decision` `{ "approve": t
 The parent order is locked `FOR UPDATE` inside a SERIALIZABLE mutation, and every row is written with an optimistic version check.
 
 1. **The original line stays.** Its `removedQty` grows by the missing units. A trigger allows it only to grow, with `0 ≤ removedQty ≤ qty`.
-2. **Stock of the missing units** goes back to the shelf once.
+2. **Stock of the missing units** goes back to the shelf once. A scheduled order that has not taken its goods yet (`stockReserved` false) moves no stock here, for the replacement either: its dispatch start takes what the order holds then.
 3. **The replacement** becomes a new `OrderItem` with its own price snapshot, `replacesItemId` and `substitutionId`. Its stock is reserved once, with the same version check as checkout.
 4. **The totals are recomputed** in integer piasters:
    - `VendorOrder.itemTotalPiasters = Σ (qty − removedQty) × unitPrice`;

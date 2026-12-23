@@ -12,7 +12,7 @@ A shop decides per product whether it has choices. A product without choices wor
 | `ADDONS` (up to 9 more) | between `minChoices` and `maxChoices` (0 ≤ min ≤ max ≤ number of options, max ≤ 20) | each chosen add-on **adds** its own price (may be 0) |
 
 - A size group has 2 to 20 sizes; any group has 1 to 20 options. Names are 1–60 characters, unique inside their group (and group names unique inside the product).
-- An option price is whole piasters, 0 to 10,000,000 (100,000 EGP).
+- An option price is whole piasters, up to 10,000,000 (100,000 EGP). A size starts at 1, like a product price: it is what the customer pays, and the Rider pays the shop its goods in cash, so goods worth 0 could never be picked up. An add-on may be 0.
 - An option can be switched off (`isAvailable: false`). It stays on the menu as «خلصان» and cannot be chosen. A product whose required group has no available option cannot be ordered.
 - **Options have no stock of their own.** The product's `stockQuantity` counts every unit of every line of that product.
 - Unit price of a line = (chosen size price, or the product price) + the sum of the chosen add-ons. **Only the server computes it**; the customer app shows the same number before the server answers, and the server is always the judge.
@@ -31,10 +31,11 @@ Migration `20261212600100_product_options`:
 | Method and path | Who | What |
 |---|---|---|
 | `GET /api/branches/:id/products` | customer, shop, staff | Each product now carries `optionGroups[{ id, kind, name, minChoices, maxChoices, position, options[{ id, name, pricePiasters, isAvailable, position }] }]` |
+| `GET /api/catalog/categories/:id/products`, `GET /api/catalog/search` | customer | Each product carries the same fields as on its shop's page, `optionGroups` and the offer included, so its sheet opens with its sizes. Both lists sort by the lowest price a customer can pay: the cheapest available size, or the product price. A favourite shows that price too |
 | `GET /api/products/:id/options` | the shop, regional admin, super admin | `{ productId, version, groups }` |
 | `PUT /api/products/:id/options` | the shop, regional admin, super admin; `Idempotency-Key` | `{ groups, expectedVersion, reason }`: the **whole list in order**. A group or option with an `id` is kept and edited; without one it is created; anything left out is removed. Positions follow the list order. Bumps `Product.version`, audits `PRODUCT_OPTIONS_UPDATED`, answers the product as the catalog list shows it |
 | `PUT /api/cart/items/:productId` | customer | `{ qty, expectedVersion, optionIds? }`. `optionIds` picks the line; `qty: 0` removes only that line. Refused 409 with the reason: a required group not chosen, too many, an option of another product, a switched-off option, a plain product sent options, or not enough stock over all lines of the product. Any client price field is refused (400) |
-| `GET /api/cart` | customer | Each line adds `optionIds`, `options[{ groupId, optionId, group, kind, name, pricePiasters }]`, `optionsProblem` (null, or why the choices are no longer valid). `currentUnitPricePiasters` is null and `available` false when the choices are no longer valid |
+| `GET /api/cart` | customer | Each line adds `optionIds`, `options[{ groupId, optionId, group, kind, name, pricePiasters }]`, `optionsProblem` (null, or why the choices are no longer valid). `currentUnitPricePiasters` is null, and `available` and `priceChanged` are false, when the choices are no longer valid: there is no new price to accept, only a line to remove |
 
 Editing rules:
 - The editor's request is checked as a whole; one wrong group refuses everything (400 with the reason).
@@ -57,7 +58,7 @@ Decision: **a substitution clears options.**
 
 ## Reorder
 
-The old order's lines are grouped by product **and** choices. `reorder-preview` lines add `optionIds` and `optionNames`; adding re-creates each line with the same choices at today's prices. If a chosen option was removed, switched off or no longer fits the groups, the line is `OPTIONS_CHANGED` and is skipped; the customer chooses again in the shop.
+The old order's lines are grouped by product **and** choices, with what the order ended with: units removed later, by the customer or in a substitution, are not offered. An order that lost every unit was cancelled by that, and offers what was ordered. `reorder-preview` lines add `optionIds` and `optionNames`; adding re-creates each line with the same choices at today's prices. If a chosen option was removed, switched off or no longer fits the groups, the line is `OPTIONS_CHANGED` and is skipped; the customer chooses again in the shop.
 
 ## Reports
 

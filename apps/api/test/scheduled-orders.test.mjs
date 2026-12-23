@@ -273,6 +273,20 @@ describe('Scheduled orders', { concurrency: false }, () => {
     }
   });
 
+  it('moves no stock when the shop replaces a product of an order that took nothing from the shelf yet', async () => {
+    const product = L.products[2], spare = await L.db.product.create({ data: { branchId: product.branchId, name: 'Synthetic spare', pricePiasters: 700, stockQuantity: 9, isApproved: true, weightGrams: 100, volumeCm3: 100, cargoClass: 'GENERAL' } });
+    const shelf = async () => (await Promise.all([product, spare].map(p => L.db.product.findUniqueOrThrow({ where: { id: p.id } })))).map(p => p.stockQuantity);
+    on({ SCHEDULED_HOLD_STOCK: 'false' }); useLiveRoads();
+    try {
+      const { customer, order } = await live(2, 'first'), was = await shelf(), v = await L.db.vendorOrder.findFirstOrThrow({ where: { orderId: order.id }, include: { items: true } });
+      await L.ok(L.merchantOf(v.branchId), `/vendor-orders/${v.id}/substitutions`, 'POST', { orderItemId: v.items[0].id, kind: 'REPLACE', replacementProductId: spare.id, replacementQty: 1, expectedVersion: v.version });
+      const proposal = (await L.ok(customer, `/orders/${order.id}/substitutions`)).substitutions.find(p => p.needsCustomer);
+      await L.ok(customer, `/substitutions/${proposal.id}/decision`, 'POST', { approve: true, expectedVersion: proposal.version });
+      assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: order.id } })).productsTotalPiasters, 700);
+      assert.deepEqual(await shelf(), was, 'nothing left the shelf, so nothing comes back; the replacement is taken when dispatch starts');
+    } finally { sandboxRoadsBack(); }
+  });
+
   it('holds stock from checkout, or takes it at dispatch start and escalates when it is gone', async () => {
     const product = L.products[2], stock = async () => (await L.db.product.findUniqueOrThrow({ where: { id: product.id } })).stockQuantity;
     on({ SCHEDULED_HOLD_STOCK: 'true' });

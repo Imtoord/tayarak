@@ -438,7 +438,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       await rideEvent(tx, orderId, 'RIDER_ACCEPTED', user.id, { offerId: id, riderId: rider.id, routeId: route.id });
       await rideNotice(tx, orderId, 'RIDE_ACCEPTED', `ride-accepted:${id}`, { customerId: order.customerId });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'RIDE_ACCEPTED', entityKind: 'Order', entityId: orderId, detailJson: { offerId: id, riderId: rider.id } } });
-      return accepted;
+      return { rideId: orderId, stage: 'ASSIGNED' as const };
     });
   }
 

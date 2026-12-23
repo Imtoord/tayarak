@@ -71,12 +71,17 @@ export class OrdersService {
     try { testDatabase = new URL(process.env.DATABASE_URL ?? '').pathname.endsWith('_test'); } catch { /* closed by default */ }
     let rules: ReturnType<typeof assertLiveRegion> | null = null;
     if (live) {
+      // A repeat of a placed order (its answer was lost) gets that order back, whatever closed or filled up since, also
+      // because of the order itself. Counted before the stored answer is read, so a repeat that races its own first try
+      // finds the order, and never one order too many.
+      const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, ride: null, status: { notIn: endedOrderStatuses } } });
+      const placed = await this.mutations.replay(user, key, 'order:create:live', body);
+      if (placed) { await currentCustomer(this.db, user); return placed; }
       const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, select: { regionId: true } });
       if (!cart) throw new ConflictException('Cart empty or changed; reload it');
       rules = assertLiveRegion(cart.regionId);
       await assertOrderingOpen(this.db, user.id);
       await assertSwitchedOn(this.db, cart.regionId, 'SHOP_ORDERS', 'Real orders are not open in this region');
-      const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, ride: null, status: { notIn: endedOrderStatuses } } });
       if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
     } else if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout remains blocked pending verified routing and operational safeguards');
     const input = object(body, [...(live ? ['cartVersion', 'quoteId', 'fulfilment'] : funded ? ['cartVersion','quoteId','reviewVersion','termsVersion','consent','branches'] : ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId']), 'promotionCode', 'substitutionPreference', 'scheduledFor']);
@@ -142,6 +147,9 @@ export class OrdersService {
         // The server prices the choice again now; the snapshot below keeps what was chosen and at what price.
         const choice = priced(product, line.optionIds);
         if (choice.unitPricePiasters !== line.observedUnitPricePiasters) throw new ConflictException('Product price changed; update the cart to acknowledge it');
+        // The Rider pays each shop its goods in cash, so a shop part worth 0 could never be picked up. New prices start at
+        // one piaster (catalog.ts, options.ts); this stops a product saved at 0 before that rule.
+        if (live && choice.unitPricePiasters < 1) throw new ConflictException('Product has no price yet');
         const amount = checkedMoney(choice.unitPricePiasters * line.qty);
         total = checkedMoney(total + amount);
         const version = versions.get(product.id) ?? product.version;

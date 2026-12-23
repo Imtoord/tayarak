@@ -33,7 +33,7 @@ describe('Saved addresses and search', () => {
     await set(0, { name: 'قهوة أصلية' }); await set(1, { name: 'بسكوت بالقهوة', pricePiasters: 1 }); await set(2, { name: '100% عصير' });
     for (const q of ['قهوه', 'قهوة', 'قهـوة']) assert.deepEqual(await names(q), ['قهوة أصلية', 'بسكوت بالقهوة'], q); assert.deepEqual(await names('اصليه'), ['قهوة أصلية']);
     assert.deepEqual(await names('0%'), ['100% عصير']); assert.deepEqual(await names('%%'), []); assert.deepEqual(await names('__'), []); assert.deepEqual(await names("' OR '1'='1"), []);
-    const hit = (await find('اصليه')).body.products[0]; assert.equal(hit.branch.id, L.branches[0].id); assert.equal(hit.imageId, null); assert.deepEqual(Object.keys(hit).sort(), ['branch', 'branchId', 'id', 'imageId', 'imageUrl', 'name', 'pricePiasters', 'thumbUrl']);
+    const hit = (await find('اصليه')).body.products[0]; assert.equal(hit.branch.id, L.branches[0].id); assert.equal(hit.imageId, null); assert.deepEqual(Object.keys(hit).sort(), ['branch', 'branchId', 'description', 'id', 'imageId', 'imageUrl', 'name', 'optionGroups', 'pricePiasters', 'section', 'thumbUrl']);
     assert.equal((await find('SYNTHETIC BRANCH')).body.shops.length, 3);
     for (const data of [{ isApproved: false }, { isAvailable: false }, { stockQuantity: 0 }]) { await set(0, data); assert.deepEqual(await names('اصليه'), []); await set(0, { isApproved: true, isAvailable: true, stockQuantity: 100 }); }
     await L.db.vendor.update({ where: { id: L.branches[0].vendorId }, data: { category: 'PHARMACY' } }); assert.deepEqual(await names('اصليه'), []); assert.equal((await find('synthetic vendor 0')).body.shops.length, 0);
@@ -57,5 +57,29 @@ describe('Saved addresses and search', () => {
     assert.deepEqual(await suggest('ش'), []);
     assert.ok((await suggest('synthetic v')).some(n => n.startsWith('Synthetic vendor')));
     assert.equal((await L.api(L.merchants[0], `/catalog/suggest?regionId=${L.region.id}&q=xx`)).status, 403);
+  });
+  it('filters and sorts before it cuts the list, by the price a customer can pay', async () => {
+    const now = Date.now(), word = 'كولا', find = (extra = '') => L.ok(owner, `/catalog/search?regionId=${L.region.id}&q=${encodeURIComponent(word)}${extra}`);
+    // Twenty-one shut shops, first by id, with 42 cheaper matches between them; one open shop sells the same word dearer.
+    const vendor = await L.db.vendor.create({ data: { name: 'كولا المقفول', category: 'GROCERY' } }), shut = Array.from({ length: 21 }, (_, i) => `a-shut-${String(i).padStart(2, '0')}`), open = L.branches[2];
+    await L.db.vendorBranch.createMany({ data: shut.map(id => ({ id, vendorId: vendor.id, regionId: L.region.id, label: `Synthetic ${id}`, addressText: 'Synthetic', latitude: 27.001, longitude: 31.001 })) });
+    await L.db.product.createMany({ data: shut.flatMap(branchId => [10, 11].map(pricePiasters => ({ branchId, name: `كولا ${pricePiasters}`, pricePiasters, stockQuantity: 5, isApproved: true }))) });
+    await L.db.branchClosure.createMany({ data: shut.map(branchId => ({ branchId, startsAt: new Date(now - 60_000), endsAt: new Date(now + 3_600_000), reason: 'Synthetic closure', createdById: L.admin.id })) });
+    await L.db.vendor.update({ where: { id: open.vendorId }, data: { name: 'كولا المفتوح' } });
+    const make = data => L.db.product.create({ data: { branchId: open.id, stockQuantity: 5, isApproved: true, ...data } });
+    const can = await make({ name: 'كولا علبة', pricePiasters: 900 }), pack = await make({ name: 'عرض كولا', pricePiasters: 5 });
+    const sized = await make({ name: 'كولا عائلي', pricePiasters: 1, optionGroups: { create: [{ kind: 'SIZE', name: 'الحجم', minChoices: 1, maxChoices: 1, position: 0, options: { create: [{ name: 'لتر', pricePiasters: 2000, position: 0 }, { name: 'لترين', pricePiasters: 3500, position: 1 }] } }] } });
+    const names = answer => answer.products.map(p => p.name);
+
+    const nowOpen = await find('&openNow=true');
+    assert.deepEqual(names(nowOpen), [can.name, sized.name, pack.name], 'names that start with the word first, then the price a customer can pay');
+    assert.deepEqual(nowOpen.shops.map(b => b.id), [open.id]);
+    assert.deepEqual(nowOpen.products[1].optionGroups[0].options.map(o => o.pricePiasters), [2000, 3500], 'a tap opens the product with its sizes');
+    assert.deepEqual(names(await find('&openNow=true&sort=price')), [pack.name, can.name, sized.name]);
+    const all = await find('&sort=price');
+    assert.deepEqual([all.products.length, all.shops.length, all.products[0].id], [40, 20, pack.id], 'the cheapest of all is first, wherever the word stands in its name');
+    // A shop with nothing to sell takes no place either.
+    await L.db.product.updateMany({ where: { branchId: { in: shut } }, data: { stockQuantity: 0 } });
+    assert.deepEqual((await find()).shops.map(b => b.id), [open.id]);
   });
 });

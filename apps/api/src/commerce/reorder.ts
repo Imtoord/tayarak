@@ -43,13 +43,15 @@ export class Reorder {
     const regionId = cart?.items.length ? cart.regionId : order.regionId;
     // One line per product and choice of sizes and add-ons, as in the cart.
     const merged = new Map<string, { productId: string | null; optionIds: string[]; optionNames: string[]; name: string; qty: number; price: number; product: Product }>();
+    // Only what the order ended with: units taken out later (by the customer, or missing at the shop) are not offered. An
+    // order that lost every unit was cancelled by that, so it offers what was ordered, like any other cancelled order.
+    const emptied = order.vendorOrders.every(part => part.items.every(item => item.qty <= item.removedQty));
     for (const part of order.vendorOrders) for (const item of part.items) {
-      // What the order ended with: a line taken out is not asked for again, and a replaced one comes as its replacement.
-      const qty = item.qty - item.removedQty;
-      if (!qty) continue;
+      const left = emptied ? (item.replacesItemId ? 0 : item.qty) : item.qty - item.removedQty;
+      if (left < 1) continue;
       const optionIds = snapshotOptionIds(item.optionsSnapshot), key = item.productId ? `${item.productId}|${optionKey(optionIds)}` : `gone:${item.id}`, row = merged.get(key);
-      if (row) row.qty += qty;
-      else merged.set(key, { productId: item.productId, optionIds, optionNames: optionNames(item.optionsSnapshot), name: item.productNameSnapshot, qty, price: item.unitPricePiasters, product: item.product as Product });
+      if (row) row.qty += left;
+      else merged.set(key, { productId: item.productId, optionIds, optionNames: optionNames(item.optionsSnapshot), name: item.productNameSnapshot, qty: left, price: item.unitPricePiasters, product: item.product as Product });
     }
     const lines = [...merged.values()].map(row => {
       const inCart = cart?.items.filter(i => i.productId === row.productId).reduce((sum, i) => sum + i.qty, 0) ?? 0;

@@ -97,6 +97,17 @@ describe('Customer removes an item from a placed order', { concurrency: false },
     assert.equal((await remove(o, { qty: 2 })).status, 400, 'more than is left');
   });
 
+  it('«اطلب تاني» offers what the order ended with: removed units and products stay out', async () => {
+    const o = await place([[0, 3], [1, 1]]), [kept, gone] = L.products;
+    assert.equal((await remove(o, { qty: 2 })).status, 201); assert.equal((await remove(o, { i: 1 })).status, 201);
+    const preview = await L.ok(o.customer, `/customer/orders/${o.id}/reorder-preview`, 'POST', {});
+    assert.deepEqual(preview.lines.map(l => [l.productId, l.oldQty, l.addableQty]), [[kept.id, 1, 1]]);
+    const add = id => L.api(o.customer, `/customer/orders/${o.id}/reorder`, 'POST', { expectedCartVersion: preview.cartVersion, productIds: [id] });
+    assert.equal((await add(gone.id)).status, 400, 'a removed product is not a line of the order any more');
+    const added = await add(kept.id);
+    assert.equal(added.status, 201, JSON.stringify(added.body)); assert.deepEqual(added.body.added.map(l => [l.productId, l.qty]), [[kept.id, 1]]);
+  });
+
   it('tells the assigned Rider, who reads the new amounts to pay the shop', async () => {
     const o = await place([[0, 2], [1, 1]]);
     await step(o, 'ACCEPTED'); await step(o, 'ACCEPTED', 1);
@@ -145,6 +156,8 @@ describe('Customer removes an item from a placed order', { concurrency: false },
     assert.equal(row.status, 'CANCELLED'); assert.equal(row.productsTotalPiasters, 0);
     assert.equal(await L.db.auditLog.count({ where: { entityId: r.body.vendorOrderId, action: 'LIVE_VENDOR_ORDER_REFUSED' } }), 1);
     assert.ok((await notices(o, 'ORDER_CANCELLATION')).length >= 1);
+    const again = await L.ok(o.customer, `/customer/orders/${o.id}/reorder-preview`, 'POST', {});
+    assert.deepEqual(again.lines.map(l => [l.productId, l.oldQty]), [[L.products[0].id, 2]], 'a cancelled order can be ordered again as it was, never as an empty page');
   });
 
   it('a pickup order: lines may go while preparing, but not the last one once the shop accepted', async () => {
@@ -163,7 +176,8 @@ describe('Customer removes an item from a placed order', { concurrency: false },
 
   it('the same key answers once, and a double tap with two keys removes only once', async () => {
     const o = await place([[0, 3], [1, 1]]), was = await stock(L.products[0].id);
-    const key = randomUUID(), { version } = await shopOf(o); // read once: the same request twice, however slow the second one is
+    // One version for both: read apart, the second could already be the changed order, and so another request.
+    const key = randomUUID(), { version } = await shopOf(o);
     const [a, b] = await Promise.all([remove(o, { qty: 1, key, version }), remove(o, { qty: 1, key, version })]);
     assert.deepEqual([a.status, b.status], [201, 201], JSON.stringify([a.body, b.body]));
     assert.deepEqual(a.body, b.body);

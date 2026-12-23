@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { RoadRouting } from '../dist/logistics/routing.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
@@ -259,6 +259,52 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     const q2 = await L.ok(customer, '/quotes', 'POST', { cartVersion: next.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
     assert.equal((await L.api(customer, '/live/orders', 'POST', { cartVersion: next.version, quoteId: q2.id })).status, 409);
   });
+  it('answers a repeat of a placed order with that order, also when it took the last open place or the region closed since', async () => {
+    open(); process.env.LIVE_COD_MAX_OPEN_ORDERS = '1';
+    const { customer, cart: c, quote } = await cart(1), key = randomUUID(), body = { cartVersion: c.version, quoteId: quote.id };
+    const send = (as = key, extra = {}) => L.api(customer, '/live/orders', 'POST', { ...body, ...extra }, as);
+    const first = await send();
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    assert.deepEqual(await send(), first, 'the order itself filled the last open place');
+    process.env.LIVE_COD_REGIONS = '';
+    assert.deepEqual(await send(), first, 'the region closed for new orders meanwhile');
+    assert.equal((await send(randomUUID())).status, 503, 'a new order is still refused there');
+    open(); process.env.LIVE_COD_MAX_OPEN_ORDERS = '1';
+    assert.equal((await send(key, { cartVersion: c.version + 1 })).status, 409, 'the key of one order never answers for another');
+    assert.equal((await send(randomUUID())).body.message, 'Finish your open orders first', 'and the limit still holds for a new order');
+    assert.equal(await L.db.order.count({ where: { customerId: customer.id } }), 1);
+    // Sent twice at the same moment: both get the one order.
+    const two = await cart(1), same = randomUUID(), again = () => L.api(two.customer, '/live/orders', 'POST', { cartVersion: two.cart.version, quoteId: two.quote.id }, same);
+    const [a, b] = await Promise.all([again(), again()]);
+    assert.deepEqual([a.status, b.status, b.body.id], [201, 201, a.body.id], JSON.stringify([a.body, b.body]));
+    assert.equal(await L.db.order.count({ where: { customerId: two.customer.id } }), 1);
+    open();
+  });
+
+  it('leaves room for prices while a cart is edited, then asks to wait instead of saying the service is off', async () => {
+    const { customer, cart: c } = await cart(1);
+    const price = n => L.api(customer, '/quotes', 'POST', { cartVersion: c.version, vehicleType: 'MOTORCYCLE', destinationText: `Synthetic place ${n}`, destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
+    for (let n = 0; n < 12; n++) assert.equal((await price(n)).status, 201, `price ${n + 2} of the minute`);
+    // The count is moved on instead of asking until it is full.
+    const keyHash = createHash('sha256').update(`quote:create\u0000${customer.id}`).digest('hex');
+    await L.db.attemptCounter.update({ where: { scope_keyHash: { scope: 'quote:create', keyHash } }, data: { count: 30 } });
+    const refused = await price(99);
+    assert.deepEqual([refused.status, refused.body.message], [429, 'Quote rate limit; retry later']);
+  });
+
+  it('takes no real order for goods that cost nothing: the Rider could never pay the shop for them', async () => {
+    open();
+    const { id, pricePiasters } = L.products[2];
+    await L.db.product.update({ where: { id }, data: { pricePiasters: 0, version: { increment: 1 } } });
+    try {
+      const { customer, cart: c, quote } = await cart(1, 1, 2);
+      assert.equal(c.items[0].available, false, 'the cart names the line to remove, before the order is refused');
+      const refused = await L.api(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id });
+      assert.equal(refused.status, 409); assert.match(refused.body.message, /no price/);
+      assert.equal(await L.db.order.count({ where: { customerId: customer.id } }), 0);
+    } finally { await L.db.product.update({ where: { id }, data: { pricePiasters, version: { increment: 1 } } }); }
+  });
+
   it('a customer who cancels from «طلباتي» is not locked out of ordering again', async () => {
     open(); process.env.LIVE_COD_MAX_OPEN_ORDERS = '1';
     const o = await place(1), [v] = await parts(o);

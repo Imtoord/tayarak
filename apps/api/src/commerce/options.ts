@@ -57,6 +57,13 @@ export function priced(product: { pricePiasters: number; optionGroups: OptionGro
   if (!result.ok) throw new ConflictException(result.problem);
   return result;
 }
+/** The lowest price a customer can pay for one («من …» in the app): the cheapest size on the menu now, or the product price. */
+export function lowestPrice(product: { pricePiasters: number; optionGroups: OptionGroups }): number {
+  const sizes = product.optionGroups.filter(g => g.kind === 'SIZE').flatMap(g => g.options.filter(o => o.isAvailable).map(o => o.pricePiasters));
+  return sizes.length ? Math.min(...sizes) : product.pricePiasters;
+}
+/** The same price for a list that the database sorts and cuts; the product row is `p`. */
+export const lowestPriceSql = Prisma.sql`coalesce((SELECT min(o."pricePiasters") FROM "ProductOptionGroup" g JOIN "ProductOption" o ON o."groupId"=g.id WHERE g."productId"=p.id AND g.kind='SIZE' AND o."isAvailable"), p."pricePiasters")`;
 /** Can the product be bought at all? A size group without any available size cannot. */
 export const choosable = (groups: OptionGroups) => groups.every(g => g.options.filter(o => o.isAvailable).length >= g.minChoices);
 
@@ -75,7 +82,8 @@ export function groupsInput(value: unknown): GroupInput[] {
     if (!Array.isArray(g.options) || !g.options.length || g.options.length > maxOptionsPerGroup) throw new BadRequestException(`A group has 1 to ${maxOptionsPerGroup} options`);
     const options = g.options.map(rawOption => {
       const o = object(rawOption, ['id', 'name', 'pricePiasters', 'isAvailable']);
-      const pricePiasters = integer(o.pricePiasters, 'pricePiasters');
+      // A size is what the customer pays, so it is never free; an add-on may be.
+      const pricePiasters = integer(o.pricePiasters, 'pricePiasters', kind === 'SIZE' ? 1 : 0);
       if (pricePiasters > maxOptionPiasters) throw new BadRequestException('Invalid pricePiasters');
       return { id: seen(o.id === undefined || o.id === null ? null : text(o.id, 'option id', 64)), name: text(o.name, 'option name', 60), pricePiasters, isAvailable: o.isAvailable === undefined ? true : boolean(o.isAvailable, 'isAvailable') };
     });

@@ -40,6 +40,7 @@ describe('Product sizes and add-ons', { concurrency: false }, () => {
       [[{ kind: 'ADDONS', name: 'إضافات', maxChoices: 5, options: menu[1].options }], /Invalid limits/],
       [[{ kind: 'ADDONS', name: 'إضافات', options: [{ name: 'زيتون', pricePiasters: 1 }, { name: ' زيتون ', pricePiasters: 2 }] }], /same name/],
       [[{ kind: 'ADDONS', name: 'إضافات', options: [{ name: 'غالي', pricePiasters: 10_000_001 }] }], /pricePiasters/],
+      [[{ kind: 'SIZE', name: 'الحجم', options: [{ name: 'صغير', pricePiasters: 0 }, { name: 'كبير', pricePiasters: 9000 }] }], /pricePiasters/],
       [[{ kind: 'COLOR', name: 'لون', options: [{ name: 'أحمر', pricePiasters: 0 }] }], /kind/],
     ];
     for (const [groups, problem] of bad) { const r = await put(shop, pizza.id, groups); assert.equal(r.status, 400, JSON.stringify(groups)); assert.match(r.body.message, problem); }
@@ -166,8 +167,11 @@ describe('Product sizes and add-ons', { concurrency: false }, () => {
     await L.ok(shop, `/products/${pizza.id}/options`, 'PUT', { groups: off, expectedVersion: now.version, reason: 'Synthetic out of olives' });
     const stale = (await L.ok(p.customer, '/cart')).items[0];
     assert.equal(stale.available, false); assert.match(stale.optionsProblem, /unavailable/);
+    assert.deepEqual([stale.priceChanged, stale.currentUnitPricePiasters], [false, null], 'no new price to accept: the line only waits to be removed');
     const quote = await L.api(p.customer, '/quotes', 'POST', { cartVersion: (await L.ok(p.customer, '/cart')).version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
     assert.equal(quote.status, 409);
+    const removed = await L.ok(p.customer, `/cart/items/${pizza.id}`, 'PUT', { qty: 0, expectedVersion: (await L.ok(p.customer, '/cart')).version, optionIds: stale.optionIds });
+    assert.deepEqual(removed.items, [], 'and removing it always works');
     const back = now.groups.map(({ position, ...g }) => ({ ...g, options: g.options.map(({ position, ...o }) => o) }));
     await L.ok(shop, `/products/${pizza.id}/options`, 'PUT', { groups: back, expectedVersion: now.version + 1, reason: 'Synthetic olives back' });
     pizza = { ...pizza, optionGroups: (await shown(pizza.id)).optionGroups };
@@ -198,6 +202,8 @@ describe('Product sizes and add-ons', { concurrency: false }, () => {
     assert.deepEqual([replacement.productId, replacement.unitPricePiasters, replacement.optionsSnapshot], [plain.id, 500, []], 'a replacement carries no options');
     const shopOrder = await L.db.vendorOrder.findUniqueOrThrow({ where: { id: vendorOrderId } });
     assert.equal(shopOrder.itemTotalPiasters, 9500 + 500);
+    const again = await L.ok(p.customer, `/customer/orders/${order.id}/reorder-preview`, 'POST', {});
+    assert.deepEqual(new Map(again.lines.map(l => [l.productId, l.oldQty])), new Map([[pizza.id, 1], [plain.id, 1]]), '«اطلب تاني» offers the kept unit and the replacement, not the replaced one');
   });
 
   it('reorders a line with its options, and says so when the options changed', async () => {

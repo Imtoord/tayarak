@@ -84,6 +84,14 @@ describe('Favorites and reorder', { concurrency: false }, () => {
     } finally { await L.db.vendorBranch.update({ where: { id: b.id }, data: { isActive: true } }); }
   });
 
+  it('shows a product sold by size at its cheapest size, not at the product price that nobody pays', async () => {
+    const customer = await L.user('CUSTOMER'), size = (name, pricePiasters, position, isAvailable = true) => ({ name, pricePiasters, position, isAvailable });
+    const pizza = await L.db.product.create({ data: { branchId: L.branches[2].id, name: 'Synthetic pizza', pricePiasters: 100, stockQuantity: 5, isApproved: true,
+      optionGroups: { create: [{ kind: 'SIZE', name: 'Size', minChoices: 1, maxChoices: 1, position: 0, options: { create: [size('Mini', 4000, 0, false), size('Small', 6000, 1), size('Large', 9000, 2)] } }] } } });
+    assert.equal((await fav(customer, 'products', pizza.id)).status, 200);
+    assert.equal((await list(customer)).items[0].pricePiasters, 6000);
+  });
+
   it('refuses beyond the cap with 409 and keeps the table honest', async () => {
     const full = await L.user('CUSTOMER', 'full'), branch = L.branches[2].id;
     const rows = Array.from({ length: 100 }, () => L.db.product.create({ data: { branchId: branch, name: 'Cap item', pricePiasters: 100, stockQuantity: 1, isApproved: true } }));
