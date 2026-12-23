@@ -356,6 +356,32 @@ describe('Parcel delivery', { concurrency: false }, () => {
     await L.ok(r, `/parcels/rider/${p.id}/delivery`, 'POST', { code: await codeOf(p.id) });
   });
 
+  it('counts code tries sent together one by one, and at most ten a minute', async () => {
+    open();
+    const p = await place({ feePayer: 'RECIPIENT' }), r = await L.rider(), path = `/parcels/rider/${p.id}/delivery`;
+    await L.assign({ id: p.id }, r); await L.ok(r, `/parcels/rider/${p.id}/pickup`, 'POST', {});
+    const answers = await Promise.all(Array.from({ length: 30 }, () => L.api(r, path, 'POST', { code: wrong(p.handoverCode) })));
+    assert.deepEqual(answers.filter(a => a.status === 422).map(a => a.body.attemptsLeft).sort(), [0, 1, 2, 3, 4], 'five tries were compared');
+    assert.deepEqual(answers.map(a => a.status).filter(s => s !== 422).sort(), [...Array(5).fill(423), ...Array(20).fill(429)]);
+    const stored = await L.db.parcelDetail.findUniqueOrThrow({ where: { orderId: p.id } });
+    assert.equal(stored.codeAttempts, 5); assert.ok(stored.codeLockedAt);
+    assert.equal(await L.db.auditLog.count({ where: { entityId: p.id, action: { in: ['PARCEL_CODE_WRONG', 'PARCEL_CODE_LOCKED'] } } }), 5);
+    const right = { code: p.handoverCode, feePiasters: p.deliveryFeePiasters };
+    assert.equal((await L.api(r, path, 'POST', right)).status, 429);
+    await L.db.attemptCounter.deleteMany({ where: { scope: 'parcel:code' } });
+    assert.equal((await L.api(r, path, 'POST', right)).status, 423, 'locked for the right code too, until support unlocks it');
+    await L.ok(L.support, `/parcels/${p.id}/unlock-code`, 'POST', { reason: 'Sender confirmed the code by phone' });
+    await L.ok(r, path, 'POST', right);
+  });
+
+  it('answers 429 to an eleventh price request in a minute', async () => {
+    open();
+    const customer = await L.user('CUSTOMER');
+    for (let i = 0; i < 10; i++) await quote(customer);
+    const eleventh = await L.api(customer, '/parcels/quotes', 'POST', { regionId: L.region.id, vehicleType: 'MOTORCYCLE', size: 'SMALL', ...pickupAt, ...dropAt, locationConsent: true });
+    assert.deepEqual([eleventh.status, eleventh.body.message], [429, 'Too many parcel price requests; retry later']);
+  });
+
   it('keeps a parcel a parcel in the database: no shop orders, fixed details and kind', async () => {
     open();
     const p = await place();

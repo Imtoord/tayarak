@@ -123,7 +123,9 @@ function senderView(o: ParcelRow) {
 
 @Injectable()
 export class ParcelService {
-  private readonly quoteAttempts = new AttemptLimit('parcel:quote', 10, 'Too many parcel price requests; retry later', 503);
+  private readonly quoteAttempts = new AttemptLimit('parcel:quote', 10, 'Too many parcel price requests; retry later');
+  /** On top of the lock after five wrong tries: at most ten tries a minute per Rider and parcel. */
+  private readonly codeTries = new AttemptLimit('parcel:code', 10, 'Too many tries; wait a minute');
   private readonly photoUploads = new AttemptLimit('parcel:photo', 20, 'Too many pictures; try again later', 429, 3600);
   constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations) {}
 
@@ -335,17 +337,24 @@ export class ParcelService {
   }
   /**
    * Checks the four-digit code before the step's transaction, so that a wrong try is counted even though the step
-   * fails. Five wrong tries lock the code until support unlocks it. Only the assigned Rider can try.
+   * fails. Five wrong tries lock the code until support unlocks it. Only the assigned Rider can try. One statement
+   * compares and counts under the row's lock, so tries sent together are counted one by one.
    */
   private async checkCode(user: Principal, orderId: string, code: unknown, stage: ParcelStage) {
     if (typeof code !== 'string' || !/^\d{4}$/.test(code)) throw new BadRequestException('The code is four digits');
-    const { order, parcel } = await this.riderParcel(this.db, user, orderId, false);
+    const { order } = await this.riderParcel(this.db, user, orderId, false);
     // A try out of order (delivering before pickup, or coming back before a failed delivery) is refused uncounted.
     if (parcelStage(order) !== stage) throw new ConflictException(stage === 'PICKED_UP' ? 'This parcel is not out for delivery' : 'This parcel is not coming back');
-    if (parcel.codeLockedAt) throw new HttpException({ statusCode: 423, message: 'Code locked after too many wrong tries; support can unlock it', attemptsLeft: 0 }, 423);
-    if (parcel.handoverCode === code) return;
-    const tries = parcel.codeAttempts + 1;
-    await this.db.parcelDetail.updateMany({ where: { orderId, codeAttempts: parcel.codeAttempts, codeLockedAt: null }, data: { codeAttempts: { increment: 1 }, ...(tries >= parcelCodeTries ? { codeLockedAt: new Date() } : {}) } });
+    await this.codeTries.hit(this.db, `${user.id}:${orderId}`);
+    const [tried] = await this.db.$queryRaw<{ right: boolean; tries: number }[]>`
+      UPDATE "ParcelDetail" SET
+        "codeAttempts" = "codeAttempts" + CASE WHEN "handoverCode" = ${code} THEN 0 ELSE 1 END,
+        "codeLockedAt" = CASE WHEN "handoverCode" <> ${code} AND "codeAttempts" + 1 >= ${parcelCodeTries}::int THEN clock_timestamp() END
+      WHERE "orderId" = ${orderId} AND "codeLockedAt" IS NULL AND "codeAttempts" < ${parcelCodeTries}::int
+      RETURNING "handoverCode" = ${code} AS "right", "codeAttempts" AS "tries"`;
+    if (!tried) throw new HttpException({ statusCode: 423, message: 'Code locked after too many wrong tries; support can unlock it', attemptsLeft: 0 }, 423);
+    if (tried.right) return;
+    const tries = tried.tries;
     await this.db.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: tries >= parcelCodeTries ? 'PARCEL_CODE_LOCKED' : 'PARCEL_CODE_WRONG', entityKind: 'Order', entityId: orderId, detailJson: { tries } } });
     throw new HttpException({ statusCode: 422, message: 'Wrong code', attemptsLeft: Math.max(0, parcelCodeTries - tries) }, 422);
   }

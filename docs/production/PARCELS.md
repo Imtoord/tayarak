@@ -72,7 +72,7 @@ The delivery fee comes from the same tariff as store orders: one pickup, the roa
 
 - Four digits, made when the parcel is placed, shown only to the sender in the app. The sender shares it with the recipient.
 - The Rider types it at the door. When the parcel comes back, the sender gives the same code.
-- Only the assigned Rider can try a code. Each wrong try is counted, even though the step fails.
+- Only the assigned Rider can try a code, at most ten times a minute per parcel (then 429). Each wrong try is counted in the same statement that compares it, even though the step fails, so tries sent together count one by one.
 - After five wrong tries the code locks (HTTP 423), even for the right code, until regional support unlocks it (`POST /api/parcels/:id/unlock-code`, audited with a reason).
 - The code is stored as plain digits so the sender can see it again. It is a handover check, not a password; the try limit is what protects it.
 
@@ -94,7 +94,7 @@ Taking a region off `PARCEL_REGIONS` stops new parcels only; parcels already pla
 | Method | Path | Who |
 |---|---|---|
 | GET | `/api/parcels/availability?regionId=` | customer: whether to open the parcel screens, vehicles, sizes and the sending rules |
-| POST | `/api/parcels/quotes` | customer: price two addresses (real roads only) |
+| POST | `/api/parcels/quotes` | customer: price two addresses (real roads only); 429 after ten in a minute |
 | POST | `/api/parcels` | customer: place, with recipient, description, payer, the declaration and the `policyVersion` of the rules shown (409 if the rules changed) |
 | GET | `/api/parcels`, `/api/parcels/:id` | customer: own parcels only, with the code until the parcel is finished |
 | POST | `/api/parcels/:id/cancel` | customer or regional support |
