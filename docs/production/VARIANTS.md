@@ -58,7 +58,7 @@ Decision: **a substitution clears options.**
 
 ## Reorder
 
-The old order's lines are grouped by product **and** choices, with what the order ended with: units removed later, by the customer or in a substitution, are not offered. `reorder-preview` lines add `optionIds` and `optionNames`; adding re-creates each line with the same choices at today's prices. If a chosen option was removed, switched off or no longer fits the groups, the line is `OPTIONS_CHANGED` and is skipped; the customer chooses again in the shop.
+The old order's lines are grouped by product **and** choices, with what the order ended with: units removed later, by the customer or in a substitution, are not offered. An order that lost every unit was cancelled by that, and offers what was ordered. `reorder-preview` lines add `optionIds` and `optionNames`; adding re-creates each line with the same choices at today's prices. If a chosen option was removed, switched off or no longer fits the groups, the line is `OPTIONS_CHANGED` and is skipped; the customer chooses again in the shop.
 
 ## Reports
 

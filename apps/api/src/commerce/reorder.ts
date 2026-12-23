@@ -43,9 +43,11 @@ export class Reorder {
     const regionId = cart?.items.length ? cart.regionId : order.regionId;
     // One line per product and choice of sizes and add-ons, as in the cart.
     const merged = new Map<string, { productId: string | null; optionIds: string[]; optionNames: string[]; name: string; qty: number; price: number; product: Product }>();
+    // Only what the order ended with: units taken out later (by the customer, or missing at the shop) are not offered. An
+    // order that lost every unit was cancelled by that, so it offers what was ordered, like any other cancelled order.
+    const emptied = order.vendorOrders.every(part => part.items.every(item => item.qty <= item.removedQty));
     for (const part of order.vendorOrders) for (const item of part.items) {
-      // Only what the order ended with: units taken out later (by the customer, or missing at the shop) are not offered.
-      const left = item.qty - item.removedQty;
+      const left = emptied ? (item.replacesItemId ? 0 : item.qty) : item.qty - item.removedQty;
       if (left < 1) continue;
       const optionIds = snapshotOptionIds(item.optionsSnapshot), key = item.productId ? `${item.productId}|${optionKey(optionIds)}` : `gone:${item.id}`, row = merged.get(key);
       if (row) row.qty += left;

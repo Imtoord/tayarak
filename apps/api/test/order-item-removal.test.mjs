@@ -156,6 +156,8 @@ describe('Customer removes an item from a placed order', { concurrency: false },
     assert.equal(row.status, 'CANCELLED'); assert.equal(row.productsTotalPiasters, 0);
     assert.equal(await L.db.auditLog.count({ where: { entityId: r.body.vendorOrderId, action: 'LIVE_VENDOR_ORDER_REFUSED' } }), 1);
     assert.ok((await notices(o, 'ORDER_CANCELLATION')).length >= 1);
+    const again = await L.ok(o.customer, `/customer/orders/${o.id}/reorder-preview`, 'POST', {});
+    assert.deepEqual(again.lines.map(l => [l.productId, l.oldQty]), [[L.products[0].id, 2]], 'a cancelled order can be ordered again as it was, never as an empty page');
   });
 
   it('a pickup order: lines may go while preparing, but not the last one once the shop accepted', async () => {
