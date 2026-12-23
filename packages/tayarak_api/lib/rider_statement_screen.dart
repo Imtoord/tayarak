@@ -35,7 +35,13 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
   late DateTime day = cairoClock(widget.now ?? DateTime.now());
   bool monthly = false, busy = false;
   String? error;
+
+  /// Why the last answer about a payout did not go through, beside its buttons until the next try.
+  String? refused;
   LiveStatement? statement;
+
+  /// One key per answer until the service gives a definite result: a second tap is the same answer, not another one.
+  final keys = <String, String>{};
 
   String get _weekOf =>
       '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
@@ -48,6 +54,7 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
   }
 
   Future<void> load() async {
+    if (!mounted) return;
     setState(() {
       busy = true;
       error = null;
@@ -65,23 +72,31 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
   }
 
   Future<void> received(String entryId, bool confirmed) async {
-    setState(() => busy = true);
+    final answer = '$entryId:$confirmed';
+    setState(() {
+      busy = true;
+      refused = null;
+    });
     try {
       await widget.api.liveAnswerReceived(
         entryId,
         confirmed: confirmed,
-        key: mutationKey(),
+        key: keys[answer] ??= mutationKey(),
       );
+      keys.remove(answer);
     } on ApiException catch (e) {
-      if (mounted) setState(() => error = e.message);
-    } finally {
-      if (mounted) setState(() => busy = false);
+      if (e.status >= 400 && e.status < 500) keys.remove(answer);
+      if (!mounted) return;
+      setState(() => refused = e.message);
+      // The service was not reached: another read would only wait on the same network.
+      if (e.status == 0) return setState(() => busy = false);
     }
     await load();
   }
 
   void move(int step) {
     setState(() {
+      refused = null;
       day = monthly
           ? DateTime.utc(day.year, day.month + step, 1)
           : day.add(Duration(days: 7 * step));
@@ -103,7 +118,10 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
     return Scaffold(
       appBar: riderBar(context, tr('كشف حسابك')),
       body: KitPage(
-        onRefresh: load,
+        onRefresh: () {
+          refused = null;
+          return load();
+        },
         bottom: s == null || s.summary == null
             ? null
             : OutlinedButton.icon(
@@ -126,7 +144,8 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
           Row(
             children: [
               RoundAction(
-                icon: Icons.chevron_right,
+                // Flutter mirrors a chevron in Arabic by itself.
+                icon: Icons.chevron_left,
                 tooltip: tr('الفترة اللي قبلها'),
                 size: 48,
                 onPressed: busy ? null : () => move(-1),
@@ -149,7 +168,7 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
                 ),
               ),
               RoundAction(
-                icon: Icons.chevron_left,
+                icon: Icons.chevron_right,
                 tooltip: tr('الفترة اللي بعدها'),
                 size: 48,
                 onPressed: busy ? null : () => move(1),
@@ -166,6 +185,7 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
                     setState(() {
                       monthly = v == 1;
                       statement = null;
+                      refused = null;
                     });
                     load();
                   },
@@ -241,6 +261,7 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
               ],
             ),
             // D19: the platform paid the Rider back for goods a customer refused; the Rider confirms the cash arrived.
+            if (refused != null) Notice(refused!),
             for (final r in s.rows.where(
               (r) =>
                   r.kind == 'ANYTHING_REFUSAL_REIMBURSEMENT' &&

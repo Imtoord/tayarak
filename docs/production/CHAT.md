@@ -66,7 +66,7 @@ Support, admin and super admin. Support and admin see only orders of regions the
 
 ## Refresh
 
-Polling, with no socket. An open conversation refreshes every 5 seconds while the app or tab is in front, and backs off to 60 seconds after an error. Lists refresh every 20 seconds. Push for a closed app carries only "you have a new message in an order", never the text (PUSH.md).
+Polling, with no socket. An open conversation refreshes every 5 seconds while the app or tab is in front, and backs off to 60 seconds after an error. Lists refresh every 20 seconds. In the apps, older messages that were loaded stay on the screen when a refresh brings the newest page. Push for a closed app carries only "you have a new message in an order", never the text (PUSH.md).
 
 ## Tests
 

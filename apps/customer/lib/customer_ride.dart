@@ -450,7 +450,8 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
       try {
         made = await widget.api.requestRide(fare.id, requestKey!);
       } on ApiException catch (e) {
-        if (e.status != 409) rethrow;
+        // A reason the customer can act on (a paused account, too many open orders) is shown, not priced again.
+        if (e.status != 409 || e.known) rethrow;
         refused = true;
       }
     });

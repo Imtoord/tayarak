@@ -227,6 +227,7 @@ export default {
   // Refused forms for something new (refusals.mjs)
   'البيانات دي متسجلة قبل كده، زي رقم الموبايل أو الاسم المختصر. راجعها.': 'This is already registered, such as the mobile number or the short name. Check it.',
   'الإيميل ده على حساب تاني.': 'This email is on another account.',
+  'الدفعة دي متسجلة قبل كده بنفس الإيصال والمبلغ. لو دي دفعة تانية، اكتب رقم إيصالها هي.': 'This payment is already recorded with the same receipt and amount. If this is another payment, enter its own receipt number.',
   'مكان الفرع بره حدود المنطقة. راجع خط العرض وخط الطول.': 'The branch is outside the region boundary. Check the latitude and longitude.',
   'الكود ده مستخدم في المنطقة. اختار كود تاني.': 'This code is already used in the region. Choose another code.',
   'المحل اتضاف. ضيف منتجاته من صفحة المنتجات.': 'Shop added. Add its products from the products page.',

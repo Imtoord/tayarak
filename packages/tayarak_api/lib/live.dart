@@ -231,10 +231,13 @@ class LiveShop {
     : id = text(v['id']),
       status = text(v['status']),
       version = v['version'] is int ? v['version'] as int : _badLive(),
-      // What the Rider pays this shop and collects for it: the goods minus a discount the shop funds. An older
-      // service sends no cashPiasters, and then it is the goods total.
+      // What the Rider pays this shop and collects for it: the goods minus a discount the shop funds. The customer's
+      // list and an older service send no cashPiasters: then it is worked out here.
       goodsPiasters = v['cashPiasters'] == null
-          ? _piasters(v['itemTotalPiasters'])
+          ? _piasters(v['itemTotalPiasters']) -
+                (v['shopDiscountPiasters'] == null
+                    ? 0
+                    : _piasters(v['shopDiscountPiasters']))
           : _piasters(v['cashPiasters']),
       discountPiasters = v['shopDiscountPiasters'] == null
           ? 0
@@ -358,9 +361,11 @@ class LiveRegionStatus {
     this.pickup = false,
     this.promotionCodes = false,
     this.vehicles,
+    this.known = true,
   });
   LiveRegionStatus.fromJson(Json v)
-    : live = v['liveCashOnDelivery'] == true,
+    : known = true,
+      live = v['liveCashOnDelivery'] == true,
       paused = v['paused'] == true,
       pickup = v['liveCashOnDelivery'] == true && v['shopPickup'] == true,
       promotionCodes =
@@ -372,6 +377,10 @@ class LiveRegionStatus {
             ]
           : null;
   final bool live, paused, pickup;
+
+  /// False when the service could not be asked. Nothing is ordered then, but a screen must not say the region is
+  /// closed either: it offers to try again.
+  final bool known;
 
   /// The real checkout takes a discount code (shop-funded product discounts only). False from an older service.
   final bool promotionCodes;
@@ -403,7 +412,8 @@ class LiveCustomerOrder {
       toPayPiasters = _piasters(v['toPayPiasters']),
       shops = objects(v['vendorOrders']).map(LiveShop.fromJson).toList(),
       preference = v['substitutionPreference'] as String? ?? 'CONTACT_ME',
-      chatAvailable = v['chatAvailable'] == true,
+      // A disputed order's conversations are closed (support answers it), whatever an older service says.
+      chatAvailable = v['chatAvailable'] == true && v['status'] != 'DISPUTED',
       riderAssigned = v['riderAssigned'] == true,
       returnsOpen = v['returnsOpen'] == true,
       deliveryPhotos = OrderPhoto.list(v['deliveryPhotos']),
@@ -440,6 +450,15 @@ class LiveCustomerOrder {
   final DateTime? receivedConfirmedAt;
   List<Substitution> get waiting =>
       substitutions.where((s) => s.needsCustomer).toList();
+
+  /// The shops the customer pays for: one that refused its part is not paid, so its goods are not in the bill. A wholly
+  /// cancelled order keeps them all; its own line says that nothing is paid.
+  List<LiveShop> get billed => [
+    for (final s in shops)
+      if (const ['CANCELLED', 'CANCELLATION_REQUESTED'].contains(status) ||
+          !const ['CANCELLED', 'RETURNED'].contains(s.status))
+        s,
+  ];
 
   /// Scheduled orders (F10.7): the slot in Cairo time, or null for an order delivered now.
   final String? scheduledDay, scheduledTime, scheduleIssue;
@@ -552,7 +571,8 @@ extension LiveCalls on TayarakApi {
     ),
   );
 
-  /// Whether real orders and «استلام من المحل» are open in a region. Any failure means closed.
+  /// Whether real orders and «استلام من المحل» are open in a region. Any failure means closed, and
+  /// [LiveRegionStatus.known] says whether the service itself answered (404: it has no such region).
   Future<LiveRegionStatus> liveRegionStatus(String regionId) async {
     try {
       return LiveRegionStatus.fromJson(
@@ -563,8 +583,8 @@ extension LiveCalls on TayarakApi {
           ),
         ),
       );
-    } on ApiException {
-      return const LiveRegionStatus();
+    } on ApiException catch (e) {
+      return LiveRegionStatus(known: e.status == 404);
     }
   }
 

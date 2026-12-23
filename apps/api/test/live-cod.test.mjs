@@ -137,6 +137,11 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     const kindSum = (rows, kind) => rows.filter(row => row.kind === kind).reduce((s, row) => s + row.amountPiasters, 0);
     assert.deepEqual(month.totals, { feesCollectedPiasters: kindSum(month.rows, 'CUSTOMER_FEE_COLLECTION'), commissionAccruedPiasters: kindSum(month.rows, 'RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: kindSum(month.rows, 'RIDER_COMMISSION_PAYMENT'), reversalsPiasters: kindSum(month.rows, 'REVERSAL') });
     assert.deepEqual(week.week, week.totals, 'the weekly answer keeps its old field');
+    // Midnight to midnight in Cairo, also over the two days the clock changes (24 April and 30 October 2026).
+    const edges = async query => { const { periodStart, periodEnd } = await L.ok(r, `/live/rider/statement?${query}`); return [periodStart, periodEnd].map(at => new Date(at).toISOString()); };
+    assert.deepEqual(await edges('weekOf=2026-04-20'), ['2026-04-17T22:00:00.000Z', '2026-04-24T21:00:00.000Z']);
+    assert.deepEqual(await edges('weekOf=2026-10-28'), ['2026-10-23T21:00:00.000Z', '2026-10-30T22:00:00.000Z']);
+    assert.deepEqual(await edges('monthOf=2026-04'), ['2026-03-31T22:00:00.000Z', '2026-04-30T21:00:00.000Z']);
     const old = await L.ok(r, '/live/rider/statement?monthOf=2000-01');
     assert.deepEqual([old.rows.length, old.position], [0, month.position], 'the position always counts every row');
     for (const bad of ['monthOf=2026-13', 'monthOf=2026-1', 'monthOf=x', 'monthOf=0000-01', 'weekOf=2026-02-30', 'weekOf=0000-01-01', 'weekOf=x', `monthOf=${thisMonth}&weekOf=2026-12-07`]) assert.equal((await L.api(r, `/live/rider/statement?${bad}`)).status, 400, bad);

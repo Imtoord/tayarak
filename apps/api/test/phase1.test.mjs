@@ -175,7 +175,10 @@ describe('Phase 1 PostgreSQL persistence and authenticated HTTP API', { concurre
     assert.equal(await db.order.count({ where: { regionId: regionA.id } }), countBefore);
   });
   it('enforces customer ownership and region admin scope on master orders', async () => {
-    assert.equal((await request(`/orders/${order.id}`, { actor: 'customer' })).body.vendorOrders.length, 4);
+    const details = (await request(`/orders/${order.id}`, { actor: 'customer' })).body;
+    assert.equal(details.vendorOrders.length, 4);
+    // A line carries its id, so a replacement («بديل …») can name the line it replaced.
+    assert.ok(details.vendorOrders.flatMap(v => v.items).every(item => typeof item.id === 'string'));
     assert.equal((await request(`/orders/${order.id}`, { actor: 'otherCustomer' })).status, 404);
     assert.equal((await request(`/orders/${order.id}`, { actor: 'admin' })).status, 200);
     assert.equal((await request(`/orders/${order.id}`, { actor: 'foreignAdmin' })).status, 404);

@@ -43,7 +43,7 @@ void main() {
       Directionality.of(t.element(find.text('كود الخصم'))),
       TextDirection.rtl,
     );
-    await t.enterText(find.byType(TextField), ' save-10 ');
+    await t.enterText(find.byType(TextField), ' save-١٠ ');
     await t.tap(find.text('تطبيق'));
     await t.pumpAndSettle();
     expect(asked, ['save-10']);

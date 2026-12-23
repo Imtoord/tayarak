@@ -450,15 +450,39 @@ class StepChips extends StatelessWidget {
     super.key,
     required this.pickup,
     required this.left,
+    this.parcel = false,
+    this.returning = false,
     this.onStops,
   });
 
-  /// True while the next stop is a shop.
+  /// True while the next stop is a pickup.
   final bool pickup;
   final int left;
+
+  /// A parcel has a sender and a recipient, not a shop and a customer; [returning] when it goes back to its sender.
+  final bool parcel, returning;
   final VoidCallback? onStops;
   @override
   Widget build(BuildContext context) {
+    final (first, firstNow, second, spoken) = parcel
+        ? (
+            tr('استلم الطرد'),
+            tr('١ استلم الطرد'),
+            returning ? tr('٢ رجّع الطرد للراسل') : tr('٢ سلّم الطرد'),
+            pickup
+                ? tr('الخطوة ١ من ٢: استلم الطرد')
+                : returning
+                ? tr('الخطوة ٢ من ٢: رجّع الطرد للراسل')
+                : tr('الخطوة ٢ من ٢: سلّم الطرد'),
+          )
+        : (
+            tr('استلم من المحل'),
+            tr('١ استلم من المحل'),
+            tr('٢ وصّل للعميل'),
+            pickup
+                ? tr('الخطوة ١ من ٢: استلم من المحل')
+                : tr('الخطوة ٢ من ٢: وصّل للعميل'),
+          );
     Widget chip(String text, {bool now = false, bool done = false}) =>
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
@@ -498,26 +522,17 @@ class StepChips extends StatelessWidget {
       children: [
         Expanded(
           child: Semantics(
-            label: pickup
-                ? tr('الخطوة ١ من ٢: استلم من المحل')
-                : tr('الخطوة ٢ من ٢: وصّل للعميل'),
+            label: spoken,
             excludeSemantics: true,
             child: Wrap(
               spacing: 4,
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                pickup
-                    ? chip(tr('١ استلم من المحل'), now: true)
-                    : chip(tr('استلم من المحل'), done: true),
-                Icon(
-                  Directionality.of(context) == TextDirection.rtl
-                      ? Icons.chevron_left
-                      : Icons.chevron_right,
-                  size: 18,
-                  color: tayarakMuted,
-                ),
-                chip(tr('٢ وصّل للعميل'), now: !pickup),
+                pickup ? chip(firstNow, now: true) : chip(first, done: true),
+                // Flutter mirrors a chevron in Arabic by itself.
+                const Icon(Icons.chevron_right, size: 18, color: tayarakMuted),
+                chip(second, now: !pickup),
               ],
             ),
           ),
@@ -915,13 +930,9 @@ class KitRow extends StatelessWidget {
               const SizedBox(width: 8),
               Flexible(child: trailing!),
             ],
+            // Flutter mirrors a chevron in Arabic by itself.
             if (onTap != null && trailing == null)
-              Icon(
-                Directionality.of(context) == TextDirection.rtl
-                    ? Icons.chevron_left
-                    : Icons.chevron_right,
-                color: tayarakMuted,
-              ),
+              const Icon(Icons.chevron_right, color: tayarakMuted),
           ],
         ),
       ),

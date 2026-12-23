@@ -17,6 +17,7 @@ class NotificationsScreen extends StatefulWidget {
     this.onRoute,
     this.onLiveOrder,
     this.onRide,
+    this.onAnything,
     this.first,
   });
 
@@ -30,6 +31,9 @@ class NotificationsScreen extends StatefulWidget {
 
   /// Opens a personal ride: the customer's own ride, or the Rider's rides. Without it a ride notice is only read.
   final Future<void> Function(BuildContext, String)? onRide;
+
+  /// Opens an «اطلب أي حاجة» request. Without it such a notice is only read.
+  final Future<void> Function(BuildContext, String)? onAnything;
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
@@ -45,36 +49,41 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> start() async {
-    final target = widget.first;
-    if (target != null && target.isChat) {
-      // Straight to the conversation; the list is there on the way back.
+    final target = widget.first, anything = widget.onAnything;
+    final request = target != null && target.isAnything && anything != null;
+    if (target != null && (target.isChat || request)) {
+      // Straight to the conversation or the request; the list is there on the way back.
       final id = target.noticeId;
-      if (id != null &&
-          (target.kind == 'CHAT_MESSAGE' ||
-              target.kind == 'PHARMACY_CHAT_MESSAGE')) {
+      if (id != null) {
         unawaited(widget.api.readNotification(id).catchError((_) {}));
       }
-      await Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-          settings: chatRouteSettings,
-          builder: (_) => ChatScreen(
-            api: widget.api,
-            orderId: target.id,
-            channel: target.channel!,
-            title: tr('محادثة الإشعار'),
-          ),
-        ),
-      );
+      if (request) {
+        await anything(context, target.id);
+      } else {
+        await openChat(target.id, target.channel!);
+      }
     }
     final may = await PushNotices.allowed();
     if (!mounted) return;
     setState(() => allowed = may);
     await load();
-    if (target == null || target.isChat || !mounted) return;
+    if (target == null || target.isChat || request || !mounted) return;
     final row = rows.where((row) => row['id'] == target.noticeId).firstOrNull;
     if (row != null && canOpen(row)) await open(row);
   }
+
+  Future<void> openChat(String order, String channel) => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      settings: chatRouteSettings,
+      builder: (_) => ChatScreen(
+        api: widget.api,
+        orderId: order,
+        channel: channel,
+        title: tr('محادثة الإشعار'),
+      ),
+    ),
+  );
 
   Future<void> work(Future<void> Function() action) async {
     if (!mounted || busy) {
@@ -116,30 +125,47 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (!mounted) {
       return;
     }
+    final items = objects(page['items']);
     setState(() {
-      rows = older
-          ? [...rows, ...objects(page['items'])]
-          : objects(page['items']);
-      before = page['nextBefore'] as String?;
+      if (older) {
+        rows = [...rows, ...items];
+        before = page['nextBefore'] as String?;
+      } else {
+        // The newest page: the older notices already on the screen stay under it, as in a conversation.
+        final next = page['nextBefore'] as String?;
+        final last = next == null || items.isEmpty
+            ? -1
+            : rows.indexWhere((row) => row['id'] == items.last['id']);
+        final kept = last < 0 ? <Json>[] : rows.sublist(last + 1);
+        rows = [...items, ...kept];
+        if (kept.isEmpty) before = next;
+      }
     });
   });
-  String? resource(Json row) =>
-      (row['resourceType'] ?? (row['kind'] == 'CHAT_MESSAGE' ? 'CHAT' : null))
-          as String?;
+  String? resource(Json row) => switch (row['resourceType']) {
+    // A message of a request opens its conversation; the other notices open the request.
+    'ANYTHING' when row['kind'] == 'ANYTHING_CHAT_MESSAGE' => 'CHAT',
+    final String type => type,
+    _ => row['kind'] == 'CHAT_MESSAGE' ? 'CHAT' : null,
+  };
   bool canOpen(Json row) => switch (resource(row)) {
     'CHAT' || 'PHARMACY_CHAT' => true,
     'RIDER_RETURN' => widget.api.identity?.role == 'RIDER',
     'ORDER' => widget.onOrder != null,
     'RIDER_ROUTE' || 'RIDER_WORK' => widget.onRoute != null,
     'RIDE' || 'RIDER_RIDE' => widget.onRide != null,
+    'ANYTHING' => widget.onAnything != null,
     _ => false,
   };
   Future<void> open(Json row) async {
-    final id = text(row['orderId']);
+    // An «اطلب أي حاجة» notice names its request, never an order.
+    final request = row['anythingOrderId'];
+    final id = text(request ?? row['orderId']);
     if (row['read'] != true) {
       // Opening it is reading it. A failure here must not hide the order.
       try {
         await widget.api.readNotification(text(row['id']));
+        row['read'] = true;
       } on ApiException catch (_) {}
       if (!mounted) return;
     }
@@ -152,20 +178,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         await widget.onRoute!(context, id);
       case 'RIDE' || 'RIDER_RIDE':
         await widget.onRide!(context, id);
-      case final kind:
+      case 'ANYTHING':
+        await widget.onAnything!(context, id);
+      case 'RIDER_RETURN':
         await Navigator.push(
           context,
           MaterialPageRoute<void>(
-            settings: kind == 'RIDER_RETURN' ? null : chatRouteSettings,
-            builder: (_) => kind == 'RIDER_RETURN'
-                ? ReturnsScreen(api: widget.api)
-                : ChatScreen(
-                    api: widget.api,
-                    orderId: id,
-                    channel: text(row['channel']),
-                    title: tr('محادثة الإشعار'),
-                  ),
+            builder: (_) => ReturnsScreen(api: widget.api),
           ),
+        );
+      default:
+        await openChat(
+          id,
+          request == null ? text(row['channel']) : anythingChatChannel,
         );
     }
     if (mounted) await load();
@@ -273,6 +298,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         tayarakGoldSoft,
       ),
       'RIDE' || 'RIDER_RIDE' => (Icons.two_wheeler, successInk, successSoft),
+      'ANYTHING' => (
+        Icons.shopping_basket_outlined,
+        warningInk,
+        tayarakGoldSoft,
+      ),
       _ => (Icons.delivery_dining_outlined, tayarakDeepRed, tayarakRedSoft),
     };
     return Padding(
@@ -292,7 +322,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             button: opens,
             hint: !opens
                 ? null
-                : row['kind'] == 'CHAT_MESSAGE'
+                : '${row['kind']}'.endsWith('CHAT_MESSAGE')
                 ? tr('افتح المحادثة')
                 : tr('افتح'),
             child: InkWell(
@@ -316,7 +346,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              text(row['title']),
+                              // The service writes titles in Arabic; the English ones are in l10n/en_d.dart.
+                              tr(text(row['title'])),
                               style: TextStyle(
                                 fontSize: 14.5,
                                 height: 1.5,

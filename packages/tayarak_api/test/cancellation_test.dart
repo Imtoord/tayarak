@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
@@ -168,6 +169,101 @@ void main() {
       await tester.pumpAndSettle();
       expect(reads, 2);
       expect(find.text('الطلب ده خلص أو اتلغى بالفعل.'), findsOneWidget);
+      expect(find.text('إلغاء الطلب'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'a shop that refused its part is not in the bill: the lines add up to the cash to pay',
+    (tester) async {
+      Future<List<String>> bill(String status, List<Json> shops) async {
+        final api = await signedIn(
+          (_) async => json([customerOrder(status, shops)]),
+          'CUSTOMER',
+        );
+        await tester.pumpWidget(const SizedBox());
+        await showTall(tester, CustomerLiveOrdersScreen(api: api));
+        return [
+          for (final row in tester.widgetList<KvRow>(find.byType(KvRow)))
+            '${row.label}: ${row.value}',
+        ];
+      }
+
+      // 10.00 for the shop that accepted (12.00 less its own 2.00 discount) and 5.00 delivery are the 15.00 to pay.
+      expect(
+        await bill('CONFIRMED', [
+          {
+            ...shop('v1', 'ACCEPTED'),
+            'itemTotalPiasters': 1200,
+            'shopDiscountPiasters': 200,
+          },
+          shop('v2', 'CANCELLED'),
+        ]),
+        ['${isolate('محل v1 • فرع')}: ${egp(1000)}', 'التوصيل: ${egp(500)}'],
+      );
+      expect(find.text('هتدفع عند الاستلام ${egp(1500)}'), findsOneWidget);
+      expect(find.text('اتلغى'), findsOneWidget, reason: 'the shop is marked');
+      // A wholly cancelled order keeps what was ordered, and says that nothing is paid.
+      expect(
+        await bill('CANCELLED', [
+          shop('v1', 'CANCELLED'),
+          shop('v2', 'CANCELLED'),
+        ]),
+        hasLength(2),
+      );
+      expect(find.text('الطلب اتلغى، مفيش حاجة تدفعها'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  test('an order that ended in a dispute has no open conversation', () {
+    bool open(String status) => LiveCustomerOrder.fromJson({
+      ...customerOrder(status, [shop('v1', 'PICKED_UP')]),
+      'chatAvailable': true,
+    }).chatAvailable;
+    expect(open('OUT_FOR_DELIVERY'), isTrue);
+    expect(open('DISPUTED'), isFalse);
+  });
+
+  testWidgets(
+    'a cancellation that became a support request says so, and is not offered again',
+    (tester) async {
+      var pickedUp = false;
+      final keys = <String?>[];
+      final api = await signedIn((request) async {
+        if (request.method == 'POST') {
+          keys.add(request.headers['Idempotency-Key']);
+          if (keys.length == 1) throw http.ClientException('connection lost');
+          // The Rider took the goods while the customer was writing the reason.
+          pickedUp = true;
+          return json({
+            'orderId': 'o1',
+            'status': 'PICKING_UP',
+            'needsSupport': true,
+          }, 201);
+        }
+        return json([
+          customerOrder('PICKING_UP', [
+            shop('v1', pickedUp ? 'PICKED_UP' : 'READY'),
+          ]),
+        ]);
+      }, 'CUSTOMER');
+      await showTall(tester, CustomerLiveOrdersScreen(api: api));
+      Future<void> cancel(String reason) async {
+        await tester.tap(find.text('إلغاء الطلب'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), reason);
+        await tester.tap(find.byType(FilledButton).last);
+        await tester.pumpAndSettle();
+      }
+
+      await cancel('غيّرت رأيي');
+      await cancel('اتأخر');
+      expect(keys, hasLength(2));
+      expect(keys.first, isNot(keys.last), reason: 'another reason');
+      expect(find.textContaining('طلب الإلغاء اتبعت للدعم'), findsOneWidget);
+      expect(find.text('اطلب إلغاء من الدعم'), findsNothing);
       expect(find.text('إلغاء الطلب'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },

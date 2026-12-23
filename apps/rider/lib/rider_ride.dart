@@ -124,12 +124,17 @@ class RiderRideCard extends StatefulWidget {
     required this.api,
     required this.ride,
     required this.busy,
+    required this.keys,
     required this.step,
     required this.reload,
   });
   final TayarakApi api;
   final RiderRide ride;
   final bool busy;
+
+  /// One key per step of this ride, kept until the step succeeds, so a lost answer is never sent twice. The page
+  /// holds them: this card is built again when a notice comes or goes above it.
+  final Map<String, String> keys;
   final RideStep step;
   final Future<void> Function() reload;
   @override
@@ -137,10 +142,9 @@ class RiderRideCard extends StatefulWidget {
 }
 
 class _RiderRideCardState extends State<RiderRideCard> {
-  /// One key per step of this ride, kept until the step succeeds, so a lost answer is never sent twice.
-  final keys = <String, String>{};
-  String key(String step) => keys['${widget.ride.id}:$step'] ??= mutationKey();
-  void done(String step) => keys.remove('${widget.ride.id}:$step');
+  String _name(String step) => 'ride:${widget.ride.id}:$step';
+  String key(String step) => widget.keys[_name(step)] ??= mutationKey();
+  void done(String step) => widget.keys.remove(_name(step));
 
   RiderRide get ride => widget.ride;
 
@@ -152,9 +156,13 @@ class _RiderRideCardState extends State<RiderRideCard> {
           HapticFeedback.mediumImpact();
         } on ApiException catch (e) {
           // Changed meanwhile (for example the customer cancelled): show what is true now, and still say why.
-          if (e.status == 409) {
+          if (e.status >= 400 && e.status < 500) {
             done(step);
-            await widget.reload();
+            try {
+              await widget.reload();
+            } on ApiException catch (_) {
+              // The refusal is what the Rider needs to read.
+            }
           }
           rethrow;
         }
@@ -167,9 +175,8 @@ class _RiderRideCardState extends State<RiderRideCard> {
       builder: (_) => const _CodeDialog(),
     );
     if (code == null || !mounted) return;
-    // A different code is a different request.
-    keys.remove('${ride.id}:start');
-    await send('start', (k) => widget.api.startRide(ride.id, code, k));
+    // A different code is a different request; the same code again after a lost answer is the same one.
+    await send('start:$code', (k) => widget.api.startRide(ride.id, code, k));
   }
 
   Future<void> complete() async {
@@ -483,7 +490,10 @@ class _CodeDialogState extends State<_CodeDialog> {
             keyboardType: TextInputType.number,
             textAlign: TextAlign.center,
             maxLength: 4,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: [
+              latinDigits,
+              FilteringTextInputFormatter.digitsOnly,
+            ],
             style: const TextStyle(
               fontSize: 30,
               letterSpacing: 14,

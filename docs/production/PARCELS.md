@@ -120,7 +120,7 @@ Every write takes an `Idempotency-Key`, and every step is audited. The general o
 - **Sending** (`SendParcelScreen`), three steps:
   1. Pickup and drop-off from saved addresses (or a new one on the map, chosen at once), and the recipient's name and mobile (written the way people write Egyptian numbers).
   2. Size, vehicle (only when more than one carries that size), a description, an optional note for the Rider, who pays, and acceptance of the sending rules (sealed, worth at most EGP 5,000, nothing prohibited), with the full rules one tap away.
-  3. A real price from the server, what a return would cost, then one confirmation.
+  3. A real price from the server, what a return would cost, then one confirmation. When the price ran out, the app asks for a new one and the sender confirms again after seeing it.
 - **One parcel** (`ParcelDetailScreen`), refreshed every 15 seconds:
   - the stage, a timeline, and the code in large digits with a button that copies a ready message for the recipient;
   - the Rider on the map while one carries it, and chat (when on);

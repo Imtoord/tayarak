@@ -1,5 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpException, Injectable, NotFoundException, Param, Post, Query, Req, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { writeConflict } from '../database/conflicts';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { switchedOff } from '../management/region-services';
@@ -175,7 +176,7 @@ export class PharmacyChatService {
       return { ...this.view(c), created: !existing, retentionDays: pharmacyChatDays() };
     }, { isolationLevel: 'Serializable' }).catch(async e => {
       // Two taps at once: the unique pair makes the second create fail; the conversation exists, so answer with it.
-      if (e instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2034'].includes(e.code)) {
+      if (writeConflict(e) || (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')) {
         const c = await this.db.pharmacyConversation.findUnique({ where: { customerId_branchId: { customerId: actor.id, branchId } }, select: conversationSelect });
         if (c) return { ...this.view(c), created: false, retentionDays: pharmacyChatDays() };
       }

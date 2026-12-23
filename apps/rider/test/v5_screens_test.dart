@@ -164,14 +164,15 @@ void main() {
   testWidgets('the problem sheet lists the topics the service knows', (
     t,
   ) async {
-    var topics = 0, support = 0;
+    var support = 0;
+    final topics = <String>[];
     await t.pumpWidget(
       host(
         Scaffold(
           body: ProblemSheet(
             code: 'TTE88Y',
             place: 'كشري أبو علي',
-            onTopic: () => topics++,
+            onTopic: topics.add,
             onSupport: () => support++,
           ),
         ),
@@ -187,7 +188,8 @@ void main() {
     await t.ensureVisible(find.text('كلّم الدعم'));
     await t.pumpAndSettle();
     await t.tap(find.text('كلّم الدعم'));
-    expect((topics, support), (1, 1));
+    expect(topics, ['LATE']);
+    expect(support, 1);
     await expectLater(t, meetsGuideline(androidTapTargetGuideline));
   });
 

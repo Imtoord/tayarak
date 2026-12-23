@@ -20,6 +20,7 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:url_launcher/url_launcher.dart';
 
@@ -77,7 +78,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
   /// null where the service has no real orders open (the button then opens the real-orders screen as before).
   List<LiveRiderOrder>? liveOrders;
 
-  /// One key per pending step: a retry after an unknown result is the same request, never a second payment.
+  /// One key per pending step or answer to an offer: a retry after an unknown result is the same request, never a
+  /// second payment.
   final stepKeys = <String, String>{};
 
   /// Personal rides offered to this Rider and the ride in hand; null where the service does not answer for them.
@@ -138,7 +140,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // On Android the Rider stays signed in when the system closes the app mid-delivery (roadmap F5d).
     if (widget.client == null) {
       // Off unless the build carries the Firebase settings (docs/production/PUSH.md).
       PushNotices.attach(
@@ -147,16 +148,14 @@ class _ConnectedRiderState extends State<ConnectedRider>
           if (mounted && api.authenticated) openNotifications(target);
         },
       );
-      unawaited(
-        api.restore(requiredRole: 'RIDER').then((me) async {
-          if (me != null && mounted) {
-            await perform(read);
-            // Android closed the app while online: share again without a prompt when the permission is there (B3).
-            await keepSharing();
-          }
-        }),
-      );
     }
+    // On Android the Rider stays signed in when the system closes the app mid-delivery (roadmap F5d): [SessionStart]
+    // opens the kept session.
+    unawaited(
+      api.findSession().then((_) {
+        if (mounted && api.sessionWaiting) setState(() {});
+      }),
+    );
     timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       if (readerRevision != null && !currentReader) {
@@ -174,6 +173,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
         unawaited(refreshQuietly().then((_) => keepSharing()));
       }
     });
+  }
+
+  /// The service answered for the session this phone keeps.
+  Future<void> sessionStarted(Identity? me) async {
+    setState(() {});
+    if (me == null) return;
+    await perform(read);
+    // Android closed the app while online: share again without a prompt when the permission is there (B3).
+    await keepSharing();
   }
 
   @override
@@ -246,18 +254,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
       if (waiting != null) await waiting;
       await action();
     } on ApiException catch (e) {
-      if (mounted) {
-        setState(() {
-          error = e.message;
-          // 409 only means that one thing changed, such as an expired offer. The
-          // trip itself is still the Rider's own.
-          if ([401, 403, 404, 503].contains(e.status)) {
-            clearPrivate(
-              sessionChanged: readerRevision != null && !currentReader,
-            );
-          }
-        });
-      }
+      // A refused action never hides the trip or the offers; only [read] may.
+      if (mounted) setState(() => error = e.message);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -282,16 +280,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         await read();
         if (mounted && error != null) setState(() => error = null);
       } on ApiException catch (e) {
-        if (mounted) {
-          setState(() {
-            error = e.message;
-            if ([401, 403, 404, 503].contains(e.status)) {
-              clearPrivate(
-                sessionChanged: readerRevision != null && !currentReader,
-              );
-            }
-          });
-        }
+        if (mounted) setState(() => error = e.message);
       } catch (_) {
         if (mounted) {
           setState(() {
@@ -324,7 +313,21 @@ class _ConnectedRiderState extends State<ConnectedRider>
     });
   }
 
+  /// Reads the whole page. Only this read takes the private page down, and only when the account may not see it any
+  /// more or the session changed: a service that does not answer leaves the trip where it is.
   Future<void> read() async {
+    try {
+      await readPage();
+    } on ApiException catch (e) {
+      final changed = readerRevision != null && !currentReader;
+      if (mounted && (changed || e.status == 401 || e.status == 403)) {
+        setState(() => clearPrivate(sessionChanged: changed));
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> readPage() async {
     // Dispatch forgets a Rider whose position is older than a few minutes.
     // Local demo video: an outside script drives the synthetic position, so this build does not send its own.
     if (widget.simulatePosition &&
@@ -358,6 +361,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
     } on ApiException catch (e) {
       // Rides are a part of the page; a failure here never hides the shop orders.
       if (![0, 404, 429, 502, 503].contains(e.status)) rethrow;
+      // Nor the ride in hand: without it, its route would read as a shop trip.
+      if (e.status != 404) ridesNow = rides;
     }
     RouteSnapshot? current;
     ApiException? routeError;
@@ -365,7 +370,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       current = await api.riderRoute();
     } on ApiException catch (e) {
       // Offers do not depend on the map. Keep them usable when only it fails.
-      if (![0, 409, 429, 502].contains(e.status)) rethrow;
+      if (![0, 409, 429, 500, 502, 503, 504].contains(e.status)) rethrow;
       routeError = e;
     }
     List<LiveRiderOrder>? live;
@@ -397,18 +402,27 @@ class _ConnectedRiderState extends State<ConnectedRider>
       if (done != null &&
           current != null &&
           !current.stops.any((stop) => stop.id == done.id)) {
-        position = done.point;
-        positionSent = null;
+        standAt(done);
       }
       setState(() {
         readerRevision = revision;
         readerActor = actor;
+        // A job that ended, on whichever screen, changes today's figures.
+        if (self.activeOrders < (rider?.activeOrders ?? 0)) figuresEpoch++;
         rider = self;
         route = current ?? route;
         routeProblem = routeError?.message;
         custody = available;
         rides = ridesNow;
         liveOrders = live;
+        // Recorded, so its key is spent: if staff undo that payment, paying again is a new request.
+        for (final order in live ?? const <LiveRiderOrder>[]) {
+          for (final shop in order.shops) {
+            if (order.paymentFor(shop.id) != null) {
+              stepKeys.remove('pay:${shop.id}');
+            }
+          }
+        }
         // A trip just accepted, or open when the app starts: straight to its map, unless offers wait on «الرئيسية».
         if (moved && ridesNow?.ride == null && self.offers.isEmpty) {
           tab = 0;
@@ -473,14 +487,25 @@ class _ConnectedRiderState extends State<ConnectedRider>
     if (points.toSet().length == 1) {
       map.move(points.first, 16);
     } else if (points.isNotEmpty) {
+      final size = map.camera.nonRotatedSize;
+      if (size == MapCamera.kImpossibleSize) return; // Not laid out yet.
       map.fitCamera(
         CameraFit.bounds(
           bounds: LatLngBounds.fromPoints(points),
-          padding: const EdgeInsets.fromLTRB(45, 110, 45, 45),
+          padding: fitPadding(size),
           maxZoom: 17,
         ),
       );
     }
+  }
+
+  /// Room around the stops for the pins and the card on top. On a map only a strip high (a phone held sideways) it
+  /// shrinks, so the stops keep a part of the map: a fixed room larger than the map itself showed the whole world.
+  EdgeInsets fitPadding(Size size) {
+    const top = 130.0, end = 45.0;
+    final side = min(45.0, size.width * 0.2);
+    final share = min(1.0, size.height * 0.7 / (top + end));
+    return EdgeInsets.fromLTRB(side, top * share, side, end * share);
   }
 
   String routeState(String state) => switch (state) {
@@ -580,16 +605,20 @@ class _ConnectedRiderState extends State<ConnectedRider>
           actions: topActions(false),
         ),
         body: SafeArea(
-          child: ListView(
-            key: const ValueKey(-1),
-            padding: responsiveBodyPadding(context),
-            children: [
-              if (busy)
-                LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
-              if (error != null) Notice(error!),
-              ...signIn(),
-            ],
-          ),
+          child: api.sessionWaiting
+              ? SessionStart(api: api, role: 'RIDER', onDone: sessionStarted)
+              : ListView(
+                  key: const ValueKey(-1),
+                  padding: responsiveBodyPadding(context),
+                  children: [
+                    if (busy)
+                      LinearProgressIndicator(
+                        semanticsLabel: tr('جاري التحديث'),
+                      ),
+                    if (error != null) Notice(error!),
+                    ...signIn(),
+                  ],
+                ),
         ),
       );
     }
@@ -644,29 +673,40 @@ class _ConnectedRiderState extends State<ConnectedRider>
         ],
       ),
     };
-    return Scaffold(
-      bottomNavigationBar: RiderNavBar(
-        selected: tab,
-        onSelected: (value) => setState(() {
-          // «الطلبات» again while its map shows: back to the offers.
-          if (value == 0 && showTrip) tripOpen = false;
-          tab = value;
-        }),
-        items: [
-          NavItem(
-            Icons.delivery_dining_outlined,
-            Icons.delivery_dining,
-            tr('الطلبات'),
-          ),
-          NavItem(
-            Icons.account_balance_wallet_outlined,
-            Icons.account_balance_wallet,
-            tr('فلوسي'),
-          ),
-          NavItem(Icons.person_outline, Icons.person, tr('حسابي')),
-        ],
+    // The phone's back button: from another tab to «الطلبات», from the map to the offers, and only then out.
+    return PopScope(
+      canPop: tab == 0 && !showTrip,
+      onPopInvokedWithResult: (left, _) {
+        if (left) return;
+        setState(() {
+          if (showTrip) tripOpen = false;
+          tab = 0;
+        });
+      },
+      child: Scaffold(
+        bottomNavigationBar: RiderNavBar(
+          selected: tab,
+          onSelected: (value) => setState(() {
+            // «الطلبات» again while its map shows: back to the offers.
+            if (value == 0 && showTrip) tripOpen = false;
+            tab = value;
+          }),
+          items: [
+            NavItem(
+              Icons.delivery_dining_outlined,
+              Icons.delivery_dining,
+              tr('الطلبات'),
+            ),
+            NavItem(
+              Icons.account_balance_wallet_outlined,
+              Icons.account_balance_wallet,
+              tr('فلوسي'),
+            ),
+            NavItem(Icons.person_outline, Icons.person, tr('حسابي')),
+          ],
+        ),
+        body: body,
       ),
-      body: body,
     );
   }
 
@@ -757,13 +797,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         next == null;
     void openPhoto() => open(() => RiderPhotoScreen(api: api), reload: true);
     return [
-      if (routeProblem != null)
-        Notice(
-          tr('المسار ماتحدثش: {problem} العروض شغالة عادي.', {
-            'problem': routeProblem,
-          }),
-          tone: Tone.warning,
-        ),
+      ?routeNote(),
       if (me != null && me.status != 'ACTIVE' && !me.awaitingApproval)
         Notice(
           tr('الإدارة موقفة حسابك عن استقبال العروض. كلّمهم.'),
@@ -781,9 +815,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
       if (rides?.ride != null) ...[
         SectionTitle(tr('المشوار اللي معاك')),
         RiderRideCard(
+          // The progress bar and the notices come and go above it.
+          key: ValueKey('ride-${rides!.ride!.id}'),
           api: api,
           ride: rides!.ride!,
           busy: busy,
+          keys: stepKeys,
           step: perform,
           reload: read,
         ),
@@ -822,6 +859,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
               StepChips(
                 pickup: next.kind == 'PICKUP',
                 left: route!.stops.length,
+                parcel: next.parcel,
+                returning: next.returning,
                 onStops: showStops,
               ),
               const SizedBox(height: 8),
@@ -859,7 +898,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
       ],
       if (active) ...[
         SectionTitle(tr('شغل تاني قريب منك')),
-        RiderAnythingTile(api: api),
+        RiderAnythingTile(
+          api: api,
+          refreshToken: lastRead?.microsecondsSinceEpoch ?? 0,
+          onBack: () {
+            if (mounted) setState(() => figuresEpoch++);
+          },
+        ),
         if (rides != null)
           RiderPanel(
             padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1190,6 +1235,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
   /// In the demo the Rider "stands" at the last stop they finished.
   Coordinate position = Coordinate(demoOrigin[0], demoOrigin[1]);
   DateTime? positionSent;
+  void standAt(RouteStop stop) {
+    if (!widget.simulatePosition) return;
+    position = stop.point;
+    positionSent = null;
+  }
+
   Future<void> sendPosition() async {
     await api.sendPosition(position);
     positionSent = DateTime.now();
@@ -1201,7 +1252,18 @@ class _ConnectedRiderState extends State<ConnectedRider>
       first: first,
       onRoute: (context, id) async {
         await perform(read);
-        if (context.mounted) Navigator.pop(context);
+        if (!mounted) return;
+        // An order already in the trip opens its map; an offer opens the list it is in.
+        setState(() {
+          if (inTrip(id)) {
+            openTrip();
+          } else {
+            tab = 0;
+            tripOpen = false;
+          }
+        });
+        // A push may have come over another screen: that one would hide what it is about.
+        if (context.mounted) Navigator.popUntil(context, (r) => r.isFirst);
       },
       onRide: (context, id) async {
         setState(() {
@@ -1209,7 +1271,24 @@ class _ConnectedRiderState extends State<ConnectedRider>
           tripOpen = false;
         });
         await perform(read);
-        if (context.mounted) Navigator.pop(context);
+        if (context.mounted) Navigator.popUntil(context, (r) => r.isFirst);
+      },
+      // The request itself while it is this Rider's; otherwise the page with the nearby ones.
+      onAnything: (context, id) async {
+        AnythingOrder? order;
+        try {
+          order = await api.anythingOrder(id);
+        } on ApiException catch (_) {}
+        if (!context.mounted) return;
+        final held = order == null || order.status == 'OPEN' ? null : order;
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => held == null
+                ? RiderAnythingScreen(api: api)
+                : RiderAnythingOrderScreen(api: api, order: held),
+          ),
+        );
       },
     ),
   );
@@ -1222,7 +1301,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
       return null;
     }
     if (device.running) {
-      final stale = staleSharingNote(positionSent, DateTime.now());
+      final stale = staleSharingNote(
+        positionSent,
+        DateTime.now(),
+        since: device.since,
+        faked: device.faked,
+      );
       return stale == null ? null : Notice(stale, tone: Tone.warning);
     }
     return Notice(
@@ -1251,21 +1335,59 @@ class _ConnectedRiderState extends State<ConnectedRider>
     },
   );
 
+  bool inTrip(String orderId) =>
+      route?.stops.any((stop) => stop.orderId == orderId) == true;
+
+  /// Sends one step or one answer to an offer. Its key stays until the service gives a definite answer, so a second
+  /// tap after a lost one is the same request. After a refusal the page shows what is true now, and still says why.
+  Future<void> send(String step, Future<void> Function(String key) call) async {
+    try {
+      await call(stepKeys[step] ??= mutationKey());
+      stepKeys.remove(step);
+    } on ApiException catch (e) {
+      if (e.status >= 400 && e.status < 500) stepKeys.remove(step);
+      if (e.status != 0) {
+        try {
+          await read();
+        } on ApiException catch (_) {
+          // The refusal is what the Rider needs to read.
+        }
+      }
+      rethrow;
+    }
+  }
+
+  /// Accepts an offer. The service may say "taken" about an order that is already this Rider's (an earlier answer got
+  /// lost): once [mine] says it is in hand, that is a success.
+  Future<void> accept(
+    String step,
+    Future<void> Function(String key) call,
+    bool Function() mine,
+  ) async {
+    try {
+      await send(step, call);
+    } on ApiException {
+      if (!mine()) rethrow;
+      return;
+    }
+    await read();
+  }
+
   Widget rideOfferCard(RideOffer offer) => RideOfferCard(
     offer: offer,
     busy: busy,
-    onAccept: () => perform(() async {
-      try {
-        await api.acceptRideOffer(offer.id, mutationKey());
-      } on ApiException catch (e) {
-        // Taken by someone else or expired: show what is open now, and still say why.
-        if (e.status == 409) await read();
-        rethrow;
-      }
-      await read();
-    }),
+    onAccept: () => perform(
+      () => accept(
+        'accept-ride:${offer.id}',
+        (key) => api.acceptRideOffer(offer.id, key),
+        () => rides?.ride?.id == offer.rideId,
+      ),
+    ),
     onReject: () => perform(() async {
-      await api.rejectRideOffer(offer.id, mutationKey());
+      await send(
+        'reject-ride:${offer.id}',
+        (key) => api.rejectRideOffer(offer.id, key),
+      );
       await read();
     }),
   );
@@ -1378,14 +1500,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
             onPressed: blocked
                 ? null
                 : () => perform(() async {
-                    try {
-                      await api.acceptOffer(offer.id, mutationKey());
-                    } on ApiException catch (e) {
-                      // Show what is really open now, and still say why.
-                      if (e.status == 409) await read();
-                      rethrow;
-                    }
-                    await read();
+                    await accept(
+                      'accept:${offer.id}',
+                      (key) => api.acceptOffer(offer.id, key),
+                      () => inTrip(offer.orderId),
+                    );
                     if (mounted &&
                         route?.stops.isNotEmpty == true &&
                         rider?.offers.isEmpty == true) {
@@ -1399,10 +1518,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
             onPressed: blocked
                 ? null
                 : () => perform(() async {
-                    await api.rejectOffer(
-                      offer.id,
-                      'Rider declined from app',
-                      mutationKey(),
+                    await send(
+                      'reject:${offer.id}',
+                      (key) => api.rejectOffer(
+                        offer.id,
+                        'Rider declined from app',
+                        key,
+                      ),
                     );
                     await read();
                   }),
@@ -1440,7 +1562,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
         // screen. The sandbox delivery, funding and custody entries below are for synthetic trips only.
         if (!route!.sandbox && next.parcel)
           bigButton(
-            pickup ? tr('استلم الطرد من الراسل') : tr('سلّم الطرد بالكود'),
+            pickup
+                ? tr('استلم الطرد من الراسل')
+                : next.returning
+                ? tr('رجّع الطرد بالكود')
+                : tr('سلّم الطرد بالكود'),
             icon: pickup ? Icons.inventory_2_outlined : Icons.task_alt,
             onPressed: busy ? null : () => open(parcels, reload: true),
           )
@@ -1476,7 +1602,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         // Collecting from the shop belongs to a pickup stop; at the customer's door it only distracted.
         if (route!.sandbox && pickup && custody?.historyEnabled == true)
           custodyButton(next.id),
-        if (!route!.sandbox) problemLink(next.orderId, next.title),
+        if (!route!.sandbox) problemLink(next.orderId, stopTitle(next.title)),
       ],
     );
   }
@@ -1500,9 +1626,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
         builder: (sheet) => ProblemSheet(
           code: orderCode(orderId),
           place: place,
-          onTopic: () {
+          onTopic: (topic) {
             Navigator.pop(sheet);
-            open(() => SupportRequestScreen(api: api, orderId: orderId));
+            open(
+              () => SupportRequestScreen(
+                api: api,
+                orderId: orderId,
+                initialTopic: topic,
+              ),
+            );
           },
           onSupport: () {
             Navigator.pop(sheet);
@@ -1510,6 +1642,16 @@ class _ConnectedRiderState extends State<ConnectedRider>
           },
         ),
       );
+
+  /// The stops could not be read, so what shows may be old.
+  Widget? routeNote() => routeProblem == null
+      ? null
+      : Notice(
+          tr('المسار ماتحدثش: {problem} العروض شغالة عادي.', {
+            'problem': routeProblem,
+          }),
+          tone: Tone.warning,
+        );
 
   /// «الطلبات» with a trip in hand (design v5 ٥ and ٦): the map fills the screen, a white card on top says where to
   /// go, and the sheet under it has one step at a time with one big button, done here without another screen.
@@ -1561,9 +1703,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
                                 borderRadius: BorderRadius.circular(14),
                               ),
                               child: Icon(
-                                pickup
-                                    ? Icons.storefront_outlined
-                                    : Icons.home_outlined,
+                                next.returning
+                                    ? Icons.assignment_return_outlined
+                                    : !pickup
+                                    ? Icons.home_outlined
+                                    : next.parcel
+                                    ? Icons.inventory_2_outlined
+                                    : Icons.storefront_outlined,
                                 color: tayarakDeepRed,
                                 size: 28,
                               ),
@@ -1574,7 +1720,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    pickup
+                                    next.returning
+                                        ? tr('راجع للراسل')
+                                        : next.parcel
+                                        ? pickup
+                                              ? tr('رايح للراسل')
+                                              : tr('رايح للمستلم')
+                                        : pickup
                                         ? tr('رايح للمحل')
                                         : tr('رايح للعميل'),
                                     style: const TextStyle(
@@ -1584,7 +1736,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
                                   ),
                                   Text(
                                     [
-                                      if (pickup && next.title != null)
+                                      if (pickup &&
+                                          !next.parcel &&
+                                          next.title != null)
                                         next.title!,
                                       if (next.address?.isNotEmpty == true)
                                         next.address!,
@@ -1717,9 +1871,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   StepChips(
                     pickup: pickup,
                     left: stops.length,
+                    parcel: next.parcel,
+                    returning: next.returning,
                     onStops: showStops,
                   ),
                   if (error != null) Notice(error!),
+                  ?routeNote(),
                   if (warning)
                     Notice(routeState(route!.state), tone: Tone.warning),
                   if (route!.sandbox)
@@ -1760,11 +1917,17 @@ class _ConnectedRiderState extends State<ConnectedRider>
             LegLine(
               drop: stop.kind != 'PICKUP',
               line: index < route!.stops.length - 1,
-              title: tr('{kind} • {title}', {
-                'kind': stop.kind == 'PICKUP' ? tr('استلام') : tr('تسليم'),
-                'title':
-                    stop.title ?? tr('محطة {number}', {'number': index + 1}),
-              }),
+              // A parcel's title already says what happens there.
+              title: stop.parcel && stop.title != null
+                  ? stopTitle(stop.title)!
+                  : tr('{kind} • {title}', {
+                      'kind': stop.kind == 'PICKUP'
+                          ? tr('استلام')
+                          : tr('تسليم'),
+                      'title':
+                          stopTitle(stop.title) ??
+                          tr('محطة {number}', {'number': index + 1}),
+                    }),
               subtitle: [
                 if (stop.address?.isNotEmpty == true) stop.address!,
                 tr('طلب رقم {code}', {'code': orderCode(stop.orderId)}),
@@ -1787,9 +1950,10 @@ class _ConnectedRiderState extends State<ConnectedRider>
     );
   }
 
-  /// One confirmed step of a real order, then the trip again; a failure keeps its key for the retry. A delivery that
-  /// went through shows what it made ([delivered]) before the next offer.
+  /// One confirmed step of a real order at [stop], then the trip again. A delivery that went through shows what it made
+  /// ([delivered]) before the next offer.
   Future<void> step(
+    RouteStop stop,
     String key,
     String title,
     String body,
@@ -1799,13 +1963,18 @@ class _ConnectedRiderState extends State<ConnectedRider>
     if (!await agree(title, body, tr('أيوه'))) return;
     var sent = false;
     await perform(() async {
-      await call(stepKeys[key] ??= mutationKey());
-      stepKeys.remove(key);
+      await send(key, call);
       sent = true;
+      // The service took it, so this stop is over here too, even when the next route read fails. The next one that
+      // answers brings the service's own stops, whatever they are by then.
+      if (mounted) {
+        standAt(stop);
+        setState(() => route?.stops.removeWhere((s) => s.id == stop.id));
+      }
       await read();
     });
     // Delivered and nothing left: back to «الطلبات» for the next offer.
-    if (mounted && route?.stops.isEmpty == true && error == null) {
+    if (mounted && route?.stops.isEmpty == true) {
       setState(() {
         tab = 0;
         tripOpen = false;
@@ -1818,7 +1987,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
       });
     }
     if (sent && delivered != null && mounted) {
-      setState(() => figuresEpoch++);
       await open(
         () => DeliveredScreen(
           api: api,
@@ -1856,6 +2024,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         onPressed: busy
             ? null
             : () => step(
+                next,
                 'pay:${shop.id}',
                 tr('دفعت {amount} واستلمت الطلب؟', {
                   'amount': egp(shop.goodsPiasters),
@@ -1884,6 +2053,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         onPressed: busy
             ? null
             : () => step(
+                next,
                 'deliver:${order.id}',
                 tr('سلّمت الطلب وحصّلت {amount}؟', {'amount': egp(total)}),
                 tr('سجّل بس بعد ما العميل يستلم ويدفع فعلًا.'),
@@ -1902,9 +2072,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
               ),
       );
     } else {
+      // A shop is unpaid but the route has no stop for it (staff undid its payment): it is paid on the orders' screen.
       primary = bigButton(
         tr('استلم من كل المحلات الأول'),
         icon: Icons.storefront,
+        onPressed: busy
+            ? null
+            : () => open(() => RiderLiveScreen(api: api), reload: true),
       );
     }
     return Column(
@@ -1976,7 +2150,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                pickup
+                next.parcel
+                    ? pickup
+                          ? tr('استلم من الراسل')
+                          : stopTitle(next.title) ?? tr('رايح للمستلم')
+                    : pickup
                     ? tr('استلم من {shop}', {'shop': next.title ?? tr('المحل')})
                     : tr('سلّم للعميل'),
                 style: const TextStyle(
@@ -2069,6 +2247,16 @@ class _ConnectedRiderState extends State<ConnectedRider>
       ),
       child: Icon(icon, color: Colors.white, size: size * 0.45),
     );
+    return LayoutBuilder(
+      builder: (context, box) => tripMap(stops, pin, box.biggest),
+    );
+  }
+
+  Widget tripMap(
+    List<RouteStop> stops,
+    Widget Function(Color color, IconData icon, double size) pin,
+    Size size,
+  ) {
     return FlutterMap(
       mapController: map,
       options: MapOptions(
@@ -2084,7 +2272,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   ...stops.map((s) => point(s.point)),
                   if (route!.location != null) point(route!.location!),
                 ]),
-                padding: const EdgeInsets.fromLTRB(45, 130, 45, 45),
+                padding: fitPadding(size),
                 maxZoom: 17,
               ),
       ),
@@ -2119,10 +2307,18 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   child: entry.value.kind == 'PICKUP'
                       ? pin(
                           tayarakInk,
-                          Icons.storefront,
+                          entry.value.parcel
+                              ? Icons.inventory_2
+                              : Icons.storefront,
                           entry.key == 0 ? 46 : 38,
                         )
-                      : pin(successInk, Icons.home, entry.key == 0 ? 46 : 38),
+                      : pin(
+                          successInk,
+                          entry.value.returning
+                              ? Icons.assignment_return
+                              : Icons.home,
+                          entry.key == 0 ? 46 : 38,
+                        ),
                 ),
               ),
           ],

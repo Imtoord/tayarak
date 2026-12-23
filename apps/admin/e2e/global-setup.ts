@@ -2,6 +2,7 @@
 // The API runs in development mode against the worktree's own development database (see e2e/seed.mjs for the
 // guards). Staff two-step sign-in is switched off for these runs only, as development mode allows.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, resolve } from 'node:path';
@@ -74,7 +75,7 @@ export default async function globalSetup() {
   const apiChild = start('API', ['dist/main.js'], api, {
     NODE_ENV: 'development', API_HOST: '127.0.0.1', API_PORT: String(apiPort), CLIENT_ORIGINS: portalOrigin, ADMIN_ORIGIN: portalOrigin,
     IDENTITY_STAFF_MFA_REQUIRED: 'false', ROUTES_PROVIDER: 'disabled', DISPATCH_WORKER_ENABLED: 'false', LOGISTICS_DISPATCH_ENABLED: 'false',
-    DATABASE_URL: database, SUPPORT_DESK_ENABLED: 'true',
+    DATABASE_URL: database, SUPPORT_DESK_ENABLED: 'true', IDENTITY_MFA_KEY: randomBytes(32).toString('hex'),
     // Real orders only in the seed's second region, with made-up limits.
     LIVE_COD_REGIONS: (JSON.parse(seed) as { live: { regionId: string } }).live.regionId,
     LIVE_COD_MAX_ORDER_PIASTERS: '100000', LIVE_COD_MAX_OPEN_ORDERS: '2', LIVE_COD_SHOP_ACCEPT_MINUTES: '10', LIVE_COD_WEEK_START: '6',

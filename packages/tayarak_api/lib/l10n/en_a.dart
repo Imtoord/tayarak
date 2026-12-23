@@ -374,7 +374,7 @@ const enA = <String, String>{
   'مفيش مرتجعات مقفولة': 'No closed returns',
   'مفيش بضاعة معاك محتاجة ترجع': 'You have no goods that need returning',
   'مفيش بلاغات مفتوحة': 'No open reports',
-  'لو في مشكلة في طلب اتسلم، افتح الطلب واختار «بلّغ عن مشكلة».': 'If there is a problem with a delivered order, open the order and choose “Report a problem”.',
+  'لو في مشكلة في طلب اتسلم، افتح الطلب واختار «رجّع منتجات».': 'If there is a problem with a delivered order, open the order and choose “Return products”.',
   'مرتجعات أقدم': 'Older returns',
   'سلّمت البضاعة للفرع': 'I handed the goods to the branch',
   'في مشكلة': 'There is a problem',
@@ -651,6 +651,8 @@ const enA = <String, String>{
   'المحادثة متوقفة لحد ما الدعم يراجع بلاغ.':
       'This chat is paused until support reviews a report.',
   'الرسايل متوقفة في المحادثة دي.': 'Messages are blocked in this chat.',
+  'الطرف التاني وقّف الرسايل في المحادثة دي.':
+      'The other person blocked messages in this chat.',
   'دعم طيارك ممكن يراجع المحادثة للأمان والجودة.':
       'Tayarak support may review this chat for safety and quality.',
   'دعم طيارك': 'Tayarak support',

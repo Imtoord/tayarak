@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_rider/connected_rider.dart';
+import 'package:tayarak_rider/rider_anything.dart';
 
+import 'anything_test.dart' show request;
 import 'connected_test.dart' show response;
 
 /// «حسابي» in each state the owner's design shows: the right chip and the one notice.
@@ -16,6 +18,7 @@ void main() {
     bool awaiting = false,
     Map<String, Object?> photo = const {'inUse': true},
     bool overdue = false,
+    http.Response? Function(String path)? more,
   }) async {
     t.view.physicalSize = const Size(1170, 4000);
     t.view.devicePixelRatio = 3;
@@ -24,6 +27,8 @@ void main() {
       base: Uri.parse('https://synthetic.example/api/'),
       transport: MockClient((http.Request request) async {
         final path = request.url.path;
+        final answer = more?.call(path);
+        if (answer != null) return answer;
         if (path.endsWith('login')) {
           return response({
             'accessToken': 'A' * 43,
@@ -141,4 +146,51 @@ void main() {
     expect(find.text('الصورة بتتراجع'), findsOneWidget);
     expect(find.text('صورتك الجديدة بتتراجع'), findsOneWidget);
   });
+
+  testWidgets(
+    'a notice about «اطلب أي حاجة» opens the request this Rider holds, or the nearby ones',
+    (t) async {
+      var status = 'ACCEPTED';
+      await show(
+        t,
+        more: (path) => switch (path) {
+          '/api/notifications' => response({
+            'items': [
+              {
+                'id': 'n1',
+                'kind': 'ANYTHING_BUDGET_ANSWERED',
+                'resourceType': 'ANYTHING',
+                'anythingOrderId': 'any-1',
+                'title': 'العميل ردّ على طلب زيادة حد المشتريات',
+                'read': true,
+                'createdAt': '2026-12-17T13:05:00.000Z',
+              },
+            ],
+            'nextBefore': null,
+          }),
+          '/api/anything/orders/any-1' => response(request(status)),
+          '/api/anything/rider/board' => response({
+            'reason': null,
+            'mine': [],
+            'open': [],
+          }),
+          _ => null,
+        },
+      );
+      await t.tap(find.text('الإشعارات'));
+      await t.pumpAndSettle();
+      final notice = find.text('العميل ردّ على طلب زيادة حد المشتريات');
+      await t.tap(notice);
+      await t.pumpAndSettle();
+      expect(find.byType(RiderAnythingOrderScreen), findsOneWidget);
+      Navigator.of(t.element(find.byType(RiderAnythingOrderScreen))).pop();
+      await t.pumpAndSettle();
+      status = 'OPEN';
+      await t.tap(notice);
+      await t.pumpAndSettle();
+      expect(find.byType(RiderAnythingOrderScreen), findsNothing);
+      expect(find.byType(RiderAnythingScreen), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 }

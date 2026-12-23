@@ -68,6 +68,16 @@ export function Select({ name = '', value, defaultValue, onChange, disabled, req
     for (let i = from + by; i >= 0 && i < options.length; i += by) if (!options[i].disabled) return i;
     return from;
   };
+  // Typing a choice's first letters moves to it, open or closed, as a native drop-down does.
+  const typing = () => typed.current.text !== '' && Date.now() - typed.current.at <= 700;
+  const type = (letter: string) => {
+    const memory = typed.current;
+    memory.text = typing() ? memory.text + letter : letter; memory.at = Date.now();
+    const start = open ? active : options.findIndex(o => o.value === current);
+    const order = [...options.keys()].map(i => (i + start + (memory.text.length === 1 ? 1 : 0)) % options.length);
+    const found = order.find(i => !options[i].disabled && options[i].label.trim().toLowerCase().startsWith(memory.text.toLowerCase()));
+    if (found !== undefined) { if (open) setActive(found); else choose(options[found]); }
+  };
   const keys = (event: KeyboardEvent) => {
     if (disabled) return;
     const last = options.length - 1;
@@ -80,19 +90,16 @@ export function Select({ name = '', value, defaultValue, onChange, disabled, req
       case 'End': if (open) { event.preventDefault(); setActive(step(last + 1, -1)); } return;
       case 'Enter': case ' ':
         event.preventDefault();
+        // Inside a name of two words the space is a letter like the others.
+        if (event.key === ' ' && typing()) { type(' '); return; }
+        typed.current.text = '';
         if (!open) show(); else if (options[active]) choose(options[active]);
         return;
       case 'Escape': if (open) { event.preventDefault(); setOpen(false); } return;
       case 'Tab': if (open) { if (options[active]) choose(options[active]); setOpen(false); } return;
       default:
         if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
-        // Typing a choice's first letters moves to it, open or closed, as a native drop-down does.
-        { const now = Date.now(), memory = typed.current;
-          memory.text = now - memory.at > 700 ? event.key : memory.text + event.key; memory.at = now;
-          const start = open ? active : options.findIndex(o => o.value === current);
-          const order = [...options.keys()].map(i => (i + start + (memory.text.length === 1 ? 1 : 0)) % options.length);
-          const found = order.find(i => !options[i].disabled && options[i].label.trim().toLowerCase().startsWith(memory.text.toLowerCase()));
-          if (found !== undefined) { if (open) setActive(found); else choose(options[found]); } }
+        type(event.key);
     }
   };
 

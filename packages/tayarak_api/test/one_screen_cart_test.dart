@@ -1,4 +1,5 @@
 // The cart and the confirmation on one screen (owner, 18 December 2026: «خليها شاشة واحدة فيها كل حاجة»).
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -68,7 +69,7 @@ final cart = Cart.fromJson({
   ],
 });
 
-Cart cartAt(int version, int qty) => Cart.fromJson({
+Cart cartAt(int version, int qty, [Json line = const {}]) => Cart.fromJson({
   'id': 'c1',
   'regionId': 'r1',
   'version': version,
@@ -82,15 +83,28 @@ Cart cartAt(int version, int qty) => Cart.fromJson({
       'qty': qty,
       'observedUnitPricePiasters': 4500,
       'available': true,
+      ...line,
     },
   ],
 });
 
 /// Stands in for the app's cart: the lines it draws, and a cart that changes on this same screen.
 class Host extends StatefulWidget {
-  const Host({super.key, required this.api, required this.placed});
+  const Host({
+    super.key,
+    required this.api,
+    required this.placed,
+    this.height,
+    this.reload,
+  });
   final TayarakApi api;
   final List<String> placed;
+
+  /// How tall the cart's lines are, for a page longer than the phone.
+  final double? height;
+
+  /// The cart the service has now, when it is read again.
+  final Cart Function()? reload;
   @override
   State<Host> createState() => HostState();
 }
@@ -108,9 +122,160 @@ class HostState extends State<Host> {
     cart: cart,
     title: 'سلتك',
     settling: settling,
-    items: Text('سطور السلة ${cart.lines.first.qty}'),
+    items: SizedBox(
+      height: widget.height,
+      child: Text('سطور السلة ${cart.lines.first.qty}'),
+    ),
     onPlaced: widget.placed.add,
+    onStale: () async {
+      if (widget.reload case final reload?) change(reload());
+    },
   );
+}
+
+/// The service behind the checkout. As the real one does, it keeps one answer for one key, and refuses the key with
+/// another body.
+class Service {
+  final quotes = <Json>[], orders = <Json>[], used = <String>[];
+
+  /// The saved addresses; reading them waits for [gate] when there is one.
+  final addresses = {'a1': 'شارع تجريبي'};
+  Completer<void>? gate;
+  final _bodies = <String, String>{};
+  bool addressesDown = false, loseNextPrice = false, slotsOpen = false;
+
+  /// Prices that wait here before they answer, by their turn (1 is the first).
+  final held = <int, Completer<void>>{};
+
+  /// What the order call refuses with, by the price it was sent with.
+  final refusals = <String, String>{};
+
+  Future<http.Response> call(http.Request request) async {
+    final path = request.url.path;
+    if (path.endsWith('customer/addresses')) {
+      if (addressesDown) return json({'message': 'down'}, 500);
+      await gate?.future;
+      return json({
+        'items': [
+          for (final e in addresses.entries)
+            {
+              'id': e.key,
+              'label': 'البيت',
+              'details': e.value,
+              'version': 0,
+              'latitude': 27.18,
+              'longitude': 31.18,
+            },
+        ],
+      });
+    }
+    if (path.contains('customer/addresses/') && request.method == 'DELETE') {
+      addresses.remove(path.split('/').last);
+      return json({'removed': true});
+    }
+    if (path.contains('customer/addresses/')) {
+      used.add(path.split('/').reversed.skip(1).first);
+      return json({'used': true}, 201);
+    }
+    if (path.endsWith('cart/slots')) {
+      return json(
+        slotsOpen
+            ? {
+                'enabled': true,
+                'slots': [
+                  for (final (from, to) in [(18, 19), (19, 20)])
+                    {
+                      'startsAt': '2026-12-30T${from - 2}:00:00.000Z',
+                      'day': '2026-12-30',
+                      'from': '$from:00',
+                      'to': '$to:00',
+                      'available': true,
+                    },
+                ],
+              }
+            : {'enabled': false},
+      );
+    }
+    if (path.endsWith('/quotes')) {
+      final body = jsonDecode(request.body) as Json;
+      final key = request.headers['Idempotency-Key']!;
+      quotes.add(body);
+      final turn = quotes.length;
+      if ((_bodies[key] ??= request.body) != request.body) {
+        return json({
+          'message': 'Idempotency key reused for different input',
+        }, 409);
+      }
+      await held[turn]?.future;
+      if (loseNextPrice) {
+        loseNextPrice = false;
+        throw http.ClientException('connection lost');
+      }
+      return json({
+        'id': 'q$turn',
+        'isMock': false,
+        'currency': 'EGP',
+        'productsTotalPiasters': body['cartVersion'] == 4 ? 4500 : 9000,
+        'deliveryFeePiasters': 1600,
+        'expiresAt': DateTime.now()
+            .add(const Duration(minutes: 5))
+            .toUtc()
+            .toIso8601String(),
+      }, 201);
+    }
+    if (path.endsWith('live/orders')) {
+      final body = jsonDecode(request.body) as Json;
+      orders.add(body);
+      final refusal = refusals[body['quoteId']];
+      if (refusal != null) return json({'message': refusal}, 409);
+      return json({'id': 'o1'}, 201);
+    }
+    return json({'message': 'unexpected'}, 404);
+  }
+}
+
+/// The red button at the bottom, whatever it says now.
+final bottomButton = find.descendant(
+  of: find.byType(BottomBar),
+  matching: find.byType(FilledButton),
+);
+bool enabled(WidgetTester tester) =>
+    tester.widget<FilledButton>(bottomButton).onPressed != null;
+bool chosen(WidgetTester tester, String pill) =>
+    tester.widget<ChoicePill>(find.widgetWithText(ChoicePill, pill)).selected;
+Future<void> tapPill(WidgetTester tester, String pill) async {
+  await tester.ensureVisible(find.widgetWithText(ChoicePill, pill));
+  await tester.tap(find.widgetWithText(ChoicePill, pill));
+  await tester.pumpAndSettle();
+}
+
+Finder pays(String amount) =>
+    find.textContaining(RegExp('هتدفع عند الاستلام.*$amount'));
+
+/// The checkout on a phone tall enough for all of it, or on a small one.
+Future<(HostState, List<String>)> open(
+  WidgetTester tester,
+  Service service, {
+  Size size = const Size(411, 1400),
+  double? height,
+  double textScale = 1,
+  Cart Function()? reload,
+}) async {
+  final api = await signedIn(service.call), placed = <String>[];
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MediaQuery.withClampedTextScaling(
+      minScaleFactor: textScale,
+      maxScaleFactor: textScale,
+      child: app(
+        Host(api: api, placed: placed, height: height, reload: reload),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return (tester.state<HostState>(find.byType(Host)), placed);
 }
 
 void main() {
@@ -207,4 +372,276 @@ void main() {
       expect(placed, ['o1'], reason: 'the cart goes on to the order itself');
     },
   );
+
+  testWidgets(
+    'with scheduled orders closed, «حدد ميعاد» goes back to «دلوقتي» and the order can still be sent',
+    (tester) async {
+      final service = Service();
+      await open(tester, service);
+      await tapPill(tester, 'حدد ميعاد');
+      expect(find.textContaining('تحديد ميعاد مش متاح دلوقتي'), findsOneWidget);
+      expect(chosen(tester, 'دلوقتي'), isTrue);
+      expect(enabled(tester), isTrue);
+      // The price is asked again: the choice is drawn again too.
+      await tapPill(tester, 'عربية');
+      expect(chosen(tester, 'دلوقتي'), isTrue);
+      expect(enabled(tester), isTrue);
+      await tester.tap(bottomButton);
+      await tester.pumpAndSettle();
+      expect(service.orders.single.containsKey('scheduledFor'), isFalse);
+    },
+  );
+
+  testWidgets(
+    'the time on the screen is the time that is sent, also after the price was asked again',
+    (tester) async {
+      final service = Service()..slotsOpen = true;
+      final (host, _) = await open(tester, service);
+      await tapPill(tester, 'حدد ميعاد');
+      expect(enabled(tester), isFalse, reason: 'no time chosen yet');
+      await tapPill(tester, '18:00 – 19:00');
+      host.change(cartAt(5, 2));
+      await tester.pumpAndSettle();
+      expect(pays('106.00'), findsOneWidget);
+      expect(chosen(tester, 'حدد ميعاد'), isTrue);
+      expect(chosen(tester, '18:00 – 19:00'), isTrue);
+      expect(find.text('أكّد الطلب في الميعاد ده'), findsOneWidget);
+      await tester.tap(bottomButton);
+      await tester.pumpAndSettle();
+      expect(service.orders.last['scheduledFor'], '2026-12-30T16:00:00.000Z');
+
+      // «دلوقتي» after another change is sent as now.
+      await tapPill(tester, 'عربية');
+      await tapPill(tester, 'دلوقتي');
+      expect(find.text('أكّد الطلب'), findsOneWidget);
+      await tester.tap(bottomButton);
+      await tester.pumpAndSettle();
+      expect(service.orders, hasLength(2));
+      expect(service.orders.last.containsKey('scheduledFor'), isFalse);
+    },
+  );
+
+  testWidgets(
+    'a price for the old cart that arrives late is not shown: the new cart is asked for',
+    (tester) async {
+      final service = Service()..held[1] = Completer<void>();
+      final api = await signedIn(service.call);
+      tester.view.physicalSize = const Size(411, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(app(Host(api: api, placed: const [])));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(service.quotes.map((q) => q['cartVersion']), [4]);
+      tester.state<HostState>(find.byType(Host)).change(cartAt(5, 2));
+      await tester.pump();
+      service.held[1]!.complete();
+      await tester.pumpAndSettle();
+      expect(service.quotes.map((q) => q['cartVersion']), [4, 5]);
+      expect(pays('106.00'), findsOneWidget);
+      expect(pays('61.00'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a lost price reply and then another quantity: the new question has its own key',
+    (tester) async {
+      final service = Service()..loseNextPrice = true;
+      final (host, _) = await open(tester, service);
+      expect(find.text('احسب سعر التوصيل'), findsOneWidget);
+      host.change(cartAt(5, 2));
+      await tester.pumpAndSettle();
+      expect(pays('106.00'), findsOneWidget);
+      expect(enabled(tester), isTrue);
+    },
+  );
+
+  testWidgets('several quick cart changes ask one price, for the last cart', (
+    tester,
+  ) async {
+    final service = Service();
+    final (host, _) = await open(tester, service);
+    expect(service.quotes, hasLength(1));
+    for (var i = 1; i <= 5; i++) {
+      host.change(cartAt(4 + i, 1 + i));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('بنحسب سعر التوصيل…'), findsOneWidget);
+    expect(enabled(tester), isFalse);
+    await tester.pumpAndSettle();
+    expect(service.quotes.map((q) => q['cartVersion']), [4, 9]);
+
+    // The same while a price is on its way: the answer for an old cart does not ask for the one in between.
+    final slow = service.held[3] = Completer<void>();
+    host.change(cartAt(10, 2));
+    await tester.pump(); // The page sees the new cart with this frame, and its short wait starts.
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(service.quotes, hasLength(3));
+    host.change(cartAt(11, 3));
+    await tester.pump(const Duration(milliseconds: 200));
+    slow.complete();
+    await tester.pump(const Duration(milliseconds: 200));
+    host.change(cartAt(12, 4));
+    await tester.pumpAndSettle();
+    expect(service.quotes.map((q) => q['cartVersion']), [4, 9, 10, 12]);
+    expect(enabled(tester), isTrue);
+  });
+
+  testWidgets(
+    'an address that was removed leaves the page at once, and another one is priced even when the list does not load again',
+    (tester) async {
+      final service = Service()..addresses['a2'] = 'شارع تاني';
+      await open(tester, service);
+      service.addressesDown = true;
+      await tester.tap(find.text('مسح'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('امسحه'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('شارع تجريبي'), findsNothing);
+      expect(find.textContaining('شارع تاني'), findsOneWidget);
+      expect(service.quotes, hasLength(2));
+      expect(enabled(tester), isTrue);
+    },
+  );
+
+  testWidgets(
+    'a customer who leaves while the cart is saved and an address is read leaves nothing behind',
+    (tester) async {
+      final service = Service()..addresses['a2'] = 'شارع تاني';
+      final (host, _) = await open(tester, service);
+      service.gate = Completer<void>();
+      await tester.tap(find.text('مسح'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('امسحه'));
+      await tester.pump(const Duration(milliseconds: 400));
+      host.change(cartAt(5, 2));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpWidget(const SizedBox());
+      service.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(service.quotes, hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'a refused order says why above the button, reads the cart and the price again, and the next tap sends the new price',
+    (tester) async {
+      final service = Service()
+        ..refusals['q1'] = 'Quote expired, consumed or inputs changed';
+      var reads = 0;
+      final (_, placed) = await open(
+        tester,
+        service,
+        size: const Size(360, 640),
+        height: 900,
+        reload: () {
+          reads++;
+          return cartAt(4, 1);
+        },
+      );
+      await tester.drag(find.byType(PageBody), const Offset(0, -3000));
+      await tester.pumpAndSettle();
+      await tester.tap(bottomButton);
+      await tester.pumpAndSettle();
+      expect(service.orders.single['quoteId'], 'q1');
+      expect(
+        find.textContaining('البيانات اتغيّرت').hitTestable(),
+        findsOneWidget,
+        reason: 'said where the customer is looking',
+      );
+      expect(reads, 1);
+      expect(service.quotes, hasLength(2));
+      await tester.tap(bottomButton);
+      await tester.pumpAndSettle();
+      expect(service.orders.last['quoteId'], 'q2');
+      expect(find.textContaining('البيانات اتغيّرت'), findsNothing);
+      expect(placed, ['o1']);
+    },
+  );
+
+  testWidgets('a refusal and the button fit a 320 px phone at text size 2', (
+    tester,
+  ) async {
+    final service = Service()
+      ..refusals['q1'] = 'Order total is above the cash-on-delivery limit';
+    await open(
+      tester,
+      service,
+      size: const Size(320, 640),
+      height: 400,
+      textScale: 2,
+    );
+    await tester.tap(bottomButton);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final reason = find.textContaining('الطلب أكبر من الحد المسموح');
+    expect(reason.hitTestable(at: Alignment.topCenter), findsOneWidget);
+    expect(bottomButton.hitTestable(), findsOneWidget);
+    // The reason scrolls in its own part, so the page is still seen above the bar.
+    expect(
+      tester
+          .getSize(
+            find.ancestor(
+              of: reason,
+              matching: find.byType(SingleChildScrollView),
+            ),
+          )
+          .height,
+      lessThanOrEqualTo(640 * .3),
+    );
+  });
+
+  testWidgets('addresses that did not load can be asked again', (tester) async {
+    final service = Service()..addressesDown = true;
+    final (host, _) = await open(tester, service);
+    expect(find.text('هنوصّل فين؟'), findsNothing);
+    service.addressesDown = false;
+    await tester.tap(find.widgetWithText(FilledButton, 'جرّب تاني'));
+    await tester.pumpAndSettle();
+    expect(find.text('هنوصّل فين؟'), findsOneWidget);
+    expect(pays('61.00'), findsOneWidget);
+    expect(enabled(tester), isTrue);
+
+    // «تحديث السلة» reads the cart again: the addresses that are missing come with it.
+    await tester.pumpWidget(const SizedBox());
+    service.addressesDown = true;
+    final (again, _) = await open(tester, service);
+    expect(again, isNot(same(host)));
+    service.addressesDown = false;
+    again.change(cartAt(4, 1));
+    await tester.pumpAndSettle();
+    expect(find.text('هنوصّل فين؟'), findsOneWidget);
+    expect(pays('61.00'), findsOneWidget);
+  });
+
+  testWidgets('while a line needs a decision the button is off and says so', (
+    tester,
+  ) async {
+    final service = Service();
+    final (host, _) = await open(tester, service);
+    const why = 'في منتج في السلة محتاج مراجعة الأول.';
+    expect(find.text(why), findsNothing);
+    host.change(cartAt(5, 1, {'priceChanged': true}), saving: true);
+    await tester.pumpAndSettle();
+    expect(find.text('احسب سعر التوصيل'), findsOneWidget);
+    expect(enabled(tester), isFalse);
+    expect(find.text(why), findsOneWidget);
+    // The customer accepted the price.
+    host.change(cartAt(6, 1));
+    await tester.pumpAndSettle();
+    expect(find.text(why), findsNothing);
+    expect(enabled(tester), isTrue);
+  });
+
+  testWidgets('the address of the order comes first next time', (tester) async {
+    final service = Service()..refusals['q1'] = 'Finish your open orders first';
+    await open(tester, service);
+    await tester.tap(bottomButton);
+    await tester.pumpAndSettle();
+    expect(service.used, isEmpty, reason: 'no order was placed');
+    await tester.tap(bottomButton);
+    await tester.pumpAndSettle();
+    expect(service.used, ['a1']);
+  });
 }

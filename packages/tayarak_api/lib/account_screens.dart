@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:tayarak_api/email_account_screen.dart';
 import 'package:tayarak_api/google_account.dart';
+import 'package:tayarak_api/keep_fresh.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_api/l10n.dart';
@@ -203,7 +204,7 @@ class CodeStep extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       Text(
-        note ?? tr('الكود 6 أرقام وصالح 5 دقايق.'),
+        note ?? tr('الكود 6 أرقام وصالح 10 دقايق.'),
         textAlign: TextAlign.center,
         style: const TextStyle(color: tayarakMuted, fontSize: 13),
       ),
@@ -223,6 +224,77 @@ class CodeStep extends StatelessWidget {
         ],
       ),
     ],
+  );
+}
+
+/// Opens the app for a person who is still signed in from an earlier run ([TayarakApi.sessionWaiting],
+/// docs/ACCOUNTS.md). While the service cannot be reached it says so instead of showing the sign-in form, and tries
+/// again on its button, when the app comes back to the front and twice a minute. [onDone] runs once the service
+/// answered: signed in, or not any more.
+class SessionStart extends StatefulWidget {
+  const SessionStart({
+    super.key,
+    required this.api,
+    required this.role,
+    required this.onDone,
+  });
+  final TayarakApi api;
+  final String role;
+  final ValueChanged<Identity?> onDone;
+  @override
+  State<SessionStart> createState() => _SessionStartState();
+}
+
+class _SessionStartState extends State<SessionStart> {
+  late final KeepFresh fresh;
+
+  /// The first try, or one the person asked for; the others are quiet.
+  bool busy = true, asking = false;
+  @override
+  void initState() {
+    super.initState();
+    fresh = KeepFresh(this, ask, every: const Duration(seconds: 30));
+    ask();
+  }
+
+  @override
+  void dispose() {
+    fresh.dispose();
+    super.dispose();
+  }
+
+  Future<void> ask() async {
+    if (asking) return;
+    asking = true;
+    final me = await widget.api.restore(requiredRole: widget.role);
+    asking = false;
+    if (!mounted) return;
+    if (!widget.api.sessionWaiting) return widget.onDone(me);
+    setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560),
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (busy)
+            const LoadingState()
+          else
+            ErrorState(
+              // Also when the internet works and the service has trouble.
+              title: tr('مفيش اتصال بالخدمة'),
+              message: tr('انت لسه داخل بحسابك. اتأكد من النت وجرّب تاني.'),
+              onRetry: () {
+                setState(() => busy = true);
+                ask();
+              },
+            ),
+        ],
+      ),
+    ),
   );
 }
 
@@ -507,6 +579,7 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
       textDirection: TextDirection.ltr,
       textCapitalization: TextCapitalization.characters,
       autocorrect: false,
+      inputFormatters: [latinDigits],
       maxLength: 20,
       decoration: InputDecoration(
         labelText: tr('كود التفعيل'),
@@ -529,7 +602,6 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
       controller: code,
       // No SMS (owner, 18 December 2026): the code goes to the email on the account, if it has one.
       sentTo: tr('لو الرقم عليه حساب وعليه إيميل، الكود وصل على الإيميل.'),
-      note: tr('الكود 6 أرقام وصالح 10 دقايق.'),
       change: tr('تغيير الرقم'),
       onChange: busy ? null : () => setState(() => sent = null),
       wait: wait,

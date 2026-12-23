@@ -443,6 +443,42 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a title the service writes itself reads in English', (
+    tester,
+  ) async {
+    useEnglish();
+    for (final (title, english) in [
+      ('المحل', 'Shop'),
+      ('مكان استلام الطرد', 'Parcel pickup point'),
+    ]) {
+      final server = Server(
+        () => json(
+          answer({
+            'pickups': [
+              {'lat': 30.04, 'lng': 31.23, 'title': title},
+            ],
+          }),
+        ),
+      );
+      final api = await signedIn(server);
+      await showEnglish(
+        tester,
+        OrderTrackingScreen(
+          key: ValueKey(title),
+          api: api,
+          orderId: 'order-1',
+          clock: () => now,
+        ),
+      );
+      expect(
+        find.text('Still to collect from: ${isolate(english)}'),
+        findsOneWidget,
+      );
+      expectEnglish(tester, find.byType(OrderTrackingScreen));
+      await close(tester);
+    }
+  });
+
   testWidgets(
     'follows the Rider of an order-anything request from its own address, without asking for a photo',
     (tester) async {

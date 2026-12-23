@@ -922,4 +922,49 @@ void main() {
     expect(left(), isEmpty);
     await close(t, api);
   });
+
+  testWidgets('a paused account is told so, and no new fare is asked for', (
+    t,
+  ) async {
+    phone(t);
+    var quotes = 0;
+    final api = await logged((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/customer/addresses')) return response(addresses);
+      if (path.endsWith('/live/rides/quotes')) {
+        quotes++;
+        return response(quote(), 201);
+      }
+      if (path.endsWith('/live/rides') && request.method == 'POST') {
+        return response({
+          'message': 'New orders are paused on this account; contact support',
+        }, 409);
+      }
+      return response({'items': []});
+    });
+    await t.pumpWidget(
+      app(
+        CustomerRideRequest(
+          api: api,
+          regionId: 'r1',
+          status: open,
+          showMap: false,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await choose(t, 'حدد نقطة الركوب', 'البيت');
+    await choose(t, 'حدد الوجهة', 'الشغل');
+    await t.tap(find.byType(Checkbox));
+    await t.pumpAndSettle();
+    await t.tap(askButton);
+    await t.pumpAndSettle();
+    expect(
+      find.text('الطلبات الجديدة موقوفة على حسابك. كلّم خدمة العملاء.'),
+      findsOneWidget,
+    );
+    expect(find.text('السعر اتحدّث. راجعه واطلب تاني.'), findsNothing);
+    expect(quotes, 1);
+    await close(t, api);
+  });
 }

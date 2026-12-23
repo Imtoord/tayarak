@@ -26,9 +26,13 @@ The real-order rules still apply: `LIVE_COD_MAX_ORDER_PIASTERS` caps spending li
 | DISPUTED | Customer | After delivery, within the receipt answer window; opens a support request (ITEMS). |
 | CANCELLED | Customer, staff, or Rider report | See below. |
 
+**A price that ran out.** When the service no longer takes the price, the app asks for a new one and the customer confirms again after seeing it; a new price is never confirmed by itself. A refusal with another reason (new orders paused, too many open requests) is shown as it is. A price that was never confirmed is not listed in «طلباتي».
+
 **Receipt answer window.** The customer may confirm or dispute the receipt for **7 days after delivery** (`receiptAnswerDays` in `src/anything/anything-config.ts`; the request carries `receiptAnswerUntil`, and `canAnswerReceipt` turns false when it passes). After that the app no longer offers the buttons, `POST …/receipt` answers 409 ("contact support"), and the receipt counts as accepted for disputes. Support can still help the customer through a support request. The window is deliberately shorter than the 90 days the receipt photo is kept, so the photo is never cleared while the customer may still dispute it.
 
 Before buying, the Rider may give the request back (it is OPEN again), or ask the customer to raise the limit; the customer answers yes or no. The limit only rises.
+
+**On the map.** A nearby request with a pinned shop has "المكان على الخريطة", which shows the shop only. Once the request is the Rider's, a small map of the shop and the customer's place is on its page until delivery, and a tap opens it on the whole screen.
 
 ## Money (cash ledger)
 

@@ -44,16 +44,22 @@ String get openOrdersLimitMessage => tr(
   'عندك طلبات لسه مفتوحة ووصلت للحد المسموح. استنى طلب منهم يخلص، أو الغيه من «طلباتي»، وبعدين أكّد تاني.',
 );
 
-/// The clear text for a refusal (409 or 400) whose reason the customer can act on, or null. The service's own words are
-/// only compared with the known ones and never shown.
+/// The clear text for a refusal (400, 401, 409, 429 or 503) whose reason the person can act on, or null. The service's own words
+/// are only compared with the known ones and never shown.
 String? _knownRefusal(http.Response response) {
-  if (!const [400, 401, 409, 429].contains(response.statusCode)) return null;
+  if (!const [400, 401, 409, 429, 503].contains(response.statusCode)) {
+    return null;
+  }
   try {
     final body = jsonDecode(utf8.decode(response.bodyBytes));
     final message = body is Map ? body['message'] : null;
     if (message is! String) return null;
     if (message.toLowerCase().contains('outside the delivery area')) {
       return outsideDeliveryAreaMessage;
+    }
+    // The hour it opens again may follow (hours.ts).
+    if (message.startsWith('This shop is closed now')) {
+      return tr('المحل مقفول دلوقتي');
     }
     return switch (message) {
       'Finish your open orders first' ||
@@ -106,6 +112,48 @@ String? _knownRefusal(http.Response response) {
       'Another Rider already took this order' => tr(
         'الطلب ده اتقبل من مندوب تاني.',
       ),
+      // A customer paused after a refused purchase (owner decision D19).
+      'New orders are paused on this account; contact support' => tr(
+        'الطلبات الجديدة موقوفة على حسابك. كلّم خدمة العملاء.',
+      ),
+      'The sending rules changed; read them again' => tr(
+        'شروط الإرسال اتغيّرت. اقفل الصفحة وافتحها تاني علشان تقراها.',
+      ),
+      // «اطلب أي حاجة» (anything-orders.ts): each refusal says its own reason.
+      'Nothing to answer' => tr('مفيش حاجة مستنية ردّك دلوقتي. حدّث الصفحة.'),
+      'Another Rider took this request, or it changed' => tr(
+        'مندوب تاني سبقك، أو الطلب اتغيّر. حدّث الصفحة.',
+      ),
+      'Go online to take requests' => tr('اتصل الأول علشان تقدر تاخد طلبات.'),
+      'This request needs another region or vehicle' => tr(
+        'الطلب ده لمنطقة أو مركبة تانية.',
+      ),
+      'Finish your current order-anything request first' => tr(
+        'معاك طلب «اطلب أي حاجة» شغال. خلّصه الأول.',
+      ),
+      'Finish the ride you are on first' => tr('معاك مشوار شغال. خلّصه الأول.'),
+      'Commission overdue' => tr(
+        'عليك عمولة متأخرة. سددها علشان تقدر تاخد طلبات.',
+      ),
+      'Cash exposure limit' => tr(
+        'الطلب ده محتاج كاش أكتر من المسموح ليك دلوقتي.',
+      ),
+      "The receipt is above the customer's limit; ask the customer first" => tr(
+        'الفاتورة أكبر من حد العميل. اطلب منه يزوّد الحد الأول.',
+      ),
+      'This request is cancelled' => tr(
+        'الطلب ده اتلغى. لو كنت اشتريت حاجة، كلّم الدعم.',
+      ),
+      // The road server is down, or no road plan fits the orders in hand (logistics/routing.ts).
+      'No safe route meets precedence, capacity, readiness and deadlines' ||
+      'Reliable road routing is unavailable for this vehicle' ||
+      'Reliable road routing unavailable' ||
+      'Incomplete road matrix' => tr(
+        'مش قادرين نحسب الطريق دلوقتي. جرّب تاني بعد شوية.',
+      ),
+      'Wrong start code' => tr(
+        'كود البدء غلط. اتأكد منه مع العميل واكتبه تاني.',
+      ),
       _ => _accountRefusal(message),
     };
   } catch (_) {
@@ -149,20 +197,14 @@ String get _otherAppOnly => tr('الرقم ده حسابه في تطبيق طي�
 
 /// The app is newer than the service, or the reverse; normally handled before anybody reads it ([_requestNew]).
 String get _olderService => tr('حدّث التطبيق وجرّب تاني.');
-bool _isAccountRefusal(String text) => [
-  'Password is too easy to guess',
-  'Password must not contain your phone number',
-  'Password must not contain invisible characters',
-  'Password must not start or end with a space',
-  'Too many codes this hour; try again later',
-  'This password opens your account in the other app',
-  'This step expired; start again',
-].any((known) => _accountRefusal(known) == text);
 
 class ApiException implements Exception {
-  const ApiException(this.status, this.message);
+  const ApiException(this.status, this.message, {this.known = false});
   final int status;
   final String message;
+
+  /// The service gave a reason this app has words for, and [message] already says it: a screen shows it as it is.
+  final bool known;
   @override
   String toString() => message; // Never include URL, token or raw response.
 }
@@ -195,7 +237,7 @@ List<Json> objects(dynamic value) {
   return value.map(jsonObject).toList();
 }
 
-/// Short offers and quotes expire by the service's clock, not the phone's.
+/// Sessions, short offers and quotes expire by the service's clock, not the phone's.
 Duration _clockOffset = Duration.zero;
 DateTime serviceNow() => DateTime.now().toUtc().add(_clockOffset);
 void _readClock(String? header) {
@@ -368,7 +410,7 @@ class Branch {
       : nextOpensAt == null
       ? tr('مقفول دلوقتي')
       : tr('مقفول دلوقتي – {opens}', {
-          'opens': opensText(nextOpensAt!, now ?? DateTime.now()),
+          'opens': opensText(nextOpensAt!, now ?? serviceNow()),
         });
 }
 
@@ -625,6 +667,30 @@ class Coordinate {
   }
 }
 
+/// A stop's title in the app's language. The service writes a few fixed titles in Arabic (route-views.ts and
+/// order-tracking.ts); any other title is a name someone typed and stays as it is.
+String? stopTitle(String? title) {
+  if (title == null) return null;
+  final handOver = keepArabic('تسليم الطرد • ');
+  if (title.startsWith(handOver)) {
+    return tr('تسليم الطرد • {name}', {
+      'name': isolate(title.substring(handOver.length)),
+    });
+  }
+  return {
+        keepArabic('العميل'): tr('العميل'),
+        keepArabic('استلام الطرد'): tr('استلام الطرد'),
+        _parcelReturn: tr('رجوع الطرد للراسل'),
+        keepArabic('مكان استلام الطرد'): tr('مكان استلام الطرد'),
+        keepArabic('نقطة الركوب'): tr('نقطة الركوب'),
+        keepArabic('المحل'): tr('المحل'),
+      }[title] ??
+      title;
+}
+
+/// The title of a parcel's last stop once the parcel goes back to its sender.
+final _parcelReturn = keepArabic('رجوع الطرد للراسل');
+
 class RouteStop {
   RouteStop.fromJson(Json value)
     : id = text(value['key']),
@@ -644,6 +710,9 @@ class RouteStop {
   /// A parcel's stop: its steps are on the parcels screen, not the real-orders screen.
   final bool parcel;
   final Coordinate point;
+
+  /// Nobody took the parcel: this stop is its sender again, not the recipient.
+  bool get returning => parcel && title == _parcelReturn;
 }
 
 class RouteSnapshot {
@@ -1011,19 +1080,7 @@ class TayarakApi {
         Uri.parse(path).hasScheme) {
       throw ApiException(0, tr('مسار خدمة غير صالح.'));
     }
-    if (!public && !_fresh) {
-      if (_refresh == null) {
-        _clear();
-        throw ApiException(401, tr('سجّل دخولك من جديد.'));
-      }
-      if (!await _renew()) {
-        // Still holding the refresh token means the service could not be reached, not that the session ended.
-        if (_refresh != null) {
-          throw ApiException(0, tr('مفيش اتصال بالخدمة. جرّب تاني.'));
-        }
-        throw ApiException(401, tr('الجلسة انتهت. سجّل دخولك من جديد.'));
-      }
-    }
+    if (!public && !_fresh) await _freshen();
     final epoch = _generation;
     final url = base.resolve(path).replace(queryParameters: query);
     http.Response response;
@@ -1059,7 +1116,9 @@ class TayarakApi {
           'الاتصال أخد وقت طويل. لو عدّلت حاجة، حدّث البيانات قبل المحاولة تاني.',
         ),
       );
-    } on http.ClientException {
+    } on Exception {
+      // Not only http's own exception: a failed TLS handshake (a Wi-Fi sign-in page, a very wrong phone date) and a
+      // socket cut while the answer is read arrive as they are.
       throw ApiException(0, tr('مفيش اتصال بالخدمة. جرّب تاني.'));
     }
     // [anySession]: the answer is the same for everybody, so a sign-in or sign-out meanwhile does not spoil it.
@@ -1085,16 +1144,14 @@ class TayarakApi {
           renewed: true,
         );
       }
-      if (renewed || _refresh == null) {
-        _forget();
-        throw ApiException(401, tr('الجلسة انتهت. سجّل دخولك من جديد.'));
-      }
-      // The renewal could not reach the service: keep the refresh token for the next try.
-      throw ApiException(0, tr('مفيش اتصال بالخدمة. جرّب تاني.'));
+      if (renewed || _refresh == null) _forget();
+      throw _notRenewed();
     }
     if (response.statusCode >= 400) {
       final known = _knownRefusal(response);
-      if (known != null) throw ApiException(response.statusCode, known);
+      if (known != null) {
+        throw ApiException(response.statusCode, known, known: true);
+      }
       final message = switch (response.statusCode) {
         403 => tr('الحساب ده مش مسموح له بالخطوة دي.'),
         404 => tr('البيانات مش موجودة أو مش متاحة للحساب.'),
@@ -1115,11 +1172,28 @@ class TayarakApi {
     }
   }
 
+  /// Renews an old access token before a request is sent, or says why it cannot be sent. Called only when the token
+  /// is old: a request with a good one must belong to the session of the moment it was made, without a pause first.
+  Future<void> _freshen() async {
+    if (_refresh == null) {
+      _clear();
+      throw ApiException(401, tr('سجّل دخولك من جديد.'));
+    }
+    if (!await _renew()) throw _notRenewed();
+  }
+
+  /// Why a request that needed a new token stops. Still holding the refresh token means the service could not be
+  /// reached, not that the session ended: the next try uses it.
+  ApiException _notRenewed() => _refresh == null
+      ? ApiException(401, tr('الجلسة انتهت. سجّل دخولك من جديد.'))
+      : ApiException(0, tr('مفيش اتصال بالخدمة. جرّب تاني.'));
+
   void _clear() {
     _token = null;
     _expires = null;
     _refresh = null;
     identity = null;
+    _waiting = false;
     _generation++;
   }
 
@@ -1179,17 +1253,45 @@ class TayarakApi {
     }
   }
 
-  /// Signs in again from the refresh token kept in [store], if there is one and it still works.
-  Future<Identity?> restore({required String requiredRole}) async {
+  bool _waiting = false;
+  Future<Identity?>? _restoring;
+
+  /// This phone keeps a session from an earlier run and the service has not answered for it yet: [restore] is asking,
+  /// or could not reach it. The person is still signed in, so the apps show that and never the sign-in form.
+  bool get sessionWaiting => _waiting;
+
+  /// Looks for a session kept in [store]; [sessionWaiting] says whether there is one.
+  Future<void> findSession() async {
     final stored = await store?.read();
-    if (stored == null || !_opaque.hasMatch(stored)) return null;
+    if (stored != null && _opaque.hasMatch(stored) && !authenticated) {
+      _waiting = true;
+    }
+  }
+
+  /// Signs in again from the refresh token kept in [store], if there is one and it still works. Null when there is
+  /// none, when the service refuses it, or when the service cannot be reached: only then [sessionWaiting] stays true,
+  /// and it may be called again. One at a time, so the refresh token is never sent twice.
+  Future<Identity?> restore({required String requiredRole}) =>
+      _restoring ??= _restoreOnce(requiredRole)
+          .whenComplete(() => _restoring = null);
+  Future<Identity?> _restoreOnce(String requiredRole) async {
+    final stored = await store?.read();
+    if (stored == null || !_opaque.hasMatch(stored)) {
+      _waiting = false;
+      return null;
+    }
     _clear();
     _refresh = stored;
+    _waiting = true;
+    final epoch = _generation;
+    // Offline, or a service that has trouble: the stored token stays for the next try.
+    void wait() {
+      _clear();
+      _waiting = true;
+    }
+
     if (!await _renew()) {
-      // Offline: the stored token stays for the next launch.
-      if (_refresh != null) {
-        _clear();
-      }
+      if (epoch == _generation) wait();
       return null;
     }
     try {
@@ -1201,10 +1303,16 @@ class TayarakApi {
         return null;
       }
       identity = me;
+      _waiting = false;
       _signedIn();
       return me;
-    } on ApiException {
-      if (identity == null && _refresh != null) _clear();
+    } on ApiException catch (e) {
+      if (epoch != _generation) return null;
+      if (e.status == 0 || e.status == 429 || e.status >= 500) {
+        wait();
+      } else {
+        _clear();
+      }
       return null;
     }
   }
@@ -1263,6 +1371,9 @@ class TayarakApi {
     if (store != null && refresh is String && _opaque.hasMatch(refresh)) {
       _refresh = refresh;
       await store!.write(refresh);
+    } else {
+      // Never leave an earlier account's token behind this sign-in: the next launch would open that account.
+      await store?.clear();
     }
     try {
       final me = Identity.fromJson(
@@ -1354,12 +1465,12 @@ class TayarakApi {
       objects(await _request('GET', 'regions')).map(Region.fromJson).toList();
 
   /// A private picture read with the session, such as a Rider's photo; null when there is none to see, the session
-  /// is not fresh, or the service is unreachable. Private pictures are never cached: they are only kept in memory.
+  /// is over, or the service is unreachable. Private pictures are never cached: they are only kept in memory.
   Future<Uint8List?> privatePicture(String path) async {
     if (path.startsWith('/') ||
         path.contains('..') ||
         Uri.parse(path).hasScheme ||
-        !_fresh) {
+        !_fresh && !await _renew()) {
       return null;
     }
     try {
@@ -1737,8 +1848,13 @@ class TayarakApi {
   Future<Json> myChats({String? orderId}) async =>
       jsonObject(await _request('GET', 'chats', query: {'orderId': ?orderId}));
 
+  /// `anything=1` adds the «اطلب أي حاجة» notices, which name a request instead of an order.
   Future<Json> notifications({String? before}) async => jsonObject(
-    await _request('GET', 'notifications', query: {'before': ?before}),
+    await _request(
+      'GET',
+      'notifications',
+      query: {'before': ?before, 'anything': '1'},
+    ),
   );
   Future<void> readNotification(String id) async {
     await _request('POST', 'notifications/${Uri.encodeComponent(id)}/read');

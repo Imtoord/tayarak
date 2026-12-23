@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { OrderStatus, Prisma, VendorOrderStatus } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
+import { putBack } from './stock';
 import { PrismaService } from '../database/prisma.service';
 import { Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
@@ -170,7 +171,7 @@ export class OrdersService {
       // The discount is its own amount: goods, shop totals, fee and commission stay exactly as quoted.
       if (promotionCode !== undefined && live && !promotionsApproved()) throw new ConflictException('Promotions are not enabled for real orders');
       const goodsByBranch: CartGoods = { total, byBranch: new Map([...groups].map(([branchId, group]) => [branchId, group.itemTotalPiasters as number])) };
-      const claim = promotionCode === undefined ? null : await claimPromotion(tx, user.id, cart.regionId, promotionCode, goodsByBranch, bound?.quote.feePiasters ?? 0, new Date());
+      const claim = promotionCode === undefined ? null : await claimPromotion(tx, user.id, cart.regionId, promotionCode, goodsByBranch, bound?.quote.feePiasters ?? 0, new Date(), live);
       // A real order takes only a product discount its shop funds (promotions/gate.ts). That shop's part carries it:
       // the Rider pays the shop, and collects from the customer, the shop's goods minus the discount.
       if (claim && live) {
@@ -350,7 +351,7 @@ export async function refuseVendorOrder(tx: Prisma.TransactionClient, user: Prin
   // Only what the line still holds: units removed by a substitution were restocked when it was applied.
   // A scheduled order whose goods were never taken (SCHEDULED_HOLD_STOCK=false) has nothing to put back.
   const { stockReserved } = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { stockReserved: true } });
-  if (stockReserved) for (const item of child.items) if (item.productId && item.qty > item.removedQty) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.qty - item.removedQty }, version: { increment: 1 } } });
+  if (stockReserved) await putBack(tx, child.items.map(item => ({ productId: item.productId, qty: item.qty - item.removedQty })));
   await closeOpenSubstitutions(tx, user, vendorOrderId);
   const left = await tx.vendorOrder.findMany({ where: { orderId, status: { notIn: ['CANCELLED', 'RETURNED'] } }, select: { status: true } });
   if (!left.length) {

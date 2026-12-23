@@ -336,6 +336,7 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
     child: TextField(
       controller: codeFor(p.id),
       keyboardType: TextInputType.number,
+      inputFormatters: [latinDigits],
       maxLength: 4,
       textAlign: TextAlign.center,
       textDirection: TextDirection.ltr,

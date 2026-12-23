@@ -58,9 +58,21 @@ void main() {
   test('a read is sent once more after a dropped connection', () async {
     final a = await api();
     drops = 1;
-    expect((await a.liveRegionStatus('r1')).live, isFalse);
+    final answered = await a.liveRegionStatus('r1');
+    expect(answered.live, isFalse);
+    expect(answered.known, isTrue, reason: 'the service said closed');
     expect(seen, ['GET false', 'GET false']);
   });
+
+  test(
+    'a region status that never came is closed, but not known to be',
+    () async {
+      final a = await api();
+      drops = 5;
+      final status = await a.liveRegionStatus('r1');
+      expect((status.live, status.known), (false, false));
+    },
+  );
 
   test(
     'a write is never resent by itself: the person retries with the same key',

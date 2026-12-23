@@ -225,6 +225,9 @@ const enC = <String, String>{
   'المستلم مش موجود؟ رجّع الطرد': 'Recipient not there? Return the parcel',
   'الخطوة الجاية: رجّع الطرد للراسل': 'Next: return the parcel to the sender',
   'السبب: {reason}': 'Reason: {reason}',
+  'شروط الإرسال اتغيّرت. اقفل الصفحة وافتحها تاني علشان تقراها.': 'The sending rules changed. Close this page and open it again to read them.',
+  'السعر اتحدّث. راجعه وابعت تاني.':
+      'The price was updated. Check it and send again.',
   'ماتحصّلش حاجة في الرجوع': 'Collect nothing on the way back',
   'كود الراسل (نفس كود الاستلام)': "Sender's code (the same pickup code)",
   'رجّعت الطرد للراسل': 'I returned the parcel to the sender',

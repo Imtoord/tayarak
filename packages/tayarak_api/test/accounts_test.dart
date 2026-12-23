@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/ui.dart';
 
 http.Response json(Object? body, [int status = 200]) => http.Response(
   body == null ? '' : jsonEncode(body),
@@ -76,6 +77,22 @@ Future<void> openPhoneCode(
 
 Finder field(String label) => find.widgetWithText(TextFormField, label);
 
+/// Signed in, with a phone that kept its session, while [online] says whether the service can be reached.
+TayarakApi keptSession(bool Function() online, {VoidCallback? onRefresh}) =>
+    TayarakApi(
+      base: Uri.parse('https://synthetic.example/api/'),
+      store: MemorySessionStore()..value = 'R' * 43,
+      transport: MockClient((request) async {
+        if (request.url.path.endsWith('auth/refresh')) onRefresh?.call();
+        if (!online()) throw http.ClientException('offline');
+        return json(
+          request.url.path.endsWith('auth/me')
+              ? {'id': 'one', 'displayName': 'نهى', 'role': 'CUSTOMER'}
+              : {...session(), 'refreshToken': 'N' * 43},
+        );
+      }),
+    );
+
 void main() {
   test('accepts Egyptian numbers the way people write them', () {
     for (final value in [
@@ -101,6 +118,167 @@ void main() {
     ]) {
       expect(phoneNumber(value), isNull);
     }
+  });
+
+  test('a weak new password is never called a wrong code', () async {
+    var message = '';
+    final api = TayarakApi(
+      base: Uri.parse('https://synthetic.example/api/'),
+      transport: MockClient(
+        (request) async => switch (request.url.path) {
+          '/api/auth/login' => json(session()),
+          '/api/auth/me' => json({
+            'id': 'one',
+            'displayName': 'نهى',
+            'role': 'CUSTOMER',
+          }),
+          _ => json({'statusCode': 400, 'message': message}, 400),
+        },
+      ),
+    );
+    addTearDown(api.close);
+    Future<String> said(Future<Object?> Function() call) async {
+      await api.login('+201012345678', phrase, requiredRole: 'CUSTOMER');
+      try {
+        await call();
+      } on ApiException catch (e) {
+        return e.message;
+      }
+      return '';
+    }
+
+    final steps = <Future<Object?> Function()>[
+      () async => api.activateAccount('+201012345678', 'ABCDE12345', '1'),
+      () async => api.recoverPassword('ticket', '1'),
+      () async => api.recoverByEmail('ticket', '1', rider: false),
+      () async => api.changePassword(phrase, '1'),
+      () => api.customerSignUp(
+        'ticket',
+        name: 'نهى',
+        phone: '+201012345678',
+        password: '1',
+      ),
+      () => api.riderSignUp(
+        'ticket',
+        name: 'نهى',
+        phone: '+201012345678',
+        regionId: 'r1',
+        vehicle: 'BICYCLE',
+        password: '1',
+      ),
+    ];
+    for (final (answer, text) in [
+      (
+        'Password is too easy to guess',
+        'كلمة المرور دي سهلة التخمين. اختار كلمة أصعب، زي جملة من كام كلمة.',
+      ),
+      (
+        'Password is too easy to guess: use more different characters',
+        'كلمة المرور دي سهلة التخمين. اختار كلمة أصعب، زي جملة من كام كلمة.',
+      ),
+      (
+        'Password must not contain your phone number',
+        'كلمة المرور مينفعش يكون فيها رقم موبايلك.',
+      ),
+      (
+        'Password must not contain invisible characters',
+        'كلمة المرور فيها حرف مش ظاهر. اكتبها بإيدك من غير نسخ.',
+      ),
+    ]) {
+      message = answer;
+      for (final step in steps) {
+        expect(await said(step), text, reason: answer);
+      }
+    }
+    // Any other refusal still means the code or the ticket.
+    message = 'Invalid or expired code';
+    expect(await said(steps[0]), contains('الكود أو الرقم غلط'));
+    expect(await said(steps[1]), 'الخطوة خلص وقتها. ابدأ من الأول.');
+  });
+
+  testWidgets(
+    'opened offline: says so on a small phone, keeps trying, and never asks to sign in',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(320, 480)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var online = false, asked = 0;
+      final done = <Identity?>[];
+      final api = keptSession(() => online, onRefresh: () => asked++);
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: tayarakTheme(),
+          builder: (context, page) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: page!,
+            ),
+          ),
+          home: Scaffold(
+            body: SessionStart(api: api, role: 'CUSTOMER', onDone: done.add),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('مفيش اتصال بالخدمة'), findsOneWidget);
+      expect(find.textContaining('انت لسه داخل بحسابك'), findsOneWidget);
+      expect(asked, 1);
+      final again = find.text('جرّب تاني');
+      await tester.scrollUntilVisible(again, 80);
+      await tester.ensureVisible(again);
+      await tester.pumpAndSettle();
+      await tester.tap(again);
+      await tester.pumpAndSettle();
+      expect(asked, 2);
+      expect(done, isEmpty);
+
+      // By itself, twice a minute.
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      expect(asked, 3);
+      expect(find.text('مفيش اتصال بالخدمة'), findsOneWidget);
+
+      // At once when the app comes back to the front.
+      online = true;
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      await tester.pump();
+      expect(done.map((me) => me?.name), ['نهى']);
+      expect(api.authenticated, isTrue);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('a setup code may be typed with Arabic digits', (tester) async {
+    Json? sent;
+    final api = TayarakApi(
+      base: Uri.parse('https://synthetic.example/api/'),
+      transport: MockClient((request) async {
+        sent = jsonDecode(request.body) as Json;
+        return json(null, 204);
+      }),
+    );
+    addTearDown(api.close);
+    await openPhoneCode(tester, api, AccountTask.activate, (_) {});
+    await tester.enterText(field('رقم الموبايل'), '٠١٠١٢٣٤٥٦٧٨');
+    await tester.enterText(field('كود التفعيل'), 'ABCDE١٢٣٤٥');
+    await tester.enterText(field('كلمة المرور الجديدة'), phrase);
+    await tester.tap(find.widgetWithText(FilledButton, 'تفعيل الحساب'));
+    await tester.pumpAndSettle();
+    expect(sent, {
+      'phone': '+201012345678',
+      'code': 'ABCDE12345',
+      'password': phrase,
+    });
   });
 
   testWidgets('recovery returns to sign-in with the same number', (
@@ -201,6 +379,7 @@ void main() {
       'phone': '+201112345678',
       'password': phrase,
     });
+    expect(find.text('الكود 6 أرقام وصالح 10 دقايق.'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('code')), '123456');
     await tester.tap(find.text('تأكيد الرقم الجديد'));
     await tester.pumpAndSettle();

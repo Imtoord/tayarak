@@ -257,4 +257,19 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
     await L.ok(r, `/live/rider/vendor-orders/${v.id}/payment`, 'POST', { amountPiasters: v.itemTotalPiasters });
     assert.ok(!(await route()).stops.some(s => s.key === v.id));
   });
+
+  it('finishes the round when one order fails: the next order is offered and the worker still reports itself', async () => {
+    const [r] = await onlyRiders(1), broken = await placed(), next = await placed();
+    const jobs = await L.db.dispatchJob.findMany({ where: { orderId: { in: [broken.id, next.id] } } }), of = o => jobs.find(j => j.orderId === o.id).id;
+    // The broken one is the first of the round.
+    await L.db.$executeRaw`UPDATE "DispatchJob" SET "updatedAt" = now() - interval '1 hour' WHERE id = ${of(broken)}`;
+    await L.db.serviceHeartbeat.deleteMany({ where: { name: 'dispatch-worker' } });
+    const { advance } = dispatch, tried = [];
+    dispatch.advance = async (id, ...rest) => { tried.push(id); if (id === of(broken)) throw new Error('Synthetic failure'); return advance.call(dispatch, id, ...rest); };
+    try { assert.equal(await dispatch.leaderTick(), true); } finally { delete dispatch.advance; }
+    assert.ok(tried.indexOf(of(broken)) >= 0 && tried.indexOf(of(broken)) < tried.indexOf(of(next)), 'the failing order came first');
+    assert.deepEqual([open(await job(of(broken))).length, open(await job(of(next))).map(f => f.riderId)], [0, [r.profileId]]);
+    assert.equal(await L.db.serviceHeartbeat.count({ where: { name: 'dispatch-worker' } }), 1);
+    await dispatch.leaderTick(); assert.deepEqual(open(await job(of(broken))).map(f => f.riderId), [r.profileId], 'tried again in the next round');
+  });
 });

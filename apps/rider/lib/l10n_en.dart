@@ -25,6 +25,11 @@ const riderEnglish = <String, String>{
   'إشعارات الطلبات': "Order notifications",
   'جرّب محاكاة': "Try a simulation",
   'رحلتي': "My trip",
+  'رايح للراسل': "Going to the sender",
+  'رايح للمستلم': "Going to the recipient",
+  'راجع للراسل': "Going back to the sender",
+  'استلم من الراسل': "Pick up from the sender",
+  'رجّع الطرد بالكود': "Return the parcel with the code",
   'فلوسي': "My money",
   'حسابي': "My account",
   'جاري التحديث': "Updating",
@@ -187,6 +192,8 @@ const riderEnglish = <String, String>{
   'محاكاة طلب إلغاء أ': "Simulate cancellation request A",
   'لا سعر أو ETA حقيقي. الخط مسار مخترع داخل شبكة مخترعة، وليس ناتج مزوّد طرق. المتبقي هو خطوات محاكاة فقط.': "No real price or ETA. The line is a made-up route in a made-up network, not output from a routing provider. What remains is simulation steps only.",
   'آخر موقع وصل من {n} دقيقة. لو فضل كده مش هتجيلك عروض: اتأكد من النت والـ GPS.': "Your last position arrived {n} min ago. If this goes on you will get no offers: check the internet and the GPS.",
+  'موقعك لسه ماوصلش للخدمة، فمش هتجيلك عروض. اتأكد من النت والـ GPS، وجرّب في مكان مكشوف.': "Your position has not reached us yet, so you will get no offers. Check the internet and the GPS, and try in an open place.",
+  'الموبايل شغّال بموقع وهمي، فموقعك مش بيتبعت ومش هتجيلك عروض. اقفل برنامج الموقع الوهمي.': "The phone is using a mock location, so your position is not sent and you will get no offers. Turn the mock-location app off.",
   '{m} متر': "{m} m",
   '{first} و{n} حاجات تانية': "{first} and {n} more",
   'تاخد الطلب ده؟': "Take this request?",
@@ -203,8 +210,9 @@ const riderEnglish = <String, String>{
   'طلبك الحالي': "Your current request",
   '«اطلب أي حاجة» مش مفعّلة في منطقتك':
       "\"Order anything\" is not open in your area",
-  'اتصل الأول من «رحلتي» علشان تشوف الطلبات اللي حواليك.':
-      "Go online from \"My trip\" first to see requests around you.",
+  'اتصل الأول من «{tab}» علشان تشوف الطلبات اللي حواليك.':
+      "Go online from \"{tab}\" first to see requests around you.",
+  'المكان على الخريطة': "The place on the map",
   'طلبات قريبة منك': "Requests near you",
   'مفيش طلبات دلوقتي': "No requests right now",
   'الصفحة بتتحدّث لوحدها.': "This page refreshes by itself.",

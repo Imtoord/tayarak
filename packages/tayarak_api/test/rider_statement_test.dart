@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/rider_statement_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
@@ -56,7 +58,23 @@ Json statement() => {
   ],
 };
 
-Future<(TayarakApi, List<Map<String, String>>)> signedIn() async {
+/// The same week with a payout the Rider has not answered yet.
+Json withPayout() => statement()
+  ..['rows'] = [
+    {
+      'id': 'e9',
+      'kind': 'ANYTHING_REFUSAL_REIMBURSEMENT',
+      'amountPiasters': 3000,
+      'orderId': 'o1',
+      'recordedAt': '2026-12-05T10:00:00.000Z',
+    },
+  ];
+
+/// [answer] takes the writes; without it every call gets the statement.
+Future<(TayarakApi, List<Map<String, String>>)> signedIn({
+  Json Function() page = statement,
+  Future<http.Response> Function(http.Request)? answer,
+}) async {
   final asked = <Map<String, String>>[];
   final api = TayarakApi(
     base: Uri.parse('https://synthetic.example/api/'),
@@ -72,8 +90,9 @@ Future<(TayarakApi, List<Map<String, String>>)> signedIn() async {
       if (request.url.path.endsWith('auth/me')) {
         return json({'id': 'me', 'role': 'RIDER', 'displayName': 'تجريبي'});
       }
+      if (request.method == 'POST' && answer != null) return answer(request);
       asked.add(request.url.queryParameters);
-      return json(statement());
+      return json(page());
     }),
   );
   await api.login('+10000000000', 'synthetic password', requiredRole: 'RIDER');
@@ -152,6 +171,119 @@ void main() {
     final button = tester.getSize(find.byTooltip('الفترة اللي بعدها'));
     expect(button.height >= 48 && button.width >= 48, isTrue);
   });
+
+  testWidgets(
+    'an answer about a payout that did not go through says why, and a second tap is the same answer',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(390, 2400)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final keys = <String?>[];
+      var refuse = false;
+      final (api, asked) = await signedIn(
+        page: withPayout,
+        answer: (request) async {
+          keys.add(request.headers['Idempotency-Key']);
+          if (refuse) return json({'message': 'Already answered'}, 409);
+          throw http.ClientException('no network');
+        },
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: tayarakTheme(),
+          home: RiderStatementScreen(api: api, now: DateTime.utc(2026, 12, 6)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.textContaining('من المنصة');
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.byType(Notice), findsOneWidget);
+      expect(find.textContaining('مفيش اتصال'), findsOneWidget);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(keys, hasLength(2));
+      expect(keys.toSet(), hasLength(1), reason: 'the same key');
+
+      // A refusal reads the page again, and still says why.
+      refuse = true;
+      final reads = asked.length;
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(asked.length, reads + 1);
+      expect(find.byType(Notice), findsOneWidget);
+      await tester.tap(find.text('مستلمتش الفلوس'));
+      await tester.pumpAndSettle();
+      expect(keys.last, isNot(keys.first), reason: 'another answer');
+    },
+  );
+
+  testWidgets('leaving while an answer is on its way is quiet', (tester) async {
+    final gate = Completer<http.Response>();
+    final (api, _) = await signedIn(
+      page: withPayout,
+      answer: (_) => gate.future,
+    );
+    tester.view
+      ..physicalSize = const Size(390, 2400)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RiderStatementScreen(api: api, now: DateTime.utc(2026, 12, 6)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('من المنصة'));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    gate.complete(json({'entryId': 'e9', 'answer': 'CONFIRMED'}));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'arrows point forward: Flutter mirrors them in Arabic by itself',
+    (tester) async {
+      final (api, _) = await signedIn();
+      for (final direction in TextDirection.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: tayarakTheme(),
+            builder: (context, child) =>
+                Directionality(textDirection: direction, child: child!),
+            home: Scaffold(
+              body: ListView(
+                children: [
+                  KitRow(icon: Icons.person, title: 'صف', onTap: () {}),
+                  const StepChips(pickup: true, left: 2),
+                ],
+              ),
+            ),
+          ),
+        );
+        expect(find.byIcon(Icons.chevron_right), findsNWidgets(2));
+        expect(find.byIcon(Icons.chevron_left), findsNothing);
+      }
+      await tester.pumpWidget(
+        MaterialApp(home: RiderStatementScreen(api: api)),
+      );
+      await tester.pumpAndSettle();
+      for (final (tooltip, icon) in [
+        ('الفترة اللي قبلها', Icons.chevron_left),
+        ('الفترة اللي بعدها', Icons.chevron_right),
+      ]) {
+        expect(
+          find.descendant(
+            of: find.byTooltip(tooltip),
+            matching: find.byIcon(icon),
+          ),
+          findsOneWidget,
+        );
+      }
+    },
+  );
 
   testWidgets('holds no Arabic of its own in English', (tester) async {
     useEnglish();

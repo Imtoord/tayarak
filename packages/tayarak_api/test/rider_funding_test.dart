@@ -210,6 +210,7 @@ void main() {
       expect(find.text('سجّلتها غلط، اسحبها'), findsNothing);
       await tester.ensureVisible(find.byType(TextField));
       await tester.enterText(find.byType(TextField), '١٢٫٥٠');
+      expect(find.text('12.50'), findsOneWidget);
       await tester.ensureVisible(find.text('دفعت للمحل'));
       await tester.tap(find.text('دفعت للمحل'));
       await tester.pumpAndSettle();

@@ -102,6 +102,10 @@ void main() {
         'Product unavailable or insufficient stock',
         'في منتج في السلة خلص أو كميته مش كفاية. ارجع للسلة وعدّلها.',
       ),
+      (
+        'This shop is closed now; it opens again at 2026-12-24T08:00:00.000Z',
+        'المحل مقفول دلوقتي',
+      ),
     ]) {
       final api = await logged(
         (request) async => request.url.path.endsWith('/live/orders')

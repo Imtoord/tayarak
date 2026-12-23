@@ -70,4 +70,8 @@ Re-test leftovers, fixed on `claude/p6final` (details in [QA_1.0.0_APPS.md](QA_1
 | 1.0-R2 | Low | «رجّع منتجات» did not refresh on resume. | `KeepFresh` on the return screens, parcel detail, Rider parcels and the customer's order-anything list | Fixed (widget tests) |
 | 1.0-R3 | Low | «استلمت البضاعة» used `window.confirm()`; money disputes and evidence used `window.prompt()`. | In-page labelled question with 48 px buttons (`inline-ask.tsx`) | Fixed (unit test); non-money prompts listed in QA_1.0.0_APPS.md |
 
+## Full test (23 December 2026)
+
+The defects of this run, 84 rows by area with severity, the behaviour now and the test of each, are in [FULL_TEST_2026-12-23.md](FULL_TEST_2026-12-23.md#defects). They are not repeated here.
+
 Open defects: none known in the merged code. Items that need the owner or infrastructure are in [../production/OWNER_DECISIONS.md](../production/OWNER_DECISIONS.md) and [../CURRENT_STATE.md](../CURRENT_STATE.md).

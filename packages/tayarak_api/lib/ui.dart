@@ -593,10 +593,12 @@ class PageBody extends StatelessWidget {
         MediaQuery.paddingOf(context).horizontal;
     final list = ListView(
       controller: controller,
-      padding: EdgeInsets.symmetric(
-        horizontal: 16 + ((width - 720) / 2).clamp(0.0, double.infinity),
-        vertical: 10,
-      ),
+      padding:
+          EdgeInsets.symmetric(
+            horizontal: 16 + ((width - 720) / 2).clamp(0.0, double.infinity),
+            vertical: 10,
+          ) +
+          EdgeInsets.only(bottom: FootBarScope.roomOf(context)),
       physics: const AlwaysScrollableScrollPhysics(),
       children: children,
     );
@@ -1078,14 +1080,88 @@ class Panel extends StatelessWidget {
   }
 }
 
+/// A bar the app lays over the foot of its pages (the customer's red cart bar). It stays off a page that has something
+/// of its own down there, which the page says with [OwnsFoot]; a page that only scrolls leaves it room at the end.
+abstract interface class FootBar implements Listenable {
+  /// [page] has something of its own at its foot, until the same number of [release] calls.
+  void own(Route<dynamic> page);
+  void release(Route<dynamic> page);
+
+  /// Whether the bar may lie over the end of [page].
+  bool covers(Route<dynamic>? page);
+}
+
+/// Puts the app's [FootBar] above its pages. The Rider app has none.
+class FootBarScope extends InheritedNotifier<FootBar> {
+  const FootBarScope({super.key, required FootBar bar, required super.child})
+    : super(notifier: bar);
+
+  /// How much of the foot the bar takes, with the gap under it; it grows with the text.
+  static double heightOf(BuildContext context) =>
+      math.max(64, 26 + 1.9 * MediaQuery.textScalerOf(context).scale(16));
+
+  /// What a scrolling page adds at its end, so that its last button can be scrolled clear of the bar.
+  static double roomOf(BuildContext context) {
+    final bar = context
+        .dependOnInheritedWidgetOfExactType<FootBarScope>()
+        ?.notifier;
+    return bar == null || !bar.covers(ModalRoute.of(context))
+        ? 0
+        : heightOf(context);
+  }
+}
+
+/// Around what a page keeps at its own foot (a button, a chat's message box): while it is there, the app's own bar
+/// stays off the page.
+class OwnsFoot extends StatefulWidget {
+  const OwnsFoot({super.key, this.child = const SizedBox.shrink()});
+  final Widget child;
+  @override
+  State<OwnsFoot> createState() => _OwnsFootState();
+}
+
+class _OwnsFootState extends State<OwnsFoot> {
+  FootBar? bar;
+  Route<dynamic>? page;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextBar = context
+        .getInheritedWidgetOfExactType<FootBarScope>()
+        ?.notifier;
+    final nextPage = ModalRoute.of(context);
+    if (nextBar == bar && nextPage == page) return;
+    release();
+    bar = nextBar;
+    page = nextPage;
+    if (nextPage != null) nextBar?.own(nextPage);
+  }
+
+  void release() {
+    if (page case final page?) bar?.release(page);
+  }
+
+  @override
+  void dispose() {
+    release();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// The foot of a screen: the one main button, held at the bottom above the keyboard, with an optional line of
-/// explanation under it. Give it to `Scaffold.bottomNavigationBar`.
+/// explanation under it. Give it to `Scaffold.bottomNavigationBar`. No other bar lies over it ([OwnsFoot]).
 class BottomBar extends StatelessWidget {
   const BottomBar({super.key, required this.child, this.note});
   final Widget child;
   final String? note;
   @override
-  Widget build(BuildContext context) => DecoratedBox(
+  Widget build(BuildContext context) => OwnsFoot(child: _bar(context));
+
+  Widget _bar(BuildContext context) => DecoratedBox(
     decoration: const BoxDecoration(
       color: tayarakSurface,
       border: Border(top: BorderSide(color: tayarakLine)),
@@ -1584,26 +1660,17 @@ class PersonRow extends StatelessWidget {
   );
 }
 
-/// Turns ٠–٩ and ۰–۹ into 0–9 as they are typed. The digits-only filter alone drops them, so on an Arabic keyboard
-/// the code boxes stayed empty.
-class LatinDigitsFormatter extends TextInputFormatter {
-  const LatinDigitsFormatter();
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) => newValue.copyWith(
-    text: String.fromCharCodes(
-      newValue.text.codeUnits.map(
-        (unit) => switch (unit) {
-          >= 0x660 && <= 0x669 => unit - 0x660 + 0x30,
-          >= 0x6f0 && <= 0x6f9 => unit - 0x6f0 + 0x30,
-          _ => unit,
-        },
-      ),
+/// First in the formatters of every code and amount field, before any filter: the digits of an Arabic keyboard (٠-٩ and
+/// ۰-۹) become 0-9 and ٫ becomes the decimal point, so nobody has to change the keyboard.
+final latinDigits = TextInputFormatter.withFunction(
+  (_, typed) => typed.copyWith(
+    // One character for one, so the cursor stays where it is.
+    text: typed.text.replaceAllMapped(
+      RegExp('[\u0660-\u0669\u06f0-\u06f9\u066b]'),
+      (m) => m[0] == '\u066b' ? '.' : '${m[0]!.codeUnitAt(0) & 0xf}',
     ),
-  );
-}
+  ),
+);
 
 /// A code typed one digit to a box (six by default). It is one text field to the keyboard, to autofill and to a
 /// screen reader; give that field a key with [fieldKey]. It joins the [Form] around it like any other field.
@@ -1740,7 +1807,7 @@ class _CodeBoxesState extends State<CodeBoxes> {
                       keyboardType: TextInputType.number,
                       autofillHints: const [AutofillHints.oneTimeCode],
                       inputFormatters: [
-                        const LatinDigitsFormatter(),
+                        latinDigits,
                         FilteringTextInputFormatter.digitsOnly,
                         LengthLimitingTextInputFormatter(widget.length),
                       ],

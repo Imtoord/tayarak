@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/account_screens.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
@@ -288,4 +289,94 @@ void main() {
       expect(find.text('إنشاء الحساب'), findsOneWidget);
     },
   );
+
+  for (final language in AppLanguage.values) {
+    testWidgets(
+      'the account screens fit a 320 px phone with text at 200% ($language)',
+      (tester) async {
+        appLanguage.value = language;
+        addTearDown(() => appLanguage.value = AppLanguage.ar);
+        tester.view
+          ..physicalSize = const Size(320, 568)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        // A line that is too wide for the screen fails the test by itself.
+        Future<void> show(Widget screen) async {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: tayarakTheme(),
+              builder: (context, page) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2)),
+                child: Directionality(
+                  textDirection: appTextDirection,
+                  child: page!,
+                ),
+              ),
+              home: Scaffold(body: screen),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> press(Finder button) async {
+          await tester.ensureVisible(button);
+          await tester.pumpAndSettle();
+          expect(button.hitTestable(), findsOneWidget);
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+        }
+
+        for (final role in ['CUSTOMER', 'RIDER']) {
+          for (final recovery in [false, true]) {
+            final client = api(role: role);
+            await show(
+              SingleChildScrollView(
+                child: SignInCard(
+                  api: client,
+                  role: role,
+                  onSignedIn: () async {},
+                ),
+              ),
+            );
+            await press(
+              find.text(
+                recovery
+                    ? tr('نسيت كلمة المرور')
+                    : role == 'RIDER'
+                    ? tr('حساب مندوب جديد')
+                    : tr('حساب جديد'),
+              ),
+            );
+            await tester.enterText(
+              find.byKey(const ValueKey('email')),
+              'a@b.com',
+            );
+            await press(find.text(tr('إرسال الكود')));
+            final code = find.byKey(const ValueKey('code'));
+            await tester.enterText(code, '888888');
+            await tester.pumpAndSettle();
+            final typed = tester.state<EditableTextState>(
+              find.descendant(of: code, matching: find.byType(EditableText)),
+            );
+            expect(
+              typed.renderEditable.maxScrollExtent,
+              0,
+              reason: 'all six digits show at once',
+            );
+            await press(find.text(tr('تأكيد الكود')));
+            await tester.ensureVisible(find.byType(PasswordField));
+            await tester.pumpAndSettle();
+            expect(
+              find
+                  .text(recovery ? tr('حفظ كلمة المرور') : tr('إنشاء الحساب'))
+                  .hitTestable(),
+              findsOneWidget,
+            );
+          }
+        }
+      },
+    );
+  }
 }

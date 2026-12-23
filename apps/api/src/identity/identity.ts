@@ -2,6 +2,7 @@ import { BadRequestException, CanActivate, ExecutionContext, ForbiddenException,
 import { APP_GUARD, Reflector } from '@nestjs/core';
 import { createHash, randomBytes } from 'node:crypto';
 import { Prisma, User, UserRole } from '@prisma/client';
+import { writeConflict } from '../database/conflicts';
 import { PrismaService } from '../database/prisma.service';
 import { hashPassword, hashToken, verifyPassword } from './password';
 import { ticket } from './secrets';
@@ -117,7 +118,7 @@ export class IdentityService {
     for (let attempt = 0; ; attempt++) {
       try { return await this.db.$transaction(work, { isolationLevel: 'Serializable', maxWait: 5000, timeout: 15000 }); }
       catch (error) {
-        if (!(error instanceof Prisma.PrismaClientKnownRequestError) || !(error.code === 'P2034' || (error.code === 'P2010' && ['40001', '40P01'].includes(String(error.meta?.code))))) throw error;
+        if (!writeConflict(error)) throw error;
         if (attempt === 4) throw new ServiceUnavailableException('Busy; try again');
         // Random pauses, so two callers that collided do not collide again at the same moment.
         await new Promise(resolve => setTimeout(resolve, (0.5 + Math.random()) * 20 * 2 ** attempt));

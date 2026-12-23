@@ -136,7 +136,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(keys, isEmpty);
     expect(find.text('اكتب كود صاحبك الأول.'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'wxyz-23456a');
+    await tester.enterText(find.byType(TextField), 'wxyz-٢٣٤٥٦a');
     for (var i = 0; i < 2; i++) {
       await tester.tap(find.text('سجّل الكود'));
       await tester.pumpAndSettle();

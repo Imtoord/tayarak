@@ -277,6 +277,7 @@ void main() {
               'deliveryFeePiasters': 0,
               'toPayPiasters': 5000,
               'canCancel': false,
+              'chatAvailable': true,
               'vendorOrders': [
                 {
                   'id': 'v1',
@@ -330,6 +331,12 @@ void main() {
           'المحل قبل طلبك وبيجهّزه. لو عايز تلغي، كلّم المحل أو خدمة العملاء.',
         ),
         findsOneWidget,
+      );
+      expect(find.text('كلّم المحل'), findsOneWidget);
+      expect(
+        find.textContaining('كلّم المندوب'),
+        findsNothing,
+        reason: 'no Rider comes for an order collected at the shop',
       );
       await tester.tap(find.text('افتح مكان المحل على الخريطة'));
       expect(opened?.host, 'www.google.com');

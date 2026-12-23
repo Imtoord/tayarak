@@ -33,8 +33,6 @@ const enB = <String, String>{
   'كود التفعيل': 'Activation code',
   'كلمة المرور الجديدة': 'New password',
   'إرسال الكود': 'Send code',
-  'الكود 6 أرقام وصالح 5 دقايق.':
-      'The code is 6 digits and valid for 5 minutes.',
   'رسالة تجريبية: الكود {code}. مفيش SMS اتبعتت.':
       'Test message: the code is {code}. No SMS was sent.',
   'الكود': 'Code',
@@ -212,6 +210,7 @@ const enB = <String, String>{
   'كل منتجات الطلب ده مش متاحة حاليًا.':
       "None of this order's products are available right now.",
   'تمام': 'OK',
+  'شوف السلة': 'View basket',
   'بيانات الطلب غير صالحة من الخدمة.': 'Invalid order data from the service.',
   'دفعت للمحل': 'Paid the shop',
   'دفعك للمحل اتسجل. لو فيه غلط اسحب التسجيل وسجّل من جديد.': 'Your payment to the shop is recorded. If it is wrong, withdraw it and record it again.',
@@ -334,6 +333,8 @@ const enB = <String, String>{
   'التوصيل {amount}': 'Delivery {amount}',
   'أكّد الطلب في الميعاد ده': 'Confirm order for this time',
   'أكّد الطلب': 'Confirm order',
+  'في منتج في السلة محتاج مراجعة الأول.':
+      'A product in the cart needs your review first.',
   'اختار ميعاد تاني': 'Choose another time',
   'بنجيب المواعيد': 'Loading times',
   'تغيير الميعاد مش متاح دلوقتي.':
@@ -548,6 +549,9 @@ const enB = <String, String>{
   'مسار خدمة غير صالح.': 'Invalid service path.',
   'سجّل دخولك من جديد.': 'Sign in again.',
   'مفيش اتصال بالخدمة. جرّب تاني.': "Can't reach the service. Try again.",
+  'مفيش اتصال بالخدمة': "Can't reach the service",
+  'انت لسه داخل بحسابك. اتأكد من النت وجرّب تاني.':
+      'You are still signed in. Check your internet and try again.',
   'الجلسة انتهت. سجّل دخولك من جديد.': 'Your session ended. Sign in again.',
   'الاتصال أخد وقت طويل. لو عدّلت حاجة، حدّث البيانات قبل المحاولة تاني.': 'The connection took too long. If you changed something, refresh the data before trying again.',
   'رقم الموبايل أو كلمة المرور غلط.': 'Wrong mobile number or password.',
@@ -629,9 +633,23 @@ const enB = <String, String>{
   'الطلب فيه حاجة مش بنشتريها، زي الأدوية أو السجاير أو الكحوليات. عدّل الطلب وجرّب تاني.': "Your request includes something we don't buy, such as medicine, cigarettes or alcohol. Edit it and try again.",
   'راجع البيانات: كل سطر محتاج كلام، والمحل لازم يتحدد على الخريطة.': "Check your request: every line needs text, and the shop must be pinned on the map.",
   'حد المشتريات مع التوصيل أكبر من المسموح للطلب الواحد. قلّل الحد.': "The spending limit plus delivery is above what one order may cost. Lower the limit.",
-  'السعر ده خلص وقته. احسب السعر تاني.':
-      "This price has expired. Get the price again.",
-  'السعر اتغيّر أو عندك طلبات مفتوحة كتير. احسب السعر تاني.': "The price changed or you have too many open requests. Get the price again.",
+  'الطلبات الجديدة موقوفة على حسابك. كلّم خدمة العملاء.':
+      'New orders are paused on your account. Contact customer service.',
+  'مفيش حاجة مستنية ردّك دلوقتي. حدّث الصفحة.':
+      'Nothing is waiting for your answer now. Refresh the page.',
+  'مندوب تاني سبقك، أو الطلب اتغيّر. حدّث الصفحة.':
+      'Another Rider was first, or the request changed. Refresh the page.',
+  'اتصل الأول علشان تقدر تاخد طلبات.': 'Go online first to take requests.',
+  'الطلب ده لمنطقة أو مركبة تانية.':
+      'This request is for another area or vehicle.',
+  'معاك طلب «اطلب أي حاجة» شغال. خلّصه الأول.':
+      'You already hold an "Order anything" request. Finish it first.',
+  'معاك مشوار شغال. خلّصه الأول.': 'You are on a ride. Finish it first.',
+  'عليك عمولة متأخرة. سددها علشان تقدر تاخد طلبات.':
+      'You have overdue commission. Pay it to take requests.',
+  'الطلب ده محتاج كاش أكتر من المسموح ليك دلوقتي.':
+      'This request needs more cash than you may carry right now.',
+  'الطلب ده اتلغى. لو كنت اشتريت حاجة، كلّم الدعم.': 'This request was cancelled. If you already bought something, contact support.',
   'المبلغ ده أكبر من المسموح. ارفض واطلب من المندوب يشيل حاجات.': "That amount is above the limit. Decline and ask the Rider to leave some items out.",
   'مش هينفع تاخده: مندوب تاني سبقك، أو معاك طلب تاني، أو الكاش اللي معاك وصل للحد.': "You can't take it: another Rider was first, you already hold a request, or your cash reached its limit.",
   'المبلغ لازم يكون أكبر من الحد الحالي وفي حدود المسموح.':
@@ -781,8 +799,8 @@ const enB = <String, String>{
       "The code is right. After saving, every device is signed out.",
   'هنبعت كود على الإيميل اللي على حسابك علشان نتأكد إنه انت.': "We will send a code to the email on your account to make sure it is you.",
   'اكتب الكود اللي وصل على إيميلك.': "Type the code that reached your email.",
-  'ضيف إيميل لحسابك الأول، أو كلّم خدمة العملاء.':
-      "Add an email to your account first, or contact support.",
+  'حسابك مفيهوش إيميل نبعت عليه الكود. كلّم خدمة العملاء.':
+      "Your account has no email to send the code to. Contact support.",
   'الأكواد بالإيميل مش مفعّلة حاليًا.':
       "Email codes are not available right now.",
 };

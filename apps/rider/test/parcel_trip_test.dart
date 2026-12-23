@@ -7,6 +7,7 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_rider/connected_rider.dart';
 
 import 'live_trip_test.dart' show response;
+import 'resilience_test.dart' show RiderService, press, tallPhone;
 
 /// A Rider with one parcel on the route, or one parcel offer waiting.
 Future<void> show(WidgetTester tester, {bool offer = false}) async {
@@ -142,6 +143,75 @@ void main() {
       expect(find.byType(RiderLiveScreen), findsNothing);
     },
   );
+
+  testWidgets(
+    'a parcel trip names the sender and the recipient, and the sender again on the way back',
+    (tester) async {
+      tallPhone(tester);
+      final s = RiderService()
+        ..offerOpen = false
+        ..parcel = true;
+      await s.show(tester);
+      void words(List<String> shown) {
+        for (final text in shown) {
+          expect(find.text(text), findsOneWidget, reason: text);
+        }
+        for (final wrong in ['المحل', 'العميل', 'للعميل']) {
+          expect(find.textContaining(wrong), findsNothing, reason: wrong);
+        }
+      }
+
+      words([
+        'رايح للراسل',
+        'استلم من الراسل',
+        '١ استلم الطرد',
+        '٢ سلّم الطرد',
+        'استلم الطرد من الراسل',
+      ]);
+      s.paid = true; // Picked up from the sender.
+      await s.refresh(tester);
+      words([
+        'رايح للمستلم',
+        'تسليم الطرد • \u2068منى\u2069',
+        '٢ سلّم الطرد',
+        'سلّم الطرد بالكود',
+      ]);
+      s.returning = true;
+      await s.refresh(tester);
+      words([
+        'راجع للراسل',
+        'رجوع الطرد للراسل',
+        '٢ رجّع الطرد للراسل',
+        'رجّع الطرد بالكود',
+      ]);
+      expect(find.textContaining('مستلم'), findsNothing);
+      // The same words on the list of offers and in the stops.
+      await press(tester, find.byTooltip('الطلبات والعروض'));
+      expect(find.text('٢ رجّع الطرد للراسل'), findsOneWidget);
+      await press(tester, find.textContaining('باقي 1'));
+      expect(find.text('رجوع الطرد للراسل'), findsNWidgets(2));
+      await s.close(tester);
+    },
+  );
+
+  testWidgets('the parcel trip fits a 320 px phone at text size 2', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final s = RiderService()
+      ..offerOpen = false
+      ..parcel = true
+      ..returning = true;
+    await s.show(tester, map: true);
+    expect(tester.takeException(), isNull);
+    await press(tester, find.byTooltip('الطلبات والعروض'));
+    expect(tester.takeException(), isNull);
+    await s.close(tester);
+  });
 
   testWidgets('a parcel offer shows its size, the share and no shop cash', (
     tester,
