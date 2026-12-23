@@ -80,7 +80,7 @@ export default {
   'رسوم التوصيل المحصّلة': 'Delivery fees collected',
   'رسوم التوصيل اللي اتحصّلت من العملاء في الطلبات اللي اتسلمت في الفترة. المنصة بتاخد منها العمولة بس.': 'Delivery fees collected from customers on orders delivered in the period. The platform takes only the commission from them.',
   'عمولة مستحقة للمنصة': 'Commission due to the platform',
-  'العمولة المستحقة للمنصة على الطلبات اللي اتسلمت في الفترة. دي مستحقة مش اتحصّلت.': 'The commission owed to the platform on orders delivered in the period. It is owed, not collected.',
+  'العمولة المستحقة للمنصة على كل اللي اتسلم في الفترة: الطلبات والطرود و«اطلب أي حاجة» والمشاوير. دي مستحقة مش اتحصّلت.': 'The commission owed to the platform on everything delivered in the period: orders, parcels, order anything and rides. It is owed, not collected.',
   'عمولة اتحصّلت': 'Commission collected',
   'العمولة اللي المندوبين دفعوها واتأكدت من موظف في الفترة. اللي لسه مستني تأكيد أو متنازع عليه مش محسوب.': 'Commission riders paid and a staff member confirmed in the period. Payments still awaiting confirmation or in dispute are not counted.',
   'عملاء نشطين': 'Active customers',

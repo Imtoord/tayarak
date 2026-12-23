@@ -21,7 +21,7 @@ Daily series (`series.current`, `series.previous`): `ordersPlaced`, `ordersDeliv
 | An order was placed | `Order` row, `status <> 'DRAFT'` | `Order.createdAt` |
 | An order was delivered (a real COD order) | `AuditLog` row `LIVE_ORDER_DELIVERED`, entity `Order`, written in the same transaction as the cash ledger rows (`apps/api/src/cod/live-cod.ts`, `deliver`). Its `detailJson` holds `goodsPiasters` and `feePiasters` as collected. | `AuditLog.createdAt` |
 | An order was cancelled | `Order.status = 'CANCELLED'`. There is no cancellation-time column. | earliest `AuditLog` row `LIVE_ORDER_CANCELLATION` or `ORDER_CANCELLATION_REQUESTED` for the order, otherwise `Order.updatedAt` |
-| Commission became due | `CashLedgerEntry` kind `RIDER_COMMISSION_ACCRUAL` (one per delivered order) | `occurredAt` |
+| Commission became due | `CashLedgerEntry` kind `RIDER_COMMISSION_ACCRUAL` (one per delivered order, ride or order-anything request) | `occurredAt` |
 | Commission was paid | `CashLedgerEntry` kind `RIDER_COMMISSION_PAYMENT`, confirmed by a staff `CashLedgerAcknowledgement` | `occurredAt` of the payment |
 
 The tables are append-only (see LEDGER.md), so a figure for a past day does not change unless a row is reversed.
@@ -55,8 +55,8 @@ Sum of `feePiasters` from the `LIVE_ORDER_DELIVERED` rows of the period, plus th
 Portal text (Arabic): رسوم التوصيل اللي اتحصّلت من العملاء في الطلبات اللي اتسلمت في الفترة. المنصة بتاخد منها العمولة بس.
 
 ### platformCommissionAccrued
-Sum of `RIDER_COMMISSION_ACCRUAL` ledger rows with `occurredAt` in the period, excluding rows that were reversed. It is an amount owed, not money received.
-Portal text (Arabic): العمولة المستحقة للمنصة على الطلبات اللي اتسلمت في الفترة. دي مستحقة مش اتحصّلت.
+Sum of `RIDER_COMMISSION_ACCRUAL` ledger rows with `occurredAt` in the period, excluding rows that were reversed. It is an amount owed, not money received. It covers every service, as `commissionCollected` does: shop orders, parcels, personal rides, and order-anything, whose row names an `AnythingOrder` (and its region) instead of an `Order`. The order counts, goods and delivery fees above cover shop orders and parcels only, so the commission can be more than their share of the fees.
+Portal text (Arabic): العمولة المستحقة للمنصة على كل اللي اتسلم في الفترة: الطلبات والطرود و«اطلب أي حاجة» والمشاوير. دي مستحقة مش اتحصّلت.
 
 ### commissionCollected
 Sum of `RIDER_COMMISSION_PAYMENT` ledger rows with `occurredAt` in the period that a staff member confirmed (`CashLedgerAcknowledgement.answer = CONFIRMED`), excluding rows that were reversed. A payment that is unanswered or disputed is not counted. The Rider's region is used because a payment names no order. It is `0`, not unavailable, when nothing was paid.
@@ -145,3 +145,5 @@ Portal text (Arabic): عدد العملاء اللي طلبهم الحقيقي �
 ## Region overview: delivered today
 
 `GET /api/admin/regions/:id/overview` → `deliveredToday` counts, since the Cairo midnight, every delivery in the region: sandbox completions (`SandboxDeliveryCompletion`), real shop orders and parcels (their `LIVE_ORDER_DELIVERED` / `PARCEL_DELIVERED` audit row, one per order), and order-anything orders (`AnythingOrder.deliveredAt`, status DELIVERED or DISPUTED). Before 1.0.0 QA (B4) only sandbox completions were counted. Test: `apps/api/test/overview.test.mjs`.
+
+`activeOrders` leaves out orders that ended: delivered, cancelled, and disputed, because a disputed order was delivered. What waits for a decision («محتاج تدخل منك») is counted by the same query as the bell; see [STAFF_INBOX.md](STAFF_INBOX.md).
