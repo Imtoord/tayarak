@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_customer/customer_quote_preview.dart';
 
 http.Response reply(Object value, [int status = 200]) => http.Response(
@@ -193,10 +194,10 @@ void main() {
       expect(find.text('احسب تاني'), findsOneWidget);
       expect(
         t
-            .widget<ChoiceChip>(
-              find.widgetWithText(ChoiceChip, 'نقطة تجريبية ب'),
+            .widget<ChoicePill>(
+              find.widgetWithText(ChoicePill, 'نقطة تجريبية ب'),
             )
-            .onSelected,
+            .onTap,
         isNull,
       );
       await t.tap(find.text('احسب تاني'));

@@ -189,7 +189,7 @@ const enB = <String, String>{
   'دوس على القلب جنب أي منتج أو محل علشان يظهر هنا.':
       'Tap the heart next to any product or shop to see it here.',
   'تضيف للسلة؟': 'Add to basket?',
-  'هنضيف {count} منتج للسلة بالأسعار الحالية ({amount}). ده مش طلب؛ التوصيل بيتحسب وانت بتكمّل الطلب.': "We'll add {count} products to the basket at current prices ({amount}). This isn't an order; delivery is calculated when you complete the order.",
+  'هنضيف {products} للسلة بالأسعار الحالية ({amount}). ده مش طلب؛ التوصيل بيتحسب وانت بتكمّل الطلب.': "We'll add {products} to the basket at current prices ({amount}). This isn't an order; delivery is calculated when you complete the order.",
   'ضيف للسلة': 'Add to basket',
   'اتضاف {added} منتج للسلة.': '{added} products added to the basket.',
   'اتضاف {added} منتج للسلة، و{skipped} مش متاح دلوقتي.': "{added} products added to the basket, and {skipped} aren't available right now.",
@@ -234,7 +234,7 @@ const enB = <String, String>{
   'المحل قبل': 'Shop accepted',
   'بيتجهز': 'Preparing',
   // The arrow points from the old product to its substitute in the reading direction.
-  '{old} ← {new}': '{old} → {new}',
+  '{new} بدل {old}': '{new} instead of {old}',
   '{name}: ناقص {qty}': '{name}: {qty} missing',
   'جاهز': 'Ready',
   'استلمته': 'Picked up',

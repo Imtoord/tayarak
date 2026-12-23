@@ -82,19 +82,6 @@ ThemeData customerTheme() {
         side: const BorderSide(color: tayarakLine),
       ),
     ),
-    chipTheme: const ChipThemeData(
-      backgroundColor: tayarakCanvas,
-      selectedColor: tayarakRedSoft,
-      checkmarkColor: tayarakDeepRed,
-      side: BorderSide.none,
-      shape: StadiumBorder(),
-      labelStyle: TextStyle(
-        fontFamily: 'Cairo',
-        color: tayarakInk,
-        fontSize: 13.5,
-        fontWeight: FontWeight.w600,
-      ),
-    ),
     listTileTheme: const ListTileThemeData(
       iconColor: tayarakMuted,
       minTileHeight: 56,
@@ -814,9 +801,9 @@ class Segmented<T> extends StatelessWidget {
                           horizontal: 6,
                           vertical: 4,
                         ),
-                        child: Text(
+                        child: OneLine(
                           label,
-                          textAlign: TextAlign.center,
+                          alignment: Alignment.center,
                           style: TextStyle(
                             color: option == value ? tayarakInk : tayarakMuted,
                             fontSize: 14,
@@ -1115,10 +1102,8 @@ class RedCartBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
+                  child: OneLine(
                     tr('شوف السلة'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 16,
@@ -1126,17 +1111,18 @@ class RedCartBar extends StatelessWidget {
                     ),
                   ),
                 ),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
+                const SizedBox(width: 12),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.4,
+                  ),
+                  child: OneLine(
+                    egp(totalPiasters),
                     alignment: AlignmentDirectional.centerEnd,
-                    child: Text(
-                      egp(totalPiasters),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),

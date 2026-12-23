@@ -18,9 +18,9 @@ export 'package:tayarak_api/rider_kit.dart';
 /// Map art only: the Rider's own arrow on the trip map, blue so it never reads as a stop or the route.
 const mapRiderBlue = Color(0xFF2563EB);
 
-/// The top of «الطلبات» (design v5 ١): the Rider's photo, «أهلاً يا …», the receive-offers state in one line, and
-/// the big switch. The words and the switch are one control, so a tap on either toggles it and a screen reader hears
-/// one switch.
+/// The top of «الطلبات»: the Rider's photo and «أهلاً يا …» with the page's buttons, and under them one wide bar with
+/// the receive-offers state and its switch — the control a Rider uses most, green while it is on. The whole bar is one
+/// control, so a tap anywhere on it toggles it and a screen reader hears one switch.
 class RiderHeader extends StatelessWidget {
   const RiderHeader({
     super.key,
@@ -45,34 +45,15 @@ class RiderHeader extends StatelessWidget {
     return Material(
       color: tayarakSurface,
       child: Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(16, top + 4, 8, 10),
+        padding: EdgeInsetsDirectional.fromSTEB(16, top + 6, 10, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Text(
-                    tr('طيارك'),
-                    style: const TextStyle(
-                      color: tayarakDeepRed,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-                Flexible(
-                  flex: 3,
-                  child: Wrap(alignment: WrapAlignment.end, children: actions),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
                 Container(
-                  width: 52,
-                  height: 52,
+                  width: 48,
+                  height: 48,
                   decoration: const BoxDecoration(
                     color: infoSoft,
                     shape: BoxShape.circle,
@@ -81,80 +62,104 @@ class RiderHeader extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: MergeSemantics(
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        excludeFromSemantics: true,
-                        onTap: onChanged == null || online == null
-                            ? null
-                            : () => onChanged!(!on),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 56),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      greeting,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w800,
-                                        height: 1.35,
-                                      ),
-                                    ),
-                                    Text(
-                                      status,
-                                      style: TextStyle(
-                                        color: on ? successInk : tayarakMuted,
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('طيارك'),
+                        style: const TextStyle(
+                          color: tayarakDeepRed,
+                          fontSize: 13,
+                          height: 1.4,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        greeting,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ...actions,
+              ],
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: MergeSemantics(
+                child: Material(
+                  color: on ? successSoft : tayarakCanvas,
+                  borderRadius: BorderRadius.circular(16),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    excludeFromSemantics: true,
+                    onTap: onChanged == null || online == null
+                        ? null
+                        : () => onChanged!(!on),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 56),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          16,
+                          4,
+                          14,
+                          4,
+                        ),
+                        child: Row(
+                          children: [
+                            ExcludeSemantics(
+                              child: Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: on ? successInk : tayarakField,
                                 ),
                               ),
-                              if (online != null)
-                                Padding(
-                                  padding: const EdgeInsetsDirectional.only(
-                                    start: 8,
-                                    end: 6,
-                                  ),
-                                  child: Transform.scale(
-                                    scale: 1.15,
-                                    child: Switch(
-                                      value: on,
-                                      activeThumbColor: Colors.white,
-                                      activeTrackColor: successInk,
-                                      inactiveThumbColor: tayarakField,
-                                      inactiveTrackColor: tayarakTint,
-                                      trackOutlineColor:
-                                          WidgetStateProperty.resolveWith(
-                                            (states) =>
-                                                states.contains(
-                                                  WidgetState.selected,
-                                                )
-                                                ? successInk
-                                                : tayarakField,
-                                          ),
-                                      onChanged: onChanged,
-                                    ),
-                                  ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                status,
+                                style: TextStyle(
+                                  color: on ? successInk : tayarakInk,
+                                  fontSize: 15,
+                                  height: 1.4,
+                                  fontWeight: FontWeight.w800,
                                 ),
-                            ],
-                          ),
+                              ),
+                            ),
+                            if (online != null)
+                              Switch(
+                                value: on,
+                                activeThumbColor: Colors.white,
+                                activeTrackColor: successInk,
+                                inactiveThumbColor: tayarakField,
+                                inactiveTrackColor: tayarakSurface,
+                                trackOutlineColor:
+                                    WidgetStateProperty.resolveWith(
+                                      (states) =>
+                                          states.contains(WidgetState.selected)
+                                          ? successInk
+                                          : tayarakField,
+                                    ),
+                                onChanged: onChanged,
+                              ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
           ],
         ),

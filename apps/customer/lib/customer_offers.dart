@@ -434,6 +434,16 @@ class DiscountCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final headline = discountHeadline(discount),
         where = discountWhere(discount);
+    // Beside large words the code would leave them no room, so it goes under them.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 14;
+    final code = Text(
+      keepArabic(discount.code),
+      textDirection: TextDirection.ltr,
+      style: const TextStyle(
+        color: tayarakDeepRed,
+        fontWeight: FontWeight.w800,
+      ),
+    );
     return Semantics(
       button: true,
       label: tr('{headline}، {where}', {'headline': headline, 'where': where}),
@@ -487,18 +497,11 @@ class DiscountCard extends StatelessWidget {
                             fontSize: 13,
                           ),
                         ),
+                        if (large) code,
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    keepArabic(discount.code),
-                    textDirection: TextDirection.ltr,
-                    style: const TextStyle(
-                      color: tayarakDeepRed,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+                  if (!large) ...[const SizedBox(width: 8), code],
                 ],
               ),
             ),

@@ -486,7 +486,10 @@ class EarningRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Flexible(
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.45,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [

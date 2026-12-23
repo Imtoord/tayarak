@@ -87,7 +87,6 @@ const riderEnglish = <String, String>{
   'مش متصل': "Offline",
   'الإدارة موقفة حسابك عن استقبال العروض. كلّمهم.': "The admin team has stopped your account from receiving offers. Contact them.",
   'تحديث الرحلة والعروض': "Refresh trip and offers",
-  'طلب من {count} محلات': "Order from {count} shops",
   'عرض طلب جديد': "New order offer",
   'متبقي {seconds} ثانية': "{seconds} seconds left",
   'مستني ردك': "Waiting for your answer",
@@ -100,7 +99,8 @@ const riderEnglish = <String, String>{
   'كاش تدفعه للمحلات': "Cash you pay the shops",
   'مفيش': "None",
   'هتستلم من:': "You'll pick up from:",
-  'و{count} محلات تانية': "and {count} more shops",
+  'ولسه {shops}': 'and {shops} more',
+  'طلب من {shops}': 'Order from {shops}',
   'عنوان العميل بيظهر بعد القبول.':
       "The customer's address shows after you accept.",
   'قبول العرض': "Accept offer",
@@ -230,7 +230,7 @@ const riderEnglish = <String, String>{
   'تسيب الطلب؟': "Give the request back?",
   'إيه الحاجة الممنوعة؟': "What is forbidden?",
   'اللي العميل طالبه': "What the customer asked for",
-  'علّم لو مش موجود': "Tick if it isn't available",
+  'مش موجود': "Not available",
   'ملاحظة العميل: {note}': "Customer's note: {note}",
   'متصرفش أكتر من': "Don't spend more than",
   'طلبت تصرف لحد {amount}. مستنيين رد العميل.':
@@ -363,7 +363,6 @@ const riderEnglish = <String, String>{
   'جاري التحميل': "Loading",
   'مستني موافقة الإدارة': "Waiting for approval",
   'عرض جديد': "New offer",
-  '{count} عروض': "{count} offers",
   'الرحلة الشغالة': "Trip in progress",
   'أول ما يجيلك عرض هيظهر هنا، وهيوصلك إشعار.':
       "When an offer comes, it shows here and you get a notification.",
@@ -474,7 +473,6 @@ const riderEnglish = <String, String>{
   "مفيش مشاوير دلوقتي": "No rides right now",
   "هتكسب": "You'll earn",
   "وصّل طلبات واكسب كل يوم": "Deliver orders and earn every day",
-  "{count} أصناف": "{count} items",
   "{count} عرض جديد مستنيك": "{count} new offers waiting",
   "أخدت من العميل": "Took from the customer",
   "اترفضت": "Refused",

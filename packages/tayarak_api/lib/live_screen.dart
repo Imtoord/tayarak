@@ -74,6 +74,7 @@ Future<String?> _ask(BuildContext context, String title, String hint) {
         controller: field,
         autofocus: true,
         maxLength: 500,
+        buildCounter: lateCounter,
         decoration: InputDecoration(hintText: hint),
       ),
       actions: [
@@ -243,6 +244,7 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
               tr('قيمة البضاعة {amount}', {'amount': egp(s.goodsPiasters)}),
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
             ),
+            const SizedBox(height: 8),
             // Rider ↔ shop: where the order is, what is missing, how long.
             if (order.chatAvailable &&
                 !['CANCELLED', 'RETURNED'].contains(s.status))
@@ -706,7 +708,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
   String orderTitle(LiveCustomerOrder o) => switch (o.shops.length) {
     0 => tr('طلبك'),
     1 => isolate(o.shops.single.name),
-    final count => tr('طلب من {count} محلات', {'count': count}),
+    final count => tr('طلب من {shops}', {'shops': shopsText(count)}),
   };
 
   Tone statusTone(String status) => switch (status) {
@@ -962,9 +964,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
       if (awaitingReceipt(o))
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          child: ButtonRow(
             children: [
               FilledButton(
                 onPressed: busy
@@ -1035,7 +1035,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
       Padding(
         padding: const EdgeInsets.only(top: 4),
         child: Text(
-          '${change.kind == 'REPLACE' ? tr('{old} ← {new}', {'old': isolate(change.oldName), 'new': isolate(change.newName ?? '')}) : tr('{name}: ناقص {qty}', {'name': isolate(change.oldName), 'qty': change.missingQty})} • ${substitutionStatusLabels[change.status]}',
+          '${change.kind == 'REPLACE' ? tr('{new} بدل {old}', {'old': isolate(change.oldName), 'new': isolate(change.newName ?? '')}) : tr('{name}: ناقص {qty}', {'name': isolate(change.oldName), 'qty': change.missingQty})} • ${substitutionStatusLabels[change.status]}',
           style: const TextStyle(color: tayarakMuted, fontSize: 13),
         ),
       ),
@@ -1062,14 +1062,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
         !['CANCELLED', 'CANCELLATION_REQUESTED'].contains(o.status))
       KvRow(tr('التوصيل'), egp(o.feePiasters)),
     const DashedLine(space: 6),
-    Text(
-      amountLine(o),
-      style: const TextStyle(
-        fontSize: 16,
-        height: 1.5,
-        fontWeight: FontWeight.w800,
-      ),
-    ),
+    TotalLine(amountLine(o), amount: egp(o.toPayPiasters)),
   ];
 
   /// What the customer can still do with the order, as plain rows.
@@ -1573,13 +1566,6 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     ],
   );
 
-  static const _vehicleIcons = {
-    'MOTORCYCLE': Icons.two_wheeler,
-    'TUKTUK': Icons.electric_rickshaw_outlined,
-    'CAR': Icons.directions_car_outlined,
-    'BICYCLE': Icons.pedal_bike,
-  };
-
   /// «نوصّل بإيه؟» as pills side by side.
   Widget vehiclePicker() => offered.isEmpty
       ? Notice(
@@ -1596,7 +1582,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
                 for (final v in offered.entries)
                   ChoicePill(
                     label: v.value,
-                    icon: _vehicleIcons[v.key],
+                    icon: vehicleIcons[v.key],
                     selected: vehicle == v.key,
                     onTap: busy
                         ? null
@@ -1938,13 +1924,9 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
         ),
       KvRow(tr('التوصيل'), egp(quote!.feePiasters)),
       const DashedLine(space: 6),
-      Text(
+      TotalLine(
         tr('هتدفع عند الاستلام {amount}', {'amount': egp(toPay)}),
-        style: const TextStyle(
-          fontSize: 16,
-          height: 1.5,
-          fontWeight: FontWeight.w800,
-        ),
+        amount: egp(toPay),
       ),
     ],
   );
@@ -2087,15 +2069,11 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
               ),
             ),
             const Band(),
-            Text(
+            TotalLine(
               tr('الإجمالي {amount}', {
                 'amount': egp(widget.cart.totalPiasters),
               }),
-              style: const TextStyle(
-                fontSize: 16,
-                height: 1.5,
-                fontWeight: FontWeight.w800,
-              ),
+              amount: egp(widget.cart.totalPiasters),
             ),
             const SizedBox(height: 14),
             SubstitutionPreferencePicker(
@@ -2537,6 +2515,7 @@ class _ReasonSheetState extends State<_ReasonSheet> {
             controller: field,
             autofocus: true,
             maxLength: 500,
+            buildCounter: lateCounter,
             minLines: 2,
             maxLines: 4,
             onChanged: (_) {

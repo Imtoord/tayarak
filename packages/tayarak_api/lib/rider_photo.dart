@@ -32,7 +32,12 @@ class _OwnRiderPhotoState extends State<OwnRiderPhoto> {
         ),
         child: SizedBox.square(
           dimension: 44,
-          child: Icon(widget.fallback, color: tayarakRed),
+          // Half the disc, whatever its size: 44 in a list, 122 on «حسابي».
+          child: FractionallySizedBox(
+            widthFactor: 0.54,
+            heightFactor: 0.54,
+            child: FittedBox(child: Icon(widget.fallback, color: tayarakRed)),
+          ),
         ),
       );
       final bytes = shot.data;

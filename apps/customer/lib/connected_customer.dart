@@ -992,9 +992,13 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                     )
                   else
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
-                      child: Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        16,
+                        0,
+                        8,
+                        4,
+                      ),
+                      child: Row(
                         children: [
                           const Icon(
                             Icons.location_on,
@@ -1002,22 +1006,28 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                             size: 20,
                           ),
                           const SizedBox(width: 6),
-                          Text(
-                            tr('التوصيل لـ {area}', {
-                              'area':
-                                  regions
-                                      .where((r) => r.id == regionId)
-                                      .firstOrNull
-                                      ?.name ??
-                                  '',
-                            }),
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          Expanded(
+                            child: Text(
+                              tr('التوصيل لـ {area}', {
+                                'area':
+                                    regions
+                                        .where((r) => r.id == regionId)
+                                        .firstOrNull
+                                        ?.name ??
+                                    '',
+                              }),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
-                          TextButton(
-                            onPressed: busy
-                                ? null
-                                : () => setState(() => changingRegion = true),
-                            child: Text(tr('غيّر المنطقة')),
+                          Flexible(
+                            child: TextButton(
+                              onPressed: busy
+                                  ? null
+                                  : () => setState(() => changingRegion = true),
+                              child: Text(tr('غيّر المنطقة')),
+                            ),
                           ),
                         ],
                       ),
@@ -1033,13 +1043,11 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
                         child: Text(
-                          restaurants
-                              ? tr('{n} مطعم بيوصّل لحد عندك', {
-                                  'n': list.length,
-                                })
-                              : tr('{n} محل بيوصّل لحد عندك', {
-                                  'n': list.length,
-                                }),
+                          tr('{shops} بتوصيل لحد عندك', {
+                            'shops': restaurants
+                                ? restaurantsText(list.length)
+                                : shopsText(list.length),
+                          }),
                           style: const TextStyle(
                             color: tayarakMuted,
                             fontSize: 13,
@@ -1364,17 +1372,12 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                               PositionedDirectional(
                                 top: 8,
                                 start: 8,
-                                child: Material(
-                                  color: Colors.white,
-                                  shape: const CircleBorder(),
-                                  elevation: 2,
-                                  shadowColor: const Color(0x33000000),
-                                  child: FavoriteHeart(
-                                    set: favorites,
-                                    product: true,
-                                    id: product.id,
-                                    name: product.name,
-                                  ),
+                                child: FavoriteHeart(
+                                  set: favorites,
+                                  product: true,
+                                  id: product.id,
+                                  name: product.name,
+                                  onPicture: true,
                                 ),
                               ),
                               PositionedDirectional(
@@ -1956,6 +1959,23 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                               ),
                             ),
                           ),
+                          if (Cuisine.line(branch.cuisines) case final line
+                              when line.isNotEmpty)
+                            Text(
+                              line,
+                              style: const TextStyle(
+                                color: tayarakMuted,
+                                fontSize: 13.5,
+                              ),
+                            )
+                          else if (branch.label != branch.vendorName)
+                            Text(
+                              branch.label,
+                              style: const TextStyle(
+                                color: tayarakMuted,
+                                fontSize: 13.5,
+                              ),
+                            ),
                           Wrap(
                             spacing: 6,
                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -1990,23 +2010,6 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                                 ),
                             ],
                           ),
-                          if (Cuisine.line(branch.cuisines) case final line
-                              when line.isNotEmpty)
-                            Text(
-                              line,
-                              style: const TextStyle(
-                                color: tayarakMuted,
-                                fontSize: 13.5,
-                              ),
-                            )
-                          else if (branch.label != branch.vendorName)
-                            Text(
-                              branch.label,
-                              style: const TextStyle(
-                                color: tayarakMuted,
-                                fontSize: 13.5,
-                              ),
-                            ),
                         ],
                       ),
                     ),
@@ -2060,17 +2063,12 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                   ),
                 ),
               ),
-              Material(
-                color: Colors.white,
-                shape: const CircleBorder(),
-                elevation: 2,
-                shadowColor: const Color(0x33000000),
-                child: FavoriteHeart(
-                  set: favorites,
-                  product: false,
-                  id: branch.id,
-                  name: branch.vendorName,
-                ),
+              FavoriteHeart(
+                set: favorites,
+                product: false,
+                id: branch.id,
+                name: branch.vendorName,
+                onPicture: true,
               ),
             ],
           ),
@@ -2714,10 +2712,12 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
     child: Text(
       groups.length == 1
-          ? tr('{count} منتجات من محل واحد', {'count': store.count})
-          : tr('{count} منتجات من {shops} محلات، في طلب واحد ومندوب واحد', {
-              'count': store.count,
-              'shops': groups.length,
+          ? tr('{products} من محل واحد', {
+              'products': productsText(store.count),
+            })
+          : tr('{products} من {shops}، في طلب واحد ومندوب واحد', {
+              'products': productsText(store.count),
+              'shops': shopsText(groups.length),
             }),
       style: const TextStyle(color: tayarakMuted, fontSize: 13),
     ),
@@ -3254,11 +3254,13 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                       reason = value;
                     },
                     maxLength: 500,
+                    buildCounter: lateCounter,
                     decoration: InputDecoration(labelText: tr('سبب الإلغاء')),
                     validator: (value) => (value?.trim().isNotEmpty ?? false)
                         ? null
                         : tr('اكتب السبب'),
                   ),
+                  const SizedBox(height: 4),
                   Notice(
                     order.sandbox
                         ? tr(
@@ -3368,60 +3370,66 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   );
 
   /// The order on its way: its shops, what is paid, its progress and «تابع الطلب».
-  Widget movingCard(LiveCustomerOrder order) => frame(
-    edge: tayarakRed,
-    onTap: () => openTracking(order.id),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            badge(Icons.delivery_dining),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    orderShops(order).isEmpty ? tr('طلبك') : orderShops(order),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      height: 1.4,
-                      fontWeight: FontWeight.w800,
+  Widget movingCard(LiveCustomerOrder order) {
+    // Beside large words the state would leave the shop's name no room, so it goes under it.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 14;
+    final state = StatusChip(
+      liveStatusLabel(order.status, order.shops.length),
+      tone: Tone.info,
+    );
+    return frame(
+      edge: tayarakRed,
+      onTap: () => openTracking(order.id),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              badge(Icons.delivery_dining),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      orderShops(order).isEmpty
+                          ? tr('طلبك')
+                          : orderShops(order),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        height: 1.4,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
-                  ),
-                  Text(
-                    tr('{amount} كاش', {'amount': egp(order.toPayPiasters)}),
-                    style: const TextStyle(color: tayarakMuted, fontSize: 13),
-                  ),
-                ],
+                    OneLine(
+                      tr('{amount} كاش', {'amount': egp(order.toPayPiasters)}),
+                      style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                    ),
+                    if (large) state,
+                  ],
+                ),
               ),
-            ),
-            Flexible(
-              child: StatusChip(
-                liveStatusLabel(order.status, order.shops.length),
-                tone: Tone.info,
-              ),
+              if (!large) Flexible(child: state),
+            ],
+          ),
+          if (stepsReached(order) case final done?) ...[
+            const SizedBox(height: 14),
+            StepBars(
+              steps: order.isPickup ? pickupSteps : deliverySteps,
+              done: done,
+              labels: false,
             ),
           ],
-        ),
-        if (stepsReached(order) case final done?) ...[
           const SizedBox(height: 14),
-          StepBars(
-            steps: order.isPickup ? pickupSteps : deliverySteps,
-            done: done,
-            labels: false,
+          FilledButton(
+            key: const Key('orders-follow'),
+            onPressed: () => openTracking(order.id),
+            child: Text(tr('تابع الطلب')),
           ),
         ],
-        const SizedBox(height: 14),
-        FilledButton(
-          key: const Key('orders-follow'),
-          onPressed: () => openTracking(order.id),
-          child: Text(tr('تابع الطلب')),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   Future<void> openTracking(String id) async {
     await openOrderTracking(context, widget.api, id);
@@ -3594,11 +3602,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      order.vendors == 1
-                          ? tr('طلب من محل واحد')
-                          : tr('طلب من {count} محلات', {
-                              'count': order.vendors,
-                            }),
+                      tr('طلب من {shops}', {'shops': shopsText(order.vendors)}),
                       style: const TextStyle(
                         fontSize: 15.5,
                         height: 1.5,
@@ -4179,7 +4183,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                     amountRow(
                       tr('التوصيل'),
                       integer(value['deliveryFeePiasters']),
-                      strong: true,
                     ),
                   const SizedBox(height: 8),
                   Center(

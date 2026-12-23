@@ -9,6 +9,8 @@ import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'total_line.dart';
+
 http.Response json(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
   status,
@@ -150,10 +152,7 @@ void main() {
         app(LiveCheckoutScreen(api: api, cart: cart, promotionCodes: true)),
       );
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining(RegExp('هتدفع عند الاستلام.*61.00')),
-        findsOneWidget,
-      );
+      expect(totalLine('هتدفع عند الاستلام', '61.00'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField).last, 'PLATFORM10');
       await tester.tap(find.widgetWithText(FilledButton, 'تطبيق'));
@@ -164,19 +163,13 @@ void main() {
         find.text('الكود ده مش شغال على الطلبات بالدفع عند الاستلام.'),
         findsOneWidget,
       );
-      expect(
-        find.textContaining(RegExp('هتدفع عند الاستلام.*61.00')),
-        findsOneWidget,
-      );
+      expect(totalLine('هتدفع عند الاستلام', '61.00'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField).last, 'SHOP5');
       await tester.tap(find.widgetWithText(FilledButton, 'تطبيق'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('live-promotion-discount')), findsOne);
-      expect(
-        find.textContaining(RegExp('هتدفع عند الاستلام.*56.00')),
-        findsOneWidget,
-      );
+      expect(totalLine('هتدفع عند الاستلام', '56.00'), findsOneWidget);
 
       await tester.ensureVisible(
         find.widgetWithText(FilledButton, 'أكّد الطلب'),

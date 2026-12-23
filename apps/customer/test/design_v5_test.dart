@@ -154,7 +154,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('المطاعم'), findsOneWidget);
-    expect(find.text('2 مطعم بيوصّل لحد عندك'), findsOneWidget);
+    expect(find.text('مطعمين بتوصيل لحد عندك'), findsOneWidget);
     expect(asked.last.queryParameters.containsKey('cuisine'), isFalse);
 
     await tester.tap(find.byKey(const ValueKey('cuisine-GRILL')));
@@ -163,7 +163,7 @@ void main() {
     expect(asked.last.queryParameters['regionId'], 'r1');
     expect(find.text('مشويات الحاتي'), findsOneWidget);
     expect(find.text('كشري أبو علي'), findsNothing);
-    expect(find.text('1 مطعم بيوصّل لحد عندك'), findsOneWidget);
+    expect(find.text('مطعم واحد بتوصيل لحد عندك'), findsOneWidget);
   });
 
   testWidgets('the home\'s food type opens the list already filtered', (
@@ -323,7 +323,7 @@ void main() {
       expect(find.textContaining('هيوصل'), findsNothing, reason: 'no estimate');
       expect(find.text('هتدفع كاش للمندوب'), findsOneWidget);
       expect(find.textContaining('151.00'), findsOneWidget);
-      expect(find.textContaining('2 أصناف'), findsOneWidget);
+      expect(find.textContaining('منتجين'), findsOneWidget);
       expect(find.byTooltip('كلّم المندوب'), findsOneWidget);
       expect(find.text('محتاج مساعدة في الطلب؟'), findsOneWidget);
       // No phone number from the service: no call button.

@@ -554,6 +554,7 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
     TextField(
       controller: storeName,
       maxLength: 120,
+      buildCounter: lateCounter,
       onChanged: (_) => changed(),
       decoration: InputDecoration(
         labelText: tr('اسم المحل (اختياري)'),
@@ -561,6 +562,7 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
         prefixIcon: const Icon(Icons.storefront_outlined),
       ),
     ),
+    const SizedBox(height: 8),
     if (pinStore) ...[
       if (store == null)
         OutlinedButton.icon(
@@ -589,6 +591,7 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
     TextField(
       controller: notes,
       maxLength: 500,
+      buildCounter: lateCounter,
       minLines: 2,
       maxLines: 4,
       onChanged: (_) => changed(),
@@ -695,6 +698,7 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
             FilteringTextInputFormatter.digitsOnly,
           ],
           maxLength: 7,
+          buildCounter: lateCounter,
           onChanged: (_) => changed(),
           decoration: InputDecoration(
             labelText: tr('المبلغ بالجنيه'),
@@ -706,35 +710,6 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
         ),
       ),
   ];
-
-  Widget row(String label, String value, {bool strong = false}) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontWeight: strong ? FontWeight.w900 : FontWeight.w500,
-              fontSize: strong ? 16.5 : 15,
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: TextStyle(
-              fontWeight: strong ? FontWeight.w900 : FontWeight.w700,
-              fontSize: strong ? 16.5 : 15,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
 
   List<Widget> stepThree() {
     final q = quote!;
@@ -772,13 +747,13 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              row(tr('التوصيل (سعر ثابت)'), egp(q.feePiasters)),
-              row(
+              KvRow(tr('التوصيل (سعر ثابت)'), egp(q.feePiasters)),
+              KvRow(
                 tr('المشتريات'),
                 tr('حسب الفاتورة، لحد {max}', {'max': egp(q.maxGoodsPiasters)}),
               ),
               const Divider(height: 18),
-              row(tr('أقصى إجمالي'), egp(q.maxToPayPiasters), strong: true),
+              KvRow(tr('أقصى إجمالي'), egp(q.maxToPayPiasters), total: true),
             ],
           ),
         ),
@@ -1055,6 +1030,7 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
           controller: field,
           autofocus: true,
           maxLength: 500,
+          buildCounter: lateCounter,
           decoration: InputDecoration(hintText: hint),
         ),
         actions: [
@@ -1309,15 +1285,16 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
                               }),
                             ),
                           const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
+                          ButtonRow(
                             children: [
                               FilledButton(
                                 onPressed: busy ? null : () => budget(true),
                                 child: Text(tr('موافق')),
                               ),
                               OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: tayarakSurface,
+                                ),
                                 onPressed: busy ? null : () => budget(false),
                                 child: Text(tr('لأ، خليه في الحد')),
                               ),

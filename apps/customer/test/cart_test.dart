@@ -227,7 +227,7 @@ void main() {
     await tester.pumpWidget(app(CustomerCart(api: api)));
     await tester.pumpAndSettle();
     expect(find.text('رز'), findsOneWidget);
-    expect(find.textContaining('منتجات من محل واحد'), findsOneWidget);
+    expect(find.text('منتج واحد من محل واحد'), findsOneWidget);
     await tester.tap(find.byTooltip('حذف رز'));
     await tester.pumpAndSettle();
     expect(service.qty, isEmpty);

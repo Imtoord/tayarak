@@ -944,9 +944,9 @@ class _CuisineRow extends StatelessWidget {
                     children: [
                       CuisinePicture(cuisine: cuisine, size: 64, circle: true),
                       const SizedBox(height: 5),
-                      Text(
+                      OneLine(
                         cuisine.name,
-                        textAlign: TextAlign.center,
+                        alignment: Alignment.center,
                         style: const TextStyle(
                           fontSize: 12.5,
                           height: 1.3,

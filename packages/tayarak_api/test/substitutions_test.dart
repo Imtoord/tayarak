@@ -9,6 +9,8 @@ import 'package:tayarak_api/substitutions_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'total_line.dart';
+
 http.Response json(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
   status,
@@ -296,7 +298,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('المحل بيقترح بديل'), findsOneWidget);
       expect(
-        find.textContaining('الإجمالي الجديد عند الاستلام ${egp(4500)}'),
+        totalLine('الإجمالي الجديد عند الاستلام', egp(4500)),
         findsOneWidget,
       );
       await tester.tap(find.text('موافق على البديل'));
@@ -305,10 +307,7 @@ void main() {
       expect(decisions.single, contains('"approve":true'));
       expect(decisions.single, contains('"expectedVersion":0'));
       expect(find.text('المحل بيقترح بديل'), findsNothing);
-      expect(
-        find.textContaining('هتدفع عند الاستلام ${egp(4500)}'),
-        findsOneWidget,
-      );
+      expect(totalLine('هتدفع عند الاستلام', egp(4500)), findsOneWidget);
       expect(find.textContaining('اتطبق'), findsOneWidget);
     },
   );

@@ -188,9 +188,7 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
   /// «Yes it came» in red and «no it did not» beside it, for money a shop or Tayarak recorded as handed back.
   Widget _answerButtons(String entryId, int piasters) => Padding(
     padding: const EdgeInsets.only(top: 10),
-    child: Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    child: ButtonRow(
       children: [
         FilledButton(
           onPressed: busy ? null : () => answer(entryId, true),
@@ -496,12 +494,14 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
           TextField(
             controller: note,
             maxLength: 1000,
+            buildCounter: lateCounter,
             maxLines: 3,
             decoration: InputDecoration(
               labelText: tr('تفاصيل (اختياري)'),
               alignLabelWithHint: true,
             ),
           ),
+          const SizedBox(height: 10),
           if (photosFor == null) ...[
             if (photos.isNotEmpty)
               Padding(
