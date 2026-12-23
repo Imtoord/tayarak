@@ -69,10 +69,18 @@ class _CustomerSearchState extends State<CustomerSearch> {
     }
   }
 
-  Future<void> prepare() => work((newest) async {
-    final cart = await widget.api.cart();
-    if (newest()) setState(() => region = cart.regionId);
-  });
+  /// Reads the area, then searches for what was typed before it was known.
+  Future<void> prepare() async {
+    var ready = false;
+    await work((newest) async {
+      final cart = await widget.api.cart();
+      if (!newest()) return;
+      setState(() => region = cart.regionId);
+      ready = true;
+    });
+    if (ready && mounted) await search();
+  }
+
   void typed(String _) {
     wait?.cancel();
     wait = Timer(const Duration(milliseconds: 350), search);
@@ -132,10 +140,7 @@ class _CustomerSearchState extends State<CustomerSearch> {
         ),
       ),
     );
-    if (mounted) {
-      await prepare();
-      await search();
-    }
+    if (mounted) await prepare();
   }
 
   Widget title(String value) =>
@@ -154,7 +159,10 @@ class _CustomerSearchState extends State<CustomerSearch> {
           ? sessionLost(context)
           : ListView(
               padding: EdgeInsets.only(
-                bottom: 24 + MediaQuery.paddingOf(context).bottom,
+                bottom:
+                    24 +
+                    FootBarScope.roomOf(context) +
+                    MediaQuery.paddingOf(context).bottom,
               ),
               children: [
                 if (region == null && !busy && error == null)

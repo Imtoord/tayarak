@@ -73,17 +73,19 @@ class _CustomerAddressesState extends State<CustomerAddresses> with ApiWork {
     appBar: AppBar(title: Text(tr('عناويني'))),
     bottomNavigationBar: !widget.api.authenticated
         ? null
-        : SafeArea(
-            minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-                foregroundColor: tayarakDeepRed,
-                side: const BorderSide(color: tayarakRed, width: 1.5),
+        : OwnsFoot(
+            child: SafeArea(
+              minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  foregroundColor: tayarakDeepRed,
+                  side: const BorderSide(color: tayarakRed, width: 1.5),
+                ),
+                onPressed: busy ? null : edit,
+                icon: const Icon(Icons.add_location_alt_outlined),
+                label: Text(tr('ضيف عنوان')),
               ),
-              onPressed: busy ? null : edit,
-              icon: const Icon(Icons.add_location_alt_outlined),
-              label: Text(tr('ضيف عنوان')),
             ),
           ),
     body: !widget.api.authenticated
@@ -168,9 +170,18 @@ class _CustomerAddressesState extends State<CustomerAddresses> with ApiWork {
 
 /// Returns the id of the saved address.
 class AddressForm extends StatefulWidget {
-  const AddressForm({super.key, required this.api, this.current});
+  const AddressForm({
+    super.key,
+    required this.api,
+    this.current,
+    this.samplePoints = TayarakApi.showDemoNotes,
+  });
   final TayarakApi api;
   final CustomerAddress? current;
+
+  /// Offers the demo's made-up points, one of them chosen from the start. A real customer always chooses the place:
+  /// the Rider drives to this point.
+  final bool samplePoints;
   @override
   State<AddressForm> createState() => _AddressFormState();
 }
@@ -187,14 +198,16 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
         orElse: () => SyntheticQuoteDestination.first,
       );
 
-  /// A real point (roadmap F4d): the phone's position once, or a pin on the map. It replaces the sample points.
+  /// A real point (roadmap F4d): the phone's position once, or a pin on the map. It replaces the sample points. A
+  /// saved address keeps its own.
   late LatLng? real =
       widget.current == null ||
-          SyntheticQuoteDestination.values.any(
-            (p) =>
-                p.latitude == widget.current!.latitude &&
-                p.longitude == widget.current!.longitude,
-          )
+          widget.samplePoints &&
+              SyntheticQuoteDestination.values.any(
+                (p) =>
+                    p.latitude == widget.current!.latitude &&
+                    p.longitude == widget.current!.longitude,
+              )
       ? null
       : LatLng(widget.current!.latitude, widget.current!.longitude);
   final map = MapController();
@@ -241,10 +254,7 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
     }
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
-      throw ApiException(
-        0,
-        tr('من غير إذن الموقع، حط الدبوس على الخريطة أو اكتب علامة مميزة.'),
-      );
+      throw ApiException(0, tr('من غير إذن الموقع، حط الدبوس على الخريطة.'));
     }
     final p = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(
@@ -268,6 +278,14 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
   Future<void> save() async {
     if (!form.currentState!.validate()) return;
     await work(() async {
+      if (real == null && !widget.samplePoints) {
+        throw ApiException(
+          0,
+          tr(
+            'قبل ما تحفظ، حدد المكان: دوس على الخريطة أو استخدم مكانك دلوقتي.',
+          ),
+        );
+      }
       final values = (plainMessage(label.text), plainMessage(details.text));
       final body = '$values$point$real';
       // The same words keep their key, so a lost answer never saves two.
@@ -328,7 +346,12 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
                       mapReady = true;
                       if (real == null && area != null) map.move(area!, 13);
                     },
-                    onTap: busy ? null : (_, p) => setState(() => real = p),
+                    onTap: busy
+                        ? null
+                        : (_, p) => setState(() {
+                            real = p;
+                            error = null;
+                          }),
                   ),
                   children: [
                     ...basemap(),
@@ -361,7 +384,12 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
                 child: Text(tr('امسح')),
               ),
             ),
-          if (real == null) ...[
+          if (real == null && !widget.samplePoints && basemapEnabled)
+            Text(
+              tr('دوس على الخريطة في المكان بالظبط.'),
+              style: TextStyle(color: tayarakMuted),
+            ),
+          if (real == null && widget.samplePoints) ...[
             Text(
               tr(
                 'لو مفيش GPS أو خريطة: نقط تجريبية للمعاينة بس، مش لطلب حقيقي.',
@@ -411,18 +439,20 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
       ),
     ),
     // The answer to «حفظ» shows right over it, where the customer is looking.
-    bottomNavigationBar: SafeArea(
-      minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          stateNotice(),
-          FilledButton(
-            onPressed: busy ? null : save,
-            child: Text(tr('حفظ العنوان')),
-          ),
-        ],
+    bottomNavigationBar: OwnsFoot(
+      child: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            stateNotice(),
+            FilledButton(
+              onPressed: busy ? null : save,
+              child: Text(tr('حفظ العنوان')),
+            ),
+          ],
+        ),
       ),
     ),
   );

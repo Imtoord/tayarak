@@ -9,6 +9,7 @@ import 'package:tayarak_customer/customer_addresses.dart';
 import 'package:tayarak_customer/customer_quote_preview.dart';
 import 'package:tayarak_customer/customer_search.dart';
 
+import 'connected_test.dart' show app, logged;
 import 'customer_quote_preview_test.dart' show apiFor, quote, reply;
 
 Json address(String id, String label) => {
@@ -79,6 +80,59 @@ void main() {
     await t.pumpWidget(const SizedBox());
     api.close();
   });
+
+  testWidgets(
+    'outside the demo an address is saved only at a point the customer chose',
+    (t) async {
+      final sent = <(String, Json)>[];
+      final api = await apiFor((r) async {
+        if (r.method == 'GET') return reply({'items': <Json>[]});
+        sent.add((r.method, jsonDecode(r.body) as Json));
+        return reply({'id': 'a1', 'version': 3}, 201);
+      }, preview: false);
+      await show(t, AddressForm(api: api, samplePoints: false));
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.textContaining('تجريبية'), findsNothing);
+      await t.enterText(find.byType(TextFormField).first, 'البيت');
+      await t.enterText(find.byType(TextFormField).last, 'شارع الجمهورية');
+      await t.tap(find.text('حفظ العنوان'));
+      await t.pumpAndSettle();
+      expect(sent, isEmpty);
+      expect(
+        find.text(
+          'قبل ما تحفظ، حدد المكان: دوس على الخريطة أو استخدم مكانك دلوقتي.',
+        ),
+        findsOneWidget,
+      );
+
+      // A saved address keeps its own point, even one the demo also uses.
+      final point = SyntheticQuoteDestination.second;
+      await t.pumpWidget(const SizedBox());
+      await show(
+        t,
+        AddressForm(
+          api: api,
+          samplePoints: false,
+          current: CustomerAddress.fromJson({
+            ...address('a1', 'البيت'),
+            'latitude': point.latitude,
+            'longitude': point.longitude,
+          }),
+        ),
+      );
+      await t.enterText(find.byType(TextFormField).last, 'شارع الجيش');
+      await t.tap(find.text('حفظ العنوان'));
+      await t.pumpAndSettle();
+      expect(sent.single.$1, 'PATCH');
+      expect(sent.single.$2['details'], 'شارع الجيش');
+      expect(
+        (sent.single.$2['latitude'], sent.single.$2['longitude']),
+        (point.latitude, point.longitude),
+      );
+      await t.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
 
   testWidgets(
     'checkout uses the chosen address and asks again after a change',
@@ -193,6 +247,35 @@ void main() {
     expect(find.text('مالقيناش حاجة بالاسم ده'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     api.close();
+  });
+
+  testWidgets('words typed before the area is known are searched once it is', (
+    t,
+  ) async {
+    final area = Completer<http.Response>(), asked = <String>[];
+    final api = await logged((r) async {
+      if (r.url.path.endsWith('/cart')) return area.future;
+      if (r.url.path.endsWith('catalog/search')) {
+        asked.add(
+          '${r.url.queryParameters['regionId']}:${r.url.queryParameters['q']}',
+        );
+        return reply({'shops': <Json>[], 'products': <Json>[]});
+      }
+      return reply({'suggestions': <String>[]});
+    });
+    addTearDown(api.close);
+    await t.pumpWidget(app(CustomerSearch(api: api)));
+    await t.pump();
+    await t.enterText(find.byType(TextField), 'عيش');
+    await t.pump(const Duration(milliseconds: 400));
+    expect(asked, isEmpty);
+    area.complete(
+      reply({'id': 'c1', 'regionId': 'r1', 'version': 0, 'items': <Json>[]}),
+    );
+    await t.pumpAndSettle();
+    expect(asked, ['r1:عيش']);
+    expect(find.text('مالقيناش حاجة بالاسم ده'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets(

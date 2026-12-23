@@ -795,7 +795,7 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
         !loading && service != null && service!.usable && regionId != null;
     return Scaffold(
       appBar: AppBar(title: Text(tr('اطلب أي حاجة'))),
-      bottomNavigationBar: ready ? bottomBar() : null,
+      bottomNavigationBar: ready ? OwnsFoot(child: bottomBar()) : null,
       body: !widget.api.authenticated
           ? sessionLost(context)
           : PageBody(
@@ -840,6 +840,7 @@ class _StorePinScreenState extends State<StorePinScreen> {
     ),
     body: Column(
       children: [
+        const OwnsFoot(),
         Padding(
           padding: const EdgeInsets.all(16),
           child: Text(tr('دوس على الخريطة مكان المحل بالظبط.')),

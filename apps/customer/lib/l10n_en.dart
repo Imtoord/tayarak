@@ -78,6 +78,8 @@ const customerEnglish = <String, String>{
   'لسه مفيش مناطق خدمة متاحة للحساب.':
       "No service areas are available for this account yet.",
   'إعادة المحاولة': "Try again",
+  'المحل ده مش بيوصّل لمنطقتك دلوقتي.':
+      "This shop doesn't deliver to your area right now.",
   'اختار منطقتك الأول': "Choose your area first",
   'هنعرضلك المحلات اللي بتوصل لحد عندك.':
       "We'll show you the shops that deliver to you.",
@@ -187,7 +189,9 @@ const customerEnglish = <String, String>{
   'تعديل {address}': "Edit {address}",
   'مسح {address}': "Delete {address}",
   'شغّل الـ GPS من إعدادات الموبايل.': "Turn on GPS in your phone settings.",
-  'من غير إذن الموقع، حط الدبوس على الخريطة أو اكتب علامة مميزة.': "Without location permission, place the pin on the map or write a landmark.",
+  'من غير إذن الموقع، حط الدبوس على الخريطة.':
+      "Without location permission, place the pin on the map.",
+  'قبل ما تحفظ، حدد المكان: دوس على الخريطة أو استخدم مكانك دلوقتي.': "Before you save, choose the place: tap the map or use your current location.",
   'الموقع ده مش حقيقي.': "This location is not real.",
   'الخانة دي مطلوبة': "This field is required",
   'عنوان جديد': "New address",
@@ -337,11 +341,11 @@ const customerEnglish = <String, String>{
   'سجّل دخولك علشان تكتب لطيارك وتتابع الرد.':
       "Sign in to write to Tayarak and follow the reply.",
   'عايز ألغي طلبي': "I want to cancel my order",
-  'افتح «طلباتي» واختار «طلب إلغاء الطلب بالكامل». الإلغاء بيشمل كل المحلات، والإدارة بتراجع اللي اتجهز أو اتسلم للمندوب.': "Open “My orders” and choose “Request to cancel the whole order”. Cancellation covers all shops, and admin reviews what was already prepared or handed to the Rider.",
+  'افتح «طلباتي» ودوس «تابع الطلب»، وبعدين «التفاصيل»، واختار «إلغاء الطلب». الإلغاء بيشمل كل المحلات. لو المندوب استلم حاجة من المحل، خدمة العملاء بتراجع طلبك.': "Open “My orders” and tap “Follow the order”, then “Details”, and choose “Cancel order”. Cancelling covers every shop. If the Rider already collected something from the shop, customer service reviews your request.",
   'المنتج وصل تالف أو ناقص': "The product arrived damaged or incomplete",
-  'افتح تفاصيل الطلب بعد التسليم واختار «بلّغ عن مشكلة». هتختار المحل والمنتج، والفرع هيرد عليك. لو رفض تقدر تعترض للإدارة.': "Open the order details after delivery and choose “Report a problem”. You'll pick the shop and the product, and the branch will reply. If it refuses, you can appeal to admin.",
+  'افتح «طلباتي» ودوس «تفاصيل الطلب» عند الطلب اللي وصل، واختار «رجّع منتجات». خدمة العملاء هتراجع وتقولك إزاي البضاعة وفلوسك يرجعوا. لو مش لاقيها، كلّم طيارك من هنا.': "Open “My orders”, tap “Order details” on the order that arrived, and choose “Return products”. Customer service reviews it and tells you how the goods and your money go back. If you cannot find it, contact Tayarak from here.",
   'إزاي أكلم المحل أو المندوب؟': "How do I contact the shop or the Rider?",
-  'من تفاصيل الطلب. محادثة المندوب بتفتح بعد ما يقبل الطلب.': "From the order details. The Rider chat opens after the Rider accepts the order.",
+  'افتح «طلباتي» ودوس «تابع الطلب». لو المحادثة مفتوحة في منطقتك، هتلاقي «كلّم المحل»، و«كلّم المندوب» بعد ما ياخد الطلب.': "Open “My orders” and tap “Follow the order”. If chat is open in your area, you will find “Message the shop”, and “Message the Rider” once a Rider takes the order.",
   'سعر التوصيل بيتحسب إزاي؟': "How is the delivery fee calculated?",
   'السعر بيطلع من عنوانك والمحلات ووسيلة التوصيل، وبيظهر لك قبل أي تأكيد.': "The fee comes from your address, the shops and the delivery vehicle, and you see it before you confirm anything.",
   'الأقسام': "Sections",

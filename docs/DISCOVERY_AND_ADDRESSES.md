@@ -23,7 +23,7 @@ There is no text index. The search reads the products of one region only. Measur
 
 - Only the customer reads their list. No staff route shows it.
 - An order keeps its own copy of the address text, so editing or removing an address never changes an order. The Rider sees that text after accepting.
-- The point is one of two demo points until a map provider is approved. No app reads GPS.
+- The customer chooses the point: a pin on the map, or one GPS fix when they ask for it ([production/MAPS.md](production/MAPS.md)). Only the demo offers two made-up points; elsewhere nothing is saved without a chosen one.
 - If saved addresses cannot be read, checkout still works with the demo points.
 
 ## Home rows

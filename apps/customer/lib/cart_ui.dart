@@ -9,7 +9,6 @@ import 'package:tayarak_api/ui.dart';
 
 import 'cart_store.dart';
 import 'customer_design.dart';
-import 'floating_cart.dart';
 
 /// Short, calm motion; none at all when the phone asks for less motion.
 Duration motion(BuildContext context, int ms) =>
@@ -47,6 +46,57 @@ class PlusButton extends StatelessWidget {
       side: floating ? null : const BorderSide(color: tayarakLine),
     ),
     icon: const Icon(Icons.add, size: 24),
+  );
+}
+
+/// «+» for a product whose size or add-ons are chosen on its page first, with how many the cart has of it.
+class ChooseButton extends StatelessWidget {
+  const ChooseButton({
+    super.key,
+    required this.qty,
+    required this.name,
+    required this.onPressed,
+  });
+  final int qty;
+  final String name;
+  final VoidCallback? onPressed;
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      PlusButton(
+        tooltip: qty > 0
+            ? tr('في السلة {count} • ضيف تاني', {'count': qty})
+            : tr('اختار وضيف {name}', {'name': name}),
+        onPressed: onPressed,
+      ),
+      if (qty > 0)
+        PositionedDirectional(
+          top: 2,
+          end: 2,
+          child: IgnorePointer(
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 18),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              decoration: BoxDecoration(
+                color: tayarakRed,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Text(
+                '$qty',
+                textAlign: TextAlign.center,
+                textScaler: TextScaler.noScaling,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11.5,
+                  height: 1.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
   );
 }
 
@@ -187,7 +237,7 @@ class QtyStepper extends StatelessWidget {
 
 /// The red bar at the bottom of a shop's page: how many, «شوف السلة» and the total, one tap to open the cart. While
 /// it is on a page, the app's own floating bar stays away from that page.
-class CartBar extends StatefulWidget {
+class CartBar extends StatelessWidget {
   const CartBar({
     super.key,
     required this.api,
@@ -199,36 +249,12 @@ class CartBar extends StatefulWidget {
 
   /// Where a product added on this page flies to (a key of the page's own).
   final GlobalKey? countKey;
-  @override
-  State<CartBar> createState() => _CartBarState();
-}
-
-class _CartBarState extends State<CartBar> {
-  FloatingCartController? floating;
-  Route<dynamic>? route;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final next = FloatingCartScope.maybeOf(context);
-    final page = ModalRoute.of(context);
-    if (next != floating || page != route) {
-      if (route != null) floating?.release(route!);
-      floating = next;
-      route = page;
-      if (page != null) next?.own(page);
-    }
-  }
+  Widget build(BuildContext context) => OwnsFoot(child: _bar());
 
-  @override
-  void dispose() {
-    if (route != null) floating?.release(route!);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final store = CartStore.of(widget.api);
+  Widget _bar() {
+    final store = CartStore.of(api);
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
@@ -251,8 +277,8 @@ class _CartBarState extends State<CartBar> {
                   child: RedCartBar(
                     count: count,
                     totalPiasters: store.total,
-                    onTap: widget.onOpen,
-                    countKey: widget.countKey,
+                    onTap: onOpen,
+                    countKey: countKey,
                   ),
                 ),
         );

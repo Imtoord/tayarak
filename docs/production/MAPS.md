@@ -3,7 +3,7 @@
 | What | Status | Where |
 |---|---|---|
 | Rider position while online (F4c) | Android, after a prominent disclosure, with a foreground-service notification. At most every 30 s and after 25 m. Mocked positions are dropped. Stops when going offline, signing out or closing the app. No background permission | `apps/rider/lib/device_position.dart` |
-| Customer address point (F4d) | One GPS fix only when the customer taps «استخدم مكاني دلوقتي», or a pin on the map when a basemap is configured. Landmark text as before. The sample points remain only for the demo | `apps/customer/lib/customer_addresses.dart` |
+| Customer address point (F4d) | One GPS fix only when the customer taps «استخدم مكاني دلوقتي», or a pin on the map when a basemap is configured. A new address is not saved until the customer has chosen its point; an edited one keeps its own. The sample points remain only for the demo (`showDemoNotes`) | `apps/customer/lib/customer_addresses.dart` |
 | Basemap (F4e, MAP-01) | Off unless a provider is configured: Protomaps through the API, or the owner's raster tile server. With one, the Rider trip map, the customer address map and the portal route map show streets with the OpenStreetMap credit | `packages/tayarak_api/lib/basemap.dart` (both apps), `apps/admin/src/app/basemap.mjs`, `apps/api/src/maps/map-tiles.ts` |
 | "Open in maps" (F4f) | Off unless the Rider build has `--dart-define=ALLOW_OPEN_IN_MAPS=true` (owner privacy decision). It sends only the stop's coordinates to the phone's maps app, and only on tap | `connected_rider.dart` |
 

@@ -625,6 +625,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
       body: Column(
         children: [
+          // The message box is at the foot: the app's own bar stays off, however the page was opened.
+          const OwnsFoot(),
           if (busy) const LinearProgressIndicator(minHeight: 2),
           Expanded(
             child: ListView(

@@ -233,7 +233,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           onRefresh: load,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.zero,
+            padding: EdgeInsets.only(bottom: FootBarScope.roomOf(context)),
             children: [
               if (map) _map(value),
               // The white sheet rides up over the map's lower edge.

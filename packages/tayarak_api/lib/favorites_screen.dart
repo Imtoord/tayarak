@@ -362,12 +362,20 @@ class ReorderScreen extends StatefulWidget {
     required this.api,
     required this.orderId,
     this.picture,
+    this.onAdded,
+    this.onCart,
   });
   final TayarakApi api;
   final String orderId;
 
   /// The app draws product pictures; here a plain icon is the fallback.
   final Widget Function(ReorderLine line)? picture;
+
+  /// Something was put in the cart, so the app's own count of it is old.
+  final VoidCallback? onAdded;
+
+  /// Opens the app's cart from the done message.
+  final void Function(BuildContext context)? onCart;
   @override
   State<ReorderScreen> createState() => _ReorderScreenState();
 }
@@ -452,6 +460,7 @@ class _ReorderScreenState extends State<ReorderScreen> {
         ids,
         _key!,
       );
+      if (result.added > 0) widget.onAdded?.call();
       if (mounted) {
         setState(
           () => done = result.skipped == 0
@@ -463,15 +472,16 @@ class _ReorderScreenState extends State<ReorderScreen> {
         );
       }
     } on ApiException catch (e) {
-      if (mounted) {
+      if (const [400, 401, 403, 404, 409].contains(e.status)) _key = null;
+      // The new prices first, then why they are here: reading them clears the last message.
+      if (e.status == 409 && mounted) await load();
+      if (mounted && (e.status != 409 || error == null)) {
         setState(() {
           error = e.status == 409
               ? tr('السلة اتغيّرت. راجع الأسعار تاني وبعدين كمّل.')
               : e.message;
           offline = e.status == 0;
         });
-        if (const [400, 401, 403, 404, 409].contains(e.status)) _key = null;
-        if (e.status == 409) await load();
       }
     } catch (_) {
       if (mounted) setState(() => error = tr('حصلت مشكلة. جرّب تاني.'));
@@ -607,10 +617,28 @@ class _ReorderScreenState extends State<ReorderScreen> {
       ),
       bottomNavigationBar: done != null
           ? BottomBar(
-              child: FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(tr('تمام')),
-              ),
+              child: widget.onCart == null
+                  ? FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: Text(tr('تمام')),
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.pop(context, true),
+                            child: Text(tr('تمام')),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () => widget.onCart!(context),
+                            child: Text(tr('شوف السلة')),
+                          ),
+                        ),
+                      ],
+                    ),
             )
           : p != null && ready > 0
           ? BottomBar(
