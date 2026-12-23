@@ -48,6 +48,16 @@ describe('Customers sign up by email', { concurrency: false }, () => {
     assert.equal((await call('auth/login', { phone: c.phone.replace('0', '+20'), password: c.password })).status, 200);
   });
 
+  it('keeps the phone signed in from the sign-up on when the app asks, like signing in', async () => {
+    const body = { displayName: 'نهى', phone: newPhone(), password: secret(), ticket: await ticketFor(newEmail()) };
+    assert.equal((await call('auth/customer/sign-up', { ...body, keepSignedIn: 'yes' })).status, 400);
+    const kept = await call('auth/customer/sign-up', { ...body, keepSignedIn: true }); assert.equal(kept.status, 201, JSON.stringify(kept));
+    const renewed = await call('auth/refresh', { refreshToken: kept.body.refreshToken }); assert.equal(renewed.status, 200);
+    assert.equal((await call('auth/me', undefined, { token: renewed.body.accessToken, method: 'GET' })).body.role, 'CUSTOMER');
+    const plain = await call('auth/customer/sign-up', { ...body, phone: newPhone(), ticket: await ticketFor(newEmail()) });
+    assert.equal(plain.body.refreshToken, undefined, 'an app that does not ask gets the short session');
+  });
+
   it('refuses easy or short passwords and the phone in one, keeps the ticket, and uses it once', async () => {
     const phone = newPhone(), body = { ticket: await ticketFor(newEmail()), displayName: 'نهى', phone, password: secret() };
     for (const password of ['12345678', 'short7x', `x${phone}`]) assert.equal((await call('auth/customer/sign-up', { ...body, password })).status, 400, password);

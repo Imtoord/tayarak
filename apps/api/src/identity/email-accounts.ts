@@ -5,7 +5,7 @@ import { joinPhone } from '../management/join-requests';
 import { requestOrigin } from '../request-context';
 import { object, text } from '../validation';
 import { emailAddress, emailAllowance, emailReady, sendEmail } from './email';
-import { AttemptLimit, AuthRequest, IdentityService, onSide, phoneGuessesDaily, Public, sideOf } from './identity';
+import { AttemptLimit, AuthRequest, IdentityService, onSide, phoneGuessesDaily, Public, sideOf, staysSignedIn } from './identity';
 import { hashPassword, hashToken } from './password';
 import { longEnough, newPassword, notPhone } from './password-policy';
 import { codeHash, sameHash, numberCode, ticket } from './secrets';
@@ -95,7 +95,7 @@ export class EmailAccounts {
 
   async riderSignUp(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const input = object(body, ['ticket', 'displayName', 'phone', 'regionId', 'vehicleType', 'password']);
+    const input = object(body, ['ticket', 'displayName', 'phone', 'regionId', 'vehicleType', 'password', 'keepSignedIn']), keepSignedIn = staysSignedIn(input.keepSignedIn);
     const displayName = text(input.displayName, 'displayName', 80), phone = joinPhone(input.phone), regionId = text(input.regionId, 'regionId', 64), vehicleType = input.vehicleType as VehicleType;
     if (!Object.values(VehicleType).includes(vehicleType)) throw new BadRequestException('Invalid vehicle');
     const secret = longEnough(newPassword(input.password, phone), 'RIDER'), passwordHash = await hashPassword(secret);
@@ -108,7 +108,7 @@ export class EmailAccounts {
         const user = await tx.user.create({ data: { phone, email, displayName, role: 'RIDER', passwordHash, passwordSetAt: new Date(), regions: { create: { regionId } }, rider: { create: { regionId, vehicleType, status: 'INACTIVE' } } }, select: { id: true, role: true } });
         await tx.joinRequest.create({ data: { kind: 'RIDER', regionId, name: displayName, phone, email, detail: vehicleType, userId: user.id } });
         await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'RIDER_SIGNED_UP', entityKind: 'User', entityId: user.id } });
-        return this.identity.openSession(tx, user, false, 'AUTH_LOGIN');
+        return this.identity.openSession(tx, user, false, 'AUTH_LOGIN', keepSignedIn);
       });
     } catch (error) { throw taken(error); }
   }
@@ -116,7 +116,7 @@ export class EmailAccounts {
   /** A customer's account works at once. Every other role is still made or accepted by staff. */
   async customerSignUp(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const input = object(body, ['ticket', 'displayName', 'phone', 'password', 'referralCode']), displayName = text(input.displayName, 'displayName', 80), phone = joinPhone(input.phone);
+    const input = object(body, ['ticket', 'displayName', 'phone', 'password', 'referralCode', 'keepSignedIn']), keepSignedIn = staysSignedIn(input.keepSignedIn), displayName = text(input.displayName, 'displayName', 80), phone = joinPhone(input.phone);
     // An optional friend's code (F10.8), as the old phone sign-up took it. A wrong code refuses the whole sign-up, so
     // the ticket stays usable.
     const referralCode = input.referralCode === undefined || input.referralCode === null || input.referralCode === '' ? null : input.referralCode;
@@ -127,7 +127,7 @@ export class EmailAccounts {
         const email = await this.useTicket(tx, input.ticket, 'CUSTOMER_SIGN_UP');
         const user = await tx.user.create({ data: { phone, email, displayName, role: 'CUSTOMER', passwordHash, passwordSetAt: new Date() }, select: { id: true, role: true } });
         if (referralCode !== null) await attachReferral(tx, user.id, referralCode, 'SIGN_UP');
-        return this.identity.openSession(tx, user, false, 'CUSTOMER_SIGNED_UP');
+        return this.identity.openSession(tx, user, false, 'CUSTOMER_SIGNED_UP', keepSignedIn);
       });
     } catch (error) { throw taken(error); }
   }

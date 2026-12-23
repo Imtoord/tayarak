@@ -66,7 +66,8 @@ describe('Riders sign up by email', { concurrency: false }, () => {
     assert.equal((await call('auth/rider/sign-up', { ...body, password: 'short1x' })).status, 400);
     assert.equal((await call('auth/rider/sign-up', { ...body, regionId: 'nowhere' })).status, 404);
     assert.equal((await call('auth/email/recovery', { ticket, password: secret() })).status, 400, 'a sign-up ticket recovers nothing');
-    assert.equal((await call('auth/rider/sign-up', body)).status, 201, 'a refused step keeps the ticket');
+    const made = await call('auth/rider/sign-up', { ...body, keepSignedIn: true }); assert.equal(made.status, 201, 'a refused step keeps the ticket');
+    assert.equal((await call('auth/refresh', { refreshToken: made.body.refreshToken })).status, 200, 'the app asked to stay signed in');
     assert.equal((await call('auth/rider/sign-up', { ...body, phone: newPhone() })).status, 400, 'one ticket, one account');
   });
 

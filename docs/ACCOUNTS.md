@@ -47,7 +47,7 @@ Owner, 18 December 2026: no SMS. Every code goes by email (`EMAIL_PROVIDER`, `ap
 - **Number of sessions:** one account keeps its **5 newest sessions**. A sixth sign-in ends the oldest.
 - **Clean-up:** every sign-in removes expired sessions of all accounts.
 - **Phone apps stay signed in** (customer and Rider, Android only):
-  - Signing in with `keepSignedIn: true` gives a **15-minute access token** and a **refresh token** that lasts 30 days from its last use.
+  - Signing in, or signing up by email (`auth/customer/sign-up`, `auth/rider/sign-up`), with `keepSignedIn: true` gives a **15-minute access token** and a **refresh token** that lasts 30 days from its last use.
   - `POST /api/auth/refresh` swaps the refresh token for a new pair. The old refresh token stops working.
   - If an old refresh token is presented again, someone may hold a copy. The whole session then ends, and `AUTH_REFRESH_REUSED` is written to the audit log.
   - Staff and shops never get a refresh token, because they use the portal.
