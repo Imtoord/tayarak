@@ -111,6 +111,26 @@ describe('One phone number holds a customer and a Rider account', { concurrency:
     assert.equal((await call('auth/customer/sign-up', { ticket: await ticketFor(newEmail(), 'auth/customer/sign-up/code'), displayName: 'x', phone: local, password: secret() })).status, 201);
   });
 
+  it('deleting one account leaves the codes of the other account on the number and email alone', async () => {
+    const p = await both(), next = secret(), boss = await L.user('SUPER_ADMIN');
+    const rider = await L.db.user.findFirstOrThrow({ where: { phone: p.phone, role: 'RIDER' } });
+    const setup = await L.api(boss, `/admin/users/${rider.id}/setup-code`, 'POST', { reason: 'Synthetic: first password' }); assert.equal(setup.status, 200, JSON.stringify(setup.body));
+    const ticket = await ticketFor(p.email, 'auth/email/recovery/code', { role: 'RIDER' });
+    // Codes of the customer account itself go with it.
+    await later(p.email); assert.equal((await call('auth/recovery/code', { phone: p.phone, role: 'CUSTOMER' })).status, 200);
+    const customer = await L.db.user.findFirstOrThrow({ where: { phone: p.phone, role: 'CUSTOMER' } });
+    assert.equal(await L.db.identityChallenge.count({ where: { forUserId: customer.id } }), 1);
+    assert.equal((await call('auth/account/deletion-by-password', { phone: p.phone, password: p.customer, role: 'CUSTOMER', confirm: 'DELETE' })).status, 204);
+    assert.equal(await L.db.identityChallenge.count({ where: { OR: [{ forUserId: customer.id }, { userId: customer.id }] } }), 0);
+    assert.equal((await call('auth/activate', { phone: p.phone, code: setup.body.setupCode, password: next })).status, 204, "the Rider's setup code still works");
+    const last = secret();
+    assert.equal((await call('auth/email/recovery', { ticket, password: last, role: 'RIDER' })).status, 204, 'and so does the code by email');
+    assert.equal(await roleOf((await login(p.phone, last, 'RIDER')).body.accessToken), 'RIDER');
+    // With nobody else on them, the number and the email leave no codes behind.
+    assert.equal((await call('auth/account/deletion-by-password', { phone: p.phone, password: last, role: 'RIDER', confirm: 'DELETE' })).status, 204);
+    assert.equal(await L.db.identityChallenge.count({ where: { phone: p.phone } }) + await L.db.emailChallenge.count({ where: { email: p.email } }), 0);
+  });
+
   it('staff may make a customer account on a Rider\'s number, and each setup code opens its own account', async () => {
     process.env.CUSTOMER_STAFF_ONBOARDING = 'true';
     const boss = await L.user('SUPER_ADMIN'), phone = `+2${newPhone()}`;

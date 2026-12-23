@@ -67,12 +67,22 @@ It uses an authenticator app (TOTP: SHA-1, 6 digits, 30 seconds). The portal dra
 - A code is never accepted twice. Ten wrong codes in 15 minutes stop the second step for that account, also from other addresses.
 - Eight recovery codes are shown once and stored as hashes. If someone loses the phone and the codes, the person who manages the account checks them in person and resets the second step.
 
+## Deleting an account
+
+A customer or a Rider deletes their own account, in the app or on `/delete-account`, with the password (`POST /api/auth/account/deletion` signed in, `POST /api/auth/account/deletion-by-password` on the web). Shops and staff ask an administrator, who disables it.
+
+- **Refused while something is open** (409):
+  - customer: an order, or an order-anything request, that is not finished; a disputed one only while its help request is open;
+  - Rider: an active order, parcel, ride or order-anything request; then goods cash that does not come out even, unpaid commission, or an unpaid fault charge (`docs/production/LEDGER.md`). The delivery fees a Rider keeps are theirs and never block.
+- **Removed or replaced:** the name, phone and email, saved addresses, the cart, sessions, devices, the second step and this account's codes. When the number or the email also holds another account, that account and its codes stay as they are.
+- **Kept**, under the account's id only: orders, the cash ledger, the audit log and help requests.
+
 ## Limits that remain
 
 - Attempt limits per address are counted in memory, so several API instances need a shared limit at their proxy. The limits on phone codes and second steps are in the database.
 - `trust proxy` accepts only a proxy on the same machine. Other hosting needs its own reviewed setting.
 - Customers and Riders choose a password of 8–128 characters (owner decision D10, 12 December 2026; Riders from 15 December 2026), with the easy-password checks in `password-policy.ts` (no runs, no common passwords, no phone number, at least 5 different characters). Staff and shops keep 15–128. Signing in checks only 8–128.
-- There is no account deletion by the customer yet. It depends on the data-retention policy.
+- A customer whose account staff made has no email and cannot add one in the app yet, so a forgotten password needs a new setup code from staff (CUSTOMER_SIGN_UP.md). Staff do not type the address for them: a wrong one would give a stranger the account's codes.
 
 ## Going back
 
