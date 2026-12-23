@@ -97,6 +97,9 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
     for (let i = 0; i < 2; i++) await backupDb.$executeRawUnsafe(`INSERT INTO "BackupRun" (kind, ok, at, name, bytes, seconds, detail) VALUES ('BASE_BACKUP', true, '2026-12-12T00:00:00Z', '20261212T000000Z', NULLIF('', '')::bigint, 5, NULLIF('', '')::jsonb) ON CONFLICT DO NOTHING`);
     assert.equal((await owner.$queryRawUnsafe('SELECT count(*)::int n FROM "BackupRun"'))[0].n, 1);
     await denied(backupDb.$queryRawUnsafe('SELECT * FROM "BackupRun"'), 'the backup login reads nothing');
+    // backup.sh also asks for the state of its own replication slot: a system view, open to every login. Here there is none.
+    const [, slotState] = readFileSync(`${root}/deploy/backup/backup.sh`, 'utf8').match(/psql -X -At -c "(SELECT [^"]+)"/);
+    assert.deepEqual(Object.values((await backupDb.$queryRawUnsafe(slotState))[0]), ['missing']);
     await denied(backupDb.$queryRawUnsafe('SELECT * FROM "User" LIMIT 1'), 'not even users');
 
     // And the real thing: PostgreSQL refuses each destructive statement.

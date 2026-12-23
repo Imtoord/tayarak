@@ -2,7 +2,8 @@
 # Continuous backup for deploy/compose.prod.yml, in the PostgreSQL image.
 #
 #   WAL:   pg_receivewal streams every change into /backups/wal through the replication slot `tayarak_backup`, so
-#          the server keeps WAL the backup has not received yet (capped by max_slot_wal_keep_size).
+#          the server keeps WAL the backup has not received yet (capped by max_slot_wal_keep_size). Past that cap the
+#          server drops the slot's WAL for good: the backup then starts a new slot and takes a base backup at once.
 #   Base:  pg_basebackup into /backups/base/<UTC time>/ (tar, gzip, with its own WAL) every BACKUP_INTERVAL_HOURS.
 #   Keep:  the newest BACKUP_KEEP base backups, and the WAL from the oldest of them onwards.
 #
@@ -82,7 +83,36 @@ base_backup() {
   ls -1d /backups/base/*Z 2>/dev/null | sort | head -n -"$keep" | while read -r old; do rm -rf "$old"; log base_backup.removed ",\"name\":\"$(basename "$old")\""; done
   oldest=$(ls -1d /backups/base/*Z | sort | head -n 1)
   [ -s "$oldest/START_WAL" ] && pg_archivecleanup /backups/wal "$(cat "$oldest/START_WAL")"
+  # WAL set aside at a gap (stream) serves only the base backups taken before it.
+  for old in /backups/wal-until-*Z; do
+    if [ -d "$old" ] && ! [ "${oldest##*/}" \< "${old##*/wal-until-}" ]; then rm -rf "$old"; log wal.removed ",\"until\":\"${old##*/wal-until-}\""; fi
+  done
   return 0
+}
+
+# ok, lost (the server dropped WAL this slot still needed), missing (never made, or a restored database), or nothing
+# when the database does not answer.
+slot_state() {
+  PGDATABASE="${BACKUP_STATUS_DATABASE:-tayarak}" psql -X -At -c "SELECT CASE WHEN count(*) = 0 THEN 'missing' WHEN bool_or(wal_status = 'lost') THEN 'lost' ELSE 'ok' END FROM pg_replication_slots WHERE slot_name = 'tayarak_backup'" 2>/dev/null || true
+}
+# Streams until stopped, flushing each change as it arrives; reconnects by itself after a server restart. A lost or
+# missing slot leaves a gap that pg_receivewal would retry for ever, so the WAL received until now is set aside for the
+# base backups before it, a failed run is recorded for the staff page, and the stream starts again on a new slot.
+stream() {
+  state=$(slot_state)
+  case "$state" in lost|missing)
+    if [ -n "$(ls -A /backups/wal)" ]; then
+      mv /backups/wal "/backups/wal-until-$(date -u +%Y%m%dT%H%M%SZ)"; mkdir /backups/wal
+      log wal.gap ",\"slot\":\"$state\""; spool BASE_BACKUP false
+      sleep 1 # "BackupRun" keeps one row per kind and second: the base backup that follows needs its own
+    fi
+    # If this fails, the script ends and compose starts it again: a base backup taken while the slot is still dead could
+    # not be rolled forward either.
+    if [ "$state" = lost ]; then pg_receivewal --slot=tayarak_backup --drop-slot --no-password; fi;;
+  esac
+  pg_receivewal --slot=tayarak_backup --create-slot --if-not-exists --no-password
+  pg_receivewal -D /backups/wal --slot=tayarak_backup --synchronous --no-password &
+  receiver=$!
 }
 
 # One base backup now, for example just before a release (docs/production/runbooks/deploy.md):
@@ -90,17 +120,19 @@ base_backup() {
 if [ "${1:-}" = now ]; then status=0; base_backup || status=$?; flush; exit "$status"; fi
 
 until pg_isready -q; do sleep 2; done
-pg_receivewal --slot=tayarak_backup --create-slot --if-not-exists --no-password
-# Streams until stopped, flushing each change as it arrives; reconnects by itself after a server restart.
-pg_receivewal -D /backups/wal --slot=tayarak_backup --synchronous --no-password &
-receiver=$!
+stream
 trap 'kill "$receiver" 2>/dev/null; exit 0' TERM INT
 
+failed_at=0
 while kill -0 "$receiver" 2>/dev/null; do
+  case "$(slot_state)" in lost|missing) kill "$receiver" 2>/dev/null || true; wait "$receiver" 2>/dev/null || true; stream;; esac
   newest=$(ls -1d /backups/base/*Z 2>/dev/null | sort | tail -n 1 || true)
+  gap=$(ls -1d /backups/wal-until-*Z 2>/dev/null | sort | tail -n 1 || true)
   age=$interval_seconds
-  [ -n "$newest" ] && age=$(( $(date -u +%s) - $(stat -c %Y "$newest") ))
-  if [ "$age" -ge "$interval_seconds" ]; then base_backup || true; fi
+  # A backup from before the last gap cannot be rolled forward past it, so it does not count: take a new one now.
+  if [ -n "$newest" ] && ! [ "${newest##*/}" \< "${gap##*/wal-until-}" ]; then age=$(( $(date -u +%s) - $(stat -c %Y "$newest") )); fi
+  # After a failure (a full disk, for example) wait half an hour: one a minute only fills the disk and the history.
+  if [ "$age" -ge "$interval_seconds" ] && [ $(( $(date -u +%s) - failed_at )) -ge 1800 ]; then base_backup || failed_at=$(date -u +%s); fi
   flush
   sleep 60 & wait $!
 done
