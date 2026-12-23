@@ -109,6 +109,9 @@ void main() {
       expect(phoneNumber(value), '+201012345678', reason: value);
     }
     expect(phoneNumber('+44 7700 900123'), '+447700900123');
+    expect(shownPhone('+201012345678'), '01012345678');
+    expect(shownPhone('+447700900123'), '+447700900123');
+    expect(shownPhone('+20882345678'), '+20882345678');
     for (final value in [
       '',
       '0101234567',
@@ -383,7 +386,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('code')), '123456');
     await tester.tap(find.text('تأكيد الرقم الجديد'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('+201112345678'), findsOneWidget);
+    expect(find.textContaining('\u206601112345678\u2069'), findsOneWidget);
     await tester.tap(find.text('خروج من الأجهزة التانية'));
     await tester.pumpAndSettle();
     expect(find.textContaining('حسابك مفتوح'), findsNothing);

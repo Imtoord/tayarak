@@ -140,7 +140,7 @@ class _RiderProfileTopState extends State<RiderProfileTop> {
           ),
           if (facts.phone != null)
             Text(
-              facts.phone!,
+              shownPhone(facts.phone!),
               textAlign: TextAlign.center,
               textDirection: TextDirection.ltr,
               style: const TextStyle(color: tayarakMuted, fontSize: 14),

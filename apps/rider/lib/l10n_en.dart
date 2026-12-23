@@ -13,10 +13,11 @@ const riderEnglish = <String, String>{
   'مفيش رحلة مقبولة حاليًا': "No accepted trip right now",
   'المسار متوقف للمراجعة • متبدأش استلام جديد':
       "Route paused for review • Don't start a new pickup",
-  'الموقع أو خطة المسار قديمة • محتاجة تحديث من الخدمة': "Location or route plan is out of date • Needs an update from the service",
+  'مستنيين موقعك علشان نرسم الطريق':
+      "Waiting for your location to draw the road",
   'عرض خط الطرق لسه غير مفعّل': "Road line display isn't turned on yet",
-  'مزوّد الطرق مش متاح • مفيش مسافة أو وقت تقديري بديل':
-      "Routing provider unavailable • No substitute distance or time estimate",
+  'خط الطريق مش متاح دلوقتي • المحطات على الخريطة صح':
+      "The road line isn't available now • The stops on the map are right",
   'خط الطرق من الخدمة • السعر الأصلي محفوظ':
       "Road line from the service • Original price kept",
   'رحلتك': "Your trip",
@@ -116,7 +117,9 @@ const riderEnglish = <String, String>{
   'باقي محطتين في الرحلة': "2 stops left on the trip",
   'باقي {count} محطات في الرحلة': "{count} stops left on the trip",
   'باقي {count} محطة في الرحلة': "{count} stops left on the trip",
-  'افتح الطريق في تطبيق الخرايط': "Open the route in a maps app",
+  'وجّهني بتطبيق الخرايط': "Directions in the maps app",
+  'كبّر الخريطة': "Bigger map",
+  'اعرض الخطوة كلها': "Show the whole step",
   'ادفع واستلم من المحل': "Pay the shop and take the order",
   'دفع تمن البضاعة للمحل': "Pay the shop for the goods",
   'سلّم الطلب وحصّل الفلوس': "Hand over and collect the cash",

@@ -158,7 +158,7 @@ Fixed when the app is built, and readable by anyone who has the app.
 | Setting | Read in | In `.env.example` | What it does |
 |---|---|---|---|
 | `ALLOW_LOCAL_API` | `packages/tayarak_api/lib/tayarak_api.dart` | **no** | Dart define: lets a debug build talk to an `http://` API on this computer. Never in a release build. |
-| `ALLOW_OPEN_IN_MAPS` | `apps/rider/lib/connected_rider.dart` | **no** | Dart define: shows "open in maps" for the Rider's next stop. |
+| `ALLOW_OPEN_IN_MAPS` | `apps/rider/lib/connected_rider.dart` | **no** | Dart define: shows «وجّهني» on the Rider's trip card, which opens the next stop in the phone's maps app. |
 | `API_BASE_URL` | `packages/tayarak_api/lib/basemap.dart` | **no** | Dart define: the API the apps talk to (default `http://127.0.0.1:3001/api/`). |
 | `APP_VERSION` | `apps/customer/lib/main.dart`, `apps/rider/lib/main.dart` | **no** | Dart define: the version shown in the apps and sent with crash reports. |
 | `CAPTURE_DIR` | `apps/customer/test/tour.dart`, `apps/rider/test/tour.dart`, `packages/tayarak_api/test/tour.dart` | **no** | Test define only: the screen tour writes one picture per screen into this folder (UI_SCREEN_INVENTORY.md). Never in an app build. |

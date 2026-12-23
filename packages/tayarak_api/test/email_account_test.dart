@@ -220,7 +220,7 @@ void main() {
       expect(bodies['auth/email/recovery']?['signIn'], isTrue);
       expect(done, isTrue);
       expect(client.authenticated, isTrue);
-      expect(find.textContaining('+201012345678'), findsOneWidget);
+      expect(find.textContaining('\u206601012345678\u2069'), findsOneWidget);
     },
   );
 

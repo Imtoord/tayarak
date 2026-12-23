@@ -13,6 +13,7 @@ import 'package:tayarak_api/rider_performance_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/map/moving_marker.dart';
+import 'package:tayarak_api/map/road_ahead.dart';
 import 'package:tayarak_api/rider_parcel_screen.dart';
 import 'package:tayarak_api/push.dart';
 import 'package:tayarak_api/session_store.dart';
@@ -37,9 +38,12 @@ import 'map_tiles.dart';
 import 'main.dart' show RiderDemo;
 import 'rider_ride.dart';
 
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:geolocator/geolocator.dart' show LocationPermission;
+import 'package:geolocator/geolocator.dart'
+    show Geolocator, LocationPermission, Position;
 import 'package:latlong2/latlong.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 
@@ -49,11 +53,20 @@ class ConnectedRider extends StatefulWidget {
     this.client,
     this.simulatePosition = const bool.fromEnvironment('SIMULATED_POSITION'),
     this.positionSource = const PositionSource(),
+    this.directions = const bool.fromEnvironment('ALLOW_OPEN_IN_MAPS'),
+    this.clock = DateTime.now,
   });
   final TayarakApi? client;
 
+  /// «وجّهني» on the trip's map. Off unless the build allows it (owner privacy decision): the stop's point leaves the
+  /// app for the maps app the Rider has, only on a tap and without a name or an address.
+  final bool directions;
+
   /// Android's GPS; tests pass a stand-in.
   final PositionSource positionSource;
+
+  /// When the page last read the service, and whether it is time again; tests move it on.
+  final DateTime Function() clock;
 
   /// Set only by the offline demo build. A normal build never sends a position.
   final bool simulatePosition;
@@ -100,12 +113,26 @@ class _ConnectedRiderState extends State<ConnectedRider>
   /// On «الطلبات» with a trip in hand: the full-screen map instead of the list of offers.
   bool tripOpen = false;
 
+  /// The sheet under the trip's map; closed, it keeps where to go and the map gets the room.
+  bool sheetOpen = true;
+
+  /// The stop the sheet already opened by itself for.
+  String? reached;
+
+  /// The road of this trip as last drawn, and the stops it goes to.
+  List<LatLng> road = const [];
+  List<String> roadStops = const [];
+
   /// Pulling «فلوسي» down builds it again, so it reads the statement again; the same for today's figures.
   int earningsEpoch = 0, figuresEpoch = 0;
 
   /// How many seconds an offer that can run out had left when this screen first saw it, for its time bar.
   final offerSeen = <String, int>{};
   String? error, routeProblem;
+
+  /// The last read did not reach the service. The phone's network comes back by itself, so the next read is not held
+  /// back as it is for a service that answered with an error.
+  bool unreachable = false;
   DateTime? lastRead;
   Timer? timer;
   int? readerRevision;
@@ -119,6 +146,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
     if (sessionChanged) unawaited(device.stop());
     rider = null;
     route = null;
+    road = const [];
+    roadStops = const [];
     routeProblem = null;
     custody = null;
     liveOrders = null;
@@ -165,8 +194,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
       if (!busy &&
           background == null &&
           (lastRead == null ||
-              DateTime.now().difference(lastRead!).inSeconds >=
-                  (error == null ? 15 : 60))) {
+              widget.clock().difference(lastRead!).inSeconds >=
+                  (error == null || unreachable ? 15 : 60))) {
         unawaited(refreshQuietly().then((_) => keepSharing()));
       }
     });
@@ -250,6 +279,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       await action();
     } on ApiException catch (e) {
       // A refused action never hides the trip or the offers; only [read] may.
+      unreachable = e.status == 0;
       if (mounted) setState(() => error = e.message);
     } catch (_) {
       if (mounted) {
@@ -258,7 +288,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         });
       }
     } finally {
-      lastRead = DateTime.now();
+      lastRead = widget.clock();
       if (mounted) {
         setState(() {
           busy = false;
@@ -275,6 +305,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         await read();
         if (mounted && error != null) setState(() => error = null);
       } on ApiException catch (e) {
+        unreachable = e.status == 0;
         if (mounted) setState(() => error = e.message);
       } catch (_) {
         if (mounted) {
@@ -283,7 +314,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
           });
         }
       } finally {
-        lastRead = DateTime.now();
+        lastRead = widget.clock();
         background = null;
       }
     }();
@@ -405,6 +436,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         if (self.activeOrders < (rider?.activeOrders ?? 0)) figuresEpoch++;
         rider = self;
         route = current ?? route;
+        if (current != null) keepRoad(current);
         routeProblem = routeError?.message;
         custody = available;
         rides = ridesNow;
@@ -420,7 +452,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         // A trip just accepted, or open when the app starts: straight to its map, unless offers wait on «الرئيسية».
         if (moved && ridesNow?.ride == null && self.offers.isEmpty) {
           tab = 0;
-          tripOpen = true;
+          tripOpen = sheetOpen = true;
         }
       });
       followRider(current?.location);
@@ -508,16 +540,93 @@ class _ConnectedRiderState extends State<ConnectedRider>
     null => route?.location,
   };
 
-  /// The direction of the last reading taken on the move, in degrees from north.
-  double heading = 0;
+  /// The service may have no road to draw for a while (no place from this phone, the road server away). The last one
+  /// still goes to the same stops, so it stays; a route that changed or was stopped loses it.
+  void keepRoad(RouteSnapshot current) {
+    final stops = [for (final stop in current.stops) stop.id];
+    if (current.geometry.isNotEmpty) {
+      road = current.geometry.map(point).toList();
+      roadStops = stops;
+      return;
+    }
+    final done = roadStops.length - stops.length;
+    if (!['STALE', 'UNAVAILABLE'].contains(current.state) ||
+        done < 0 ||
+        !listEquals(roadStops.sublist(done), stops)) {
+      road = const [];
+      roadStops = const [];
+    }
+  }
+
+  /// The road from the Rider's own place to the stops left; null without one.
+  RoadAhead? get ahead => road.isEmpty || route?.stops.isNotEmpty != true
+      ? null
+      : switch (ownPlace) {
+          final at? => roadAhead(
+            road,
+            point(at),
+            until: point(route!.stops.first.point),
+          ),
+          null => RoadAhead(road, 0),
+        };
+
+  /// The service has a newer place of the Rider than the one it drew the road from, and it matters: they are on a street
+  /// the drawn road does not take, or the last place was too old to draw any.
+  bool get needsRoad => switch (route?.state) {
+    'AVAILABLE' => ahead?.left ?? false,
+    'STALE' => true,
+    _ => false,
+  };
+
+  /// How far the Rider's arrow is turned, in whole turns. Standing still it keeps the last direction.
+  double arrowTurns = 0;
+  Position? turnedAt;
+
+  /// Turns the arrow where the phone goes: the direction it reads on the move, or the way between two readings on a
+  /// phone that gives none.
+  void turnArrow(Position here) {
+    final from = turnedAt ??= here;
+    if (here.speed > 1.5 && here.heading > 0) {
+      arrowTurns = turnTo(arrowTurns, here.heading);
+    } else if (Geolocator.distanceBetween(
+          from.latitude,
+          from.longitude,
+          here.latitude,
+          here.longitude,
+        ) >=
+        15) {
+      arrowTurns = turnTo(
+        arrowTurns,
+        Geolocator.bearingBetween(
+          from.latitude,
+          from.longitude,
+          here.latitude,
+          here.longitude,
+        ),
+      );
+    } else {
+      return;
+    }
+    turnedAt = here;
+  }
+
+  /// By this phone's own reading the Rider is at the next stop, or can see it.
+  bool get atStop =>
+      device.here != null &&
+      metersBetween(point(ownPlace!), point(route!.stops.first.point)) < 120;
+
   DateTime? placeRead;
 
   /// The trip's map is on screen: read the phone's place often, so the Rider's own arrow keeps up with them.
   void keepPlace() {
-    final here = device.here;
-    if (here != null && here.speed > 1.5) heading = here.heading;
+    if (device.here case final here?) turnArrow(here);
     if (!showTrip) return;
     followRider(ownPlace);
+    // At the door the step's button is needed: a sheet closed on the way opens again, once for each stop.
+    if (!sheetOpen && atStop && reached != route!.stops.first.id) {
+      reached = route!.stops.first.id;
+      sheetOpen = true;
+    }
     final now = DateTime.now();
     if (placeRead != null && now.difference(placeRead!).inSeconds < 5) return;
     placeRead = now;
@@ -527,9 +636,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
   String routeState(String state) => switch (state) {
     'NO_ROUTE' => tr('مفيش رحلة مقبولة حاليًا'),
     'FROZEN' => tr('المسار متوقف للمراجعة • متبدأش استلام جديد'),
-    'STALE' => tr('الموقع أو خطة المسار قديمة • محتاجة تحديث من الخدمة'),
+    'STALE' => tr('مستنيين موقعك علشان نرسم الطريق'),
     'DISABLED' => tr('عرض خط الطرق لسه غير مفعّل'),
-    'UNAVAILABLE' => tr('مزوّد الطرق مش متاح • مفيش مسافة أو وقت تقديري بديل'),
+    'UNAVAILABLE' => tr('خط الطريق مش متاح دلوقتي • المحطات على الخريطة صح'),
     _ => tr('خط الطرق من الخدمة • السعر الأصلي محفوظ'),
   };
   EdgeInsets responsiveBodyPadding(BuildContext context) {
@@ -605,7 +714,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
   /// To the trip's map (call inside setState).
   void openTrip() {
     tab = 0;
-    tripOpen = true;
+    tripOpen = sheetOpen = true;
     panMap = false;
   }
 
@@ -1244,6 +1353,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       }
       await api.sendPosition(Coordinate(lat, lng));
       positionSent = DateTime.now();
+      if (mounted && showTrip && needsRoad) unawaited(refreshQuietly());
     },
     source: widget.positionSource,
     // The GPS was switched off or failed: show the "position not sent" notice at once.
@@ -1559,17 +1669,23 @@ class _ConnectedRiderState extends State<ConnectedRider>
     );
   }
 
-  /// Roadmap F4f, off unless the build allows it (owner privacy decision): the stop's coordinates leave the app and
-  /// go to whatever maps app the Rider has, so it is never automatic, and only the stop's point is sent.
-  static const openInMapsAllowed = bool.fromEnvironment('ALLOW_OPEN_IN_MAPS');
-  Future<void> openInMaps(Coordinate p, String? label) async {
+  /// The way to a stop in the phone's own maps app: turn by turn in Google Maps, or its point in any other one.
+  Future<void> showDirections(Coordinate p) async {
     final at =
         '${p.latitude.toStringAsFixed(6)},${p.longitude.toStringAsFixed(6)}';
-    final uri = Uri.parse('geo:$at?q=$at');
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
-        mounted) {
-      setState(() => error = tr('مفيش تطبيق خرايط على الموبايل.'));
+    for (final link in ['google.navigation:q=$at', 'geo:$at?q=$at']) {
+      try {
+        if (await launchUrl(
+          Uri.parse(link),
+          mode: LaunchMode.externalApplication,
+        )) {
+          return;
+        }
+      } on PlatformException {
+        /* This phone has no app for it: the next link, then the note. */
+      }
     }
+    if (mounted) setState(() => error = tr('مفيش تطبيق خرايط على الموبايل.'));
   }
 
   /// The next stop's own buttons when the service has no real order behind it: parcels, a synthetic trip, or real
@@ -1683,9 +1799,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
   Widget tripView() {
     final stops = route!.stops, next = stops.first;
     final pickup = next.kind == 'PICKUP';
-    final warning = ['FROZEN', 'STALE', 'UNAVAILABLE'].contains(route!.state);
+    final warning =
+        route!.state == 'FROZEN' ||
+        (road.isEmpty && ['STALE', 'UNAVAILABLE'].contains(route!.state));
     final waiting = rider?.offers.length ?? 0;
-    final road = route!.roadMeters != null && !route!.mockGeometry
+    final length = route!.roadMeters != null && !route!.mockGeometry
         ? tr('المسار كله {km}', {
             'km': tr('{km} كم', {
               'km': (route!.roadMeters! / 1000).toStringAsFixed(1),
@@ -1760,26 +1878,28 @@ class _ConnectedRiderState extends State<ConnectedRider>
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
-                                  Text(
-                                    [
-                                      if (pickup &&
-                                          !next.parcel &&
-                                          next.title != null)
-                                        next.title!,
-                                      if (next.address?.isNotEmpty == true)
-                                        next.address!,
-                                      ?road,
-                                    ].join(' • '),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: tayarakMuted,
-                                      fontSize: 13,
+                                  if (length != null)
+                                    Text(
+                                      length,
+                                      style: const TextStyle(
+                                        color: tayarakMuted,
+                                        fontSize: 13,
+                                      ),
                                     ),
-                                  ),
                                 ],
                               ),
                             ),
+                            if (widget.directions) ...[
+                              RoundAction(
+                                icon: Icons.directions,
+                                tooltip: tr('وجّهني بتطبيق الخرايط'),
+                                size: 48,
+                                color: Colors.white,
+                                background: tayarakRed,
+                                onPressed: () => showDirections(next.point),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
                             RoundAction(
                               icon: Icons.format_list_bulleted,
                               tooltip: tr('الطلبات والعروض'),
@@ -1878,49 +1998,78 @@ class _ConnectedRiderState extends State<ConnectedRider>
           elevation: 12,
           shadowColor: const Color(0x55000000),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.5,
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: tayarakLine,
-                        borderRadius: BorderRadius.circular(2),
+          child: AnimatedSize(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            onEnd: refitSoon,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Semantics(
+                      button: true,
+                      label: sheetOpen
+                          ? tr('كبّر الخريطة')
+                          : tr('اعرض الخطوة كلها'),
+                      explicitChildNodes: true,
+                      onTap: turnSheet,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        excludeFromSemantics: true,
+                        onTap: turnSheet,
+                        onVerticalDragEnd: (drag) {
+                          final speed = drag.primaryVelocity ?? 0;
+                          if (speed != 0 && (speed < 0) != sheetOpen) {
+                            turnSheet();
+                          }
+                        },
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: tayarakLine,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            StepChips(
+                              pickup: pickup,
+                              left: stops.length,
+                              parcel: next.parcel,
+                              returning: next.returning,
+                              onStops: showStops,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  StepChips(
-                    pickup: pickup,
-                    left: stops.length,
-                    parcel: next.parcel,
-                    returning: next.returning,
-                    onStops: showStops,
-                  ),
-                  if (error != null) Notice(error!),
-                  ?routeNote(),
-                  if (warning)
-                    Notice(routeState(route!.state), tone: Tone.warning),
-                  if (route!.sandbox)
-                    Text(
-                      tr('طلبات تجريبية'),
-                      style: const TextStyle(
-                        color: tayarakDeepRed,
-                        fontWeight: FontWeight.w700,
+                    if (error != null) Notice(error!),
+                    ?routeNote(),
+                    if (warning)
+                      Notice(routeState(route!.state), tone: Tone.warning),
+                    if (route!.sandbox)
+                      Text(
+                        tr('طلبات تجريبية'),
+                        style: const TextStyle(
+                          color: tayarakDeepRed,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                  const SizedBox(height: 6),
-                  stepPanel(next),
-                  if (route!.sandbox) ...sandboxLinks(stops),
-                ],
+                    const SizedBox(height: 6),
+                    stepPanel(next, short: !sheetOpen),
+                    if (route!.sandbox && sheetOpen) ...sandboxLinks(stops),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1928,6 +2077,23 @@ class _ConnectedRiderState extends State<ConnectedRider>
       ],
     );
   }
+
+  void turnSheet() => setState(() {
+    sheetOpen = !sheetOpen;
+    // Closed at the door on purpose: it stays closed for this stop.
+    if (!sheetOpen && atStop) reached = route!.stops.first.id;
+  });
+
+  /// The map's room changed: show every stop in it again, unless the Rider moved the map by hand.
+  void refitSoon() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted &&
+        !panMap &&
+        showTrip &&
+        mapKey.currentContext != null &&
+        currentReader) {
+      fit();
+    }
+  });
 
   /// Every stop of the trip, on demand: the sheet shows only the next one.
   Future<void> showStops() => showModalBottomSheet<void>(
@@ -2029,9 +2195,10 @@ class _ConnectedRiderState extends State<ConnectedRider>
 
   /// Where to go and the one button for it (design v5 ٥ and ٦). A real cash order pays the shop or hands over right
   /// here; parcels, synthetic trips and a service without real orders keep their own buttons.
-  Widget stepPanel(RouteStop next) {
+  /// [short] leaves only where to go and whom to talk to.
+  Widget stepPanel(RouteStop next, {bool short = false}) {
     final live = route!.sandbox || next.parcel ? null : liveFor(next);
-    if (live == null) return nextStepCard(next);
+    if (live == null) return short ? stopHeader(next) : nextStepCard(next);
     final (order, shop) = live;
     final pickup = next.kind == 'PICKUP';
     final cancelling = order.status == 'CANCELLATION_REQUESTED';
@@ -2154,14 +2321,19 @@ class _ConnectedRiderState extends State<ConnectedRider>
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        if (!cancelled && pickup && paid == null && shop != null)
-          CashRow(label: tr('ادفع للمحل كاش'), amount: egp(shop.goodsPiasters)),
-        if (!cancelled && !pickup && order.readyToDeliver)
-          CashRow(label: tr('خُد من العميل كاش'), amount: egp(total)),
-        const SizedBox(height: 12),
-        primary,
-        problemLink(order.id, shop?.name),
+        if (!short) ...[
+          const SizedBox(height: 12),
+          if (!cancelled && pickup && paid == null && shop != null)
+            CashRow(
+              label: tr('ادفع للمحل كاش'),
+              amount: egp(shop.goodsPiasters),
+            ),
+          if (!cancelled && !pickup && order.readyToDeliver)
+            CashRow(label: tr('خُد من العميل كاش'), amount: egp(total)),
+          const SizedBox(height: 12),
+          primary,
+          problemLink(order.id, shop?.name),
+        ],
       ],
     );
   }
@@ -2206,14 +2378,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
             ],
           ),
         ),
-        if (openInMapsAllowed) ...[
-          const SizedBox(width: 8),
-          RoundAction(
-            icon: Icons.directions_outlined,
-            tooltip: tr('افتح الطريق في تطبيق الخرايط'),
-            onPressed: () => openInMaps(next.point, next.title),
-          ),
-        ],
         for (final action in actions) ...[const SizedBox(width: 8), action],
       ],
     );
@@ -2308,13 +2472,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
       children: [
         const ColoredBox(color: Color(0xFFEEF2EE), child: SizedBox.expand()),
         ...basemap(),
-        if (route!.geometry.isNotEmpty)
+        if (ahead case final ahead?)
           PolylineLayer(
             polylines: [
               Polyline(
-                points: route!.geometry.map(point).toList(),
+                points: ahead.points,
                 color: error == null ? tayarakRed : tayarakField,
                 strokeWidth: 6,
+                borderColor: Colors.white,
+                borderStrokeWidth: 2,
               ),
             ],
           ),
@@ -2353,9 +2519,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
             at: point(at),
             size: 48,
             stillWithin: 5,
-            // The arrow points where the phone is going; standing still, the reading has no direction.
-            child: Transform.rotate(
-              angle: heading * pi / 180,
+            child: AnimatedRotation(
+              turns: arrowTurns,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 400),
               child: pin(mapRiderBlue, Icons.navigation, 48),
             ),
           ),

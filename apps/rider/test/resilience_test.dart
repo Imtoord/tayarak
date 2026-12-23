@@ -52,7 +52,17 @@ class RiderService {
   bool anything = false;
   int boardReads = 0;
   int accept = 201, reject = 201, selfStatus = 200;
-  int routeStatus = 200, figuresReads = 0;
+  int routeStatus = 200, figuresReads = 0, routeReads = 0;
+
+  /// The phone has no network: no request leaves it.
+  bool noNetwork = false;
+
+  /// The road line as the service answers it: its state, and its points (longitude, latitude).
+  String roadState = 'DISABLED';
+  List<List<double>>? road;
+
+  /// Runs when the service takes a position.
+  void Function()? onPosition;
   String acceptMessage = '';
   final keys = <String, List<String>>{};
 
@@ -60,6 +70,7 @@ class RiderService {
     base: Uri.parse('https://synthetic.example/api/'),
     transport: MockClient((r) async {
       final path = r.url.path.replaceFirst('/api/', '');
+      if (noNetwork) throw http.ClientException('no network');
       http.Response refuse(int status, [String message = '']) =>
           http.Response('{"message":"$message"}', status);
       if (r.method == 'POST') {
@@ -112,7 +123,11 @@ class RiderService {
                 },
             ],
           });
+        case 'rider/location':
+          onPosition?.call();
+          return response({'accepted': true});
         case 'rider/route':
+          routeReads++;
           if (routeStatus != 200) return refuse(routeStatus);
           final stops = [
             if (inHand && !delivered) ...[
@@ -157,7 +172,7 @@ class RiderService {
             return response({'route': null, 'geometryState': 'NO_ROUTE'});
           }
           return response({
-            'geometryState': 'DISABLED',
+            'geometryState': roadState,
             'route': {
               'id': 'route-1',
               'version': 1,
@@ -166,7 +181,14 @@ class RiderService {
               'activeMasterOrderCount': 1,
               'maxOrders': 3,
               'riderLocation': null,
-              'geometry': null,
+              'geometry': road == null
+                  ? null
+                  : {
+                      'coordinates': road,
+                      'meters': 3600,
+                      'seconds': 540,
+                      'isMock': false,
+                    },
               'stops': stops,
             },
           });
@@ -235,10 +257,19 @@ class RiderService {
     WidgetTester tester, {
     bool map = false,
     PositionSource gps = const PositionSource(),
+    bool directions = false,
+    DateTime Function() clock = DateTime.now,
   }) async {
     await api.login('+10000000000', 'test password 1', requiredRole: 'RIDER');
     await tester.pumpWidget(
-      app(ConnectedRider(client: api, positionSource: gps)),
+      app(
+        ConnectedRider(
+          client: api,
+          positionSource: gps,
+          directions: directions,
+          clock: clock,
+        ),
+      ),
     );
     await refresh(tester);
     if (map && find.byType(FlutterMap).evaluate().isEmpty) {

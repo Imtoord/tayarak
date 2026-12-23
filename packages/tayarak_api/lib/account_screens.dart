@@ -396,7 +396,7 @@ class _SignInCardState extends State<SignInCard> with _Step {
             duration: const Duration(seconds: 8),
             content: Text(
               tr('كلمة المرور اتغيرت. رقم الدخول بتاعك {phone}', {
-                'phone': '\u2066$done\u2069',
+                'phone': '\u2066${shownPhone(done)}\u2069',
               }),
             ),
           ),
@@ -405,7 +405,7 @@ class _SignInCardState extends State<SignInCard> with _Step {
       return widget.onSignedIn();
     }
     if (done.isNotEmpty) {
-      phone.text = done;
+      phone.text = shownPhone(done);
       setState(() => byEmail = false);
     }
     password.clear();
@@ -764,7 +764,7 @@ class _AccountScreenState extends State<AccountScreen> with _Step {
             key: const ValueKey('account-phone'),
             icon: Icons.smartphone_outlined,
             title: tr('رقم الموبايل'),
-            subtitle: '\u2066${view!.phone}\u2069',
+            subtitle: '\u2066${shownPhone(view!.phone)}\u2069',
             trailing: change(tr('تغيير رقم الموبايل')),
             onTap: busy ? null : () => edit(_Edit.phone),
           ),

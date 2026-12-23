@@ -164,8 +164,8 @@ void main() {
       words([
         'رايح للراسل',
         'استلم من الراسل',
-        '١ استلم الطرد',
-        '٢ سلّم الطرد',
+        '1 استلم الطرد',
+        '2 سلّم الطرد',
         'استلم الطرد من الراسل',
       ]);
       s.paid = true; // Picked up from the sender.
@@ -173,7 +173,7 @@ void main() {
       words([
         'رايح للمستلم',
         'تسليم الطرد • \u2068منى\u2069',
-        '٢ سلّم الطرد',
+        '2 سلّم الطرد',
         'سلّم الطرد بالكود',
       ]);
       s.returning = true;
@@ -181,13 +181,13 @@ void main() {
       words([
         'راجع للراسل',
         'رجوع الطرد للراسل',
-        '٢ رجّع الطرد للراسل',
+        '2 رجّع الطرد للراسل',
         'رجّع الطرد بالكود',
       ]);
       expect(find.textContaining('مستلم'), findsNothing);
       // The same words on the list of offers and in the stops.
       await press(tester, find.byTooltip('الطلبات والعروض'));
-      expect(find.text('٢ رجّع الطرد للراسل'), findsOneWidget);
+      expect(find.text('2 رجّع الطرد للراسل'), findsOneWidget);
       await press(tester, find.textContaining('باقي 1'));
       expect(find.text('رجوع الطرد للراسل'), findsNWidgets(2));
       await s.close(tester);

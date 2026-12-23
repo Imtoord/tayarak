@@ -1149,7 +1149,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
           const DashedLine(),
           _fact(
             tr('المستلم'),
-            '${name.text.trim()} • ${phoneNumber(phone.text) ?? ''}',
+            '${name.text.trim()} • ${isolate(shownPhone(phoneNumber(phone.text) ?? ''))}',
           ),
           _fact(tr('الطرد'), '${parcelSizeLabels[size]} • ${what.text.trim()}'),
           if (vehicle != null)
