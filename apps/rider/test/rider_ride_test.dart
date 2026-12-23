@@ -78,6 +78,9 @@ class Service {
   /// The next step is recorded, and its answer never arrives.
   bool dropAnswer = false;
 
+  /// What the page's own read and its read of the rides answer.
+  int selfStatus = 200, ridesStatus = 200;
+
   late final api = TayarakApi(
     base: Uri.parse('https://synthetic.example/api/'),
     transport: MockClient((r) async {
@@ -98,6 +101,7 @@ class Service {
         });
       }
       if (path.endsWith('rider/self')) {
+        if (selfStatus != 200) return json({'message': 'down'}, selfStatus);
         return json({
           'activeMasterOrderCount': ride == null ? 0 : 1,
           'rider': {'status': 'ACTIVE', 'online': true},
@@ -144,6 +148,7 @@ class Service {
       }
       if (path.endsWith('/live/rides/rider')) {
         ridesReads++;
+        if (ridesStatus != 200) return json({'message': 'down'}, ridesStatus);
         return json({'pollAfterSeconds': 5, 'ride': ride, 'offers': offers});
       }
       if (path.endsWith('/live/rides/rider/history')) {
@@ -472,6 +477,25 @@ void main() {
     },
   );
 
+  testWidgets('a failed read of the rides keeps the ride in hand', (t) async {
+    final service = await open(t);
+    service.ride = inHand();
+    await start(t, service);
+    expect(find.text('المشوار اللي معاك'), findsOneWidget);
+    for (final (status, kept) in [(502, true), (503, true), (404, false)]) {
+      service.ridesStatus = status;
+      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('المشوار اللي معاك'),
+        kept ? findsOneWidget : findsNothing,
+        reason: '$status',
+      );
+      if (kept) expect(find.textContaining('المحل'), findsNothing);
+    }
+    await close(t, service);
+  });
+
   testWidgets('refusing a ride offer that is gone takes its card away', (
     t,
   ) async {
@@ -491,8 +515,10 @@ void main() {
     final service = await open(t);
     service.ride = inHand({'stage': 'ARRIVED'});
     await start(t, service);
+    // The read that follows fails too: the wrong code is still what the Rider is told.
     service
       ..stepStatus = 409
+      ..selfStatus = 502
       ..refusal = 'Wrong start code';
     await t.tap(find.text('ابدأ المشوار بالكود'));
     await t.pumpAndSettle();
@@ -503,7 +529,9 @@ void main() {
     expect(find.textContaining('كود البدء غلط'), findsOneWidget);
     expect(find.text('خد كود البدء من العميل'), findsOneWidget);
     // Another try with another code is another request, with a new key.
-    service.stepStatus = 201;
+    service
+      ..stepStatus = 201
+      ..selfStatus = 200;
     await t.tap(find.text('ابدأ المشوار بالكود'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), '4821');

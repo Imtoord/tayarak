@@ -158,7 +158,11 @@ class _RiderRideCardState extends State<RiderRideCard> {
           // Changed meanwhile (for example the customer cancelled): show what is true now, and still say why.
           if (e.status >= 400 && e.status < 500) {
             done(step);
-            await widget.reload();
+            try {
+              await widget.reload();
+            } on ApiException catch (_) {
+              // The refusal is what the Rider needs to read.
+            }
           }
           rethrow;
         }

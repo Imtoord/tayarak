@@ -355,6 +355,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
     } on ApiException catch (e) {
       // Rides are a part of the page; a failure here never hides the shop orders.
       if (![0, 404, 429, 502, 503].contains(e.status)) rethrow;
+      // Nor the ride in hand: without it, its route would read as a shop trip.
+      if (e.status != 404) ridesNow = rides;
     }
     RouteSnapshot? current;
     ApiException? routeError;
@@ -491,12 +493,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
     }
   }
 
-  /// Room around the stops for the pins and the card on top. On a map only a strip high (a phone held sideways) it is
-  /// a share of the map: a fixed room larger than the map itself showed the whole world.
+  /// Room around the stops for the pins and the card on top. On a map only a strip high (a phone held sideways) it
+  /// shrinks, so the stops keep a part of the map: a fixed room larger than the map itself showed the whole world.
   EdgeInsets fitPadding(Size size) {
-    final side = min(45.0, size.width * 0.2),
-        end = min(45.0, size.height * 0.2);
-    return EdgeInsets.fromLTRB(side, min(130.0, size.height * 0.35), side, end);
+    const top = 130.0, end = 45.0;
+    final side = min(45.0, size.width * 0.2);
+    final share = min(1.0, size.height * 0.7 / (top + end));
+    return EdgeInsets.fromLTRB(side, top * share, side, end * share);
   }
 
   String routeState(String state) => switch (state) {
@@ -1939,7 +1942,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       await read();
     });
     // Delivered and nothing left: back to «الطلبات» for the next offer.
-    if (mounted && route?.stops.isEmpty == true && error == null) {
+    if (mounted && route?.stops.isEmpty == true) {
       setState(() {
         tab = 0;
         tripOpen = false;

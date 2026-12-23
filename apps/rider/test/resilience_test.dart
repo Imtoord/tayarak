@@ -5,9 +5,11 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_rider/connected_rider.dart';
+import 'package:tayarak_rider/rider_home.dart' show DeliveredScreen;
 import 'package:material_ui/material_ui.dart';
 
 import 'connected_test.dart' show app, response;
@@ -41,6 +43,9 @@ class RiderService {
   bool paid = false, delivered = false, taken = false, offerOpen = true;
   bool parcel = false, returning = false, dropAnswer = false;
   bool inHand = true;
+
+  /// The route has no stop for the unpaid shop, as after staff undid its payment.
+  bool shopStopGone = false;
   int accept = 201, reject = 201, selfStatus = 200;
   int routeStatus = 200, figuresReads = 0;
   String acceptMessage = '';
@@ -106,7 +111,7 @@ class RiderService {
           if (routeStatus != 200) return refuse(routeStatus);
           final stops = [
             if (inHand && !delivered) ...[
-              if (!paid && !returning)
+              if (!paid && !returning && !shopStopGone)
                 {
                   'key': parcel ? 'order-1:pickup' : 'vo-1',
                   'orderId': 'order-1',
@@ -662,6 +667,49 @@ void main() {
     },
   );
 
+  testWidgets(
+    'an unpaid shop the route has no stop for is paid on the orders screen',
+    (tester) async {
+      tallPhone(tester);
+      final s = RiderService()
+        ..offerOpen = false
+        ..shopStopGone = true;
+      await s.show(tester);
+      await press(tester, find.text('استلم من كل المحلات الأول'));
+      expect(find.byType(RiderLiveScreen), findsOneWidget);
+      Navigator.of(tester.element(find.byType(RiderLiveScreen))).pop();
+      await tester.pumpAndSettle();
+      await s.close(tester);
+    },
+  );
+
+  testWidgets(
+    'a delivered last order leaves the map even when the next read fails',
+    (tester) async {
+      tallPhone(tester);
+      final s = RiderService()
+        ..offerOpen = false
+        ..paid = true;
+      await s.show(tester);
+      s.selfStatus = 503;
+      await press(tester, find.textContaining('سلّمت وحصّلت'));
+      await press(tester, find.text('أيوه'));
+      Navigator.of(tester.element(find.byType(DeliveredScreen))).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(FlutterMap), findsNothing);
+      // The next order comes with another offer waiting: the list of offers, not its map.
+      s
+        ..selfStatus = 200
+        ..offerOpen = true
+        ..paid = false
+        ..delivered = false;
+      await s.refresh(tester);
+      expect(find.text('اقبل الطلب'), findsOneWidget);
+      expect(find.byType(FlutterMap), findsNothing);
+      await s.close(tester);
+    },
+  );
+
   testWidgets('a finished delivery is read into today\'s figures', (
     tester,
   ) async {
@@ -758,6 +806,28 @@ void main() {
       Navigator.of(tester.element(find.byType(ChoicePill).first)).pop();
       await tester.pumpAndSettle();
     }
+    await s.close(tester);
+  });
+
+  testWidgets('on a short phone the card on top hides no stop', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final s = RiderService()..offerOpen = false;
+    await s.show(tester);
+    await tester.tap(find.byTooltip('كل محطات المسار'));
+    await tester.pumpAndSettle();
+    final card = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('رايح للمحل'),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    // The customer is the northern stop; its pin is 38 px high.
+    final pin = tester.getCenter(find.byIcon(Icons.home)).dy - 19;
+    expect(pin, greaterThan(card.bottom));
     await s.close(tester);
   });
 
