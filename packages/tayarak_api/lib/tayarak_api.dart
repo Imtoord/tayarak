@@ -614,16 +614,11 @@ class OrderSummary {
       status = text(value['status']),
       sandbox = value['isSandbox'] == true,
       kind = value['kind'] == 'PARCEL' ? 'PARCEL' : 'STORE',
-      productsPiasters = integer(value['productsTotalPiasters']),
+      goodsPiasters = integer(
+        value['goodsPiasters'] ?? value['productsTotalPiasters'],
+      ),
       vendors = integer(value['vendorOrderCount']),
-      // The shops by name; empty from an older service, which only counts them.
-      shops = value['shops'] is List
-          ? shopNames([
-              for (final shop in value['shops'] as List)
-                if (shop is Map && shop['name'] is String)
-                  shop['name'] as String,
-            ])
-          : '',
+      shops = _names(value['shops']),
       createdAt = DateTime.parse(text(value['createdAt'])),
       cancellation = value['latestCancellation'] == null
           ? null
@@ -648,10 +643,24 @@ class OrderSummary {
 
   /// Enough to tell two similar orders apart on the phone or with support.
   String get code => orderCode(id);
-  final int productsPiasters, vendors;
 
-  /// Whose order it is, as the customer knows it («كشري أبو علي + فرن الأمل»).
+  /// The goods the order comes to, without a shop that refused its part; an older service only knows the whole.
+  final int goodsPiasters;
+  final int vendors;
+
+  /// Whose goods they are, as the customer knows it («كشري أبو علي + فرن الأمل»); empty from an older service, which
+  /// only counts the shops.
   final String shops;
+  static String _names(Object? shops) {
+    if (shops is! List) return '';
+    final named = [
+      for (final shop in shops)
+        if (shop case {'name': final String name}) (name, shop['billed']),
+    ];
+    final billed = named.where((shop) => shop.$2 != false);
+    return shopNames((billed.isEmpty ? named : billed).map((s) => s.$1));
+  }
+
   final String? cancellation;
 }
 

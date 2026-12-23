@@ -1603,7 +1603,10 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
           '${parcelSizeLabels[p.size] ?? p.size} • ${p.description}',
         ),
         if (p.pickup.note != null) _fact(tr('ملاحظتك'), p.pickup.note!),
-        _fact(tr('رقم الطرد'), '${p.shortCode} • ${cairoDay(p.createdAt)}'),
+        _fact(
+          tr('رقم الطرد'),
+          '${isolate(p.shortCode)} • ${cairoDay(p.createdAt)}',
+        ),
         const DashedLine(),
         if (p.stage == 'RETURNING' || p.stage == 'RETURNED')
           KvRow(tr('رسوم الرجوع'), egp(p.returnFeePiasters)),

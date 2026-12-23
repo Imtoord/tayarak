@@ -363,8 +363,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
     } else if (moving && view?.state == 'LOCATION_STALE') {
       line = tr('مكان المندوب مش متحدّث دلوقتي. الطلب لسه معاه.');
     } else if (value.status == 'PENDING_CONFIRMATION') {
-      // The shop answers first: no Rider is sought before it accepts.
-      line = tr('المحل هيأكّد الطلب الأول، وبعدها المندوب يتحرك.');
+      line = shopsAnswerFirst(value.shops.length);
     } else if (view?.state == 'WAITING_FOR_RIDER' && !value.isPickup) {
       line = tr('لسه بندوّر على مندوب لطلبك.');
     }

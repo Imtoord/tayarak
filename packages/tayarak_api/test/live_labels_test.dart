@@ -12,6 +12,8 @@ void main() {
       expect(liveStatusLabel('PENDING_CONFIRMATION', 1), 'مستني المحل');
       expect(liveStatusLabel('CONFIRMED', 1), 'المحل قبل');
       expect(liveStatusLabel('PENDING_CONFIRMATION', 2), 'مستني المحلات');
+      expect(shopsAnswerFirst(1), startsWith('المحل هيأكّد'));
+      expect(shopsAnswerFirst(2), startsWith('المحلات هتأكّد'));
       expect(liveStatusLabel('CONFIRMED', 3), 'المحلات قبلت');
       expect(liveStatusLabel('OUT_FOR_DELIVERY', 1), 'في الطريق ليك');
       expect(liveStatusLabel('SOMETHING_NEW', 1), 'SOMETHING_NEW');
@@ -122,4 +124,28 @@ void main() {
       expect(listed(null).vendors, 2);
     },
   );
+
+  test('a listed order is the shops that came and their goods', () {
+    OrderSummary listed(List<bool?> billed, {int? goods}) =>
+        OrderSummary.fromJson({
+          'id': 'order-1',
+          'status': 'DELIVERED',
+          'createdAt': '2026-12-23T17:55:00.000Z',
+          'productsTotalPiasters': 96800,
+          'goodsPiasters': ?goods,
+          'vendorOrderCount': billed.length,
+          'shops': [
+            for (final (i, flag) in billed.indexed)
+              {'branchId': '$i', 'name': 'محل $i', 'billed': ?flag},
+          ],
+        });
+    final order = listed([false, true, false], goods: 5000);
+    expect(order.shops, isolate('محل 1'));
+    expect(order.goodsPiasters, 5000);
+    // None left, or a service that does not say: the shops it was for, and the whole order's goods.
+    final all = '${isolate('محل 0')} + ${isolate('محل 1')}';
+    expect(listed([false, false]).shops, all);
+    expect(listed([null, null]).shops, all);
+    expect(listed([null, null]).goodsPiasters, 96800);
+  });
 }

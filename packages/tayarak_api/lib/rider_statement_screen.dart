@@ -18,7 +18,7 @@ String liveStatementText(LiveStatement s) => [
     'from': cairoDay(s.periodStart),
     'to': cairoDay(s.periodEnd.subtract(const Duration(seconds: 1))),
   }),
-  for (final (label, value) in liveStatementLines(s)) '$label: $value',
+  for (final line in liveStatementLines(s)) '${line.label}: ${line.value}',
 ].join('\n');
 
 class RiderStatementScreen extends StatefulWidget {
@@ -194,14 +194,20 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
           if (s != null && s.summary == null)
             Notice(tr('الخدمة لسه ماتدعمش ملخص الكشف. حدّث التطبيق بعدين.')),
           if (s != null && s.summary != null) ...[
-            RiderPanel(
-              child: Column(
-                children: [
-                  for (final (label, value) in liveStatementLines(s))
-                    KvLine(label: label, value: '\u2066$value\u2069'),
-                ],
+            // This period, and apart from it what stands over all of them.
+            for (final overall in [false, true])
+              RiderPanel(
+                child: Column(
+                  children: [
+                    for (final line in liveStatementLines(s))
+                      if (line.overall == overall && !line.empty)
+                        KvLine(
+                          label: line.label,
+                          value: '\u2066${line.value}\u2069',
+                        ),
+                  ],
+                ),
               ),
-            ),
             Text(
               tr(
                 'المبالغ بالجنيه. القيود الملغية مش محسوبة في الملخص. البضاعة والتوصيل والعمولة كل واحد لوحده.',
@@ -238,7 +244,9 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
                     title: liveKindLabels[r.kind] ?? r.kind,
                     subtitle: [
                       if (r.orderId != null)
-                        tr('طلب {code}', {'code': orderCode(r.orderId!)}),
+                        tr('طلب {code}', {
+                          'code': isolate(orderCode(r.orderId!)),
+                        }),
                       if (r.recordedAt != null) cairoMoment(r.recordedAt!),
                       if (r.reversed) tr('اتلغى'),
                       if (r.kind == 'ANYTHING_REFUSAL_REIMBURSEMENT' &&

@@ -262,7 +262,10 @@ class OrderLinesList extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 5),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              // Level with the button that takes the line out, where there is one.
+              crossAxisAlignment: onRemove == null
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
               children: [
                 // How many are still in the order, in a small grey box («2×»).
                 ExcludeSemantics(

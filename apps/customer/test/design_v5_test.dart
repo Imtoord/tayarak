@@ -607,6 +607,42 @@ void main() {
     );
   }
 
+  for (final sections in [1, 4]) {
+    testWidgets(
+      'back, the shop\'s name and search stay at hand down a menu of $sections sections',
+      (tester) async {
+        await menu(tester, [
+          for (var i = 1; i <= sections; i++)
+            for (var j = 0; j < 12; j++) dish('$i-$j', 'قسم $i'),
+        ]);
+        final name = find.byKey(const Key('shop-bar-name'));
+        final back = find.byTooltip('رجوع'), search = find.byTooltip('البحث');
+        final from = tester.getRect(back), beside = tester.getRect(search);
+        expect(name, findsNothing, reason: 'the sheet says it');
+
+        await tester.dragFrom(const Offset(200, 700), const Offset(0, -600));
+        await tester.pumpAndSettle();
+        expect(tester.widget<Text>(name).data, 'مشويات الحاتي');
+        expect(tester.getRect(back), from);
+        expect(tester.getRect(search), beside);
+        expect(back.hitTestable(), findsOneWidget);
+        expect(search.hitTestable(), findsOneWidget);
+        final words = tester.getRect(name);
+        expect(words.right <= from.left && words.left >= beside.right, isTrue);
+        final strip = find.byKey(const Key('shop-sections'));
+        expect(strip, sections > 1 ? findsOneWidget : findsNothing);
+        if (sections > 1) {
+          expect(tester.getRect(strip).top, greaterThanOrEqualTo(from.bottom));
+        }
+
+        await tester.dragFrom(const Offset(200, 300), const Offset(0, 2000));
+        await tester.pumpAndSettle();
+        expect(name, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'a section the shop named «منتجات تانية» stays apart from the products without one',
     (tester) async {

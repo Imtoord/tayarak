@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,6 +48,9 @@ class RiderService {
 
   /// The route has no stop for the unpaid shop, as after staff undid its payment.
   bool shopStopGone = false;
+
+  /// How many products the shop's part has.
+  int products = 0;
 
   /// «اطلب أي حاجة» is open in the region.
   bool anything = false;
@@ -207,6 +211,17 @@ class RiderService {
                   'status': paid ? 'PICKED_UP' : 'READY',
                   'version': 1,
                   'itemTotalPiasters': 10000,
+                  'items': [
+                    for (var i = 0; i < products; i++)
+                      {
+                        'id': 'line-$i',
+                        'productNameSnapshot': 'كشري',
+                        'qty': 1,
+                        'removedQty': 0,
+                        'unitPricePiasters': 2500,
+                        'totalPiasters': 2500,
+                      },
+                  ],
                   'branch': {
                     'label': 'ديروط',
                     'addressText': 'شارع المحطة',
@@ -954,6 +969,29 @@ void main() {
       Navigator.of(tester.element(find.byType(ChoicePill).first)).pop();
       await tester.pumpAndSettle();
     }
+    await s.close(tester);
+  });
+
+  testWidgets('the order\'s code is read before the number of its products', (
+    tester,
+  ) async {
+    tallPhone(tester);
+    final s = RiderService()..products = 4;
+    await s.show(tester);
+    final line = tester.renderObject<RenderParagraph>(
+      find.textContaining('4 منتجات'),
+    );
+    double left(String part) {
+      final at = line.text.toPlainText().indexOf(part);
+      return line
+          .getBoxesForSelection(
+            TextSelection(baseOffset: at, extentOffset: at + part.length),
+          )
+          .first
+          .left;
+    }
+
+    expect(left('RDER'), greaterThan(left('4')));
     await s.close(tester);
   });
 

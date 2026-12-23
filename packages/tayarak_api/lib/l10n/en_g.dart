@@ -17,8 +17,10 @@ const enG = <String, String>{
   'اختار عنوان': 'Choose an address',
   'غيّر': 'Change',
   'خصم المحل بالكود {code}': 'Shop discount with code {code}',
-  'المحل هيأكد الطلب الأول، وبعدها المندوب يتحرك.':
+  'المحل هيأكّد الطلب الأول، وبعدها المندوب يتحرك.':
       'The shop confirms the order first, then the Rider sets off.',
+  'المحلات هتأكّد الطلب الأول، وبعدها المندوب يتحرك.':
+      'The shops confirm the order first, then the Rider sets off.',
   // Order lines (substitutions_screen.dart).
   'اتشال من الطلب (× {qty})': 'Removed from the order (× {qty})',
   'كان × {qty}': 'Was × {qty}',

@@ -2368,7 +2368,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
               Text(
                 [
                   if (next.address?.isNotEmpty == true) next.address!,
-                  tr('طلب {code}', {'code': orderCode(next.orderId)}),
+                  tr('طلب {code}', {'code': isolate(orderCode(next.orderId))}),
                   if (lines != null && lines > 0) productsText(lines),
                 ].join(' • '),
                 maxLines: 2,

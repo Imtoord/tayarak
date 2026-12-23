@@ -771,8 +771,6 @@ const customerEnglish = <String, String>{
   'أكّد': "Confirm",
   'مكان المندوب مش متحدّث دلوقتي. الطلب لسه معاه.': "The Rider's location is not up to date right now. The order is still with them.",
   'لسه بندوّر على مندوب لطلبك.': "Still looking for a Rider for your order.",
-  'المحل هيأكّد الطلب الأول، وبعدها المندوب يتحرك.':
-      "The shop confirms the order first, then the Rider sets off.",
   'عنوانك': "Your address",
   'طلبك': "Your order",
   'مشكلة أو مرتجع؟': "Problem or return?",
