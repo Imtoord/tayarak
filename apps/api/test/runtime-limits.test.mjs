@@ -8,6 +8,7 @@ import { NestFactory } from '@nestjs/core';
 import { PrismaClient } from '@prisma/client';
 import { AppModule } from '../dist/app.module.js';
 import { DispatchService } from '../dist/logistics/dispatch.js';
+import { Mutations } from '../dist/management/mutations.js';
 import { hashPassword, hashingLoad, hashQueue, hashSlots, verifyPassword } from '../dist/identity/password.js';
 
 if (!process.env.TEST_DATABASE_URL || !new URL(process.env.TEST_DATABASE_URL).pathname.endsWith('_test')) throw new Error('Dedicated TEST_DATABASE_URL required');
@@ -47,6 +48,31 @@ test('SEC-19: only the instance holding the advisory lock runs a dispatch worker
     assert.equal(await dispatch.leaderTick(), true);
     assert.equal(rounds, 1);
   } finally { await other.$disconnect(); await app.close(); }
+});
+
+test('a write that ran out of time is rolled back whole and answers 503, and the same key then does it once', async () => {
+  const db = new PrismaClient({ datasourceUrl: process.env.TEST_DATABASE_URL, log: [] });
+  // A pool of one, for a request that finds no free connection.
+  const one = new URL(process.env.TEST_DATABASE_URL); one.searchParams.set('connection_limit', '1'); const busy = new PrismaClient({ datasourceUrl: one.href, log: [] });
+  const user = await db.user.create({ data: { phone: `+1997${Date.now()}`, displayName: 'Synthetic', role: 'CUSTOMER', passwordHash: 'NO_LOGIN_SYNTHETIC' } }), actor = { id: user.id, role: 'CUSTOMER' };
+  const within = (client, limits) => new Mutations(new Proxy(client, { get: (target, name) => name === '$transaction' ? (work, options) => target.$transaction(work, { ...options, ...limits }) : target[name] }));
+  const name = async () => (await db.user.findUniqueOrThrow({ where: { id: user.id } })).displayName;
+  const key = `synthetic-${Date.now()}`; let runs = 0;
+  const work = wait => async tx => { runs++; await tx.user.update({ where: { id: user.id }, data: { displayName: 'Changed' } }); await new Promise(done => setTimeout(done, wait)); return { saved: true }; };
+  const busyAnswer = error => { assert.equal(error.getStatus?.(), 503, String(error)); assert.match(error.message, /nothing was saved; try again with the same idempotency key/); return true; };
+  try {
+    await assert.rejects(within(db, { timeout: 400 }).run(actor, key, 'synthetic', {}, work(900)), busyAnswer);
+    assert.equal(runs, 1); assert.equal(await name(), 'Synthetic', 'the change of the unfinished work is gone');
+    assert.equal(await db.mutationReceipt.count({ where: { actorId: user.id } }), 0);
+    let release; const held = new Promise(done => { release = done; }), holder = busy.$transaction(async tx => { await tx.$queryRaw`SELECT 1 AS one`; await held; }, { timeout: 20_000 });
+    await new Promise(done => setTimeout(done, 200));
+    await assert.rejects(within(busy, { maxWait: 300 }).run(actor, key, 'synthetic', {}, work(0)), busyAnswer);
+    release(); await holder; assert.equal(runs, 1, 'it never started');
+    const mutations = new Mutations(db);
+    assert.deepEqual(await mutations.run(actor, key, 'synthetic', {}, work(0)), { saved: true });
+    assert.deepEqual(await mutations.run(actor, key, 'synthetic', {}, work(0)), { saved: true });
+    assert.equal(runs, 2, 'done once'); assert.equal(await name(), 'Changed');
+  } finally { await db.mutationReceipt.deleteMany({ where: { actorId: user.id } }); await db.user.delete({ where: { id: user.id } }); await busy.$disconnect(); await db.$disconnect(); }
 });
 
 test('SEC-21: without a terminal and without the variable, provisioning refuses instead of reading a password from a pipe', async () => {

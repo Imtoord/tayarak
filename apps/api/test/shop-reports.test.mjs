@@ -94,6 +94,15 @@ describe('Shop reports, Rider statement and backup status', { concurrency: false
     assert.deepEqual([sandbox.totals.orders, sandbox.delivery.orders], [0, 0]);
   });
 
+  it('keeps the fee and the commission of a delivered order whose customer reports a problem', async () => {
+    const day = today(), read = () => L.ok(finance, `/admin/regions/${L.region.id}/sales-report?from=${day}&to=${day}`), before = await read();
+    assert.equal(before.delivery.orders, 1);
+    await L.ok(delivered.customer, `/live/orders/${delivered.id}/receipt`, 'POST', { answer: 'DISPUTED', note: 'Synthetic: one box is open' });
+    assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: delivered.id } })).status, 'DISPUTED');
+    const after = await read();
+    assert.deepEqual([after.delivery, after.totals], [before.delivery, before.totals], 'a dispute moves no money');
+  });
+
   it('refuses staff of other regions, other roles, foreign branches and bad periods', async () => {
     const day = today(), q = `from=${day}&to=${day}`, path = `/admin/regions/${L.region.id}/sales-report?${q}`;
     for (const actor of [L.support, L.merchants[0], rider, await L.user('CUSTOMER')]) assert.equal((await L.api(actor, path)).status, 403);

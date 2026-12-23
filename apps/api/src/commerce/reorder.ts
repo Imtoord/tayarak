@@ -44,9 +44,12 @@ export class Reorder {
     // One line per product and choice of sizes and add-ons, as in the cart.
     const merged = new Map<string, { productId: string | null; optionIds: string[]; optionNames: string[]; name: string; qty: number; price: number; product: Product }>();
     for (const part of order.vendorOrders) for (const item of part.items) {
+      // What the order ended with: a line taken out is not asked for again, and a replaced one comes as its replacement.
+      const qty = item.qty - item.removedQty;
+      if (!qty) continue;
       const optionIds = snapshotOptionIds(item.optionsSnapshot), key = item.productId ? `${item.productId}|${optionKey(optionIds)}` : `gone:${item.id}`, row = merged.get(key);
-      if (row) row.qty += item.qty;
-      else merged.set(key, { productId: item.productId, optionIds, optionNames: optionNames(item.optionsSnapshot), name: item.productNameSnapshot, qty: item.qty, price: item.unitPricePiasters, product: item.product as Product });
+      if (row) row.qty += qty;
+      else merged.set(key, { productId: item.productId, optionIds, optionNames: optionNames(item.optionsSnapshot), name: item.productNameSnapshot, qty, price: item.unitPricePiasters, product: item.product as Product });
     }
     const lines = [...merged.values()].map(row => {
       const inCart = cart?.items.filter(i => i.productId === row.productId).reduce((sum, i) => sum + i.qty, 0) ?? 0;

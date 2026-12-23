@@ -397,6 +397,8 @@ export class AnythingOrdersService {
       const rider = await riderSelf(tx, user);
       await tx.$queryRaw`SELECT id FROM "Rider" WHERE id = ${rider.id} FOR UPDATE`;
       const row = await this.locked(tx, id);
+      // A second tap after a lost answer: the request is this Rider's already.
+      if (row.status === 'ACCEPTED' && row.riderId === rider.id) return view(row, 'rider');
       if (row.status !== 'OPEN' || row.version !== expectedVersion) throw new ConflictException('Another Rider took this request, or it changed');
       assertAnythingRegion(row.regionId);
       await this.eligible(tx, rider, row);

@@ -32,7 +32,7 @@ describe('Money after delivery: return refunds, Rider fault, refused purchases',
   after(async () => { await L?.close(); for (const n of names) if (saved[n] === undefined) delete process.env[n]; else process.env[n] = saved[n]; });
 
   /** A real two-shop order, delivered by `r`, with two units of each product. */
-  async function delivered(r = null) {
+  async function delivered(r = null, { answered = true } = {}) {
     const customer = await L.user('CUSTOMER');
     let c = await L.ok(customer, '/cart', 'POST', { regionId: L.region.id });
     for (const p of L.products.slice(0, 2)) c = await L.ok(customer, `/cart/items/${p.id}`, 'PUT', { qty: 2, expectedVersion: c.version });
@@ -46,7 +46,7 @@ describe('Money after delivery: return refunds, Rider fault, refused purchases',
     await L.assign(o, r);
     for (const v of await L.db.vendorOrder.findMany({ where: { orderId: o.id }, orderBy: { id: 'asc' } })) {
       const paid = await L.ok(r, `/live/rider/vendor-orders/${v.id}/payment`, 'POST', { amountPiasters: v.itemTotalPiasters });
-      await L.ok(L.merchantOf(v.branchId), `/live/vendor-orders/${v.id}/answer`, 'POST', { entryId: paid.entryId, answer: 'CONFIRMED' });
+      if (answered) await L.ok(L.merchantOf(v.branchId), `/live/vendor-orders/${v.id}/answer`, 'POST', { entryId: paid.entryId, answer: 'CONFIRMED' });
       const now = await L.db.vendorOrder.findUniqueOrThrow({ where: { id: v.id } });
       await L.ok(L.merchantOf(v.branchId), `/live/vendor-orders/${v.id}/handover`, 'POST', { expectedVersion: now.version });
     }
@@ -183,6 +183,159 @@ describe('Money after delivery: return refunds, Rider fault, refused purchases',
     await assert.rejects(L.db.cashLedgerEntry.create({ data: { ...base, kind: 'RIDER_FAULT_CHARGE', idempotencyKey: randomUUID() } }), /open fault case/, 'the asker cannot charge');
     await assert.rejects(L.db.riderFaultCase.update({ where: { id: open.id }, data: { decidedById: L.admin.id, decidedAt: new Date(), approved: false } }), /RiderFaultCase_valid/);
     await assert.rejects(L.db.riderFaultCase.delete({ where: { id: open.id } }), /kept/);
+  });
+
+  // ---- Corrections --------------------------------------------------------------------------------------------------------
+
+  /** One finance member asks to undo a row, the other approves. */
+  const undo = async (entryId, reason = 'Synthetic: this did not happen') => {
+    const asked = await L.ok(finance, `/live/ledger/${entryId}/reversal-requests`, 'POST', { reason });
+    return L.ok(finance2, `/live/reversal-requests/${asked.requestId}/decision`, 'POST', { approve: true });
+  };
+  const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+
+  it('undoes a shop refund the customer never got: the shop records it again and the customer is asked again', async () => {
+    const o = await delivered(), [a] = o.parts, shop = L.merchantOf(a.branchId);
+    const asked = await L.ok(o.customer, `/live/orders/${o.id}/returns`, 'POST', { vendorOrderId: a.id, items: [{ orderItemId: a.items[0].id, qty: 1 }], reason: 'DAMAGED' });
+    await L.ok(L.support, `/live/returns/${asked.id}/decision`, 'POST', { approve: true, note: 'Synthetic', expectedVersion: 1 });
+    assert.equal((await L.ok(shop, `/live/returns/${asked.id}/received`, 'POST', { expectedVersion: 2, restock: false })).refundEntryId, null);
+    const refund = () => L.api(shop, `/live/returns/${asked.id}/refund`, 'POST', { amountPiasters: asked.goodsPiasters });
+    const first = (await refund()).body.refund.entryId;
+    await L.ok(o.customer, `/live/ledger/${first}/receiver-answer`, 'POST', { answer: 'DISPUTED' });
+    assert.equal((await refund()).status, 409, 'recorded until two people undo it');
+    // Staff find the row to undo on the case and in the list the finance page reads.
+    const staffCase = async () => (await L.ok(L.support, `/live/regions/${L.region.id}/returns`)).find(c => c.id === asked.id);
+    assert.deepEqual([(await staffCase()).refundState, (await staffCase()).refundEntryId], ['DISPUTED', first]);
+    const waiting = async () => (await L.ok(finance, `/live/regions/${L.region.id}/finance-queue`)).disputedRefunds.filter(r => r.liveReturnCaseId === asked.id).map(r => [r.refundEntryId, r.kind, r.amountPiasters, r.orderId]);
+    assert.deepEqual(await waiting(), [[first, 'SHOP_CUSTOMER_REFUND', asked.goodsPiasters, o.id]]);
+
+    const request = await L.ok(finance, `/live/ledger/${first}/reversal-requests`, 'POST', { reason: 'Synthetic: the shop admits it did not pay' });
+    assert.deepEqual(await waiting(), [], 'asked already: it waits among the reversals');
+    const queued = (await L.ok(finance2, `/live/regions/${L.region.id}/finance-queue`)).reversals.find(r => r.id === request.requestId);
+    assert.deepEqual([queued.action, queued.entry.kind, queued.entry.liveReturnCaseId], ['REVERSE', 'SHOP_CUSTOMER_REFUND', asked.id]);
+    const decided = await L.api(finance2, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true });
+    assert.equal(decided.status, 201, JSON.stringify(decided.body));
+    const reversal = await L.db.cashLedgerEntry.findUniqueOrThrow({ where: { id: decided.body.reversalId } });
+    assert.deepEqual([reversal.kind, reversal.reversalOfId, reversal.liveReturnCaseId], ['REVERSAL', first, asked.id]);
+    assert.deepEqual([(await staffCase()).refundState, (await staffCase()).refundEntryId], ['SHOP_TO_REFUND', null]);
+    assert.ok((await L.ok(shop, '/live/merchant/returns')).some(c => c.id === asked.id && c.refundState === 'SHOP_TO_REFUND'), 'the shop owes it again');
+
+    const second = await refund();
+    assert.equal(second.status, 201, JSON.stringify(second.body));
+    assert.deepEqual([second.body.refundState, (await rows({ liveReturnCaseId: asked.id, kind: 'SHOP_CUSTOMER_REFUND' })).map(r => r.revision)], ['AWAITING_CUSTOMER', [1, 2]]);
+    const entryId = second.body.refundEntryId;
+    assert.ok(entryId && entryId !== first);
+    assert.equal(await L.db.chatNotice.count({ where: { recipientId: o.customer.id, messageId: `event:live-return:${asked.id}:refund:${entryId}:customer` } }), 1, 'the customer hears about the new refund');
+    await L.ok(o.customer, `/live/ledger/${entryId}/receiver-answer`, 'POST', { answer: 'CONFIRMED' });
+    assert.equal((await staffCase()).refundState, 'CONFIRMED');
+  });
+
+  it('records one payment when the same receipt is sent twice, one after the other or at the same moment', async () => {
+    const r = await L.rider(), o = await delivered(r);
+    const send = (path, amountPiasters, evidenceReference) => L.api(finance, `/live/riders/${r.profileId}/${path}`, 'POST', { amountPiasters, evidenceReference });
+    const count = kind => L.db.cashLedgerEntry.count({ where: { riderId: r.profileId, kind } });
+    const first = await send('commission-payments', 100, 'receipt-501');
+    assert.equal(first.status, 201);
+    const again = await send('commission-payments', 100, 'receipt-501');
+    assert.equal(again.status, 409, 'the same receipt and amount with a new key'); assert.match(again.body.message, /already recorded/);
+    const together = await Promise.all([1, 2, 3].map(() => send('commission-payments', 50, 'receipt-502')));
+    assert.deepEqual(together.map(x => x.status).sort(), [201, 409, 409]);
+    assert.equal(await count('RIDER_COMMISSION_PAYMENT'), 2);
+    assert.equal((await position(r)).commission_paid_piasters, 150);
+    // Part payments stay free: another receipt, or another amount on the same one.
+    assert.equal((await send('commission-payments', 100, 'receipt-503')).status, 201);
+    assert.equal((await send('commission-payments', 101, 'receipt-501')).status, 201);
+    const other = await L.rider();
+    assert.equal((await L.api(finance, `/live/riders/${other.profileId}/commission-payments`, 'POST', { amountPiasters: 100, evidenceReference: 'receipt-501' })).status, 201, 'another Rider');
+    // Undone by two people, the receipt can be recorded again.
+    await undo(first.body.entryId);
+    assert.equal((await send('commission-payments', 100, 'receipt-501')).status, 201);
+
+    const fault = await L.ok(L.support, '/live/rider-faults', 'POST', { orderId: o.id, reason: 'Synthetic: late' });
+    await L.ok(finance, `/live/rider-faults/${fault.id}/decision`, 'POST', { approve: true, note: 'Synthetic' });
+    assert.deepEqual((await Promise.all([1, 2].map(() => send('charge-payments', 100, 'receipt-501')))).map(x => x.status).sort(), [201, 409], 'a charge payment is its own kind');
+    assert.equal((await send('charge-payments', 100, 'receipt-504')).status, 201);
+    assert.equal(await count('RIDER_CHARGE_PAYMENT'), 2);
+  });
+
+  it('records a reversed row again after delivery, with two people, exactly as it was', async () => {
+    const o = await delivered(null, { answered: false }), [a] = o.parts, shop = L.merchantOf(a.branchId), day = today();
+    const tile = async () => (await L.ok(shop, `/live/merchant/statement?from=${day}&to=${day}`)).branches.find(b => b.branchId === a.branchId);
+    const again = (entryId, who = finance) => L.api(who, `/live/ledger/${entryId}/record-again`, 'POST', { reason: 'Synthetic: the Rider paid after all' });
+    const decide = (requestId, approve, who = finance2) => L.api(who, `/live/reversal-requests/${requestId}/decision`, 'POST', { approve });
+    const [paid] = await rows({ vendorOrderId: a.id, kind: 'MERCHANT_GOODS_PAYMENT' }), before = await position(o.rider), shown = await tile();
+
+    // The shop says the Rider took the goods and did not pay; two people agree.
+    await L.ok(shop, `/live/vendor-orders/${a.id}/answer`, 'POST', { entryId: paid.id, answer: 'DISPUTED', note: 'Synthetic: not paid' });
+    assert.equal((await tile()).disputed, shown.disputed + 1);
+    assert.equal((await again(paid.id)).status, 409, 'the row still stands');
+    await undo(paid.id);
+    assert.equal((await tile()).disputed, shown.disputed, 'an undone row is no open dispute');
+    assert.equal((await tile()).paidPiasters, shown.paidPiasters - paid.amountPiasters);
+    assert.equal((await position(o.rider)).net_cash_piasters, before.net_cash_piasters + paid.amountPiasters);
+
+    // Then the Rider pays. The order is over, so staff record the same row again.
+    assert.equal((await again(paid.id, L.support)).status, 403, 'a money role');
+    assert.equal((await again(paid.id, shop)).status, 403);
+    const listed = async () => (await L.ok(finance, `/live/riders/${o.rider.profileId}/statement`)).rows.find(r => r.id === paid.id);
+    assert.equal((await listed()).canRecordAgain, true);
+    const asked = await again(paid.id); assert.equal(asked.status, 201, JSON.stringify(asked.body));
+    assert.equal((await again(paid.id)).status, 409, 'one open request');
+    const queued = (await L.ok(finance2, `/live/regions/${L.region.id}/finance-queue`)).reversals.find(r => r.id === asked.body.requestId);
+    assert.deepEqual([queued.action, queued.entry.id, queued.entry.amountPiasters], ['RECORD_AGAIN', paid.id, paid.amountPiasters]);
+    assert.equal(await L.db.cashLedgerEntry.count({ where: { vendorOrderId: a.id, kind: 'MERCHANT_GOODS_PAYMENT' } }), 1, 'asking writes no money');
+    assert.equal((await decide(asked.body.requestId, true, finance)).status, 403, 'never the asker');
+    const key = randomUUID(), path = `/live/reversal-requests/${asked.body.requestId}/decision`;
+    const done = await L.ok(finance2, path, 'POST', { approve: true, note: 'Synthetic: shop confirmed by phone' }, key);
+    assert.deepEqual(await L.ok(finance2, path, 'POST', { approve: true, note: 'Synthetic: shop confirmed by phone' }, key), done, 'replayed');
+    const row = await L.db.cashLedgerEntry.findUniqueOrThrow({ where: { id: done.recordedEntryId } });
+    const facts = r => [r.kind, r.amountPiasters, r.riderId, r.orderId, r.vendorOrderId, r.branchId, r.customerId, r.evidenceReference, r.occurredAt.toISOString()];
+    assert.deepEqual([facts(row), row.revision, row.actorId, done.reversalId], [facts(paid), 2, finance2.id, null]);
+    assert.deepEqual(await position(o.rider), before, 'the cash is right again');
+    assert.deepEqual([(await tile()).paidPiasters, (await tile()).netPiasters], [shown.paidPiasters, shown.netPiasters]);
+    assert.deepEqual([await audits('LIVE_RECORD_AGAIN_REQUESTED', paid.id), await audits('LIVE_RECORD_AGAIN_APPROVED', paid.id)], [1, 1]);
+    assert.equal(await L.db.chatNotice.count({ where: { recipientId: shop.id, kind: 'LIVE_SHOP_PAID', messageId: { contains: row.id } } }), 1, 'the shop hears it and can answer the new row');
+    await L.ok(shop, `/live/vendor-orders/${a.id}/answer`, 'POST', { entryId: row.id, answer: 'CONFIRMED' });
+    assert.equal((await again(paid.id)).status, 409, 'something live replaced it');
+    assert.equal((await listed()).canRecordAgain, false);
+
+    // A commission undone by mistake comes back on its own day; a refusal writes nothing.
+    const [commission] = await rows({ orderId: o.id, kind: 'RIDER_COMMISSION_ACCRUAL' });
+    await undo(commission.id);
+    assert.equal((await position(o.rider)).commission_outstanding_piasters, before.commission_outstanding_piasters - commission.amountPiasters);
+    const refused = await again(commission.id);
+    assert.equal((await decide(refused.body.requestId, false)).body.approved, false);
+    assert.deepEqual([await L.db.cashLedgerEntry.count({ where: { orderId: o.id, kind: 'RIDER_COMMISSION_ACCRUAL' } }), await audits('LIVE_RECORD_AGAIN_REFUSED', commission.id)], [1, 1]);
+    const second = await again(commission.id);
+    // Two approvals at once write one row.
+    const both = await Promise.all([decide(second.body.requestId, true), decide(second.body.requestId, true, L.admin)]);
+    assert.deepEqual(both.map(x => x.status).sort(), [201, 409]);
+    assert.deepEqual(await position(o.rider), before);
+    // The same for both of the customer's payments, so the return window still starts at the delivery.
+    for (const kind of ['CUSTOMER_GOODS_COLLECTION', 'CUSTOMER_FEE_COLLECTION']) {
+      const [collected] = await rows({ orderId: o.id, kind });
+      await undo(collected.id);
+      assert.equal((await decide((await again(collected.id)).body.requestId, true)).status, 201, kind);
+    }
+    assert.deepEqual(await position(o.rider), before);
+    assert.ok((await L.ok(o.customer, `/live/orders/${o.id}/returns`)).shops.every(s => s.hold === null));
+    // The database rules hold: only the last row of a subject comes back, and never beside a live one.
+    await undo(row.id);
+    assert.equal((await again(paid.id)).status, 409, 'an older row than the last one');
+    assert.equal((await decide((await again(row.id)).body.requestId, true)).status, 201);
+    assert.deepEqual((await rows({ vendorOrderId: a.id, kind: 'MERCHANT_GOODS_PAYMENT' })).map(r => r.revision), [1, 2, 3]);
+  });
+
+  it('sends staff to the normal step when a reversed row still has one', async () => {
+    const o = await delivered(), r = o.rider;
+    const again = entryId => L.api(finance, `/live/ledger/${entryId}/record-again`, 'POST', { reason: 'Synthetic' });
+    const payment = await L.ok(finance, `/live/riders/${r.profileId}/commission-payments`, 'POST', { amountPiasters: 10, evidenceReference: 'receipt-601' });
+    const { reversalId } = await undo(payment.entryId);
+    const answer = await again(payment.entryId);
+    assert.equal(answer.status, 409); assert.match(answer.body.message, /new payment/);
+    assert.equal((await again(reversalId)).status, 404, 'a reversal is not a row to record again');
+    assert.equal((await L.ok(finance, `/live/riders/${r.profileId}/statement`)).rows.find(x => x.id === payment.entryId).canRecordAgain, false);
+    assert.ok(!('canRecordAgain' in (await L.ok(r, '/live/rider/statement')).rows[0]), 'a staff matter');
   });
 
   // ---- D19 --------------------------------------------------------------------------------------------------------------

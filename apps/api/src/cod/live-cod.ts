@@ -7,7 +7,7 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { riderSelf } from '../logistics/controls';
 import { branchScope, currentCustomer } from '../commerce/access';
-import { cancelLiveOrder, closeLiveOrder, dropStops, refuseVendorOrder } from '../commerce/orders';
+import { cancelLiveOrder, closeLiveOrder, dropStops, refuseVendorOrder, restorePickupStop } from '../commerce/orders';
 import { customerMayCancelPickup, noShowOpensAt, noShowReason, pickupView } from '../commerce/pickup';
 import { deliveryPhotos, orderPhotoFacts } from './order-photos';
 import { settleAfterCommit } from '../referrals/engine';
@@ -38,7 +38,8 @@ import { requestOrigin } from '../request-context';
  *    given the Rider's money back (a refund row the shop confirms) and has its goods again. No refund goes to the
  *    customer: under cash on delivery the customer has paid nothing before delivery.
  * 4. Commission: finance records a Rider's payment, and a second staff member confirms it. Any correction is a
- *    reversal that one staff member requests and another approves.
+ *    reversal that one staff member requests and another approves. A row that only the delivery itself writes comes back
+ *    the same way once the delivery is over: one asks to record the reversed row again, another approves.
  */
 
 type Tx = Prisma.TransactionClient;
@@ -49,6 +50,17 @@ const piasters = (value: unknown, name: string) => { const n = integer(value, na
 const optionalText = (value: unknown, name: string, max: number) => value === undefined || value === null ? null : text(value, name, max);
 const ledgerKey = (user: Principal, key: unknown, operation: string) => createHash('sha256').update(`${user.id}:${String(key)}:${operation}`).digest('hex');
 const live = { reversedBy: null } as const;
+/** Rows only a step of the delivery writes. Every other kind has its own staff step that can simply be done again. */
+const deliveryKinds: CashLedgerKind[] = ['MERCHANT_GOODS_PAYMENT', 'MERCHANT_GOODS_REFUND', 'CUSTOMER_GOODS_COLLECTION', 'CUSTOMER_FEE_COLLECTION', 'RIDER_COMMISSION_ACCRUAL', 'ANYTHING_GOODS_PURCHASE', 'ANYTHING_GOODS_COLLECTION'];
+
+/**
+ * The same receipt and amount from one Rider is the same cash: a second press, or a retry with a new key after a lost
+ * answer, records nothing. The caller holds the Rider's row, so two requests at once see each other. Another receipt or
+ * another amount stays free: a Rider may pay in parts.
+ */
+export async function refuseRepeatedPayment(tx: Tx, kind: 'RIDER_COMMISSION_PAYMENT' | 'RIDER_CHARGE_PAYMENT', riderId: string, evidenceReference: string, amountPiasters: number) {
+  if (await tx.cashLedgerEntry.count({ where: { kind, riderId, evidenceReference, amountPiasters, ...live } })) throw new ConflictException('This payment is already recorded with the same receipt and amount');
+}
 
 async function staffRegion(tx: Tx, user: Principal, regionId: string, roles: UserRole[] = staffRoles) {
   if (!roles.includes(user.role)) throw new ForbiddenException();
@@ -476,7 +488,9 @@ export class LiveCodService {
       commissionAccruedPiasters: net('RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: net('RIDER_COMMISSION_PAYMENT'),
       // D4 / D19: a refused purchase the platform paid back, fault charges owed to the platform, and their payments.
       refusalsReimbursedPiasters: net('ANYTHING_REFUSAL_REIMBURSEMENT'), faultChargesPiasters: net('RIDER_FAULT_CHARGE'), chargesPaidPiasters: net('RIDER_CHARGE_PAYMENT') };
-    return { riderId: rider.id, currency: 'EGP', commissionDue: due, period: monthly ? 'MONTH' : 'WEEK', weekStartsOn: rules.weekStart, periodStart: period.start, periodEnd: period.end, rows,
+    // Staff see which undone rows they can ask to record again; nothing is offered that the server would refuse.
+    const shown = riderId === null ? rows : await Promise.all(rows.map(async r => ({ ...r, canRecordAgain: !!r.reversedBy && !await this.recordAgainProblem(this.db, r) })));
+    return { riderId: rider.id, currency: 'EGP', commissionDue: due, period: monthly ? 'MONTH' : 'WEEK', weekStartsOn: rules.weekStart, periodStart: period.start, periodEnd: period.end, rows: shown,
       totals, summary, ...(monthly ? {} : { week: totals }),
       position: Object.fromEntries(Object.entries(position ?? {}).map(([k, v]) => [k, Number(v)])) };
   }
@@ -487,10 +501,12 @@ export class LiveCodService {
     const evidence = text(input.evidenceReference, 'evidenceReference', 120), note = optionalText(input.note, 'note', 500);
     const operation = `live:rider:${riderId}:commission-payment`;
     return this.mutations.run(user, key, operation, body, async tx => {
+      await tx.$queryRaw`SELECT id FROM "Rider" WHERE id = ${riderId} FOR UPDATE`;
       const rider = await tx.rider.findUnique({ where: { id: riderId } });
       if (!rider) throw new NotFoundException();
       await staffRegion(tx, user, rider.regionId, moneyRoles);
       assertLiveRegion(rider.regionId);
+      await refuseRepeatedPayment(tx, 'RIDER_COMMISSION_PAYMENT', riderId, evidence, amount);
       const row = await tx.cashLedgerEntry.create({ data: { kind: 'RIDER_COMMISSION_PAYMENT', amountPiasters: amount, riderId, actorId: user.id, actorRole: user.role, evidenceReference: evidence, note, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_COMMISSION_PAYMENT_RECORDED', entityKind: 'Rider', entityId: riderId, detailJson: { entryId: row.id, amountPiasters: amount } } });
       return { entryId: row.id, amountPiasters: amount, awaiting: 'SECOND_STAFF_CONFIRMATION' };
@@ -527,42 +543,107 @@ export class LiveCodService {
     });
   }
 
+  /** Why staff cannot record a reversed row again, or null. Only the last row of its subject, and only when no step of the delivery can still write it. */
+  private async recordAgainProblem(tx: Tx, e: { id: string; kind: CashLedgerKind; orderId: string | null; anythingOrderId: string | null; vendorOrderId: string | null }) {
+    if (!deliveryKinds.includes(e.kind)) return 'Use the normal step for this kind: a new payment, refund or fault case';
+    const last = await tx.cashLedgerEntry.findFirst({ where: { kind: e.kind, orderId: e.orderId, anythingOrderId: e.anythingOrderId, vendorOrderId: e.vendorOrderId }, orderBy: { revision: 'desc' }, select: { id: true } });
+    if (last?.id !== e.id) return 'A newer row already replaced this one';
+    if (!e.vendorOrderId || !['MERCHANT_GOODS_PAYMENT', 'MERCHANT_GOODS_REFUND'].includes(e.kind)) return null;
+    const vendor = await tx.vendorOrder.findUniqueOrThrow({ where: { id: e.vendorOrderId }, select: { status: true, order: { select: { status: true, dispatchAssignment: { select: { active: true } } } } } });
+    // The same conditions as payShop and shopRefund.
+    const byRider = !!vendor.order.dispatchAssignment?.active && (e.kind === 'MERCHANT_GOODS_PAYMENT' ? vendor.status === 'READY' && !['CANCELLATION_REQUESTED', 'CANCELLED', 'DISPUTED'].includes(vendor.order.status)
+      : vendor.order.status === 'CANCELLATION_REQUESTED' || vendor.status === 'RETURN_REQUESTED');
+    return byRider ? 'The Rider can still record this in the app' : null;
+  }
+
+  /**
+   * A row reversed by mistake, or a payment made only after its row was undone, when the delivery that writes it is over:
+   * one staff member asks to record exactly that row again, and a second one decides in the same list as the reversals.
+   * The request is kept as a CashLedgerReversalRequest on a row that is already reversed, which can mean nothing else.
+   */
+  async requestRecordAgain(user: Principal, entryId: string, key: unknown, body: unknown) {
+    const input = object(body, ['reason']), reason = text(input.reason, 'reason', 500);
+    return this.mutations.run(user, key, `live:entry:${entryId}:record-again`, body, async tx => {
+      const entry = await tx.cashLedgerEntry.findFirst({ where: { id: entryId, kind: { not: 'REVERSAL' } }, include: { rider: true, reversedBy: { select: { id: true } } } });
+      if (!entry) throw new NotFoundException();
+      await staffRegion(tx, user, entry.rider.regionId, moneyRoles);
+      if (!entry.reversedBy) throw new ConflictException('This row still counts; only a reversed row is recorded again');
+      const problem = await this.recordAgainProblem(tx, entry);
+      if (problem) throw new ConflictException(problem);
+      if (await tx.cashLedgerReversalRequest.count({ where: { entryId, decidedAt: null } })) throw new ConflictException('A request for this row is already open');
+      const request = await tx.cashLedgerReversalRequest.create({ data: { entryId, requestedById: user.id, reason } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_RECORD_AGAIN_REQUESTED', entityKind: 'CashLedgerEntry', entityId: entryId, detailJson: { requestId: request.id, reason } } });
+      return { requestId: request.id, awaiting: 'SECOND_STAFF_DECISION' };
+    });
+  }
+
+  /** The second person decides: a reversal of a row that counts, or a reversed row recorded again (requestRecordAgain). */
   async decideReversal(user: Principal, requestId: string, key: unknown, body: unknown) {
     const input = object(body, ['approve', 'note']), note = optionalText(input.note, 'note', 500);
     if (typeof input.approve !== 'boolean') throw new BadRequestException('approve must be true or false');
     const operation = `live:reversal-request:${requestId}:decision`;
     return this.mutations.run(user, key, operation, body, async tx => {
       await tx.$queryRaw`SELECT id FROM "CashLedgerReversalRequest" WHERE id = ${requestId} FOR UPDATE`;
-      const request = await tx.cashLedgerReversalRequest.findUnique({ where: { id: requestId }, include: { entry: { include: { rider: true } } } });
+      const request = await tx.cashLedgerReversalRequest.findUnique({ where: { id: requestId }, include: { entry: { include: { rider: true, reversedBy: { select: { id: true } } } } } });
       if (!request) throw new NotFoundException();
       await staffRegion(tx, user, request.entry.rider.regionId, moneyRoles);
       if (request.decidedAt) throw new ConflictException('Already decided');
       if (request.requestedById === user.id) throw new ForbiddenException('A second staff member decides');
       const e = request.entry;
+      if (e.reversedBy) return this.decideRecordAgain(tx, user, request, input.approve as boolean, note, ledgerKey(user, key, operation));
       let reversalId: string | null = null;
-      if (input.approve) reversalId = (await tx.cashLedgerEntry.create({ data: { kind: 'REVERSAL', amountPiasters: e.amountPiasters, riderId: e.riderId, orderId: e.orderId, anythingOrderId: e.anythingOrderId, vendorOrderId: e.vendorOrderId, branchId: e.branchId, customerId: e.customerId, reversalOfId: e.id,
+      if (input.approve) reversalId = (await tx.cashLedgerEntry.create({ data: { kind: 'REVERSAL', amountPiasters: e.amountPiasters, riderId: e.riderId, orderId: e.orderId, anythingOrderId: e.anythingOrderId, vendorOrderId: e.vendorOrderId, branchId: e.branchId, customerId: e.customerId, liveReturnCaseId: e.liveReturnCaseId, reversalOfId: e.id,
         actorId: user.id, actorRole: user.role, note: `${request.reason}${note ? ` — ${note}` : ''}`, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } })).id;
       // The payment never happened, so the goods never left: the part waits for the Rider again and can be paid for.
       if (input.approve && e.kind === 'MERCHANT_GOODS_PAYMENT' && e.orderId && e.vendorOrderId) {
         await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${e.orderId} FOR UPDATE`;
         const order = await tx.order.findUniqueOrThrow({ where: { id: e.orderId }, select: { status: true } });
-        if (['PICKING_UP', 'OUT_FOR_DELIVERY'].includes(order.status) && (await tx.vendorOrder.updateMany({ where: { id: e.vendorOrderId, status: 'PICKED_UP' }, data: { status: 'READY', version: { increment: 1 } } })).count)
+        if (['PICKING_UP', 'OUT_FOR_DELIVERY'].includes(order.status) && (await tx.vendorOrder.updateMany({ where: { id: e.vendorOrderId, status: 'PICKED_UP' }, data: { status: 'READY', version: { increment: 1 } } })).count) {
           await tx.order.update({ where: { id: e.orderId }, data: { status: 'PICKING_UP', version: { increment: 1 } } });
+          await restorePickupStop(tx, e.vendorOrderId);
+        }
       }
+      // The shop owes this refund again and records it on the same return; the customer is asked about the new row.
+      if (input.approve && e.kind === 'SHOP_CUSTOMER_REFUND' && e.orderId && e.vendorOrderId) await emitOrderNotice(tx, e.orderId, 'RETURN_UPDATED', `refund-reversed:${e.id}`, e.vendorOrderId);
       await tx.cashLedgerReversalRequest.update({ where: { id: requestId }, data: { decidedById: user.id, decidedAt: new Date(), approved: input.approve as boolean, reversalId } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: input.approve ? 'LIVE_REVERSAL_APPROVED' : 'LIVE_REVERSAL_REFUSED', entityKind: 'CashLedgerEntry', entityId: e.id, detailJson: { requestId, reversalId, note } } });
       return { requestId, approved: input.approve as boolean, reversalId };
     });
   }
 
-  /** Open reversal requests and unconfirmed commission payments in the staff member's regions. */
+  /**
+   * An approval writes the reversed row again: same kind, parties, order, shop part, amount and receipt, and the time the
+   * movement happened, so a commission's due date and a return window do not start over. PostgreSQL still allows one live
+   * row per subject.
+   */
+  private async decideRecordAgain(tx: Tx, user: Principal, request: Prisma.CashLedgerReversalRequestGetPayload<{ include: { entry: true } }>, approved: boolean, note: string | null, idempotencyKey: string) {
+    const e = request.entry;
+    let recordedEntryId: string | null = null;
+    if (approved) {
+      if (e.orderId) await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${e.orderId} FOR UPDATE`;
+      const problem = await this.recordAgainProblem(tx, e);
+      if (problem) throw new ConflictException(problem);
+      recordedEntryId = (await tx.cashLedgerEntry.create({ data: { kind: e.kind, revision: e.revision + 1, amountPiasters: e.amountPiasters, riderId: e.riderId, orderId: e.orderId, anythingOrderId: e.anythingOrderId, vendorOrderId: e.vendorOrderId, branchId: e.branchId, customerId: e.customerId,
+        actorId: user.id, actorRole: user.role, evidenceReference: e.evidenceReference, note: `Recorded again after ${e.id} was reversed: ${request.reason}${note ? ` — ${note}` : ''}`, occurredAt: e.occurredAt, idempotencyKey } })).id;
+      // The shop hears it as it heard the first row, and can answer this one.
+      if (e.orderId && e.vendorOrderId && e.kind === 'MERCHANT_GOODS_PAYMENT') await emitOrderNotice(tx, e.orderId, 'LIVE_SHOP_PAID', `live-paid:${recordedEntryId}`, e.vendorOrderId);
+      if (e.orderId && e.vendorOrderId && e.kind === 'MERCHANT_GOODS_REFUND') await emitOrderNotice(tx, e.orderId, 'LIVE_SHOP_REFUND', `live-refund:${recordedEntryId}`, e.vendorOrderId);
+    }
+    await tx.cashLedgerReversalRequest.update({ where: { id: request.id }, data: { decidedById: user.id, decidedAt: new Date(), approved } });
+    await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: approved ? 'LIVE_RECORD_AGAIN_APPROVED' : 'LIVE_RECORD_AGAIN_REFUSED', entityKind: 'CashLedgerEntry', entityId: e.id, detailJson: { requestId: request.id, recordedEntryId, note } } });
+    return { requestId: request.id, approved, reversalId: null, recordedEntryId };
+  }
+
+  /** Open requests to reverse a row or record it again, unconfirmed commission payments, and refunds a customer says never came, in the staff member's regions. */
   async financeQueue(user: Principal, regionId: string) {
     await staffRegion(this.db, user, regionId, moneyRoles);
-    const [reversals, payments] = await Promise.all([
-      this.db.cashLedgerReversalRequest.findMany({ where: { decidedAt: null, entry: { rider: { regionId } } }, orderBy: { createdAt: 'asc' }, take: 200, include: { entry: { select: { id: true, kind: true, amountPiasters: true, riderId: true, orderId: true } } } }),
+    const [reversals, payments, disputed] = await Promise.all([
+      this.db.cashLedgerReversalRequest.findMany({ where: { decidedAt: null, entry: { rider: { regionId } } }, orderBy: { createdAt: 'asc' }, take: 200, include: { entry: { select: { id: true, kind: true, amountPiasters: true, riderId: true, orderId: true, liveReturnCaseId: true, reversedBy: { select: { id: true } } } } } }),
       this.db.cashLedgerEntry.findMany({ where: { kind: 'RIDER_COMMISSION_PAYMENT', acknowledgement: null, ...live, rider: { regionId } }, orderBy: { recordedAt: 'asc' }, take: 200, select: { id: true, riderId: true, amountPiasters: true, evidenceReference: true, actorId: true, recordedAt: true } }),
+      // These rows are not on a Rider's statement, so this is where finance finds them to reverse.
+      this.db.cashLedgerEntry.findMany({ where: { kind: { in: ['SHOP_CUSTOMER_REFUND', 'CUSTOMER_FEE_REFUND'] }, acknowledgement: { answer: 'DISPUTED' }, ...live, rider: { regionId }, reversalRequests: { none: { decidedAt: null } } }, orderBy: { recordedAt: 'asc' }, take: 200, select: { id: true, kind: true, amountPiasters: true, orderId: true, anythingOrderId: true, liveReturnCaseId: true, recordedAt: true } }),
     ]);
-    return { reversals, unconfirmedCommissionPayments: payments };
+    return { reversals: reversals.map(({ entry: { reversedBy, ...entry }, ...r }) => ({ ...r, action: reversedBy ? 'RECORD_AGAIN' : 'REVERSE', entry })), unconfirmedCommissionPayments: payments, disputedRefunds: disputed.map(({ id, ...r }) => ({ refundEntryId: id, ...r })) };
   }
 }
 
@@ -596,6 +677,7 @@ class LiveCodController {
   @Post('riders/:id/commission-payments') @Header('Cache-Control', 'no-store') payment(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.commissionPayment(r.principal, id, key(r), b); }
   @Post('ledger/:id/answer') @Header('Cache-Control', 'no-store') staffAnswer(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.staffAnswer(r.principal, id, key(r), b); }
   @Post('ledger/:id/reversal-requests') @Header('Cache-Control', 'no-store') reverse(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.requestReversal(r.principal, id, key(r), b); }
+  @Post('ledger/:id/record-again') @Header('Cache-Control', 'no-store') recordAgain(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.requestRecordAgain(r.principal, id, key(r), b); }
   @Post('reversal-requests/:id/decision') @Header('Cache-Control', 'no-store') decide(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.decideReversal(r.principal, id, key(r), b); }
 }
 

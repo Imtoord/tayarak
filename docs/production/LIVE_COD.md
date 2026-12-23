@@ -16,7 +16,7 @@
 
 - **Pickup is one step.** `POST /api/live/rider/vendor-orders/:id/payment` writes the same `MERCHANT_GOODS_PAYMENT` row as before and moves the goods to `PICKED_UP` in one transaction. The goods must be `READY` and the amount exact.
 - **The shop confirms nothing.** It is told, and may say «فيه مشكلة»: the payment is marked disputed and a `PAYMENT` support request opens with the shop's words. The order is not stopped by it; staff decide.
-- **If staff undo that payment** (a reversal, two people), the goods go back to `READY` and the Rider can pay again.
+- **If staff undo that payment** (a reversal, two people), the goods go back to `READY`, the shop is the first stop on the Rider's route again, and the Rider can pay again.
 - **The customer's cancellation** after that tap goes to support, as after any pickup (FIN-01). Staff can still cancel; the refund and the return keep both their confirmations.
 - **A scheduled order** taken before its time is only accepted; its second tap is «جاهز للاستلام».
 - Older clients still work: each old status step is accepted, and the old handover call answers with the current state.
@@ -134,7 +134,8 @@ Every step is a row in the append-only `LiveReturnEvent`; the database refuses a
   - The finance portal (`/finance/live`) offers both.
 - **Overdue commission:** not built. When commission falls due, and what happens if it is unpaid, are part of owner decision D4. Until then the statement shows only the outstanding amount, with no due date.
 - **Payments:** finance records a Rider's commission payment with a receipt reference. A **second** staff member confirms it, and the database refuses a confirmation by the recorder.
-- **Corrections:** one staff member asks to reverse a row, and **another** approves (`CashLedgerReversalRequest`). Only then is the `REVERSAL` row written. Record the right row again afterwards.
+- **Corrections:** one staff member asks to reverse a row, and **another** approves (`CashLedgerReversalRequest`). Only then is the `REVERSAL` row written. The right row is then recorded again: by the normal step while there still is one, or by two staff members after the delivery ([LEDGER.md](LEDGER.md), «Undoing a row, and recording it again»).
+- **The same payment twice:** a second payment of the same Rider with the same receipt and amount is refused (409) while the first still counts.
 
 ## Order anything
 

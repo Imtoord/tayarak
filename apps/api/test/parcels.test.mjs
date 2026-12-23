@@ -303,6 +303,19 @@ describe('Parcel delivery', { concurrency: false }, () => {
     assert.equal(claimUntil({ deliveredAt: null, returnedAt: null }), null);
   });
 
+  it('sends a Rider for a parcel whose promised time has passed', async () => {
+    open();
+    const p = await place(), r = await L.rider();
+    await L.db.$transaction(async tx => {
+      await tx.$executeRaw`ALTER TABLE "Order" DISABLE TRIGGER USER`;
+      await tx.$executeRaw`UPDATE "Order" SET "deliveryBy" = now() - interval '1 minute' WHERE id = ${p.id}`;
+      await tx.$executeRaw`ALTER TABLE "Order" ENABLE TRIGGER USER`;
+    });
+    await L.assign(p, r);
+    assert.equal((await L.ok(p.customer, `/parcels/${p.id}`)).stage, 'RIDER_ASSIGNED');
+    await L.ok(p.customer, `/parcels/${p.id}/cancel`, 'POST', { reason: 'Synthetic clean-up' });
+  });
+
   it('cancels before pickup at no cost; after pickup the sender\'s request becomes a support case', async () => {
     open();
     const a = await place();
