@@ -232,6 +232,29 @@ void main() {
   );
 
   testWidgets(
+    'a phone that gives a faked position tells the Rider, who would wait for nothing',
+    (tester) async {
+      final service = Service();
+      await service.signIn();
+      final gps = FakeSource()..first = at(27.5556, 30.8081, mocked: true);
+      await tester.pumpWidget(riderApp(service.api, gps));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('موافق، اتصل'));
+      await tester.pumpAndSettle();
+      expect(service.online, isTrue);
+      expect(service.sent, isEmpty);
+      expect(find.textContaining('موقع وهمي'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await gps.fixes.close();
+      await gps.status.close();
+    },
+  );
+
+  testWidgets(
     'B12: a tap on «مش متصل» toggles the switch, and the row is one switch for a screen reader',
     (tester) async {
       final semantics = tester.ensureSemantics();

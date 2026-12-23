@@ -192,6 +192,8 @@ const riderEnglish = <String, String>{
   'محاكاة طلب إلغاء أ': "Simulate cancellation request A",
   'لا سعر أو ETA حقيقي. الخط مسار مخترع داخل شبكة مخترعة، وليس ناتج مزوّد طرق. المتبقي هو خطوات محاكاة فقط.': "No real price or ETA. The line is a made-up route in a made-up network, not output from a routing provider. What remains is simulation steps only.",
   'آخر موقع وصل من {n} دقيقة. لو فضل كده مش هتجيلك عروض: اتأكد من النت والـ GPS.': "Your last position arrived {n} min ago. If this goes on you will get no offers: check the internet and the GPS.",
+  'موقعك لسه ماوصلش للخدمة، فمش هتجيلك عروض. اتأكد من النت والـ GPS، وجرّب في مكان مكشوف.': "Your position has not reached us yet, so you will get no offers. Check the internet and the GPS, and try in an open place.",
+  'الموبايل شغّال بموقع وهمي، فموقعك مش بيتبعت ومش هتجيلك عروض. اقفل برنامج الموقع الوهمي.': "The phone is using a mock location, so your position is not sent and you will get no offers. Turn the mock-location app off.",
   '{m} متر': "{m} m",
   '{first} و{n} حاجات تانية': "{first} and {n} more",
   'تاخد الطلب ده؟': "Take this request?",

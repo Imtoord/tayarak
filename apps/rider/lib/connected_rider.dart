@@ -1271,7 +1271,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
       return null;
     }
     if (device.running) {
-      final stale = staleSharingNote(positionSent, DateTime.now());
+      final stale = staleSharingNote(
+        positionSent,
+        DateTime.now(),
+        since: device.since,
+        faked: device.faked,
+      );
       return stale == null ? null : Notice(stale, tone: Tone.warning);
     }
     return Notice(
