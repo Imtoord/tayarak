@@ -44,14 +44,6 @@ String get openOrdersLimitMessage => tr(
   'عندك طلبات لسه مفتوحة ووصلت للحد المسموح. استنى طلب منهم يخلص، أو الغيه من «طلباتي»، وبعدين أكّد تاني.',
 );
 
-/// Shown when the service refuses a new password: what is wrong with it, never "the code is wrong".
-String get easyPasswordMessage =>
-    tr('كلمة المرور دي سهلة التخمين. اختار واحدة أصعب.');
-String get phoneInPasswordMessage =>
-    tr('كلمة المرور فيها رقم موبايلك. اختار واحدة تانية.');
-String get invisiblePasswordMessage =>
-    tr('كلمة المرور فيها حروف مش ظاهرة. امسحها واكتبها بإيدك.');
-
 /// The clear text for a refusal (409 or 400) whose reason the customer can act on, or null. The service's own words are
 /// only compared with the known ones and never shown.
 String? _knownRefusal(http.Response response) {
@@ -75,6 +67,17 @@ String? _knownRefusal(http.Response response) {
       ),
       'Order total is above the cash-on-delivery limit' => tr(
         'الطلب أكبر من الحد المسموح للدفع عند الاستلام. قلّل الكمية وجرّب تاني.',
+      ),
+      // Why a new password is refused (password-policy.ts): what is wrong with it, never "the code is wrong".
+      'Password is too easy to guess' ||
+      'Password is too easy to guess: use more different characters' => tr(
+        'كلمة المرور دي سهلة التخمين. اختار واحدة أصعب.',
+      ),
+      'Password must not contain your phone number' => tr(
+        'كلمة المرور فيها رقم موبايلك. اختار واحدة تانية.',
+      ),
+      'Password must not contain invisible characters' => tr(
+        'كلمة المرور فيها حروف مش ظاهرة. امسحها واكتبها بإيدك.',
       ),
       'Order is already cancelled' ||
       'This order is already finished' => tr('الطلب ده خلص أو اتلغى بالفعل.'),
@@ -114,13 +117,6 @@ String? _knownRefusal(http.Response response) {
       'Another Rider already took this order' => tr(
         'الطلب ده اتقبل من مندوب تاني.',
       ),
-      // Why a new password is refused (password-policy.ts).
-      'Password is too easy to guess' ||
-      'Password is too easy to guess: use more different characters' =>
-        easyPasswordMessage,
-      'Password must not contain your phone number' => phoneInPasswordMessage,
-      'Password must not contain invisible characters' =>
-        invisiblePasswordMessage,
       _ => null,
     };
   } catch (_) {
@@ -129,9 +125,12 @@ String? _knownRefusal(http.Response response) {
 }
 
 class ApiException implements Exception {
-  const ApiException(this.status, this.message);
+  const ApiException(this.status, this.message, {this.known = false});
   final int status;
   final String message;
+
+  /// The service gave a reason this app has words for, and [message] already says it: a screen shows it as it is.
+  final bool known;
   @override
   String toString() => message; // Never include URL, token or raw response.
 }
@@ -1044,7 +1043,9 @@ class TayarakApi {
     }
     if (response.statusCode >= 400) {
       final known = _knownRefusal(response);
-      if (known != null) throw ApiException(response.statusCode, known);
+      if (known != null) {
+        throw ApiException(response.statusCode, known, known: true);
+      }
       final message = switch (response.statusCode) {
         403 => tr('الحساب ده مش مسموح له بالخطوة دي.'),
         404 => tr('البيانات مش موجودة أو مش متاحة للحساب.'),
