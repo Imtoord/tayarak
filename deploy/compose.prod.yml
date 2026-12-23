@@ -100,6 +100,8 @@ x-api-environment: &api-environment
   WEB_PUSH_PRIVATE_KEY: ${WEB_PUSH_PRIVATE_KEY:-}
   WEB_PUSH_SUBJECT: ${WEB_PUSH_SUBJECT:-}
   LIVE_RETURN_WINDOW_HOURS: ${LIVE_RETURN_WINDOW_HOURS:-}
+  # The `backup` service works by this; the staff page needs it to say when a backup is late.
+  BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
 
 services:
   postgres:
