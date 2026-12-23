@@ -72,6 +72,6 @@ Re-test leftovers, fixed on `claude/p6final` (details in [QA_1.0.0_APPS.md](QA_1
 
 ## Full test (23 December 2026)
 
-The defects of this run, 82 rows by area with severity, the behaviour now and the test of each, are in [FULL_TEST_2026-12-23.md](FULL_TEST_2026-12-23.md#defects). They are not repeated here.
+The defects of this run, 83 rows by area with severity, the behaviour now and the test of each, are in [FULL_TEST_2026-12-23.md](FULL_TEST_2026-12-23.md#defects). They are not repeated here.
 
 Open defects: none known in the merged code. Items that need the owner or infrastructure are in [../production/OWNER_DECISIONS.md](../production/OWNER_DECISIONS.md) and [../CURRENT_STATE.md](../CURRENT_STATE.md).
