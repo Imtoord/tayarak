@@ -199,7 +199,7 @@ class CodeStep extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       Text(
-        note ?? tr('الكود 6 أرقام وصالح 5 دقايق.'),
+        note ?? tr('الكود 6 أرقام وصالح 10 دقايق.'),
         textAlign: TextAlign.center,
         style: const TextStyle(color: tayarakMuted, fontSize: 13),
       ),
@@ -487,7 +487,6 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
       controller: code,
       // No SMS (owner, 18 December 2026): the code goes to the email on the account, if it has one.
       sentTo: tr('لو الرقم عليه حساب وعليه إيميل، الكود وصل على الإيميل.'),
-      note: tr('الكود 6 أرقام وصالح 10 دقايق.'),
       change: tr('تغيير الرقم'),
       onChange: busy ? null : () => setState(() => sent = null),
       wait: wait,

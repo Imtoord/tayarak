@@ -289,6 +289,7 @@ void main() {
       'phone': '+201112345678',
       'password': phrase,
     });
+    expect(find.text('الكود 6 أرقام وصالح 10 دقايق.'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('code')), '123456');
     await tester.tap(find.text('تأكيد الرقم الجديد'));
     await tester.pumpAndSettle();

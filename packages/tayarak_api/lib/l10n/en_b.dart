@@ -33,8 +33,6 @@ const enB = <String, String>{
   'كود التفعيل': 'Activation code',
   'كلمة المرور الجديدة': 'New password',
   'إرسال الكود': 'Send code',
-  'الكود 6 أرقام وصالح 5 دقايق.':
-      'The code is 6 digits and valid for 5 minutes.',
   'رسالة تجريبية: الكود {code}. مفيش SMS اتبعتت.':
       'Test message: the code is {code}. No SMS was sent.',
   'الكود': 'Code',
@@ -781,8 +779,8 @@ const enB = <String, String>{
       "The code is right. After saving, every device is signed out.",
   'هنبعت كود على الإيميل اللي على حسابك علشان نتأكد إنه انت.': "We will send a code to the email on your account to make sure it is you.",
   'اكتب الكود اللي وصل على إيميلك.': "Type the code that reached your email.",
-  'ضيف إيميل لحسابك الأول، أو كلّم خدمة العملاء.':
-      "Add an email to your account first, or contact support.",
+  'حسابك مفيهوش إيميل نبعت عليه الكود. كلّم خدمة العملاء.':
+      "Your account has no email to send the code to. Contact support.",
   'الأكواد بالإيميل مش مفعّلة حاليًا.':
       "Email codes are not available right now.",
 };
