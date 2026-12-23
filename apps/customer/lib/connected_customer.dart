@@ -586,6 +586,15 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
   bool more = false;
   int regionPick = 0;
 
+  /// The newest request for the list wins: an older answer that comes late is dropped.
+  int asked = 0;
+
+  /// The area (and the cart with it) is moving to another one; the list is read again right after.
+  bool moving = false;
+
+  /// The food type of the shops on the screen.
+  late String? listed = cuisineFilter;
+
   /// Design v5: the area is chosen on the home; here it is one quiet line until the customer asks to change it.
   bool changingRegion = false;
 
@@ -606,26 +615,81 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
   }
 
-  void showShops(List<Branch> shops) {
-    branches = shops;
-    more = shops.length == 50;
-    cursor = shops.isEmpty ? null : shops.last.id;
+  /// One [page] of 50 shops of a food type, or the [next] one after those on the screen.
+  void showShops(List<Branch> page, String? cuisine, {bool next = false}) {
+    branches = next ? [...branches, ...page] : page;
+    more = page.length == 50;
+    cursor = page.isEmpty ? null : page.last.id;
+    listed = cuisine;
   }
 
-  Future<void> load() => work(() async {
+  /// Like [work], but a second tap is not dropped: only the newest request may show its answer ([mine]). When it does
+  /// not come, the chips go back to what the list shows.
+  Future<void> newest(Future<void> Function(bool Function() mine) read) async {
+    if (!mounted || moving) return;
+    final number = ++asked;
+    bool mine() => mounted && number == asked;
+    void failed(String message) {
+      if (mine()) {
+        setState(() {
+          error = message;
+          chipsBack();
+        });
+      }
+    }
+
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await read(mine);
+    } on ApiException catch (e) {
+      failed(e.message);
+    } catch (_) {
+      failed(tr('حصلت مشكلة. حدّث البيانات وجرب تاني.'));
+    } finally {
+      if (mine()) setState(() => busy = false);
+    }
+  }
+
+  void chipsBack() {
+    cuisine = listed;
+    if (listed != null) category = 'RESTAURANT';
+  }
+
+  /// The shops for the area and the chips as they are now.
+  Future<void> list() => newest((mine) async {
+    final region = regionId, wanted = cuisineFilter;
+    if (region == null) return;
+    final shops = await widget.api.branches(region, cuisine: wanted);
+    if (mine()) setState(() => showShops(shops, wanted));
+  });
+
+  Future<void> nextPage() => newest((mine) async {
+    final next = await widget.api.branches(
+      regionId!,
+      cursor: cursor,
+      cuisine: listed,
+    );
+    if (mine()) setState(() => showShops(next, listed, next: true));
+  });
+
+  Future<void> load() => newest((mine) async {
     final areas = await widget.api.regions();
     final cart = await widget.api.cart();
     // The cart's area, or the one chosen on this phone before an order emptied the cart (B12).
     final area = await SavedArea.of(widget.api).restore(cart, areas);
     final selected = areas.any((r) => r.id == area) ? area : null;
+    final wanted = cuisineFilter;
     final shops = selected == null
         ? <Branch>[]
-        : await widget.api.branches(selected, cuisine: cuisineFilter);
-    if (mounted) {
+        : await widget.api.branches(selected, cuisine: wanted);
+    if (mine()) {
       setState(() {
         regions = areas;
         regionId = selected;
-        showShops(shops);
+        showShops(shops, wanted);
       });
       if (selected != null) {
         unawaited(loadOffers(selected));
@@ -653,11 +717,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
   Future<void> chooseCuisine(String? id) async {
     if (id == cuisine || regionId == null) return;
     setState(() => cuisine = id);
-    final region = regionId!;
-    await work(() async {
-      final shops = await widget.api.branches(region, cuisine: cuisineFilter);
-      if (mounted && regionId == region) setState(() => showShops(shops));
-    });
+    await list();
   }
 
   Future<void> chooseKind(String? kind) async {
@@ -668,17 +728,23 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
       cuisine = null;
     });
     // Leaving the restaurants with a food type chosen lists every shop again.
-    if (wasRestaurants && regionId != null) {
-      final region = regionId!;
-      await work(() async {
-        final shops = await widget.api.branches(region);
-        if (mounted && regionId == region) setState(() => showShops(shops));
-      });
-    }
+    if (wasRestaurants && regionId != null) await list();
   }
 
   Future<void> select(String id) async {
-    if (busy || id == regionId) return;
+    if (busy || moving || id == regionId) return;
+    moving = true;
+    await move(id);
+    moving = false;
+    if (!mounted) return;
+    if (regionId == id || error == null && cuisineFilter != listed) {
+      await list();
+    } else {
+      setState(chipsBack);
+    }
+  }
+
+  Future<void> move(String id) async {
     Cart? current;
     await work(() async => current = await widget.api.cart());
     if (current == null || !mounted) return;
@@ -713,6 +779,8 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
   }
 
   Future<void> change(String id, Cart current) => work(() async {
+    // The red cart bar counts from the shared cart, so it hears about every step.
+    final store = CartStore.of(widget.api);
     var cart = current;
     for (final line in current.lines) {
       cart = await widget.api.setLine(
@@ -722,15 +790,15 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
         mutationKey(),
         optionIds: line.optionIds,
       );
+      store.replace(cart);
     }
-    await widget.api.createCart(id, mutationKey());
+    store.replace(await widget.api.createCart(id, mutationKey()));
     unawaited(SavedArea.of(widget.api).remember(id));
-    final shops = await widget.api.branches(id, cuisine: cuisineFilter);
     if (mounted) {
       setState(() {
         regionId = id;
         offers = const {};
-        showShops(shops);
+        showShops(const [], cuisineFilter);
       });
       unawaited(loadOffers(id));
       widget.onRegionSelected?.call(
@@ -955,6 +1023,14 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                       title: tr('اختار منطقتك الأول'),
                       message: tr('هنعرضلك المحلات اللي بتوصل لحد عندك.'),
                     )
+                  else if (branches.isEmpty && error != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: OutlinedButton(
+                        onPressed: busy ? null : load,
+                        child: Text(tr('إعادة المحاولة')),
+                      ),
+                    )
                   else if (list.isEmpty && !busy)
                     EmptyState(
                       icon: Icons.storefront_outlined,
@@ -985,22 +1061,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                     Padding(
                       padding: const EdgeInsets.all(16),
                       child: OutlinedButton(
-                        onPressed: busy
-                            ? null
-                            : () => work(() async {
-                                final next = await widget.api.branches(
-                                  regionId!,
-                                  cursor: cursor,
-                                  cuisine: cuisineFilter,
-                                );
-                                if (mounted) {
-                                  setState(() {
-                                    branches = [...branches, ...next];
-                                    more = next.length == 50;
-                                    cursor = next.isEmpty ? null : next.last.id;
-                                  });
-                                }
-                              }),
+                        onPressed: busy ? null : nextPage,
                         child: Text(tr('محلات أكتر')),
                       ),
                     ),

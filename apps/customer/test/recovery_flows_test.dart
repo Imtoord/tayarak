@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tayarak_api/select.dart';
 import 'package:http/http.dart' as http;
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_customer/cart_store.dart';
 import 'package:tayarak_customer/connected_customer.dart';
 
 import 'connected_test.dart' show app, logged, response;
@@ -163,6 +164,10 @@ void main() {
       return response(cart(qty: qty, version: version, region: region));
     });
     addTearDown(api.close);
+    // The shared cart, which the red bar counts from, was read before the customer came here.
+    final store = CartStore.of(api);
+    await store.load();
+    expect(store.count, 2);
     await tester.pumpWidget(app(CustomerMarket(api: api)));
     await tester.pumpAndSettle();
     Future<void> pick(String answer) async {
@@ -182,6 +187,8 @@ void main() {
     expect(find.text('التوصيل لـ المنطقة الأولى'), findsOneWidget);
     await pick('فضّي السلة وغيّر');
     expect((qty, region), (0, 'r2'));
+    expect((store.count, store.cart?.regionId), (0, 'r2'));
+    expect(find.text('التوصيل لـ المنطقة التانية'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
