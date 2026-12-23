@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { calculateDeliveryQuote } from '../../api/src/domain/pricing.mjs';
-import { accepted, attention, foundOrder, needsReview, orderStates, parseActivity, parseLogistics, parseOrders, parseOverview, parseProducts, parseRiders, parseVendors, policyFields, policyFrom, productChanges, riderChanges, riderStates, scaled, tariffExample, tariffFrom, unscaled, vehicleKinds, vendorCategories, newRider, preparationSeconds } from '../src/app/management.mjs';
+import { accepted, attention, foundOrder, limitText, needsReview, orderStates, parseActivity, parseLogistics, parseOrders, parseOverview, parseProducts, parseRiders, parseVendors, policyFields, policyFrom, productChanges, riderChanges, riderStates, scaled, tariffExample, tariffFrom, unscaled, vehicleKinds, vendorCategories, newRider, preparationSeconds } from '../src/app/management.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 
 const product = { id: 'p1', name: 'عيش', pricePiasters: 1050, stockQuantity: 5, isAvailable: true, isApproved: true, version: 3, weightGrams: 500, volumeCm3: 1200, cargoClass: 'GENERAL' };
@@ -98,4 +98,13 @@ it('the activity log knows every action the service lists for it', async () => {
   const listed = JSON.parse(api.match(/export const actions = (\[[^\]]+\])/)[1].replace(/'/g, '"'));
   const row = { id: 'a1', subject: 'x', createdAt: '2026-12-19T10:00:00.000Z' };
   for (const action of listed) assert.doesNotThrow(() => parseActivity({ items: [{ ...row, action }], nextBefore: null }), action);
+});
+
+it('shows a saved limit in the unit people say, and never rounds it', () => {
+  const field = name => policyFields.find(row => row.name === name), text = (name, stored) => { const { value, unit } = limitText(field(name), stored); return `${value} ${unit}`; };
+  assert.equal(text('maxDetourSeconds', 1800), '30 دقيقة'); assert.equal(text('quoteTtlSeconds', 60), '1 دقيقة');
+  assert.equal(text('quoteTtlSeconds', 45), '45 ثانية'); assert.equal(text('quoteTtlSeconds', 90), '90 ثانية', 'not a whole minute');
+  assert.equal(text('searchMaxMeters', 15000), '15 كم'); assert.equal(text('searchMaxMeters', 1500), '1.5 كم');
+  assert.equal(text('searchMaxMeters', 1250), '1250 متر'); assert.equal(text('searchStartMeters', 800), '800 متر');
+  assert.equal(text('maxWeightGrams', 50000), '50 كجم'); assert.equal(text('maxCashPiasters', 500000), '5000 ج.م');
 });

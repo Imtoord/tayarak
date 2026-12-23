@@ -9,7 +9,7 @@ import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
 import { useSharedSession } from '../session-provider';
-import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
+import { Badge, Empty, Icon, PageHead, Segments, Skeleton, TopBar } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
 
@@ -43,17 +43,17 @@ function Referrals({ session, expired, region, actorRole }: { session: WebSessio
   useEffect(() => { read(load); }, [load]);
   const anotherActive = (row: Campaign) => !!data?.items.some(c => c.id !== row.id && c.status === 'ACTIVE');
   const act = () => { if (!confirm) return; const { action, row } = confirm; desk.send(`admin/referral-campaigns/${encodeURIComponent(row.id)}/${action}`, { expectedVersion: row.version, ...(action === 'activate' ? {} : { reason: reason.trim() }) }, action === 'activate' ? t('الحملة اشتغلت.') : action === 'pause' ? t('الحملة وقفت مؤقتًا.') : t('الحملة خلصت.'), load); setReason(''); };
-  return <><PageHead title={t('ادعي صحابك')} actions={<>{canWrite && view === 'CAMPAIGNS' && <button className="primary" disabled={locked} onClick={() => setOpen(true)}>{t('حملة جديدة')}</button>}<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button></>}>
-      {t('كل عميل عنده كود دعوة. لما أول طلب للصاحب الجديد يتسلّم، الحملة الشغالة في المنطقة بتحدد الرصيد لكل واحد فيهم. الرصيد خصم شخصي لمرة واحدة، مش فلوس.')}</PageHead>
-    {data && !data.rewardsEnabled && <p className="portal-error" role="note">{t('الرصيد مقفول لحد ما صاحب المشروع والمحاسب يقرروا قيمته وشروطه (قرار D13). الأكواد شغالة، وبنسجّل بس مين كان هيستحق.')}</p>}
-    {data && data.rewardsEnabled && !data.realOrdersEnabled && <p className="small-note" role="note">{t('الرصيد بيتستخدم على الطلبات التجريبية بس لحد قرار حسابات الخصومات (D12).')}</p>}
-    {data && !data.attachOpen && <p className="small-note" role="note">{t('العملاء الجداد مش هيقدروا يكتبوا كود دعوة لحد ما الإعدادات REFERRAL_ATTACH_DAYS و REFERRAL_BURST_PER_DAY تتحدد.')}</p>}
+  return <><TopBar><button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(load)}><Icon name="refresh" /></button>{canWrite && view === 'CAMPAIGNS' && <button className="primary" disabled={locked} onClick={() => setOpen(true)}><Icon name="plus" />{t('حملة جديدة')}</button>}</TopBar>
+    <PageHead title={t('ادعي صحابك')} more={<><p>{t('لما أول طلب للصاحب الجديد يتسلّم، الحملة الشغالة في المنطقة بتحدد الرصيد لكل واحد فيهم.')}</p>{data && !data.attachOpen && <p>{t('إعدادات السيرفر الناقصة: {names}', { names: 'REFERRAL_ATTACH_DAYS, REFERRAL_BURST_PER_DAY' })}</p>}</>}>{t('كل عميل عنده كود دعوة. الرصيد خصم شخصي لمرة واحدة، مش فلوس.')}</PageHead>
+    {data && !data.rewardsEnabled && <p className="info-note" role="note">{t('الرصيد مقفول لحد قرار صاحب المشروع والمحاسب في قيمته وشروطه. الأكواد شغالة، وبنسجّل بس مين كان هيستحق.')}</p>}
+    {data && data.rewardsEnabled && !data.realOrdersEnabled && <p className="small-note" role="note">{t('الرصيد بيتستخدم على الطلبات التجريبية بس لحد قرار حسابات الخصومات.')}</p>}
+    {data && !data.attachOpen && <p className="small-note" role="note">{t('العملاء الجداد لسه مش بيقدروا يكتبوا كود دعوة: مدة الكود وحد الدعوات في اليوم لسه ماتحددوش في إعدادات السيرفر.')}</p>}
     <RecoveryStatus {...desk} />{!data && desk.busy && <Skeleton />}
     {data && <div className="filter-row"><Segments label={t('العرض')} value={view} disabled={locked} onChange={setView} options={[{ value: 'CAMPAIGNS', label: t('الحملات') }, { value: 'ALERTS', label: t('تنبيهات التلاعب ({length})', { length: alerts.length }) }]} /></div>}
     {open && view === 'CAMPAIGNS' && <article className="case-card"><header><h3>{t('حملة جديدة (مسودة)')}</h3></header>
       <p className="small-note">{t('شروط الحملة مش بتتعدّل بعد الحفظ. لو محتاج تغيّر حاجة، اعمل حملة جديدة.')}</p>
       <EditForm submit={t('حفظ المسودة')} busy={locked} onCancel={() => setOpen(false)} onSave={(values, why) => desk.send('admin/referral-campaigns', { regionId: region, ...campaignFrom(values, why) }, t('المسودة اتحفظت. زميل تاني يقدر يشغّلها.'), load)}><Terms /></EditForm></article>}
-    {data && view === 'CAMPAIGNS' && <>{!data.items.length && <Empty title={t('مفيش حملات لسه')} />}
+    {data && view === 'CAMPAIGNS' && <>{!data.items.length && <Empty icon="people" title={t('مفيش حملات لسه')} />}
       <section className="statement-layout" aria-label={t('الحملات')}>{data.items.map(row => { const can = campaignActions(row, canWrite, anotherActive(row)), state = campaignStates[row.status]; return <article className="case-card" key={row.id}>
         <header><div><h3>{t('من {from} لحد {to}', { from: date(row.startsAt, 'dateTime'), to: date(row.endsAt, 'dateTime') })}</h3><p>{t(describeCampaign(row))}{row.rewardMinGoodsPiasters ? ` ${t('• يتستخدم على طلب {amount} أو أكتر', { amount: money(row.rewardMinGoodsPiasters) })}` : ''}</p></div><Badge tone={state.tone}>{t(state.label)}</Badge></header>
         <p>{t(statsLine(row))}</p><p>{t(rewardsLine(row))}</p>
@@ -66,7 +66,7 @@ function Referrals({ session, expired, region, actorRole }: { session: WebSessio
       </article>; })}</section></>}
     {data && view === 'ALERTS' && <>
       <p className="small-note">{t('الدعوة اللي عليها تنبيه مش بتاخد رصيد أبدًا. التنبيه بيظهر هنا بعد ما أول طلب يتسلّم في المنطقة دي. «عنوان قريب» يعني أقل من {meters} متر.', { meters: data.addressRadiusMeters })}</p>
-      {!alerts.length && <Empty title={t('مفيش تنبيهات')} />}
+      {!alerts.length && <Empty icon="check" title={t('مفيش تنبيهات')} />}
       <section className="statement-layout" aria-label={t('تنبيهات التلاعب')}>{alerts.map(a => <article className="case-card" key={a.id}>
         <header><div><h3>{t(alertKinds[a.kind])}</h3><p>{date(a.createdAt, 'dateTime')}{a.detail ? ` • ${a.detail}` : ''}</p></div><Badge tone="warning">{t(outcomes[a.outcome])}</Badge></header>
         <p>{t('صاحب الدعوة')} <code dir="ltr">{a.referrerId}</code> • {t('الصاحب الجديد')} <code dir="ltr">{a.refereeId}</code></p>

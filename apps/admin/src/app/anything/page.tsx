@@ -6,7 +6,8 @@ import { readRiders, vehicleKinds } from '../management.mjs';
 import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
-import { Badge, Empty, Icon, PageHead, Segments, Skeleton, TopBar } from '../ui';
+import { AskForm, useAsk } from '../inline-ask';
+import { Badge, Empty, PageHead, Refresh, RowOpen, Segments, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import { type WebSession } from '../web-session.mjs';
 import { Select } from '../select';
@@ -100,7 +101,7 @@ function Requests({ session, expired, regionId }: { session: WebSession; expired
   useEffect(() => { read(() => load('')); }, [regionId]);
   useEffect(() => { const timer = setInterval(() => { if (document.visibilityState === 'visible' && !desk.busy) void load().catch(() => setClosed(true)); }, 60000); return () => clearInterval(timer); }, [load, desk.busy]);
   const figures = all && anythingFigures(all);
-  return <><TopBar><button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(reload)}><Icon name="refresh" /></button></TopBar>
+  return <><Refresh busy={desk.busy} onClick={() => read(reload)} />
     {figures && <section className="kpis" aria-label={t('أرقام اطلب أي حاجة')}>
       <article className="kpi" data-hot={figures.waiting > 0 || undefined}><span>{t('مستنية مندوب')}</span><strong>{figures.waiting}</strong></article>
       <article className="kpi"><span>{t('المندوب بيشتري')}</span><strong>{figures.buying}</strong></article>
@@ -110,7 +111,7 @@ function Requests({ session, expired, regionId }: { session: WebSession; expired
     <RecoveryStatus {...desk} />
     {closed && <p className="small-note">{t('آخر تحديث تلقائي مانجحش؛ البيانات ممكن تكون قديمة.')}</p>}
     {!rows && desk.busy && <Skeleton />}
-    {rows && !rows.length && <Empty title={t('مفيش طلبات هنا')}>{t('الطلبات بتظهر هنا لما العميل يأكّد، والخدمة مفتوحة بس في المناطق اللي المالك فعّلها.')}</Empty>}
+    {rows && !rows.length && <Empty icon="box" title={t('مفيش طلبات هنا')}>{t('الطلبات بتظهر هنا لما العميل يأكّد، والخدمة مفتوحة بس في المناطق اللي المالك فعّلها.')}</Empty>}
     {!!rows?.length && <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('طلبات «اطلب أي حاجة»')}</caption><thead><tr><th scope="col">{t('الطلب')}</th><th scope="col">{t('العميل')}</th><th scope="col">{t('عايز إيه')}</th><th scope="col">{t('منين')}</th><th scope="col">{t('المندوب')}</th><th scope="col">{t('الفاتورة')}</th><th scope="col">{t('الحالة')}</th><th scope="col"><span className="visually-hidden">{t('التفاصيل')}</span></th></tr></thead>
       <tbody>{rows.map(row => { const state = anythingStates[row.status] ?? { label: row.status, tone: 'neutral' as const }, opened = open?.id === row.id ? open : null, pay = toPay(row), assignable = row.status === 'OPEN' && canAssign(row, role);
         return <Fragment key={row.id}><tr data-current={!!opened || undefined}>
@@ -122,16 +123,15 @@ function Requests({ session, expired, regionId }: { session: WebSession; expired
           <td data-label={t('الفاتورة')}>{row.receiptPiasters !== null ? <bdi>{t('{receipt} من {max}', { receipt: money(row.receiptPiasters), max: money(row.maxGoodsPiasters) })}</bdi> : '—'}<small>{pay.exact ? t('العميل يدفع') : t('لحد')} <bdi>{money(pay.piasters)}</bdi></small></td>
           <td><Badge tone={state.tone}>{t(state.label)}</Badge>{row.requestedGoodsPiasters !== null && <small><Badge tone="warning">{t('مستني رد العميل على زيادة الحد')}</Badge></small>}{row.refusedAt && <small><Badge tone="warning">{t('العميل رفض المشتريات')}</Badge></small>}</td>
           <td className="cell-actions">{assignable && !opened && <button className="primary" disabled={desk.busy} aria-label={t('عيّن مندوب لطلب {code}', { code: row.code })} onClick={() => { setAssigning(row.id); read(() => detail(row.id)); }}>{t('عيّن مندوب')}</button>}
-            <button disabled={desk.busy} aria-expanded={!!opened} aria-label={opened ? t('إخفاء التفاصيل') : t('التفاصيل والفاتورة') + ' • ' + row.code} onClick={() => { setAssigning(''); if (opened) setOpen(null); else read(() => detail(row.id)); }}><Icon name="chevron" /></button></td></tr>
+            <RowOpen open={!!opened} disabled={desk.busy} label={opened ? t('إخفاء التفاصيل') : t('التفاصيل والفاتورة') + ' • ' + row.code} onClick={() => { setAssigning(''); if (opened) setOpen(null); else read(() => detail(row.id)); }} /></td></tr>
           {opened && <tr className="row-detail"><td colSpan={8}><Detail key={`${opened.id}:${assigning === row.id}`} session={session} row={opened} role={role} desk={desk} reload={reload} regionId={regionId} assign={assigning === row.id} /></td></tr>}</Fragment>; })}</tbody></table></div>}
-    <p className="small-note note-line"><Icon name="shield" />{t('الطلب اللي فيه حاجة ممنوعة المندوب بيرفضه ويبلّغ، وبيظهر هنا ملغي بالسبب.')}</p>
     <PausedCustomers session={session} desk={desk} regionId={regionId} />
   </>;
 }
 
 /** D19: customers whose new orders are paused after a confirmed refusal; support lifts the pause with a reason (audited). */
 function PausedCustomers({ session, desk, regionId }: { session: WebSession; desk: ReturnType<typeof useRecovery>; regionId: string }) {
-  const { t, date } = useI18n();
+  const { t, date } = useI18n(), asking = useAsk();
   const [rows, setRows] = useState<{ id: string; displayName: string; orderingPausedAt: string; orderingPausedReason: string }[] | null>(null);
   const load = useCallback(async () => setRows(await session.request(`live/regions/${encodeURIComponent(regionId)}/paused-customers`)), [session, regionId]);
   // Read on its own, not through the desk: a child's effect runs first, and the desk takes one read at a time, so this
@@ -140,15 +140,16 @@ function PausedCustomers({ session, desk, regionId }: { session: WebSession; des
   useEffect(() => { void load().catch(() => {}); }, [regionId]);
   if (!rows?.length) return null;
   return <section className="stops-card"><h2>{t('عملاء طلباتهم الجديدة متوقفة')}</h2>
-    <ul>{rows.map(c => <li key={c.id}><span>{c.displayName} • {when(date, c.orderingPausedAt)}</span>
-      <button disabled={desk.busy || desk.uncertain} onClick={() => { const reason = window.prompt(t('ليه هتفك الإيقاف؟ (هيتسجل في سجل التعديلات)')); if (reason?.trim()) desk.send(`live/customers/${encodeURIComponent(c.id)}/unpause`, { reason: reason.trim() }, t('العميل يقدر يطلب تاني.'), load); }}>{t('فك الإيقاف')}</button></li>)}</ul>
+    <ul className="line-items asked">{rows.map(c => <li key={c.id}><span><strong>{c.displayName}</strong><small>{when(date, c.orderingPausedAt)}</small></span>
+      <button disabled={desk.busy || desk.uncertain} onClick={() => asking.open({ id: c.id, field: 'note', label: t('ليه هتفك الإيقاف؟ (هيتسجل في سجل التعديلات)'), submit: t('فك الإيقاف'), send: reason => desk.send(`live/customers/${encodeURIComponent(c.id)}/unpause`, { reason }, t('العميل يقدر يطلب تاني.'), load) })}>{t('فك الإيقاف')}</button>
+      <AskForm asking={asking} id={c.id} busy={desk.busy || desk.uncertain} /></li>)}</ul>
   </section>;
 }
 
 export default function Page() {
   const t = useT();
   return <SessionGate title={t('اطلب أي حاجة')} roles={['ADMIN', 'SUPER_ADMIN', 'SUPPORT']}>{(session, expired) => <>
-    <PageHead title={t('طلبات «اطلب أي حاجة»')}>{t('العميل بيكتب اللي محتاجه، والمندوب بيشتريه بفلوسه ويصوّر الفاتورة. التوصيل سعره ثابت، والمشتريات حسب الفاتورة وفي حدود اللي العميل حدده.')}</PageHead>
+    <PageHead title={t('طلبات «اطلب أي حاجة»')} more={<><p>{t('المندوب بيشتري بفلوسه. التوصيل سعره ثابت، والمشتريات حسب الفاتورة وفي حدود اللي العميل حدده.')}</p><p>{t('الطلب اللي فيه حاجة ممنوعة المندوب بيرفضه ويبلّغ، وبيظهر هنا ملغي بالسبب.')}</p></>}>{t('العميل بيكتب اللي محتاجه، والمندوب بيشتريه ويصوّر الفاتورة.')}</PageHead>
     <RegionScope session={session} expired={expired}>{regionId => <Requests session={session} expired={expired} regionId={regionId} />}</RegionScope>
   </>}</SessionGate>;
 }

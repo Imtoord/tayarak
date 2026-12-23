@@ -27,7 +27,7 @@ function stateLook(job: Job, now = Date.now()): { label: string; tone: Tone; cou
   return job.state === 'ADMIN' ? { label: msg('محتاج تدخلك'), tone: 'danger' } : { label: msg('بيدوّر على مندوب'), tone: 'info' };
 }
 
-export default function DispatchDesk({ session, expired, region }: { session: WebSession; expired: () => void; region: string }) {
+export default function DispatchDesk({ session, expired, region, round = 0 }: { session: WebSession; expired: () => void; region: string; round?: number }) {
   const { t, date } = useI18n();
   const { busy, error, run: baseRun } = usePortalTask(expired);
   const [jobs, setJobs] = useState<Job[]>([]), [riders, setRiders] = useState<Rider[]>([]), [job, setJob] = useState<Job | null>(null), [read, setRead] = useState(false);
@@ -63,6 +63,14 @@ export default function DispatchDesk({ session, expired, region }: { session: We
     if (region) void run(() => loadRegion(region));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [region, busy]);
+  // The page's one refresh button reads the desk again too, and keeps the open order open. An offer with no sure answer stays as it is.
+  const asked = useRef(round);
+  useEffect(() => {
+    if (busy || asked.current === round) return;
+    asked.current = round;
+    if (region && !uncertain) void run(async () => { const target = job?.id; clear(); await loadRegion(region, target); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [round, busy]);
   const send = async () => {
     if (!pending.current) {
       if (!job || !chosen || !reason.trim()) return;
@@ -99,8 +107,7 @@ export default function DispatchDesk({ session, expired, region }: { session: We
   return <section className="ops-section" aria-labelledby="ops-jobs-title">
     <header className="ops-head"><h2 id="ops-jobs-title">{t('طلبات التوزيع')}</h2>
       <div className="ops-head-tools">{needsYou > 0 && <Badge tone="danger">{t('{count} محتاجة تدخلك', { count: needsYou })}</Badge>}
-        <Segments label={t('الطلبات')} value={showAll ? 'ALL' : 'ACTIVE'} onChange={value => setShowAll(value === 'ALL')} options={[{ value: 'ACTIVE', label: t('الشغالة ({count})', { count: active.length }) }, { value: 'ALL', label: t('الكل ({count})', { count: jobs.length }) }]} />
-        <button disabled={busy || !region || uncertain} onClick={() => void run(async () => { const target = job?.id; clear(); await loadRegion(region, target); })}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button></div></header>
+        <Segments label={t('الطلبات')} value={showAll ? 'ALL' : 'ACTIVE'} onChange={value => setShowAll(value === 'ALL')} options={[{ value: 'ACTIVE', label: t('الشغالة ({count})', { count: active.length }) }, { value: 'ALL', label: t('الكل ({count})', { count: jobs.length }) }]} /></div></header>
     {error && <p role="alert" className="portal-error">{t(error)}</p>}{message && <p role="status" className="info-note">{t(message)}</p>}
     {uncertain && <div className="portal-error"><p>{t('نتيجة الإرسال مش مؤكدة. إعادة المحاولة تستخدم نفس البيانات والمفتاح علشان تمنع التكرار. لو قفلت الصفحة، راجع المهمة قبل إرسال عرض جديد.')}</p><button disabled={busy} onClick={() => void run(send, again)}>{t('إعادة تأكيد نفس العرض')}</button></div>}
     {region && read && !busy && !shown.length && <p className="small-note">{showAll ? t('مفيش طلبات توزيع في المنطقة دي.') : t('مفيش طلب مستني مندوب دلوقتي.')}</p>}

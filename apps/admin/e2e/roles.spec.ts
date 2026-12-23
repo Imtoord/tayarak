@@ -10,6 +10,8 @@ const paths = (page: Page, links: string) => page.locator(links).evaluateAll(row
 /** Opens every screen of the menu, and the tabs of each, the way a person does: the session is lost by a reload. */
 async function walk(page: Page, visit: (path: string) => Promise<void>) {
   const seen: string[] = [];
+  // The badge says whether real cash is on, and with it the menu's money link is the real one: the menu is complete now.
+  await expect(page.locator('.topbar .notice')).toBeVisible();
   const open = async (links: string, path: string) => {
     // The link itself is asked to open, so the walk is the same with the menu beside the page and behind «المزيد».
     await page.locator(`${links}[href="${path}"]`).first().evaluate(a => (a as HTMLElement).click());
@@ -108,7 +110,7 @@ for (const [who, first, least] of [['superAdmin', '/overview', 30], ['merchant',
   console.assertClean();
 });
 
-test('the keyboard alone opens and closes the menu and chooses a region, and focus comes back', async ({ page }) => {
+test('the keyboard alone opens and closes the menu and the bell and chooses a region, and focus comes back', async ({ page }) => {
   const world = fixture(), console = watchConsole(page), focused = () => page.evaluate(() => document.activeElement?.className ?? '');
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(world.baseUrl + '/overview');
@@ -134,5 +136,14 @@ test('the keyboard alone opens and closes the menu and chooses a region, and foc
   await page.keyboard.press('Enter');
   await expect(region).toBeFocused(); await expect(region).toContainText(world.region.name);
   await expect(page.getByRole('heading', { level: 2, name: 'المنطقة دلوقتي' })).toBeVisible();
+  // More waits than the bell has room for: it is read out as it is drawn.
+  await page.route('**/api/admin/inbox', route => route.fulfill({ json: { items: [{ key: 'supportOpen', count: 120, href: '/support', latest: null }], total: 120 } }));
+  const bell = page.locator('.inbox-button');
+  await bell.focus(); await page.keyboard.press('Enter');
+  await expect(bell).toHaveAttribute('aria-expanded', 'true');
+  await expect(bell.locator('.inbox-count')).toHaveText('99+');
+  await expect(bell).toHaveAccessibleName(/99\+/);
+  await page.keyboard.press('Escape');
+  await expect(bell).toHaveAttribute('aria-expanded', 'false'); await expect(bell).toBeFocused();
   console.assertClean();
 });

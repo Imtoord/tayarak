@@ -7,7 +7,7 @@ A merchant sees what their branches sold, by category, branch, product and day, 
 | Merchant | `/merchant/sales` ("مبيعات الفروع") | `GET /api/merchant/sales-report?from=YYYY-MM-DD&to=YYYY-MM-DD[&branchId=…][&mode=LIVE\|SANDBOX]` |
 | FINANCE, ADMIN, SUPER_ADMIN | `/finance/sales` ("مبيعات المحلات") | `GET /api/admin/regions/:id/sales-report?` the same query |
 
-The period buttons are: today, the last 7 days, this calendar month, last month (all Cairo days), or any custom range of 1 to 92 days.
+The period buttons are: today, the last 7 days, this calendar month, last month (all Cairo days), or any custom range of 1 to 92 days. A period or a branch is read as soon as it is chosen; the dates open with «فترة تانية». The tables by section, branch and day are shown only when there is more than one of them, because a single one repeats the totals.
 
 ## What is counted
 

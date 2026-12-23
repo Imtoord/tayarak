@@ -13,5 +13,6 @@ export function newGroup(kind: OptionKind): GroupDraft;
 export function move<T>(list: T[], index: number, delta: number): T[];
 export function optionsBody(drafts: GroupDraft[], expectedVersion: number, reason: string): { groups: unknown[]; expectedVersion: number; reason: string };
 export function optionsSummary(groups: OptionGroup[]): string;
+export function startingPrice(pricePiasters: number, groups: OptionGroup[]): { piasters: number; from: boolean };
 export function choiceRule(group: GroupDraft | OptionGroup): string;
 export function optionsText(snapshot: unknown): string;

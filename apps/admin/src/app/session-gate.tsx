@@ -12,6 +12,7 @@ import type { Actor, WebSession } from './web-session.mjs';
 import { useSharedSession } from './session-provider';
 import { Brand, Empty, Icon, NavCounts, ScreenTitle, TopbarSlot } from './ui';
 import InboxBell from './inbox-bell';
+import { shownCount } from './inbox.mjs';
 import { moneyMode, readStatuses } from './money-mode.mjs';
 import { browserToken, onAlertTouched } from './browser-push.mjs';
 import { showsPharmacyMenu } from './pharmacy-chat.mjs';
@@ -36,7 +37,7 @@ const screens = [
   { href: '/finance/payments', label: msg('تأكيد المدفوعات'), short: msg('المدفوعات'), icon: 'shield', roles: [...staff, 'FINANCE'], parent: '/finance' },
   { href: '/finance/live', label: msg('عمولات الطلبات الحقيقية'), short: msg('العمولات'), icon: 'wallet', roles: [...staff, 'FINANCE'], parent: '/finance' },
   { href: '/finance/settlements', label: msg('تسويات المندوبين'), short: msg('التسويات'), icon: 'settle', roles: [...staff, 'FINANCE'] },
-  { href: '/finance/sales', label: msg('مبيعات المحلات'), icon: 'chart', roles: [...staff, 'FINANCE'] },
+  { href: '/finance/sales', label: msg('مبيعات المحلات'), short: msg('المبيعات'), icon: 'chart', roles: [...staff, 'FINANCE'] },
   { href: '/vendors', label: msg('المحلات'), icon: 'store', roles: staff },
   { href: '/riders', label: msg('المندوبين'), icon: 'rider', roles: staff },
   { href: '/join-requests', label: msg('طلبات الانضمام'), icon: 'people', roles: [...staff, 'SUPPORT'] },
@@ -80,6 +81,8 @@ const quick: Record<string, string[]> = {
   SUPPORT: ['/support', '/support/chats', '/recovery', '/parcels'],
   FINANCE: ['/finance', '/finance/payments', '/finance/settlements', '/finance/live'],
 };
+/** With real cash orders on, the accountant's four screens are the real ones first; the demo ledger stays in the tabs. */
+const realCashQuick = ['/finance/live', '/finance/sales', '/finance/settlements', '/finance/payments'];
 const staffQuick = ['/overview', '/orders', '/operations', '/support'];
 const briefMode: Record<string, string> = { live: msg('كاش حقيقي'), paused: msg('الكاش متوقف'), demo: msg('تجريبي') };
 const portalRoles = ['ADMIN', 'SUPER_ADMIN', 'SUPPORT', 'FINANCE', 'MERCHANT'];
@@ -91,11 +94,12 @@ const areas: Record<string, string> = { MERCHANT: msg('للمحلات'), ADMIN: 
 
 /** B12: real cash orders on or not, read from the regions the account sees; cached a minute across pages. */
 let modeCache: { key: string; at: number; mode: ReturnType<typeof moneyMode> } | null = null;
-function MoneyBadge({ session, actorId }: { session: WebSession; actorId: string }) {
-  const t = useT();
+function useMoneyMode(session: WebSession, actorId: string) {
   const [mode, setMode] = useState(modeCache?.key === actorId ? modeCache.mode : null);
   useEffect(() => {
-    if (modeCache?.key === actorId && Date.now() - modeCache.at < 60_000) return;
+    if (!actorId) return;
+    if (modeCache?.key !== actorId) setMode(null);
+    else { setMode(modeCache.mode); if (Date.now() - modeCache.at < 60_000) return; }
     let alive = true;
     void (async () => {
       const regions = await session.request<{ id: string }[]>('regions').catch(() => []);
@@ -107,6 +111,10 @@ function MoneyBadge({ session, actorId }: { session: WebSession; actorId: string
     })();
     return () => { alive = false; };
   }, [session, actorId]);
+  return mode;
+}
+function MoneyBadge({ mode }: { mode: ReturnType<typeof moneyMode> | null }) {
+  const t = useT();
   if (!mode?.label) return null;
   return <span className={`notice notice-${mode.tone}`}><Icon name="shield" /><span className="long">{t(mode.label, { count: mode.count })}</span>{briefMode[mode.tone] && <span className="brief">{t(briefMode[mode.tone])}</span>}</span>;
 }
@@ -133,11 +141,14 @@ export default function SessionGate({ title, roles, children }: { title: string;
   const [counts, setCounts] = useState<Record<string, number>>({}), [found, setFound] = useState(''), [sheetOpen, setSheetOpen] = useState(false);
   const setCount = useCallback((href: string, count: number) => setCounts(old => old[href] === count ? old : { ...old, [href]: count }), []);
   useEffect(() => { document.title = t('{title} | طيارك', { title }); }, [title, t]);
+  const tabs = useRef<HTMLElement>(null), menuBox = useRef<HTMLElement>(null);
   // A link in the «المزيد» sheet opens its screen; the sheet closes with it.
   useEffect(() => { sheet.current?.close(); }, [pathname]);
+  // The open screen is always visible in the menu and in the tabs, however long they are.
+  useEffect(() => { for (const box of [tabs.current, menuBox.current]) box?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [pathname, actor]);
   // Shops and the team both get alerts in this browser, so every screen listens, not only the bell of the team.
   useEffect(() => onAlertTouched(url => router.push(url)), [router]);
-  const pharmacy = usePharmacyMenu(session, actor);
+  const pharmacy = usePharmacyMenu(session, actor), mode = useMoneyMode(session, actor?.id ?? '');
   const enter = (current: Actor) => { setActor(current); if (!roles.includes(current.role)) router.replace(screens.find(screen => screen.roles.includes(current.role))!.href); };
   // Design v5: the sign-in on one side, and on the other the way a new shop joins (/join, reviewed by staff).
   if (!actor) return <main className="login">
@@ -153,10 +164,10 @@ export default function SessionGate({ title, roles, children }: { title: string;
   const mine = screens.filter(screen => screen.roles.includes(actor.role) && (!('pharmacy' in screen) || pharmacy)), allowed = roles.includes(actor.role);
   const help = shop ? mine.find(screen => screen.href === helpPage) : undefined;
   const name = (screen: typeof screens[number], brief = false, tab = false) => t(brief && 'short' in screen && screen.short ? screen.short : shop && 'shop' in screen && screen.shop ? screen.shop : !tab && !brief && 'nav' in screen && screen.nav ? screen.nav : brief && 'short' in screen && screen.short ? screen.short : screen.label);
-  const count = (href: string) => counts[href] ?? 0;
+  const count = (href: string) => counts[href] ?? 0, realCash = mode?.tone === 'live' || mode?.tone === 'paused';
   // The count is read after the name (aria-describedby), so the link keeps its plain name: «خدمة العملاء», not «خدمة العملاء 3».
   const link = (screen: typeof screens[number], where: string, brief = false) => { const waiting = count(screen.href), note = `${where}-count-${screen.href.replace(/\W+/g, '-')}`;
-    return <Link key={screen.href} href={screen.href} className="nav-link" aria-current={pathname === screen.href ? 'page' : family[0]?.href === screen.href ? 'true' : undefined} aria-describedby={waiting > 0 ? note : undefined}><Icon name={screen.icon} /><span className="nav-label">{name(screen, brief)}</span>{waiting > 0 && <span className="nav-count" aria-hidden="true">{waiting > 99 ? '99+' : waiting}</span>}{waiting > 0 && <span id={note} hidden>{t('مستني {count}', { count: waiting })}</span>}</Link>; };
+    return <Link key={screen.href} href={screen.href === '/finance' && realCash ? '/finance/live' : screen.href} className="nav-link" aria-current={pathname === screen.href ? 'page' : family[0]?.href === screen.href ? 'true' : undefined} aria-describedby={waiting > 0 ? note : undefined}><Icon name={screen.icon} /><span className="nav-label">{name(screen, brief)}</span>{waiting > 0 && <span className="nav-count" aria-hidden="true">{shownCount(waiting)}</span>}{waiting > 0 && <span id={note} hidden>{t('مستني {count}', { count: waiting })}</span>}</Link>; };
   // A screen opened from its parent's tabs: the menu shows the parent, and the tabs sit on top of each of them.
   const parentOf = (screen: typeof screens[number]) => 'parent' in screen && screen.parent && mine.some(row => row.href === screen.parent) ? screen.parent : '';
   const here = mine.find(screen => screen.href === pathname), head = here ? parentOf(here) || here.href : '';
@@ -167,22 +178,22 @@ export default function SessionGate({ title, roles, children }: { title: string;
   const signOut = () => { sheet.current?.close(); setActor(null); void session.logout(browserToken); };
   const footer = (where: string) => <div className="sidebar-user">
     {help && link(help, where)}
-    <Link href="/account" className="nav-link account-link" aria-current={pathname === '/account' ? 'page' : undefined}><span className="avatar" aria-hidden="true">{[...actor.displayName.trim()][0] ?? ''}</span><span className="sidebar-name"><strong>{actor.displayName}</strong><span>{t('{role} • حسابي', { role: roleLabels[actor.role] ?? actor.role })}</span></span></Link>
-    <Preferences />
-    <button type="button" className="nav-link sign-out" onClick={signOut}><Icon name="logout" /><span className="nav-label">{t('تسجيل الخروج')}</span></button></div>;
-  const quickLinks = (quick[actor.role] ?? staffQuick).flatMap(href => mine.filter(screen => screen.href === href));
+    <div className="account-row"><Link href="/account" className="nav-link account-link" aria-current={pathname === '/account' ? 'page' : undefined}><span className="avatar" aria-hidden="true">{[...actor.displayName.trim()][0] ?? ''}</span><span className="sidebar-name"><strong>{actor.displayName}</strong><span>{t('{role} • حسابي', { role: roleLabels[actor.role] ?? actor.role })}</span></span></Link>
+      <button type="button" className="sign-out" title={t('تسجيل الخروج')} onClick={signOut}><Icon name="logout" /><span className="sign-out-label">{t('تسجيل الخروج')}</span></button></div>
+    <Preferences /></div>;
+  const quickLinks = (actor.role === 'FINANCE' && realCash ? realCashQuick : quick[actor.role] ?? staffQuick).flatMap(href => mine.filter(screen => screen.href === href));
   const searching = actor.role === 'ADMIN' || actor.role === 'SUPER_ADMIN';
   return <NavCounts.Provider value={setCount}><div className="portal" data-area={shop ? 'shop' : 'staff'}>
     <a className="skip-link" href="#content">{t('تخطي للمحتوى')}</a>
     <aside className="sidebar"><Brand area={areas[actor.role]} />
-      <nav id="portal-menu" aria-label={t('أقسام البوابة')}>{menu('side')}</nav>{footer('side')}
+      <nav id="portal-menu" ref={menuBox} aria-label={t('أقسام البوابة')}>{menu('side')}</nav>{footer('side')}
     </aside>
     <div className="frame"><header className="topbar"><h1>{t(title)}</h1><div className="topbar-tools" ref={setSlot} />
       {searching && pathname !== '/search' && <form className="topbar-search" role="search" onSubmit={event => { event.preventDefault(); const q = found.trim(); if (q.length >= 2) router.push(`/search?q=${encodeURIComponent(q)}`); }}>
         <label><Icon name="search" /><span className="visually-hidden">{t('بحث برقم طلب، محل، مندوب أو موبايل')}</span><input type="search" value={found} onChange={event => setFound(event.target.value)} maxLength={60} placeholder={t('رقم طلب، محل، مندوب أو موبايل…')} /></label></form>}
-      <MoneyBadge session={session} actorId={actor.id} />{isStaff && <InboxBell key={`${actor.id}:${session.revision}`} session={session} onCounts={setCount} />}</header>
+      <MoneyBadge mode={mode} />{isStaff && <InboxBell key={`${actor.id}:${session.revision}`} session={session} onCounts={setCount} />}</header>
       <main id="content" className="content">
-        {allowed && family.length > 1 && <nav className="sub-nav" aria-label={t('أقسام {name}', { name: name(family[0]) })}>{family.map(screen => <Link key={screen.href} href={screen.href} aria-current={pathname === screen.href ? 'page' : undefined}>{name(screen, false, true)}</Link>)}</nav>}
+        {allowed && family.length > 1 && <nav className="sub-nav" ref={tabs} aria-label={t('أقسام {name}', { name: name(family[0]) })}>{family.map(screen => <Link key={screen.href} href={screen.href} aria-current={pathname === screen.href ? 'page' : undefined}>{name(screen, false, true)}</Link>)}</nav>}
         {allowed ? <TopbarSlot.Provider value={slot}><ScreenTitle.Provider value={title}><div className="screen" key={`${actor.id}:${session.revision}`}>{children(session, () => setActor(null))}</div></ScreenTitle.Provider></TopbarSlot.Provider> : <Empty title={t('القسم ده مش متاح لحسابك')}>{t('اختار قسم من القائمة، أو سجّل الدخول بحساب عليه الصلاحية.')}</Empty>}
       </main></div>
     <nav className="quick-nav" aria-label={t('وصول سريع')}>{quickLinks.map(screen => link(screen, 'quick', true))}

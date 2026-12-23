@@ -12,6 +12,19 @@ Branch `claude/d6a-admin-management`, stacked on `claude/d5a-settlements`. The p
 
 `/overview` (added on `claude/d6b-overview-demo`) shows a region's open work as links to the screen that handles it, today's numbers in Cairo time, and a log of settings changes with who and why. The log covers shops, branches, products, Riders, prices, limits and return policy. Customer text, chat and finance evidence stay in their own screens. The log has no region column, so a change is shown to staff of the region the record belongs to now.
 
+## How a screen is laid out
+
+Every screen of the portal follows the same order, so a person who knows one knows the rest (shared pieces in `src/app/ui.tsx` and `globals.css`):
+
+1. **The top bar** holds the name of the screen, the region, one round refresh button and the main action. The region is chosen once: every screen opens on it until another is chosen or somebody else signs in (`work-region.mjs`). It stays in memory only.
+2. **One short line** says what the page is for. Anything longer is behind «إزاي بتشتغل؟».
+3. **Figures, then views, then the list.** A figure that needs somebody is red. A view (segments) or a single choice reads at once; a form with several filters has one button.
+4. **A row** opens with the arrow at its end. On a phone a table reads as one card a row, or is narrow enough to fit.
+5. **An empty list** says what will appear there, and gives the button when there is something to do.
+6. **One red button** for the main step. A main step that is not ready yet is grey.
+
+A shop with one branch is named once (`names.mjs`). Decision codes and setting names stay out of the text people read. Limits are shown in minutes and kilometres; the form names the unit it takes. The demo money pages (`/finance`, `/finance/payments`, `/finance/settlements`) lead to `/finance/live` on a server where the demo is off, and the menu opens `/finance/live` when real cash orders are on.
+
 ## Rules the screens follow
 
 - A merchant's price, stock and availability changes are immediate. Changing the name, weight or volume sends the product back for review, and the form says so.

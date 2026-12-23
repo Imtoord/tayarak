@@ -26,7 +26,7 @@ export default function LiveShopStatement({ session, expired }: { session: WebSe
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void show(from, to); }, []);
   const pick = (next: Range) => { setRange(next); if (next === 'CUSTOM') return; const days = cairoRange(back[next]); setFrom(days.from); setTo(days.to); void show(days.from, days.to); };
-  const totals = data && liveStatementTotals(data.branches);
+  const totals = data && liveStatementTotals(data.branches), many = (data?.branches.length ?? 0) > 1;
   return <section className="report" aria-labelledby="live-shop-statement"><h2 id="live-shop-statement">{t('فلوس الطلبات الحقيقية')}</h2>
     <p className="hint">{t('اللي المندوبين دفعوه لفروعك تمن البضاعة، واللي رجّعته لهم في الإلغاء أو للعملاء في المرتجع. ده سجل كاش، مش فاتورة ضريبية.')}</p>
     <div className="filter-row"><Segments<Range> label={t('الفترة')} value={range} disabled={busy} onChange={pick} options={[{ value: 'DAY', label: t('النهارده') }, { value: 'WEEK', label: t('آخر 7 أيام') }, { value: 'MONTH', label: t('آخر 30 يوم') }, { value: 'CUSTOM', label: t('فترة تانية') }]} /></div>
@@ -39,11 +39,11 @@ export default function LiveShopStatement({ session, expired }: { session: WebSe
       <article className="kpi"><span>{t('رجّعت لعملاء')}</span><strong><bdi>{money(totals.refundedToCustomersPiasters)}</bdi></strong></article>
       <article className="kpi"><span>{t('الصافي')}</span><strong><bdi>{signedMoney(totals.netPiasters)}</bdi></strong></article>
       <article className="kpi" data-hot={totals.unanswered > 0 || undefined}><span>{t('مستني تأكيدك')}</span><strong>{totals.unanswered}</strong>{totals.disputed > 0 && <span>{t('معترض عليه: {count}', { count: totals.disputed })}</span>}</article></section>}
-    {data && data.branches.length > 1 && <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('كل فرع لوحده')}</caption><thead><tr><th scope="col">{t('الفرع')}</th><th scope="col">{t('اتدفعلك')}</th><th scope="col">{t('رجّعت لمندوبين')}</th><th scope="col">{t('رجّعت لعملاء')}</th><th scope="col">{t('الصافي')}</th><th scope="col">{t('مستني تأكيدك')}</th></tr></thead>
+    {data && many && <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('كل فرع لوحده')}</caption><thead><tr><th scope="col">{t('الفرع')}</th><th scope="col">{t('اتدفعلك')}</th><th scope="col">{t('رجّعت لمندوبين')}</th><th scope="col">{t('رجّعت لعملاء')}</th><th scope="col">{t('الصافي')}</th><th scope="col">{t('مستني تأكيدك')}</th></tr></thead>
       <tbody>{data.branches.map(b => <tr key={b.branchId}><td className="cell-wide"><strong>{b.label}</strong></td><td data-label={t('اتدفعلك')}><bdi>{money(b.paidPiasters)}</bdi></td><td data-label={t('رجّعت لمندوبين')}><bdi>{money(b.refundedPiasters)}</bdi></td><td data-label={t('رجّعت لعملاء')}><bdi>{money(b.refundedToCustomersPiasters)}</bdi></td><td data-label={t('الصافي')}><bdi>{signedMoney(b.netPiasters)}</bdi></td><td data-label={t('مستني تأكيدك')}>{b.unanswered}{b.disputed > 0 && <small>{t('معترض عليه: {count}', { count: b.disputed })}</small>}</td></tr>)}</tbody></table></div>}
-    {data && !data.rows.length && <Empty title={t('مفيش حركة في الفترة دي')} />}
-    {!!data?.rows.length && <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('حركات الفترة')}</caption><thead><tr><th scope="col">{t('الطلب')}</th><th scope="col">{t('الوقت')}</th><th scope="col">{t('الفرع')}</th><th scope="col">{t('الحركة')}</th><th scope="col">{t('المبلغ')}</th><th scope="col">{t('الحالة')}</th></tr></thead>
-      <tbody>{data.rows.map(r => { const move = statementMove(r); return <tr key={r.id}><td><strong dir="ltr">{orderCode(r.orderId)}</strong></td><td className="muted">{cairo(r.occurredAt)}</td><td data-label={t('الفرع')}>{r.branchLabel}</td>
+    {data && !data.rows.length && <Empty icon="wallet" title={t('مفيش حركة في الفترة دي')} />}
+    {!!data?.rows.length && <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('حركات الفترة')}</caption><thead><tr><th scope="col">{t('الطلب')}</th><th scope="col">{t('الوقت')}</th>{many && <th scope="col">{t('الفرع')}</th>}<th scope="col">{t('الحركة')}</th><th scope="col">{t('المبلغ')}</th><th scope="col">{t('الحالة')}</th></tr></thead>
+      <tbody>{data.rows.map(r => { const move = statementMove(r); return <tr key={r.id}><td><strong dir="ltr">{orderCode(r.orderId)}</strong></td><td className="muted">{cairo(r.occurredAt)}</td>{many && <td data-label={t('الفرع')}>{r.branchLabel}</td>}
         <td>{t(move.label)}</td><td data-label={t('المبلغ')}><strong><bdi>{money(r.amountPiasters)}</bdi></strong></td>
         <td>{move.state ? <Badge tone={move.state.tone}>{move.state.label}</Badge> : <span className="muted">—</span>}</td></tr>; })}</tbody></table></div>}
   </section>;

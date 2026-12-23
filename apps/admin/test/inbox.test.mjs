@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrivedSince, countsByHref, inboxLabels, parseInbox } from '../src/app/inbox.mjs';
+import { arrivedSince, countsByHref, inboxLabels, parseInbox, shownCount } from '../src/app/inbox.mjs';
 
 const row = (key, count, latest = '2026-12-15T08:00:00.000Z', href = '/join-requests') => ({ key, count, href, latest });
 
@@ -27,4 +27,8 @@ test('the menu shows what waits, added up per screen', () => {
   const inbox = parseInbox({ items: [{ key: 'cancellations', count: 2, href: '/recovery' }, { key: 'liveReturns', count: 1, href: '/recovery' }, { key: 'supportOpen', count: 4, href: '/support' }] });
   assert.deepEqual(countsByHref(inbox), { '/recovery': 3, '/support': 4 });
   assert.deepEqual(countsByHref(parseInbox({ items: [] })), {});
+});
+
+test('past 99 the bell and the menu draw 99+, and never a wrong smaller number', () => {
+  assert.deepEqual([1, 99, 100, 1200].map(shownCount), ['1', '99', '99+', '99+']);
 });

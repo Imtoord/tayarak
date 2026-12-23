@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { liveReturnReason, liveReturnRefundState, liveReturnState, riderFaultState } from '../src/app/live-return-rules.mjs';
 import { open, service } from './screen.mjs';
+import { ApiError, serviceOff } from '../src/app/web-session.mjs';
 
 test('real-order return labels are Arabic and never invent a state', () => {
   assert.equal(liveReturnState('APPROVED'), 'اتوافق عليه • مستني المحل يستلم');
@@ -74,6 +75,19 @@ test('support cannot ask for it, and a refund nobody disputes has no such button
   for (const [role, row] of [['SUPPORT', disputed], ['ADMIN', { ...disputed, refundState: 'AWAITING_CUSTOMER' }], ['ADMIN', { ...disputed, refundEntryId: null, refund: null }]]) {
     const { screen } = await returnsCard(role, row);
     assert.match(screen.words(), /Synthetic shop/); assert.equal(screen.button('اطلب إلغاء القيد'), undefined, `${role} ${row.refundState}`);
+    screen.close();
+  }
+});
+
+test('refresh on the returns pages reads the real returns again, and a card opens with its order', async () => {
+  for (const [page, list] of [['app/recovery/page.tsx', 'live/regions/r1/returns'], ['app/merchant/returns/page.tsx', 'live/merchant/returns']]) {
+    let rows = [];
+    const session = service(path => { if (path === list) return rows; throw new ApiError(503, serviceOff); });
+    const screen = await open(page, { session }); assert.match(screen.words(), /مفيش مرتجعات للطلبات الحقيقية/, page);
+    rows = [disputed]; await screen.press('تحديث');
+    assert.match(screen.words(), /طلب ORDER1/, page); assert.match(screen.words(), /Synthetic shop • السبب/, page);
+    assert.equal(session.calls.filter(c => c.path === list).length, 2, page);
+    assert.equal(screen.button('مستنية حد تاني'), undefined, 'the views of the demo returns go with the demo');
     screen.close();
   }
 });

@@ -68,7 +68,7 @@ export const describeCampaign = c => fill('صاحب الدعوة {referrer} • 
 export function campaignConsequence(action, c, rewardsEnabled) {
   if (action === 'activate') return rewardsEnabled
     ? fill('الحملة هتشتغل: {campaign}. الرصيد هيتصرف لما أول طلب للصاحب الجديد يتسلّم.', { campaign: describeCampaign(c) })
-    : fill('الحملة هتشتغل: {campaign}. الرصيد لسه مقفول لحد قرار صاحب المشروع (D13): هنسجّل بس مين كان هيستحق.', { campaign: describeCampaign(c) });
+    : fill('الحملة هتشتغل: {campaign}. الرصيد لسه مقفول لحد قرار صاحب المشروع: هنسجّل بس مين كان هيستحق.', { campaign: describeCampaign(c) });
   if (action === 'pause') return 'الحملة هتقف: الطلبات اللي هتتسلّم بعد كده مش هتتحسب عليها. الرصيد اللي اتصرف بيفضل لحد ما يخلص.';
   return 'الحملة هتخلص نهائيًا ومش هترجع. الرصيد اللي اتصرف بيفضل لحد ما يخلص.';
 }

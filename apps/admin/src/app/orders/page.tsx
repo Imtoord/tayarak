@@ -8,7 +8,7 @@ import RecoveryStatus from '../recovery-status';
 import SessionGate from '../session-gate';
 import { shopsText } from '../settlements.mjs';
 import { type Line, type OrderItemRow, orderLines } from '../substitutions.mjs';
-import { Badge, Empty, Icon, Rating, ShopNames, Skeleton, TopBar } from '../ui';
+import { Badge, Empty, Icon, Rating, RowOpen, ShopNames, Skeleton, TopBar } from '../ui';
 import { orderCode } from '../payments.mjs';
 import { useRecovery } from '../use-recovery';
 import { type WebSession } from '../web-session.mjs';
@@ -52,7 +52,7 @@ function Orders({ session, expired }: { session: WebSession; expired: () => void
         <td><bdi>{item.kind === 'PARCEL' ? '—' : money(item.productsTotalPiasters)}</bdi></td>
         <td><Badge tone={state.tone}>{t(state.label)}</Badge></td>
         <td className="muted">{date(item.createdAt, 'dateTime')}</td>
-        <td className="cell-actions">{item.kind === 'PARCEL' ? <Link className="button" href="/parcels">{t('الطرود')}</Link> : <button disabled={desk.busy} aria-expanded={current} aria-label={t('تفاصيل طلب {code}', { code: orderCode(item.id) })} onClick={() => current ? (setDetail(null), setFound(null)) : open(item.id)}><Icon name="chevron" /></button>}</td></tr>; })}</tbody></table>
+        <td className="cell-actions">{item.kind === 'PARCEL' ? <Link className="button" href="/parcels">{t('الطرود')}</Link> : <RowOpen open={current} disabled={desk.busy} label={t('تفاصيل طلب {code}', { code: orderCode(item.id) })} onClick={() => current ? (setDetail(null), setFound(null)) : open(item.id)} />}</td></tr>; })}</tbody></table>
       {cursor && <button disabled={desk.busy} onClick={() => read(() => load(status, cursor))}>{t('طلبات أقدم')}</button>}</div>}
       {panel}</div>
     {!rows?.length && panel}

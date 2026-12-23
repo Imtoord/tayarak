@@ -7,7 +7,7 @@ import { ChatComposer, ChatMessages } from '../../chat-thread';
 import RegionScope from '../../region-scope';
 import SessionGate from '../../session-gate';
 import { plain } from '../../support.mjs';
-import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../../ui';
+import { Badge, Empty, Icon, PageHead, Refresh, Segments, Skeleton } from '../../ui';
 import { ApiError, type WebSession } from '../../web-session.mjs';
 import { Select } from '../../select';
 
@@ -90,17 +90,17 @@ function Inbox({ session, expired, region }: { session: WebSession; expired: () 
   useEffect(() => { setRows(null); setBefore(null); pages.current = 1; void list(); const timer = setInterval(() => { if (document.visibilityState === 'visible') void list(null, true); }, 20000); return () => clearInterval(timer); }, [list]);
   const find = (event: FormEvent) => { event.preventDefault(); const code = q.trim().toUpperCase(); if (code && !/^[A-Z0-9]{3,12}$/.test(code)) { setError(t('اكتب كود الطلب (حروف وأرقام بس).')); return; } setOpen(null); setSearch(code); };
   return <>
+    <Refresh busy={busy} onClick={() => void list()} />
     <div className="chat-filters">
       <Segments<Kind> label={t('نوع المحادثة')} value={kind} disabled={busy} options={kindOptions} onChange={value => { setOpen(null); setKind(value); }} />
-      <label>{t('الحالة')}<Select value={state} disabled={busy} onChange={event => { setOpen(null); setState(event.target.value); }}>{states.map(s => <option key={s.value} value={s.value}>{t(s.label)}</option>)}</Select></label>
-      <form onSubmit={find} className="chat-search" role="search"><label>{t('كود الطلب')}<input dir="ltr" value={q} maxLength={12} placeholder={t('مثال: 7K2QXA')} onChange={event => setQ(event.target.value)} /></label><button disabled={busy}>{t('دوّر')}</button>{search && <button type="button" onClick={() => { setQ(''); setSearch(''); }}>{t('كل الطلبات')}</button>}</form>
-      <button disabled={busy} onClick={() => void list()}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>
+      <label className="inline-field">{t('الحالة')}<Select value={state} disabled={busy} onChange={event => { setOpen(null); setState(event.target.value); }}>{states.map(s => <option key={s.value} value={s.value}>{t(s.label)}</option>)}</Select></label>
+      <form onSubmit={find} className="find-form" role="search"><label className="find"><Icon name="search" /><span className="visually-hidden">{t('كود الطلب')}</span><input type="search" value={q} maxLength={12} placeholder={t('كود الطلب')} onChange={event => setQ(event.target.value)} /></label><button disabled={busy}>{t('دوّر')}</button>{search && <button type="button" onClick={() => { setQ(''); setSearch(''); }}>{t('كل الطلبات')}</button>}</form>
     </div>
     <div className="status-area">{busy && <div className="progress" aria-hidden="true" />}{error && <p role="alert" className="portal-error">{t(error)}</p>}</div>
     <div className="chat-desk" data-open={open ? true : undefined}>
       <section className="chat-list" aria-label={t('المحادثات')}>
         {rows === null && <Skeleton rows={3} />}
-        {rows?.length === 0 && !error && <Empty title={search ? t('مفيش محادثات للطلب ده') : t('مفيش محادثات هنا')}>{t('المحادثات بتظهر هنا أول ما حد يبعت رسالة في طلب.')}</Empty>}
+        {rows?.length === 0 && !error && <Empty icon="chat" title={search ? t('مفيش محادثات للطلب ده') : t('مفيش محادثات هنا')}>{t('المحادثات بتظهر هنا أول ما حد يبعت رسالة في طلب.')}</Empty>}
         <ul>{rows?.map(row => { const s = conversationState(row), selected = open?.orderId === row.orderId && open.channel === row.channel; return <li key={`${row.orderId}:${row.channel}`}>
           <button className="chat-row" aria-current={selected || undefined} onClick={() => setOpen(row)}>
             <span className="chat-row-icon" aria-hidden="true"><Icon name={glyph[row.kind]} /></span>
@@ -112,7 +112,7 @@ function Inbox({ session, expired, region }: { session: WebSession; expired: () 
       </section>
       <section className="chat-pane" aria-label={t('المحادثة المفتوحة')}>
         {open ? <><button className="chat-back" onClick={() => setOpen(null)}>{t('رجوع للقايمة')}</button><Conversation key={`${open.orderId}:${open.channel}`} session={session} expired={expired} row={open} changed={() => void list(null, true)} /></>
-          : <Empty title={t('اختار محادثة')}>{t('بتشوف المحادثة كاملة، وتقدر توقفها أو تكتب للطرفين باسم دعم طيارك.')}</Empty>}
+          : <Empty icon="chat" title={t('اختار محادثة')}>{t('بتشوف المحادثة كاملة، وتقدر توقفها أو تكتب للطرفين باسم دعم طيارك.')}</Empty>}
       </section>
     </div></>;
 }
@@ -120,6 +120,6 @@ function Inbox({ session, expired, region }: { session: WebSession; expired: () 
 export default function Page() {
   const t = useT();
   return <SessionGate title={t('خدمة العملاء')} roles={['SUPPORT', 'ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <>
-    <PageHead title={t('المحادثات')}>{t('كل محادثات الطلبات في منطقتك: العميل والمندوب، العميل والمحل، والمندوب والمحل. محادثات «اطلب أي حاجة» ليها اختيار لوحدها. الأطراف شايفين إن الدعم ممكن يراجع المحادثة.')}</PageHead>
+    <PageHead title={t('المحادثات')} more={t('بتشوف محادثات العميل والمندوب، والعميل والمحل، والمندوب والمحل. محادثات «اطلب أي حاجة» ليها اختيار لوحدها. الأطراف شايفين إن الدعم ممكن يراجع المحادثة.')}>{t('كل محادثات الطلبات في منطقتك.')}</PageHead>
     <RegionScope session={session} expired={expired}>{region => <Inbox session={session} expired={expired} region={region} />}</RegionScope></>}</SessionGate>;
 }
