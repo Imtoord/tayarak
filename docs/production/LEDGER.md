@@ -127,7 +127,7 @@ Code: `apps/api/src/cod/live-returns.ts` (the shop's refund), `apps/api/src/cod/
 - a reimbursement: a confirmed refusal at the receipt amount, recorded by someone other than the confirmer, the Rider's purchase still standing, and no goods collection from the customer;
 - answers to the new refund and reimbursement rows come from the receiver, or from staff with a written note; never from whoever recorded the row.
 
-Screens: the portal's returns card (shop: record the refund; staff: "Rider at fault", answer for the customer with evidence), `/finance/live` (fault decisions, fee refunds to pay, reimbursements to pay, charge payments to confirm, charge payments in the Rider statement), `/anything` (confirm a refusal, paused customers); the customer app's return screen (refund and fee refund, with confirm or "not received"); the Rider app's statement (reimbursement to confirm, charges lines).
+Screens: the portal's returns card (shop: record the refund; staff: "Rider at fault", answer for the customer with evidence; money roles also: ask to reverse a refund the customer says never came), `/finance/live` (refunds the customer says never came, with the same request, fault decisions, fee refunds to pay, reimbursements to pay, charge payments to confirm, charge payments in the Rider statement), `/anything` (confirm a refusal, paused customers); the customer app's return screen (refund and fee refund, with confirm or "not received"); the Rider app's statement (reimbursement to confirm, charges lines).
 
 Questions for the accountant: should commission on a fee refunded for a Rider fault be waived automatically? Where are the platform's own payouts (fee refunds, reimbursements) booked, since the platform has no cash book yet (question 1 below)?
 
