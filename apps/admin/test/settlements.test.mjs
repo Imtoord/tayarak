@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { RecoveryCommands } from '../src/app/recovery.mjs';
 import { adjustmentCommand, adjustmentReasons, answerCommand, answerForms, cairoRange, closeCommand, eventLabels, noTransfer, ordersText, parseDetail, parseDue, parseGoods, parseReport, parseSettlement, parseSettlementPage, settlementFigures, waitingPayment, pounds, reasonLabels, settlementStates, shopsText } from '../src/app/settlements.mjs';
-import { ApiError } from '../src/app/web-session.mjs';
+import { ApiError, serviceOff } from '../src/app/web-session.mjs';
+import { open, service } from './screen.mjs';
 
 const flags = { isSandbox: true, realMoneyMoved: false, payoutCreated: false, providerRequestSent: false };
 const money = { deliveryFeePiasters: 10000, commissionPiasters: 2000, riderEarningsPiasters: 8000, goodsPiasters: 50000 };
@@ -73,4 +74,32 @@ it('finds the declared payment the reader may answer, and sums the tiles from th
   const credit = row({ adjustmentsPiasters: -2500, balancePiasters: -500, state: 'RIDER_CREDIT' }), disputed = row({ state: 'DISPUTED' });
   assert.deepEqual(settlementFigures([{ commissionPiasters: 300 }, { commissionPiasters: 450 }], [waiting, credit, disputed]), { runningCommissionPiasters: 750, waitingPiasters: 1500, owedPiasters: 4000, disputes: 1 });
   assert.deepEqual(settlementFigures(null, null), { runningCommissionPiasters: null, waitingPiasters: null, owedPiasters: null, disputes: null });
+});
+
+it('a period opens on the last 30 days at once; seven days are one press and other days two dates', async () => {
+  const asked = [], screen = await open('app/period-form.tsx', { session: service(() => ({})), props: { busy: false, onShow: (from, to) => asked.push([from, to]) } });
+  const month = cairoRange(29), week = cairoRange(6);
+  assert.deepEqual(asked, [[month.from, month.to]]);
+  await screen.press('آخر 7 أيام'); assert.deepEqual(asked.at(-1), [week.from, week.to]);
+  await screen.press('فترة تانية'); assert.equal(asked.length, 2, 'the dates are chosen first');
+  await screen.type('من يوم', '2026-12-10'); await screen.type('لحد يوم', '2026-12-01'); assert.equal(screen.button('عرض الفترة').props.disabled, true); assert.match(screen.words(), /البداية قبل النهاية/);
+  await screen.type('لحد يوم', '2026-12-12'); await screen.press('عرض الفترة'); assert.deepEqual(asked.at(-1), ['2026-12-10', '2026-12-12']);
+  screen.close();
+});
+
+it('a server without the demo money shows where the real money is, not an error; any other problem is still an error', async () => {
+  const refuse = (status, text) => { throw new ApiError(status, text); };
+  for (const page of ['app/finance/page.tsx', 'app/finance/payments/page.tsx', 'app/finance/settlements/page.tsx']) {
+    const off = await open(page, { session: service(() => refuse(503, serviceOff)) });
+    assert.match(off.words(), /الصفحة دي للطلبات التجريبية بس/, page); assert.doesNotMatch(off.words(), new RegExp(serviceOff), page);
+    assert.ok(off.all().some(node => node.type === 'a' && node.props.href === '/finance/live'), page); off.close();
+    const broken = await open(page, { session: service(() => refuse(500, 'تعذّر تنفيذ الخطوة.')) });
+    assert.match(broken.words(), /تعذّر تنفيذ الخطوة/, page); assert.doesNotMatch(broken.words(), /الصفحة دي للطلبات التجريبية بس/, page); broken.close();
+  }
+});
+it('the shop statement leaves the demo goods out when the demo is off, and keeps the real orders', async () => {
+  const session = service(() => { throw new ApiError(503, serviceOff); }, 'MERCHANT');
+  const screen = await open('app/merchant/statement/page.tsx', { session, stubs: { 'live-shop-statement': { default: () => 'كشف الطلبات الحقيقية' } } });
+  assert.match(screen.words(), /كشف الطلبات الحقيقية/); assert.doesNotMatch(screen.words(), /بضاعتك اللي اتسلمت للعملاء/); assert.doesNotMatch(screen.words(), new RegExp(serviceOff));
+  screen.close();
 });

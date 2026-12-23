@@ -1,6 +1,6 @@
 'use client';
 import { useI18n } from '../l10n/provider';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WebSession } from './web-session.mjs';
 import { riderFaultState } from './live-return-rules.mjs';
 import { evidenceLimit, evidenceMissing } from './ask-rules.mjs';
@@ -14,12 +14,17 @@ import { canConfirmCharge, canDecideFault, canReimburse, parseMoneyQueue, type M
  * - the fee then paid back to the customer, with the receipt or reference;
  * - a refused order-anything purchase support confirmed: pay the Rider back the receipt amount;
  * - a Rider's payment of fault charges recorded by someone else: confirm or dispute.
+ * Only what waits is on the page; `onWaiting` tells the page how many rows that is.
  */
-export default function MoneyGapsPanel({ session, run, busy, regionId }: { session: WebSession; run: (task: () => Promise<void>) => Promise<void>; busy: boolean; regionId: string }) {
+export default function MoneyGapsPanel({ session, run, busy, regionId, onWaiting, nameOf = id => id }: { session: WebSession; run: (task: () => Promise<void>) => Promise<void>; busy: boolean; regionId: string; onWaiting?: (count: number) => void; nameOf?: (riderId: string) => string }) {
   const { t, money } = useI18n();
   const me = session.actor?.id;
   const [queue, setQueue] = useState<MoneyQueue | null>(null);
-  const load = useCallback(async () => setQueue(parseMoneyQueue(await session.request(`live/regions/${encodeURIComponent(regionId)}/money-queue`))), [session, regionId]);
+  const told = useRef(onWaiting); told.current = onWaiting;
+  const load = useCallback(async () => {
+    const next = parseMoneyQueue(await session.request(`live/regions/${encodeURIComponent(regionId)}/money-queue`));
+    setQueue(next); told.current?.(next.faultsToDecide.length + next.feeRefundsToPay.length + next.refusalsToReimburse.length + next.unconfirmedChargePayments.length);
+  }, [session, regionId]);
   useEffect(() => { void run(load); }, [run, load]);
   const post = (path: string, body: object) => run(async () => { await session.request(path, { method: 'POST', key: crypto.randomUUID(), body }); await load(); });
   // 1.0.0 re-test: asked on the page under the row, not in the browser's prompt().
@@ -38,10 +43,9 @@ export default function MoneyGapsPanel({ session, run, busy, regionId }: { sessi
     id: `charge-${id}`, field: 'note', danger: true, label: t('إيه المشكلة؟'), submit: t('تسجيل الاعتراض'),
     send: note => void post(`live/ledger/${encodeURIComponent(id)}/answer`, { answer: 'DISPUTED', note }),
   });
-  if (!queue) return null;
+  if (!queue || !(queue.faultsToDecide.length + queue.feeRefundsToPay.length + queue.refusalsToReimburse.length + queue.unconfirmedChargePayments.length)) return null;
   return <section className="stops-card" aria-labelledby="money-gaps-title"><h2 id="money-gaps-title">{t('فلوس بعد التسليم: خطأ المندوب والمرتجعات والمرفوض')}</h2>
-    <h3>{t('خطأ المندوب • مستني قرار')}</h3>
-    {!queue.faultsToDecide.length && <p>{t('مفيش.')}</p>}
+    {queue.faultsToDecide.length > 0 && <h3>{t('خطأ المندوب • مستني قرار')}</h3>}
     {queue.faultsToDecide.map(f => <article key={f.id} className="finance-journal">
       <p>{f.riderName} • <bdi>{money(f.feePiasters)}</bdi> • {t('السبب: {reason}', { reason: f.reason })}</p>
       <p className="hint">{t(riderFaultState(f.state))}</p>
@@ -50,8 +54,7 @@ export default function MoneyGapsPanel({ session, run, busy, regionId }: { sessi
       <AskForm asking={asking} id={`fault-${f.id}`} busy={busy} />
     </article>)}
 
-    <h3>{t('رسوم توصيل لازم ترجع للعميل')}</h3>
-    {!queue.feeRefundsToPay.length && <p>{t('مفيش.')}</p>}
+    {queue.feeRefundsToPay.length > 0 && <h3>{t('رسوم توصيل لازم ترجع للعميل')}</h3>}
     {queue.feeRefundsToPay.map(f => <article key={f.id} className="finance-journal">
       <p>{f.riderName} • <bdi>{money(f.feePiasters)}</bdi> • {t('السبب: {reason}', { reason: f.reason })}</p>
       <div className="actions"><button className="primary" disabled={busy} onClick={() => evidence(`fee-${f.id}`, t('سلّمت العميل رسوم التوصيل؟ اكتب رقم الإيصال أو المرجع.'), t('سجّل إن الرسوم رجعت للعميل'), `live/rider-faults/${encodeURIComponent(f.id)}/fee-refund`)}>{t('سجّل إن الرسوم رجعت للعميل')}</button></div>
@@ -59,8 +62,7 @@ export default function MoneyGapsPanel({ session, run, busy, regionId }: { sessi
       <p className="hint">{t('العميل هو اللي يأكد إنه استلمها.')}</p>
     </article>)}
 
-    <h3>{t('مشتريات رفضها العميل • المندوب مستني فلوسه')}</h3>
-    {!queue.refusalsToReimburse.length && <p>{t('مفيش.')}</p>}
+    {queue.refusalsToReimburse.length > 0 && <h3>{t('مشتريات رفضها العميل • المندوب مستني فلوسه')}</h3>}
     {queue.refusalsToReimburse.map(r => <article key={r.id} className="finance-journal">
       <p>{t('فاتورة')} <bdi>{money(r.receiptPiasters)}</bdi> • {r.customerName}{r.customerPaused ? ` • ${t('حساب العميل موقوف')}` : ''}</p>
       <p className="hint">{t('قرار الدعم: {note}', { note: r.note })}</p>
@@ -69,10 +71,9 @@ export default function MoneyGapsPanel({ session, run, busy, regionId }: { sessi
       <AskForm asking={asking} id={`refusal-${r.id}`} busy={busy} />
     </article>)}
 
-    <h3>{t('دفعات غرامات من المندوب مستنية تأكيد تاني')}</h3>
-    {!queue.unconfirmedChargePayments.length && <p>{t('مفيش.')}</p>}
+    {queue.unconfirmedChargePayments.length > 0 && <h3>{t('دفعات غرامات من المندوب مستنية تأكيد تاني')}</h3>}
     {queue.unconfirmedChargePayments.map(p => <article key={p.id} className="finance-journal">
-      <p>{t('مندوب')} <code>{p.riderId}</code> • <bdi>{money(p.amountPiasters)}</bdi> • {p.evidenceReference}</p>
+      <p>{t('مندوب')} <bdi>{nameOf(p.riderId)}</bdi> • <bdi>{money(p.amountPiasters)}</bdi> • {p.evidenceReference}</p>
       {canConfirmCharge(p, me) ? <div className="actions"><button className="primary" disabled={busy} onClick={() => void post(`live/ledger/${encodeURIComponent(p.id)}/answer`, { answer: 'CONFIRMED' })}>{t('الفلوس وصلت فعلًا')}</button>
         <button disabled={busy} onClick={() => dispute(p.id)}>{t('مش مظبوط')}</button></div>
         : <p className="hint">{t('اللي سجّل الدفعة مينفعش يأكدها.')}</p>}

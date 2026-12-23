@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
+import { open, service } from './screen.mjs';
 import { csv, csvCell, parseSalesReport, pounds, salesCsv } from '../src/app/sales-report.mjs';
 
 const answer = (change = {}) => ({
@@ -60,4 +61,23 @@ it('downloads categories, branches, returns and refunds apart, and the region fe
   assert.deepEqual(presetRange('month', now), { from: '2027-01-01', to: '2027-01-01' });
   assert.deepEqual(presetRange('lastMonth', now), { from: '2026-12-01', to: '2026-12-31' });
   assert.deepEqual(presetRange('lastMonth', new Date('2026-03-10T10:00:00Z')), { from: '2026-02-01', to: '2026-02-28' });
+});
+
+const none = { cases: 0, goodsPiasters: 0 }, full = change => answer({ regionId: 'g1', categories: [{ category: 'مخبوزات', orders: 2, units: 3, goodsPiasters: 4550 }], returns: { requested: none, approved: none, received: none, refused: none }, refunds: { rows: 0, refundedPiasters: 0 }, delivery: null, ...change });
+it('opens on the last seven days; one branch, one section and one day are not repeated under the totals', async () => {
+  const session = service(() => full(), 'MERCHANT'), screen = await open('app/merchant/sales/page.tsx', { session });
+  const { presetRange } = await import('../src/app/sales-report.mjs'), week = presetRange('week');
+  assert.deepEqual(session.calls.map(c => c.path), [`merchant/sales-report?from=${week.from}&to=${week.to}`]);
+  assert.match(screen.words(), /حسب المنتج/); assert.doesNotMatch(screen.words(), /حسب القسم|حسب الفرع|حسب اليوم/); assert.doesNotMatch(screen.words(), /من يوم/, 'no dates until they are asked for');
+  screen.close();
+});
+it('another period asks for its two days, demo orders say so, and a chosen branch is read at once', async () => {
+  const two = [{ branchId: 'b1', branch: 'مخبز النور • مخبز النور - المعادي', orders: 1, units: 1, goodsPiasters: 1000 }, { branchId: 'b2', branch: 'مخبز النور • الدقي', orders: 1, units: 2, goodsPiasters: 3550 }];
+  const session = service(() => full({ branches: two }), 'MERCHANT'), screen = await open('app/merchant/sales/page.tsx', { session });
+  assert.match(screen.words(), /حسب الفرع/); assert.doesNotMatch(screen.words(), /مخبز النور • مخبز النور/);
+  await screen.type('الفرع', 'b2'); assert.match(session.calls.at(-1).path, /&branchId=b2$/);
+  await screen.press('فترة تانية'); await screen.type('من يوم', '2026-12-01'); await screen.type('لحد يوم', '2026-12-05');
+  const box = screen.all().find(n => n.type === 'input' && n.props.type === 'checkbox'); box.props.onChange({ target: { checked: true } }); await screen.settle();
+  await screen.press('اعرض'); assert.equal(session.calls.at(-1).path, 'merchant/sales-report?from=2026-12-01&to=2026-12-05&mode=SANDBOX&branchId=b2');
+  assert.match(screen.words(), /ظاهر الطلبات التجريبية بس/); screen.close();
 });
