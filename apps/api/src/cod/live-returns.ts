@@ -1,6 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Injectable, Module, NotFoundException, Param, Post, Req, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma, UserRole } from '@prisma/client';
 import { createHash } from 'node:crypto';
+import { putBack } from '../commerce/stock';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
@@ -215,11 +216,8 @@ export class LiveReturnService {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${row.orderId} FOR UPDATE`;
       const current = await tx.liveReturnCase.findUniqueOrThrow({ where: { id }, include: { vendorOrder: { include: { items: true } } } });
       if (current.state !== 'APPROVED' || current.version !== expectedVersion) throw new ConflictException('This return changed; refresh');
-      let restocked = 0;
-      if (input.restock) for (const line of current.items as Line[]) {
-        const item = current.vendorOrder.items.find(row => row.id === line.orderItemId);
-        if (item?.productId) { await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: line.qty }, version: { increment: 1 } } }); restocked += line.qty; }
-      }
+      const back = (current.items as Line[]).map(line => ({ productId: current.vendorOrder.items.find(row => row.id === line.orderItemId)?.productId ?? null, qty: line.qty }));
+      const restocked = input.restock ? await putBack(tx, back) : 0;
       await tx.liveReturnCase.update({ where: { id }, data: { state: 'RECEIVED', version: expectedVersion + 1 } });
       await tx.liveReturnEvent.create({ data: { caseId: id, version: expectedVersion + 1, kind: input.restock ? 'SHOP_RECEIVED_RESTOCKED' : 'SHOP_RECEIVED_NOT_RESTOCKED', state: 'RECEIVED', note, actorId: user.id, actorRole: user.role } });
       await emitOrderNotice(tx, current.orderId, 'RETURN_UPDATED', `live-return:${id}:${expectedVersion + 1}`, current.vendorOrderId);

@@ -75,6 +75,20 @@ test('a write that ran out of time is rolled back whole and answers 503, and the
   } finally { await db.mutationReceipt.deleteMany({ where: { actorId: user.id } }); await db.user.delete({ where: { id: user.id } }); await busy.$disconnect(); await db.$disconnect(); }
 });
 
+test('two writes that wait for each other are both done: PostgreSQL ends one of them, and it runs again', async () => {
+  const db = new PrismaClient({ datasourceUrl: process.env.TEST_DATABASE_URL, log: [] }), mutations = new Mutations(db), runs = [0, 0], stamp = Date.now();
+  const users = []; for (const i of [0, 1]) users.push(await db.user.create({ data: { phone: `+1996${stamp}${i}`, displayName: '0', role: 'CUSTOMER', passwordHash: 'NO_LOGIN_SYNTHETIC' } }));
+  const add = (tx, i) => tx.user.update({ where: { id: users[i].id }, data: { displayName: 'changed', version: { increment: 1 } } });
+  let first = 0, both; const met = new Promise(done => { both = done; });
+  // Each takes its own row and then the other's, and on the first try neither goes on before both hold one.
+  const work = mine => async tx => { runs[mine]++; await add(tx, mine); if (runs[mine] === 1) { if (++first === 2) both(); await met; } await add(tx, 1 - mine); return { mine }; };
+  try {
+    const answers = await Promise.all([0, 1].map(i => mutations.run({ id: users[i].id, role: 'CUSTOMER' }, `synthetic-${stamp}-${i}`, 'synthetic', {}, work(i), { ownRows: true })));
+    assert.deepEqual(answers, [{ mine: 0 }, { mine: 1 }]); assert.ok(runs[0] + runs[1] >= 3, 'one of them ran again');
+    for (const { id, version } of users) assert.equal((await db.user.findUniqueOrThrow({ where: { id } })).version, version + 2, 'each change is there once');
+  } finally { await db.mutationReceipt.deleteMany({ where: { actorId: { in: users.map(u => u.id) } } }); await db.user.deleteMany({ where: { id: { in: users.map(u => u.id) } } }); await db.$disconnect(); }
+});
+
 test('SEC-21: without a terminal and without the variable, provisioning refuses instead of reading a password from a pipe', async () => {
   const env = { ...process.env }; delete env.TAYARAK_BOOTSTRAP_PASSWORD;
   const run = promisify(execFile)(process.execPath, ['scripts/provision.mjs', '+201000000001', 'x', 'CUSTOMER'], { env, windowsHide: true });

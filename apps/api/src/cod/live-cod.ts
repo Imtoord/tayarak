@@ -2,6 +2,7 @@ import { itemsRemovable } from '../commerce/item-removal';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Injectable, Module, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { CashLedgerAnswer, CashLedgerKind, Prisma, UserRole, VehicleType } from '@prisma/client';
 import { createHash } from 'node:crypto';
+import { putBack } from '../commerce/stock';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
@@ -260,7 +261,7 @@ export class LiveCodService {
         if (!refund || refund.acknowledgement?.answer !== 'CONFIRMED') throw new ConflictException('Give the Rider the money back and confirm it first');
       }
       // A scheduled order whose goods were never taken (SCHEDULED_HOLD_STOCK=false) has nothing to put back.
-      if (vendor.order.stockReserved) for (const item of vendor.items) if (item.productId && item.qty > item.removedQty) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.qty - item.removedQty }, version: { increment: 1 } } });
+      if (vendor.order.stockReserved) await putBack(tx, vendor.items.map(item => ({ productId: item.productId, qty: item.qty - item.removedQty })));
       await tx.vendorOrder.update({ where: { id: vendorOrderId }, data: { status: 'RETURNED', version: { increment: 1 } } });
       await dropStops(tx, vendor.orderId, stop => stop.vendorOrderId === vendorOrderId || stop.key === vendor.branchId);
       const left = await tx.vendorOrder.count({ where: { orderId: vendor.orderId, status: { notIn: ['CANCELLED', 'RETURNED', 'DELIVERED'] } } });
