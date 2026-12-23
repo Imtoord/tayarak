@@ -336,7 +336,7 @@ class Branch {
       : nextOpensAt == null
       ? tr('مقفول دلوقتي')
       : tr('مقفول دلوقتي – {opens}', {
-          'opens': opensText(nextOpensAt!, now ?? DateTime.now()),
+          'opens': opensText(nextOpensAt!, now ?? serviceNow()),
         });
 }
 

@@ -220,6 +220,27 @@ void main() {
         .login('+201000000000', 'long password!!', requiredRole: 'RIDER');
   });
 
+  test(
+    'a shut shop says the right day when the phone is a day ahead',
+    () async {
+      final service = FakeService()..phoneAhead = const Duration(days: 1);
+      await apiFor(service)
+          .login('+201000000000', 'long password!!', requiredRole: 'RIDER');
+      final shop = Branch.fromJson({
+        'id': 'b1',
+        'label': 'فرع',
+        'vendor': {'name': 'محل', 'category': 'RESTAURANT'},
+        'openNow': false,
+        'nextOpensAt': service.now
+            .add(const Duration(days: 1))
+            .toIso8601String(),
+      });
+      expect(shop.closedLine(), contains('بكرة'));
+      await apiFor(FakeService())
+          .login('+201000000000', 'long password!!', requiredRole: 'RIDER');
+    },
+  );
+
   test('opened offline: the session waits, and opens when the service answers again', () async {
     final service = FakeService(), store = MemorySessionStore();
     await apiFor(
