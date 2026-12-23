@@ -891,7 +891,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
       ],
       if (active) ...[
         SectionTitle(tr('شغل تاني قريب منك')),
-        RiderAnythingTile(api: api),
+        RiderAnythingTile(
+          api: api,
+          refreshToken: lastRead?.microsecondsSinceEpoch ?? 0,
+          onBack: () {
+            if (mounted) setState(() => figuresEpoch++);
+          },
+        ),
         if (rides != null)
           RiderPanel(
             padding: const EdgeInsets.symmetric(horizontal: 14),

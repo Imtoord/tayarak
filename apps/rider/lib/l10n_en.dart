@@ -210,8 +210,9 @@ const riderEnglish = <String, String>{
   'طلبك الحالي': "Your current request",
   '«اطلب أي حاجة» مش مفعّلة في منطقتك':
       "\"Order anything\" is not open in your area",
-  'اتصل الأول من «رحلتي» علشان تشوف الطلبات اللي حواليك.':
-      "Go online from \"My trip\" first to see requests around you.",
+  'اتصل الأول من «{tab}» علشان تشوف الطلبات اللي حواليك.':
+      "Go online from \"{tab}\" first to see requests around you.",
+  'المكان على الخريطة': "The place on the map",
   'طلبات قريبة منك': "Requests near you",
   'مفيش طلبات دلوقتي': "No requests right now",
   'الصفحة بتتحدّث لوحدها.': "This page refreshes by itself.",
