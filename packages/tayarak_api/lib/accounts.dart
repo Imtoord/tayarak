@@ -144,7 +144,7 @@ extension AccountCalls on TayarakApi {
     ];
   }
 
-  /// Makes the Rider's account and signs in. Offers start once staff accept it.
+  /// Makes the Rider's account and signs in, staying signed in like [login]. Offers start once staff accept it.
   Future<Identity> riderSignUp(
     String ticket, {
     required String name,
@@ -166,6 +166,7 @@ extension AccountCalls on TayarakApi {
           'regionId': regionId,
           'vehicleType': vehicle,
           'password': password,
+          if (store != null) 'keepSignedIn': true,
         },
       ),
       {
@@ -178,7 +179,7 @@ extension AccountCalls on TayarakApi {
     return _open(jsonObject(login), 'RIDER');
   }
 
-  /// Makes the customer's account and signs in.
+  /// Makes the customer's account and signs in, staying signed in like [login].
   Future<Identity> customerSignUp(
     String ticket, {
     required String name,
@@ -196,6 +197,7 @@ extension AccountCalls on TayarakApi {
           'displayName': name,
           'phone': phone,
           'password': password,
+          if (store != null) 'keepSignedIn': true,
         },
       ),
       {

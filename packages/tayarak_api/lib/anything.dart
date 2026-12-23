@@ -412,9 +412,7 @@ extension AnythingCalls on TayarakApi {
     String? key,
     bool renewed = false,
   }) async {
-    if (!_fresh && !await _renew()) {
-      throw ApiException(401, tr('الجلسة انتهت. سجّل دخولك من جديد.'));
-    }
+    if (!_fresh) await _freshen();
     final epoch = _generation;
     http.Response response;
     try {
@@ -433,14 +431,18 @@ extension AnythingCalls on TayarakApi {
           .timeout(const Duration(seconds: 30));
     } on TimeoutException {
       throw ApiException(0, tr('الاتصال أخد وقت طويل. جرّب تاني.'));
-    } on http.ClientException {
+    } on Exception {
       throw ApiException(0, tr('مفيش اتصال بالخدمة. جرّب تاني.'));
     }
     if (epoch != _generation) {
       throw ApiException(401, tr('الجلسة اتغيّرت. سجّل دخولك من جديد.'));
     }
-    if (response.statusCode == 401 && !renewed && await _renew()) {
-      return _bytes(path, upload: upload, key: key, renewed: true);
+    if (response.statusCode == 401) {
+      if (!renewed && _refresh != null && await _renew()) {
+        return _bytes(path, upload: upload, key: key, renewed: true);
+      }
+      if (renewed || _refresh == null) _forget();
+      throw _notRenewed();
     }
     if (response.statusCode >= 400) {
       throw ApiException(response.statusCode, switch (response.statusCode) {
