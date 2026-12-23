@@ -217,7 +217,7 @@ export default {
   'في معادها': 'On time',
   'الحجم: {size} • المدة: {duration}': 'Size: {size} • Duration: {duration}',
   'لسه.': 'Not yet.',
-  'المفروض نسخة كل يوم. لو عدّى أكتر من {hours} ساعة تبقى متأخرة: بص على سجل خدمة النسخ.': 'There should be a backup every day. After more than {hours} hours it is late: check the backup service log.',
+  'لو عدّى أكتر من {hours} ساعة على آخر نسخة ناجحة تبقى متأخرة: بص على سجل خدمة النسخ.': 'More than {hours} hours after the last good backup, it is late: check the backup service log.',
   'نسخة برا السيرفر': 'Off-server copy',
   'موجودة': 'Present',
   'مفيش': 'None',
