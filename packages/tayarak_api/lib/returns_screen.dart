@@ -251,7 +251,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
                       : tr('مفيش بلاغات مفتوحة'),
                   message: !closed && !rider
                       ? tr(
-                          'لو في مشكلة في طلب اتسلم، افتح الطلب واختار «بلّغ عن مشكلة».',
+                          'لو في مشكلة في طلب اتسلم، افتح الطلب واختار «رجّع منتجات».',
                         )
                       : null,
                 ),

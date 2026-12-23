@@ -4,10 +4,12 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_customer/connected_customer.dart';
 import 'package:tayarak_customer/customer_design.dart';
+import 'package:tayarak_customer/customer_help.dart';
 import 'package:tayarak_customer/order_tracking.dart';
 
 import 'connected_test.dart' show logged, response;
@@ -309,6 +311,81 @@ void main() {
         findsOneWidget,
       );
       await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'the help answers name buttons a real order has, on the way they describe',
+    (tester) async {
+      tester.view.physicalSize = const Size(411, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var status = 'CONFIRMED';
+      final api = await logged((request) async {
+        if (!request.url.path.endsWith('live/customer/orders')) {
+          return response({'message': 'none'}, 404);
+        }
+        return response([
+          {
+            'id': 'order-1',
+            'status': status,
+            'createdAt': '2026-12-22T10:00:00.000Z',
+            'destinationText': 'البيت',
+            'deliveryFeePiasters': 1500,
+            'toPayPiasters': 7500,
+            'riderAssigned': true,
+            'chatAvailable': status == 'CONFIRMED',
+            'canCancel': status == 'CONFIRMED',
+            'returnsOpen': status == 'DELIVERED',
+            'vendorOrders': [
+              {
+                'id': 'vo1',
+                'status': status == 'CONFIRMED' ? 'PREPARING' : 'PICKED_UP',
+                'version': 0,
+                'itemTotalPiasters': 6000,
+                'branch': {
+                  'label': 'فرع ديروط',
+                  'vendor': {'name': 'كشري أبو علي'},
+                },
+              },
+            ],
+          },
+        ]);
+      });
+      addTearDown(api.close);
+      final seen = <String>{'طلباتي'};
+      void look() {
+        for (final e in find.byType(Text).evaluate()) {
+          seen.add((e.widget as Text).data ?? '');
+        }
+        for (final e in find.byType(Tooltip).evaluate()) {
+          seen.add((e.widget as Tooltip).message ?? '');
+        }
+      }
+
+      await tester.pumpWidget(page(CustomerOrders(api: api)));
+      await tester.pumpAndSettle();
+      look();
+      await tester.tap(find.text('تابع الطلب'));
+      await tester.pumpAndSettle();
+      look();
+      await tester.ensureVisible(find.text('التفاصيل'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('التفاصيل'));
+      await tester.pumpAndSettle();
+      look();
+      await tester.pumpWidget(const SizedBox());
+      status = 'DELIVERED';
+      await tester.pumpWidget(page(CustomerLiveOrdersScreen(api: api)));
+      await tester.pumpAndSettle();
+      look();
+      await tester.pumpWidget(const SizedBox());
+      final named = {
+        for (final (_, answer) in helpTopics)
+          for (final m in RegExp('«([^»]+)»').allMatches(answer)) m[1]!,
+      };
+      expect(named, isNotEmpty);
+      expect(seen, containsAll(named));
     },
   );
 

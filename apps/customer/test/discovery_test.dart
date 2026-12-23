@@ -9,6 +9,7 @@ import 'package:tayarak_customer/customer_addresses.dart';
 import 'package:tayarak_customer/customer_quote_preview.dart';
 import 'package:tayarak_customer/customer_search.dart';
 
+import 'connected_test.dart' show app, logged;
 import 'customer_quote_preview_test.dart' show apiFor, quote, reply;
 
 Json address(String id, String label) => {
@@ -244,6 +245,35 @@ void main() {
     expect(find.text('مالقيناش حاجة بالاسم ده'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     api.close();
+  });
+
+  testWidgets('words typed before the area is known are searched once it is', (
+    t,
+  ) async {
+    final area = Completer<http.Response>(), asked = <String>[];
+    final api = await logged((r) async {
+      if (r.url.path.endsWith('/cart')) return area.future;
+      if (r.url.path.endsWith('catalog/search')) {
+        asked.add(
+          '${r.url.queryParameters['regionId']}:${r.url.queryParameters['q']}',
+        );
+        return reply({'shops': <Json>[], 'products': <Json>[]});
+      }
+      return reply({'suggestions': <String>[]});
+    });
+    addTearDown(api.close);
+    await t.pumpWidget(app(CustomerSearch(api: api)));
+    await t.pump();
+    await t.enterText(find.byType(TextField), 'عيش');
+    await t.pump(const Duration(milliseconds: 400));
+    expect(asked, isEmpty);
+    area.complete(
+      reply({'id': 'c1', 'regionId': 'r1', 'version': 0, 'items': <Json>[]}),
+    );
+    await t.pumpAndSettle();
+    expect(asked, ['r1:عيش']);
+    expect(find.text('مالقيناش حاجة بالاسم ده'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets(
