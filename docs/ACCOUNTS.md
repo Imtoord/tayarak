@@ -37,6 +37,7 @@ Owner, 18 December 2026: no SMS. Every code goes by email (`EMAIL_PROVIDER`, `ap
 
 - A code has 6 digits, lasts 10 minutes and allows 5 wrong guesses. One phone can ask once a minute and five times an hour.
 - A correct code gives a ticket for 15 minutes, for one purpose and one use.
+- Every code (email, setup, second step, recovery) may be typed with Arabic or Persian digits, small letters, spaces and dashes.
 - Answers are the same for phones with and without an account.
 
 ## Sessions
