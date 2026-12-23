@@ -72,6 +72,49 @@ void main() {
     );
   });
 
+  test(
+    'a phone set an hour ahead still signs in and stays signed in',
+    () async {
+      // The access token lives 15 minutes, so by this phone's clock it is over before it is read.
+      final now = DateTime.now().toUtc().subtract(const Duration(hours: 1));
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient(
+          (request) async => request.url.path.endsWith('login')
+              ? json(
+                  {
+                    'accessToken': 'A' * 43,
+                    'expiresAt': now
+                        .add(const Duration(minutes: 15))
+                        .toIso8601String(),
+                  },
+                  200,
+                  header(now),
+                )
+              : json(
+                  {'id': 'one', 'role': 'CUSTOMER', 'displayName': 'تجريبي'},
+                  200,
+                  header(now),
+                ),
+        ),
+      );
+      await api.login(
+        '+201012345678',
+        'any password',
+        requiredRole: 'CUSTOMER',
+      );
+      expect(api.authenticated, isTrue);
+      // The offset is kept for the whole app: put the right time back for the tests after this one.
+      final right = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient(
+          (_) async => json([], 200, header(DateTime.now().toUtc())),
+        ),
+      );
+      await right.googleClientId();
+    },
+  );
+
   test('offers expire by the service clock when the phone is wrong', () async {
     var offset = const Duration(minutes: 20);
     final api = await signedIn(

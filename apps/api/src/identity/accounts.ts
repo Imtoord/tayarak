@@ -7,6 +7,7 @@ import { object, password, phone, text } from '../validation';
 import { AttemptLimit, AuthRequest, FirstStep, guessOnPhone, IdentityService, isStaff, mfaRequired, onSide, phoneGuessesDaily, Public, sideOf, workerFirst } from './identity';
 import { hashPassword, hashToken, verifyPassword } from './password';
 import { emailAllowance, emailReady, sendEmail } from './email';
+import { googleIdentity } from './google';
 import { base32, codeHash, matchTotp, normalCode, numberCode, sameHash, seal, spokenCode, ticket, unseal } from './secrets';
 import { requestOrigin } from '../request-context';
 import { longEnough, newPassword, notPhone, passwordMinimum } from './password-policy';
@@ -64,7 +65,8 @@ export class AccountService {
     const challengeId = await this.identity.transaction(async tx => {
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${'code:' + number}, 0))`;
       const recent = await tx.identityChallenge.findMany({ where: { phone: number, purpose: { in: codePurposes }, createdAt: { gt: new Date(now.getTime() - 60 * minute) } }, select: { createdAt: true }, orderBy: { createdAt: 'desc' }, take: 5 });
-      if (recent.length >= 5 || (recent[0] && now.getTime() - recent[0].createdAt.getTime() < minute)) throw new HttpException('Wait before asking for another code', 429);
+      if (recent.length >= 5) throw new HttpException('Too many codes this hour; try again later', 429);
+      if (recent[0] && now.getTime() - recent[0].createdAt.getTime() < minute) throw new HttpException('Wait before asking for another code', 429);
       await tx.identityChallenge.updateMany({ where: { phone: number, purpose, consumedAt: null }, data: { consumedAt: now } });
       return this.challenge(tx, { purpose, phone: number, userId, forUserId: to && owner ? owner.id : undefined, expiresAt, createdAt: now }, code);
     });
@@ -148,18 +150,30 @@ export class AccountService {
   }
 
   async account(id: string, sessionId: string) {
-    const user = await this.db.user.findUniqueOrThrow({ where: { id }, select: { id: true, phone: true, displayName: true, role: true, createdAt: true,
+    const user = await this.db.user.findUniqueOrThrow({ where: { id }, select: { id: true, phone: true, displayName: true, role: true, createdAt: true, googleSub: true, passwordSetAt: true,
       mfa: { select: { enabledAt: true, _count: { select: { codes: { where: { usedAt: null } } } } } },
       sessions: { where: { expiresAt: { gt: new Date() } }, select: { id: true, createdAt: true, expiresAt: true }, orderBy: { createdAt: 'desc' }, take: 20 } } });
-    const { mfa, sessions, ...view } = user;
-    return { ...view, mfa: { available: !this.appRole(view.role), required: mfaRequired(view.role), enabled: !!mfa?.enabledAt, recoveryCodesLeft: mfa?.enabledAt ? mfa._count.codes : 0 },
+    const { mfa, sessions, googleSub, passwordSetAt, ...view } = user;
+    // An account made with Google has no password until its owner sets one: the apps then confirm with Google instead.
+    return { ...view, google: !!googleSub, hasPassword: !googleSub || !!passwordSetAt, mfa: { available: !this.appRole(view.role), required: mfaRequired(view.role), enabled: !!mfa?.enabledAt, recoveryCodesLeft: mfa?.enabledAt ? mfa._count.codes : 0 },
       sessions: sessions.map(({ id: session, ...row }) => ({ ...row, current: session === sessionId })) };
   }
   /** The phone apps have no second step, so it is offered only to the roles of the web portal. */
   private appRole(role: UserRole) { return role === 'CUSTOMER' || role === 'RIDER'; }
-  /** Proves that the person at the screen owns the account, not only an open session. */
-  private async owner(req: AuthRequest, raw: unknown) {
+  /**
+   * Proves that the person at the screen owns the account, not only an open session: the password, or a Google token
+   * made in the last ten minutes for the Google account that opens this one.
+   */
+  private async owner(req: AuthRequest, raw: unknown, googleToken?: unknown) {
     await this.attempts.hit(this.db, req.principal.id);
+    if (googleToken !== undefined) {
+      if (raw !== undefined) throw new BadRequestException('Send a password or a Google token, not both');
+      const other = () => new BadRequestException('Confirm with the Google account that opens this account');
+      // Not a 401: the apps read that as the end of a session that is still good.
+      const person = await googleIdentity(googleToken).catch(error => { throw error instanceof UnauthorizedException ? other() : error; }), user = await this.db.user.findUniqueOrThrow({ where: { id: req.principal.id } });
+      if (!user.googleSub || user.googleSub !== person.sub || person.issuedAt < Date.now() - 10 * minute) throw other();
+      return user;
+    }
     const secret = password(raw), user = await this.db.user.findUniqueOrThrow({ where: { id: req.principal.id } });
     if (!await verifyPassword(secret, user.passwordHash)) throw new BadRequestException('The current password is wrong');
     return user;
@@ -174,15 +188,15 @@ export class AccountService {
     return this.account(id, req.sessionId);
   }
   async changePassword(req: AuthRequest, body: unknown) {
-    const input = object(body, ['currentPassword', 'newPassword']), next = longEnough(newPassword(input.newPassword), req.principal.role), user = await this.owner(req, input.currentPassword);
+    const input = object(body, ['currentPassword', 'newPassword', 'googleToken']), next = longEnough(newPassword(input.newPassword), req.principal.role), user = await this.owner(req, input.currentPassword, input.googleToken);
     if (input.currentPassword === next) throw new BadRequestException('Choose a different password');
     notPhone(next, user.phone);
     const passwordHash = await hashPassword(next);
     await this.identity.transaction(async tx => { await this.lockOwner(tx, user); await this.setPassword(tx, user.id, passwordHash, req.sessionId); await this.audit(tx, user.id, 'PASSWORD_CHANGED'); });
   }
   async phoneCode(req: AuthRequest, body: unknown) {
-    const input = object(body, ['phone', 'password']);
-    await this.owner(req, input.password);
+    const input = object(body, ['phone', 'password', 'googleToken']);
+    await this.owner(req, input.password, input.googleToken);
     return this.sendCode('CHANGE_PHONE', input.phone, req.ip ?? 'unknown', req.principal.id);
   }
   async changePhone(req: AuthRequest, body: unknown) {
@@ -207,9 +221,9 @@ export class AccountService {
    *   retention period (owner decision D7, docs/production/PRIVACY.md). The phone number can sign up again.
    */
   async deleteAccount(req: AuthRequest, body: unknown) {
-    const input = object(body, ['password', 'confirm']);
+    const input = object(body, ['password', 'confirm', 'googleToken']);
     if (input.confirm !== 'DELETE') throw new BadRequestException('Confirm with DELETE');
-    const user = await this.owner(req, input.password);
+    const user = await this.owner(req, input.password, input.googleToken);
     await this.erase(user);
   }
   /** The same, from the public web page (phone and password instead of a session). Each try is a password guess on
@@ -254,7 +268,7 @@ export class AccountService {
       await tx.userMfa.deleteMany({ where: { userId: user.id } });
       // Ratings stay, so a shop's average does not change; the words of the person do not.
       await tx.review.updateMany({ where: { authorId: user.id }, data: { comment: null } });
-      await tx.user.update({ where: { id: user.id }, data: { phone: `deleted:${user.id}`, email: null, displayName: 'حساب محذوف', passwordHash: scrambled, isActive: false, deletedAt: new Date(), version: { increment: 1 } } });
+      await tx.user.update({ where: { id: user.id }, data: { phone: `deleted:${user.id}`, email: null, googleSub: null, displayName: 'حساب محذوف', passwordHash: scrambled, isActive: false, deletedAt: new Date(), version: { increment: 1 } } });
       await this.audit(tx, user.id, 'ACCOUNT_DELETED');
     });
   }

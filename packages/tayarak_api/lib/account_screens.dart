@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:tayarak_api/email_account_screen.dart';
+import 'package:tayarak_api/google_account.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_api/l10n.dart';
@@ -23,7 +24,10 @@ int newPasswordMinimum = 15;
 String? _checkPassword(String? value) =>
     (value?.length ?? 0) >= 8 ? null : tr('كلمة المرور 8 حروف على الأقل');
 String? _checkNewPassword(String? value) =>
-    (value?.length ?? 0) >= newPasswordMinimum
+    // Pasted along with the password and shown as one more dot, then never typed again.
+    value != null && value != value.trim()
+    ? passwordSpaceMessage
+    : (value?.length ?? 0) >= newPasswordMinimum
     ? null
     : newPasswordMinimum >= 15
     ? tr('كلمة المرور لازم تكون 15 حرف على الأقل')
@@ -258,15 +262,46 @@ class _SignInCardState extends State<SignInCard> with _Step {
       recovery: recovery,
       rider: widget.role == 'RIDER',
     ),
+    recovered: recovery,
   );
 
-  Future<void> follow(WidgetBuilder screen) async {
+  Future<void> google(GoogleAnswer answer) async {
+    if (answer is GoogleSignedIn) return widget.onSignedIn();
+    // Not awaited: the button is free again when the person comes back.
+    unawaited(
+      follow(
+        (_) => EmailAccountScreen(
+          api: widget.api,
+          recovery: false,
+          rider: widget.role == 'RIDER',
+          google: answer,
+        ),
+      ),
+    );
+  }
+
+  Future<void> follow(WidgetBuilder screen, {bool recovered = false}) async {
     final done = await Navigator.push<String>(
       context,
       MaterialPageRoute(builder: screen),
     );
     if (!mounted || done == null) return;
-    if (widget.api.authenticated) return widget.onSignedIn();
+    if (widget.api.authenticated) {
+      // The number is said once: nobody ever checked it, and it is what the next sign-in asks for.
+      if (recovered && done.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 8),
+            content: Text(
+              tr('كلمة المرور اتغيرت. رقم الدخول بتاعك {phone}', {
+                'phone': '\u2066$done\u2069',
+              }),
+            ),
+          ),
+        );
+      }
+      return widget.onSignedIn();
+    }
     if (done.isNotEmpty) phone.text = done;
     password.clear();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -312,6 +347,14 @@ class _SignInCardState extends State<SignInCard> with _Step {
             phone.clear();
             await widget.onSignedIn();
           }),
+          if (const ['RIDER', 'CUSTOMER'].contains(widget.role))
+            GoogleEntry(
+              api: widget.api,
+              rider: widget.role == 'RIDER',
+              busy: busy,
+              run: (action) => run(action, check: false),
+              onAnswer: google,
+            ),
           const SizedBox(height: 10),
           if (widget.role == 'CUSTOMER')
             OutlinedButton(
@@ -592,7 +635,11 @@ class _AccountScreenState extends State<AccountScreen> with _Step {
             key: const ValueKey('account-password'),
             icon: Icons.lock_outline,
             title: tr('كلمة المرور'),
-            trailing: change(tr('تغيير كلمة المرور')),
+            trailing: change(
+              view!.hasPassword
+                  ? tr('تغيير كلمة المرور')
+                  : tr('اعمل كلمة مرور'),
+            ),
             onTap: busy ? null : () => edit(_Edit.password),
           ),
           if (view!.sessions > 1) ...[
@@ -633,7 +680,7 @@ class _AccountScreenState extends State<AccountScreen> with _Step {
 
 extension on _AccountScreenState {
   Future<void> deleteAccount(BuildContext context) async {
-    final password = TextEditingController();
+    final password = TextEditingController(), google = !view!.hasPassword;
     final agreed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -647,14 +694,20 @@ extension on _AccountScreenState {
               ),
             ),
             const SizedBox(height: 10),
-            TextField(
-              controller: password,
-              obscureText: true,
-              decoration: InputDecoration(
-                labelText: tr('كلمة المرور'),
-                prefixIcon: const Icon(Icons.lock_outline),
+            if (google)
+              Text(
+                tr('هتأكد بحساب جوجل قبل المسح.'),
+                style: const TextStyle(color: tayarakMuted),
+              )
+            else
+              TextField(
+                controller: password,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: tr('كلمة المرور'),
+                  prefixIcon: const Icon(Icons.lock_outline),
+                ),
               ),
-            ),
           ],
         ),
         actionsAlignment: MainAxisAlignment.spaceBetween,
@@ -672,9 +725,14 @@ extension on _AccountScreenState {
     );
     final secret = password.text;
     password.dispose();
-    if (agreed != true || secret.isEmpty || !context.mounted) return;
+    if (agreed != true || !google && secret.isEmpty || !context.mounted) return;
     await run(() async {
-      await widget.api.deleteAccount(secret);
+      await (google
+          ? widget.api.deleteAccount(
+              null,
+              googleToken: await googleProof(widget.api),
+            )
+          : widget.api.deleteAccount(secret));
       if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     }, check: false);
   }
@@ -702,6 +760,9 @@ class _EditScreenState extends State<_EditScreen> with _Step {
       next = TextEditingController(),
       code = TextEditingController();
   PhoneCode? sent;
+
+  /// Made with Google and no password yet: Google confirms the person instead.
+  bool get google => !widget.view.hasPassword;
   @override
   void dispose() {
     for (final field in [name, phone, password, next, code]) {
@@ -721,7 +782,7 @@ class _EditScreenState extends State<_EditScreen> with _Step {
       title: {
         _Edit.name: tr('تغيير الاسم'),
         _Edit.phone: tr('تغيير رقم الموبايل'),
-        _Edit.password: tr('تغيير كلمة المرور'),
+        _Edit.password: google ? tr('اعمل كلمة مرور') : tr('تغيير كلمة المرور'),
       }[widget.edit]!,
     ),
     bottomNavigationBar: switch (widget.edit) {
@@ -730,6 +791,14 @@ class _EditScreenState extends State<_EditScreen> with _Step {
         finish(tr('الاسم اتغير.'));
       }),
       _Edit.password => foot(tr('حفظ'), () async {
+        if (google) {
+          await widget.api.changePassword(
+            null,
+            next.text,
+            googleToken: await googleProof(widget.api),
+          );
+          return finish(tr('كلمة المرور اتعملت.'));
+        }
         await widget.api.changePassword(password.text, next.text);
         finish(tr('كلمة المرور اتغيرت، والأجهزة التانية خرجت.'));
       }),
@@ -737,7 +806,8 @@ class _EditScreenState extends State<_EditScreen> with _Step {
         final value = await widget.api.sendPhoneCode(
           CodePurpose.phone,
           phoneNumber(phone.text)!,
-          password: password.text,
+          password: google ? null : password.text,
+          googleToken: google ? await googleProof(widget.api) : null,
         );
         if (mounted) setState(() => sent = value);
       }),
@@ -745,7 +815,11 @@ class _EditScreenState extends State<_EditScreen> with _Step {
         await widget.api.changePhone(
           await widget.api.verifyPhoneCode(sent!, code.text),
         );
-        finish(tr('الرقم اتغير. ادخل بيه المرة الجاية.'));
+        finish(
+          google
+              ? tr('الرقم اتغير.')
+              : tr('الرقم اتغير. ادخل بيه المرة الجاية.'),
+        );
       }),
     },
     body: PageBody(
@@ -771,7 +845,14 @@ class _EditScreenState extends State<_EditScreen> with _Step {
               ],
               _Edit.password => [
                 const SizedBox(height: 6),
-                PasswordField(password, label: tr('كلمة المرور الحالية')),
+                if (google)
+                  Hint(
+                    tr(
+                      'حسابك بيدخل بجوجل ومالوش كلمة مرور. هتأكد بحساب جوجل، وبعدها تقدر تدخل بالرقم وكلمة المرور كمان.',
+                    ),
+                  )
+                else
+                  PasswordField(password, label: tr('كلمة المرور الحالية')),
                 const SizedBox(height: 12),
                 PasswordField(
                   next,
@@ -793,7 +874,10 @@ class _EditScreenState extends State<_EditScreen> with _Step {
                 const SizedBox(height: 12),
                 PhoneField(phone, label: tr('الرقم الجديد')),
                 const SizedBox(height: 12),
-                PasswordField(password, label: tr('كلمة المرور الحالية')),
+                if (google)
+                  Hint(tr('هتأكد بحساب جوجل قبل ما نبعت الكود.'))
+                else
+                  PasswordField(password, label: tr('كلمة المرور الحالية')),
                 problem(),
               ],
               _Edit.phone => [

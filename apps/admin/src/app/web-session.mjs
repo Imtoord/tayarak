@@ -66,10 +66,11 @@ export class WebSession {
     if (token) try { await this.fetcher('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000) }); } catch { /* Local session cleared. Server expiry still applies if offline. */ }
   }
 }
-/** Accepts the way people write Egyptian numbers: 010…, ٠١٠…, +20 10… */
+/** Accepts the way people write Egyptian numbers: 010…, ٠١٠…, 2010…, +20 10…, and +20 010… with the 0 left in. */
 export function phoneNumber(input) {
-  const digits = String(input ?? '').replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace(/[\s().-]/g, '');
-  const value = /^01\d{9}$/.test(digits) ? `+2${digits}` : digits.startsWith('00') ? `+${digits.slice(2)}` : digits;
+  const digits = String(input ?? '').replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace(/[\s().\-\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
+  const egyptian = /^(?:(?:\+|00)?20)?0?(1\d{9})$/.exec(digits);
+  const value = egyptian && digits !== egyptian[1] ? `+20${egyptian[1]}` : digits.startsWith('00') ? `+${digits.slice(2)}` : digits;
   if (!/^\+[1-9]\d{7,14}$/.test(value)) throw new ApiError(400, 'رقم الموبايل مش مظبوط. اكتبه زي 01012345678.');
   return value;
 }
