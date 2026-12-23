@@ -80,6 +80,7 @@ describe('Support desk', () => {
     for (const search of ['ab', '%%%%%%', "' OR 1=1"]) assert.equal((await find(search)).status, 400);
     const view = (await L.api(L.support, `/support/orders/${order.id}`)).body, raw = JSON.stringify(view);
     assert.equal(view.shops.length, 2); assert.ok(view.shops[0].items[0].includes('×')); assert.ok(view.tickets.length >= 1);
+    assert.ok(view.shops.every(shop => shop.billed)); assert.equal(view.goodsPiasters, view.shops.reduce((sum, shop) => sum + shop.itemTotalPiasters, 0));
     // Times are left out of the search: 13:35:27.095Z is not the latitude 27.0.
     assert.ok(!raw.includes(phone)); assert.doesNotMatch(raw.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, ''), /27\.0|31\.0|destination|latitude|passwordHash/);
     assert.equal(await L.db.auditLog.count({ where: { actorId: L.support.id, action: 'SUPPORT_ORDER_VIEWED', entityId: order.id } }), 1);

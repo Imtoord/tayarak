@@ -58,6 +58,9 @@ it('refuses malformed rows instead of showing guesses', () => {
   assert.equal(preparationSeconds('١٥'), 900); assert.throws(() => preparationSeconds('')); assert.throws(() => preparationSeconds('1441'));
   assert.deepEqual(riderChanges(newRider('u1', 'g1'), { vehicleType: 'CAR', status: 'ACTIVE', settlementCycle: 'WEEKLY', weight: '20', volume: '30', cash: '500', maxOrders: '' }, 'first profile'), { userId: 'u1', regionId: 'g1', expectedVersion: 0, vehicleType: 'CAR', status: 'ACTIVE', settlementCycle: 'WEEKLY', capacityWeightGrams: 20000, capacityVolumeCm3: 30000, cashLimitPiasters: 50000, maxOrdersOverride: null, cargoClasses: ['GENERAL'], reason: 'first profile' });
   assert.equal(parseOrders({ items: [{ id: 'o1', status: 'DELIVERED', vendorOrderCount: 30, productsTotalPiasters: 5 }], pageInfo: { nextCursor: null } }).nextCursor, null);
+  // The goods without a shop that refused its part; an older service only has the whole order's total.
+  const goods = more => parseOrders({ items: [{ id: 'o1', status: 'DELIVERED', vendorOrderCount: 3, productsTotalPiasters: 96800, ...more }], pageInfo: {} }).items[0].goodsPiasters;
+  assert.equal(goods({ goodsPiasters: 5000 }), 5000); assert.equal(goods({}), 96800); assert.throws(() => goods({ goodsPiasters: -1 }), ApiError);
   for (const bad of [() => parseProducts([{ ...product, pricePiasters: -1 }]), () => parseProducts([{ ...product, isApproved: 1 }]), () => parseRiders([{ ...rider, status: 'GONE' }]), () => parseRiders([{ ...rider, settlementCycle: 'DAILY' }]), () => parseVendors([{ id: 'v1', category: 'x', branches: [] }]), () => parseOrders({ items: [] }), () => parseLogistics({ policies: null, tariffs: [] }), () => accepted(null)]) assert.throws(bad, ApiError);
 });
 it('has Arabic wording for every value', () => { for (const map of [vehicleKinds, vendorCategories, riderStates, orderStates]) for (const value of Object.values(map)) assert.match(value.label ?? value, /[؀-ۿ]/); });

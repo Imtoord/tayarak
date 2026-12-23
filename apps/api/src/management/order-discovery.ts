@@ -2,7 +2,7 @@ import { BadRequestException, Controller, Get, Injectable, Query, Req } from '@n
 import { OrderStatus, Prisma, UserRole, VendorOrderStatus } from '@prisma/client';
 import { branchScope, masterOrderScope } from '../commerce/access';
 import { customerMayCancelPickup } from '../commerce/pickup';
-import { cancelling, canRequestCancellation } from '../commerce/substitution-rules';
+import { billedView, cancelling, canRequestCancellation } from '../commerce/substitution-rules';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { object } from '../validation';
@@ -60,17 +60,17 @@ export class OrderDiscoveryService {
         id: true, kind: true, fulfilment: true, regionId: true, status: true, version: true, isSandbox: true, createdAt: true, updatedAt: true,
         currency: true, productsTotalPiasters: true, paymentMethod: true, paymentVerification: true, chosenVehicleType: true,
         // Prisma's _count would group every suborder in the table for each page.
-        vendorOrders: { select: { id: true, branchId: true, status: true, branch: { select: { vendor: { select: { name: true } } } } } },
+        vendorOrders: { select: { id: true, branchId: true, status: true, itemTotalPiasters: true, branch: { select: { vendor: { select: { name: true } } } } } },
         cancellations: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { id: true, status: true, statusBefore: true, createdAt: true } },
       },
     });
     // Design v5: the shop's name with its rating beside it, wherever the shop is named.
     const stars = await ratings(this.db, 'SHOP', [...new Set(rows.flatMap(row => row.vendorOrders.map(v => v.branchId)))]);
-    return pageResult(rows.map(({ vendorOrders, cancellations, ...row }) => ({ ...row, vendorOrderCount: vendorOrders.length, latestCancellation: cancellations[0] ?? null,
-      shops: vendorOrders.map(v => ({ branchId: v.branchId, name: v.branch.vendor.name, rating: stars.get(v.branchId) })),
+    return pageResult(rows.map(({ vendorOrders, cancellations, ...row }) => { const { goodsPiasters, isBilled } = billedView(row.status, vendorOrders); return { ...row, goodsPiasters, vendorOrderCount: vendorOrders.length, latestCancellation: cancellations[0] ?? null,
+      shops: vendorOrders.map(v => ({ branchId: v.branchId, name: v.branch.vendor.name, rating: stars.get(v.branchId), billed: isBilled(v) })),
       // B9: whether «cancel the whole order» may be offered; after delivery returns are the path. The same answer as the
       // order's own page: a pickup order the shop accepted is cancelled through the shop or support.
-      canRequestCancellation: canRequestCancellation(row.status, ['REQUESTED', 'PROCESSING', 'DISPUTED'].includes(cancellations[0]?.status ?? '')) && customerMayCancelPickup({ fulfilment: row.fulfilment, vendorOrders }), deliveryQuote: null, finalCheckoutAvailable: false })), query, 'orders');
+      canRequestCancellation: canRequestCancellation(row.status, ['REQUESTED', 'PROCESSING', 'DISPUTED'].includes(cancellations[0]?.status ?? '')) && customerMayCancelPickup({ fulfilment: row.fulfilment, vendorOrders }), deliveryQuote: null, finalCheckoutAvailable: false }; }), query, 'orders');
   }
   async vendorOrders(user: Principal, raw: unknown) {
     const scope = branchScope(user);

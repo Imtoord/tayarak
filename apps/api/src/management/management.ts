@@ -5,7 +5,7 @@ import { AuthRequest, isAdmin, Principal } from '../identity/identity';
 import { coordinate, integer, object, text } from '../validation';
 import { Mutations } from './mutations';
 import { branchScope, masterOrderScope } from '../commerce/access';
-import { cancelling, canRequestCancellation } from '../commerce/substitution-rules';
+import { billedView, cancelling, canRequestCancellation } from '../commerce/substitution-rules';
 import { customerMayCancelPickup, pickupView } from '../commerce/pickup';
 import { OrderDiscoveryController, OrderDiscoveryService } from './order-discovery';
 import { BranchHoursController, BranchHoursService } from './branch-hours';
@@ -210,8 +210,9 @@ export class ManagementService {
     const { quoteId, deliveryFeePiasters, ...view } = order;
     // B9: the app hides «cancel the whole order» from this flag; the request itself is refused after delivery too.
     // «استلام من المحل»: where and when to collect it; the customer cancels alone only before the shop accepts.
-    return { ...view, pickup: pickupView(order, order.vendorOrders[0]), canRequestCancellation: canRequestCancellation(order.status, order.cancellations.some(c => ['REQUESTED', 'PROCESSING', 'DISPUTED'].includes(c.status))) && customerMayCancelPickup(order), deliveryFeePiasters: quoteId ? deliveryFeePiasters : null,
-      vendorOrders: order.vendorOrders.map(({ branch, expectedReadyAt, readyAt, ...child }) => ({ ...child, vendorName: branch.vendor.name, branchLabel: branch.label, ...(order.fulfilment === 'PICKUP' ? { expectedReadyAt, readyAt } : {}) })), deliveryQuote: null, finalCheckoutAvailable: false };
+    const { goodsPiasters, isBilled } = billedView(order.status, order.vendorOrders);
+    return { ...view, goodsPiasters, pickup: pickupView(order, order.vendorOrders[0]), canRequestCancellation: canRequestCancellation(order.status, order.cancellations.some(c => ['REQUESTED', 'PROCESSING', 'DISPUTED'].includes(c.status))) && customerMayCancelPickup(order), deliveryFeePiasters: quoteId ? deliveryFeePiasters : null,
+      vendorOrders: order.vendorOrders.map(shop => { const { branch, expectedReadyAt, readyAt, ...child } = shop; return { ...child, billed: isBilled(shop), vendorName: branch.vendor.name, branchLabel: branch.label, ...(order.fulfilment === 'PICKUP' ? { expectedReadyAt, readyAt } : {}) }; }), deliveryQuote: null, finalCheckoutAvailable: false };
   }
   async vendorOrder(user: Principal, id: string) {
     const scope = this.branchWhere(user);
