@@ -257,6 +257,7 @@ void main() {
     final submit = find.widgetWithText(FilledButton, 'تسجيل السداد');
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
     await tester.enterText(find.byType(TextField), '٢٠٫٠١');
+    expect(find.text('20.01'), findsOneWidget);
     await press(tester, find.text('إنستا باي'));
     await press(tester, find.byType(CheckboxListTile));
     await press(tester, submit);

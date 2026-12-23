@@ -422,6 +422,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
+                    inputFormatters: [latinDigits],
                     maxLength: 12,
                     decoration: InputDecoration(
                       labelText: tr('المبلغ بالجنيه'),
