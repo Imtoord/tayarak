@@ -63,8 +63,17 @@ WCAG 2.0/2.1 A and AA rules and must have no violations.
 | Merchant | Sign in → branch orders (own order with product and "طلب جديد"; only shop screens in the sidebar; *axe*) → theme "ألوان داكنة": `data-theme="dark"`; *axe* in dark mode. Pressing "قبول الطلب" is **refused** with "الخدمة دي غير مفعّلة حاليًا." because real orders are not open in any region by default; the test asserts that honest refusal → catalog (opened from the sidebar, still `data-theme="dark"`): add a product (goes to "مستني مراجعة الإدارة"; *axe* in dark mode), change the seeded product's price (shown at once) → sign out |
 | Cancellation | Support finds a real order by its code, must give a reason, cancels it (*axe*) → the shop sees an old stuck order without «قبول الطلب» or «مش هقدر أجهّزه» (*axe*), closes it with «البضاعة رجعت الفرع», and neither cancelled order offers any action |
 
-Not covered yet: staff two-step sign-in in the browser, support/finance-only roles, order status changes with live
-orders open, chat sending, picture upload, keyboard-only navigation and screen-reader output.
+`e2e/roles.spec.ts` runs in the desktop project only and sets its own screen sizes:
+
+| Test | Steps and assertions |
+|---|---|
+| Support staff, finance staff | The address of another role's page opens their own first screen and asks the service for none of its data; every screen and tab of their menu opens, and no answer is 403 or 5xx (except 503 of a closed service) |
+| Two-step sign-in | Set up with a password and an app code; the emergency codes must be kept first; then an app code and an emergency code open the portal, each one once |
+| Narrow screens and large text | Super admin and merchant: every screen and tab at 320 px in Arabic and English, and at 1280 px with text at 200%: no sideways page scroll, and no button outside the screen |
+| Keyboard | Sign in, open and close the menu, type a region's name of two words in the drop-down; focus comes back each time |
+
+Not covered yet: chat sending, a held conversation and a report decision, picture upload, the inline questions with the
+keyboard, and screen-reader output.
 
 The first run found one real accessibility problem, fixed in the same change: the numbered stop markers on the landing
 page's demo map had an accessible name that did not contain their visible number (axe `label-content-name-mismatch`,
@@ -80,7 +89,10 @@ After the English/dark-mode portal (#194) was merged, two more real problems sho
 
 ## Last local run
 
-2026-12-12, Windows 11, Node 24.16.0, Microsoft Edge, PostgreSQL on loopback (worktree development database), on
+2026-12-23, the same computer: `corepack pnpm e2e` **16 passed, 0 failed** (the six tests of `roles.spec.ts` are skipped in the
+mobile project).
+
+Earlier: 2026-12-12, Windows 11, Node 24.16.0, Microsoft Edge, PostgreSQL on loopback (worktree development database), on
 the branch after merging main (English + dark mode):
 
 - `corepack pnpm e2e`: **8 passed, 0 failed** (4 tests × 2 projects), twice back to back, 54 s wall time each

@@ -4,17 +4,17 @@ The 350 cases of [TEST_PLAN.md](TEST_PLAN.md), 35 for each area. The last column
 
 | Area | Cases | With an automated test | By hand on a phone | No test yet |
 |---|---|---|---|---|
-| Portal | 35 | 31 | 0 | 4 |
+| Portal | 35 | 35 | 0 | 0 |
 | Operations and staff tools | 35 | 35 | 0 | 0 |
 | Money | 35 | 34 | 1 | 0 |
 | Dispatch and the trip | 35 | 34 | 1 | 0 |
 | Chat, support, notices and reviews | 35 | 33 | 1 | 1 |
 | «اطلب أي حاجة», parcels and rides | 35 | 34 | 1 | 0 |
-| Accounts and access | 35 | 31 | 1 | 3 |
+| Accounts and access | 35 | 32 | 1 | 2 |
 | Ordering | 35 | 34 | 1 | 0 |
 | Rider app | 35 | 34 | 1 | 0 |
 | Customer app | 35 | 34 | 1 | 0 |
-| **Total** | **350** | **334** | **8** | **8** |
+| **Total** | **350** | **339** | **8** | **3** |
 
 A case with an automated test is covered at the level that test runs at: an API test proves the service, not the screen.
 
@@ -29,7 +29,7 @@ A case with an automated test is covered at the level that test runs at: an API 
 | 5 | P0 | end to end | Wrong password keeps the person on the sign-in form with an Arabic message and no menu | `apps/admin/e2e/portal.spec.ts` |
 | 6 | P0 | portal | The token lives in memory only, a wrong role is signed out, a 401 clears the identity, and answers that arrive after sign-out are ignored | `apps/admin/test/web-session.test.mjs` |
 | 7 | P0 | portal | Every page carries the nonce CSP and fixed headers, and forwarded addresses are dropped on /api | `apps/admin/test/security-headers.test.mjs` |
-| 8 | P0 | end to end | SUPPORT-only and FINANCE-only accounts: each opens every page in its menu without 403, and a typed address of another role's page shows no data | None |
+| 8 | P0 | end to end | SUPPORT-only and FINANCE-only accounts: each opens every page in its menu without 403, and a typed address of another role's page shows no data | `apps/admin/e2e/roles.spec.ts` |
 | 9 | P0 | end to end | Shop with real orders open: accept with a ready time, prepare, ready, Rider pays, and the board shows each step without a reload | `apps/admin/test/board.test.mjs` (one page at a time, no browser) |
 | 10 | P0 | end to end | Support cancels a real order with a reason, and the shop sees the cancelled order without preparation buttons and closes an old stuck one | `apps/admin/e2e/portal.spec.ts` |
 | 11 | P0 | portal | Commission payment: the answer is lost and the person presses again, so exactly one ledger entry exists; after success the form is empty | `apps/admin/test/money-gaps.test.mjs`, `apps/api/test/money-gaps.test.mjs` |
@@ -42,7 +42,7 @@ A case with an automated test is covered at the level that test runs at: an API 
 | 18 | P1 | portal | Quick add: the picture fails, then a different product is typed and saved; both products exist and the message names the right one | `apps/admin/test/menu.test.mjs` (the rule, not the form) |
 | 19 | P1 | portal | Product row open with unsaved price: saving sizes keeps the typed price, and saving the product keeps unsaved sizes or warns | `apps/admin/test/menu.test.mjs` (the rule, not the form) |
 | 20 | P1 | portal | Activation, recovery and password change with an easy password or one containing the phone number name the password as the problem, not the code | `apps/admin/test/web-session.test.mjs`, `apps/api/test/accounts.test.mjs` |
-| 21 | P1 | end to end | Two-step sign-in in the browser: enrol, sign in with an app code, sign in with an emergency code, wrong code limit | None |
+| 21 | P1 | end to end | Two-step sign-in in the browser: enrol, sign in with an app code, sign in with an emergency code, wrong code limit | `apps/admin/e2e/roles.spec.ts`, `apps/api/test/accounts.test.mjs` |
 | 22 | P1 | portal | A region with more than 50 shops: banner, featured-shop and promotion forms offer all of them | `apps/admin/test/web-session.test.mjs` |
 | 23 | P1 | portal | Order with a removed item and a replacement: the shop board, the /orders panel and the support card show the same remaining quantities and total | `apps/admin/test/support.test.mjs`, `apps/api/test/support.test.mjs` |
 | 24 | P1 | portal | Support's one-line answer is right for delivery, pickup ready, pickup collected, parcel and ride orders | `apps/admin/test/support.test.mjs`, `apps/api/test/support.test.mjs` |
@@ -51,8 +51,8 @@ A case with an automated test is covered at the level that test runs at: an API 
 | 27 | P1 | portal | Rider map: the last Rider goes offline and returns; the map shows again, and a refresh keeps the zoom and the open popup | `apps/admin/test/dispatch-actions.test.mjs` |
 | 28 | P1 | portal | Dates typed in forms mean Cairo time in winter and summer, whatever the computer's time zone: promotions, closures, product offers, banners and featured shops | `apps/admin/test/banners.test.mjs`, `apps/admin/test/home-rows.test.mjs`, `apps/admin/test/promotions.test.mjs` |
 | 29 | P1 | portal | Every Arabic text has an English one, the language stays across screens, and direction and theme are right on first paint | `apps/admin/test/l10n-coverage.test.mjs`, `apps/admin/test/l10n.test.mjs`, `apps/admin/e2e/portal.spec.ts` |
-| 30 | P1 | end to end | Every page at 320 px and at 200% text, in Arabic and English, light and dark: no sideways page scroll and all buttons reachable | None |
-| 31 | P1 | end to end | Keyboard only: menu, custom drop-down, dialogs and inline questions can be used and closed, and focus returns | None |
+| 30 | P1 | end to end | Every page at 320 px and at 200% text, in Arabic and English, light and dark: no sideways page scroll and all buttons reachable | `apps/admin/e2e/roles.spec.ts` (the dark theme is not walked) |
+| 31 | P1 | end to end | Keyboard only: menu, custom drop-down, dialogs and inline questions can be used and closed, and focus returns | `apps/admin/e2e/roles.spec.ts` (the menu and a drop-down, not the inline questions) |
 | 32 | P2 | portal | Cash and pickup cards of a shop order come back by themselves after one 503 or 404 answer | `apps/admin/test/pickup.test.mjs` |
 | 33 | P1 | portal | Shop statement: a refund to a customer has its own tile and row label and never asks the shop to confirm | `apps/admin/test/live-shop-totals.test.mjs` |
 | 34 | P2 | portal | Search boxes accept apostrophes, brackets and Arabic digits (global, support, accounts, web account deletion), and results show Arabic statuses | `apps/admin/test/web-session.test.mjs`, `apps/admin/test/accounts.test.mjs`, `apps/api/test/global-search.test.mjs`, `apps/api/test/support.test.mjs` |
@@ -294,7 +294,7 @@ A case with an automated test is covered at the level that test runs at: an API 
 | 30 | P1 | portal | Portal /delete-account: phone in 010, +20, 0020 and Arabic digits; asks which account when both match | `apps/admin/test/accounts.test.mjs` (the number, not the choice of account) |
 | 31 | P1 | both apps | Change phone: code goes to the email, the screen shows the right validity, other sessions end, old number no longer signs in | `packages/tayarak_api/test/accounts_test.dart` (the screen, not the whole change) |
 | 32 | P2 | API | A customer without an email can add one, then change the phone and recover the password | None: not possible today: an owner decision |
-| 33 | P2 | both apps | Account screens at 320 px wide, text size 2 and in English: no overflow, code boxes readable | None |
+| 33 | P2 | both apps | Account screens at 320 px wide, text size 2 and in English: no overflow, code boxes readable | `packages/tayarak_api/test/email_account_test.dart` (sign-in, sign-up and recovery; not the account page) |
 | 34 | P0 | real phone | Real phones: sign-up email arrives, Arabic keyboard number pad, code autofill, app killed and reopened, Rider reopened with weak signal | By hand on a real phone |
 | 35 | P1 | end to end | Full journey: Rider signs up in the app, admin approves in the portal, Rider goes online, takes and delivers an order, settles, then deletes the account | None |
 

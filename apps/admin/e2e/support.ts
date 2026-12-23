@@ -5,7 +5,7 @@ import { fixtureFile } from './global-setup';
 
 export type Fixture = {
   baseUrl: string; run: string; password: string; region: { id: string; name: string }; vendor: string; branch: string; product: string;
-  superAdmin: { phone: string; name: string }; merchant: { phone: string; name: string }; orders: Record<'desktop' | 'mobile', { id: string; code: string }>;
+  superAdmin: { phone: string; name: string }; staff: Record<'support' | 'finance' | 'twoStep', { phone: string; name: string }>; merchant: { phone: string; name: string }; orders: Record<'desktop' | 'mobile', { id: string; code: string }>;
   live: { regionId: string; merchant: { phone: string; name: string }; open: Record<'desktop' | 'mobile', { id: string; code: string }>; stuck: Record<'desktop' | 'mobile', { id: string; code: string }> };
 };
 export const fixture = (): Fixture => JSON.parse(readFileSync(fixtureFile, 'utf8')) as Fixture;
@@ -14,9 +14,10 @@ export const fixture = (): Fixture => JSON.parse(readFileSync(fixtureFile, 'utf8
  * feature is 404/503, a wrong password is 401). Chrome logs each as "Failed to load resource"; those are not
  * script errors. Anything else written to the console as an error, and any uncaught exception, fails the test. */
 const expectedRefusal = /^Failed to load resource: the server responded with a status of (401|403|404|409|503)\b/;
-export function watchConsole(page: Page) {
-  const problems: string[] = [];
-  page.on('console', message => { if (message.type() === 'error' && !expectedRefusal.test(message.text())) problems.push(`console: ${message.text()}`); });
+/** [also]: another status this journey asks for on purpose. */
+export function watchConsole(page: Page, also?: number) {
+  const problems: string[] = [], wanted = `Failed to load resource: the server responded with a status of ${also} `;
+  page.on('console', message => { if (message.type() === 'error' && !expectedRefusal.test(message.text()) && !message.text().startsWith(wanted)) problems.push(`console: ${message.text()}`); });
   page.on('pageerror', error => problems.push(`page error: ${error.message}`));
   return { assertClean: () => expect(problems, 'browser console errors').toEqual([]) };
 }
