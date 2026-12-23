@@ -9,8 +9,8 @@ import { commonBases, commonPasswords } from './common-passwords';
  * shops keep 15–128.
  * Signing in keeps checking only the length, so an existing password is never locked out.
  *
- * - No invisible or control characters (zero-width spaces, direction marks, BOM): two passwords that look the same
- *   must be the same.
+ * - No invisible or control characters (zero-width spaces, direction marks, BOM, no-break spaces), and no space at
+ *   either end, which a pasted password often brings along: two passwords that look the same must be the same.
  * - At least 5 different characters: refuses "aaaaaaaaaaaaaaa" and "abababababababab".
  * - Not a straight run on the keyboard or the alphabet ("123456789012345", "qwertyuiopasdfgh"), forwards or backwards.
  * - Not one of the most common passwords (common-passwords.ts, several hundred), and not one of the most common words or
@@ -22,7 +22,7 @@ import { commonBases, commonPasswords } from './common-passwords';
  * A full breached-password list (for example the k-anonymity Pwned Passwords API) is an owner decision: it sends a
  * hash prefix of every new password to an outside service.
  */
-const invisible = /[\u0000-\u001f\u007f\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u;
+const invisible = /[\u0000-\u001f\u007f\u00a0\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u;
 const runs = ['0123456789', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiopasdfghjklzxcvbnm', '1qaz2wsx3edc4rfv5tgb6yhn7ujm8ik9ol0p'];
 const common = new Set(commonPasswords), bases = new Set(commonBases);
 /** One word made only of letters, padded before or after with ASCII digits and symbols ("2024ahmed", "qwerty123!"). */
@@ -80,6 +80,7 @@ function isCommon(plain: string): boolean {
 export function newPassword(value: unknown, phone?: string): string {
   const secret = password(value);
   if (invisible.test(secret)) throw new BadRequestException('Password must not contain invisible characters');
+  if (secret !== secret.trim()) throw new BadRequestException('Password must not start or end with a space');
   if (new Set([...secret]).size < 5) throw new BadRequestException('Password is too easy to guess: use more different characters');
   const plain = secret.toLowerCase().replace(/[\s._-]/g, '');
   if (isRun(plain) || isCommon(plain)) throw new BadRequestException('Password is too easy to guess');

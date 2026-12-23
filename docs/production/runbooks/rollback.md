@@ -4,9 +4,11 @@
 
 ```sh
 export TAYARAK_VERSION=<previous sha>
-$compose up -d api portal
+$compose up -d --no-deps api portal
 curl -fsS https://<api domain>/api/ready
 ```
+
+`--no-deps` matters: without it, compose first runs the previous version's `migrate`, whose check stops on every migration newer than itself ("migrated from different files"), and the API does not start. If the dispatch worker is on, add `--profile worker` before `up` and `worker` at the end.
 
 **Database:** there are no down migrations. If a migration itself damaged data:
 

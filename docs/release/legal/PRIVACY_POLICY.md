@@ -20,6 +20,7 @@
 
 **كل المستخدمين:**
 - الاسم ورقم الهاتف المحمول، وكلمة المرور (تُحفظ بطريقة لا يمكن استرجاعها: scrypt).
+- من يدخل بحساب Google: الاسم والبريد ورقم تعريف حسابه عند Google، لفتح حسابه في طيارك فقط. لا نرى كلمة مرور Google.
 - سجل تدقيق لكل إجراء مهم: من قام به ومتى، وجزء من عنوان الشبكة فقط (أول ثلاثة أجزاء من IPv4 أو أول 48 بت من IPv6، وليس العنوان الكامل) واسم المتصفح أو التطبيق. لا يتضمن نص الرسائل.
 - رمز إشعارات الجهاز (رمز Firebase Cloud Messaging) إذا سمحت بالإشعارات، لإرسال إشعارات الطلبات الحقيقية.
 - تقارير الأعطال إذا كانت مفعّلة في نسخة التطبيق: نوع الخطأ ومساره ونسخة التطبيق والنظام فقط، بعد حذف الأرقام والبيانات الشخصية منها.
@@ -61,6 +62,7 @@
 - **العميل** يرى مكان المندوب الذي يحمل طلبه فقط أثناء التوصيل (موقع تقريبي مقرّب، ولا يُحفظ)، ويرى صورة وجه المندوب طوال مدة طلبه.
 - **موظفو طيارك** في منطقتك يرون ما يحتاجونه لعملهم، وكل ما يفعلونه مسجّل. **يجوز لفريق الدعم الاطلاع على المحادثات** المرتبطة بالطلب لحل المشكلات ومنع الإساءة؛ يظهر هذا التنبيه في كل شاشة محادثة، وكل اطلاع مسجّل (دون نص الرسالة). **⚖** (قرار D7 يطلب تأكيد هذه الصياغة).
 - **مقدمو خدمات يعملون لحسابنا:** الاستضافة [مزوّد الاستضافة وبلد الخوادم — قرار D1؛ خادم التجربة حاليًا في السويد، AWS eu-north-1]، وGoogle Firebase Cloud Messaging لتوصيل الإشعارات (يستلم رمز الجهاز وعنوان الإشعار ورقم الطلب فقط، دون نص محادثة أو مبلغ أو عنوان أو موقع)، و[Cloudflare R2 لصور المنتجات العامة فقط، إن فُعّل]. الخرائط والطرق تُحسب على خوادمنا؛ صور الخريطة (Protomaps) تمر عبر خادمنا فلا يصل عنوانك أو موقعك أو هويتك إلى مزوّد الخرائط.
+- الدخول بحساب Google يتم عن طريق Google، وتعرف منه أنك دخلت على طيارك، ولا نرسل لها طلباتك أو رقمك أو موقعك.
 - **لا نبيع بياناتك، ولا نشاركها مع معلنين، ولا توجد إعلانات في التطبيقات.**
 
 **⚖** نقل البيانات إلى خوادم خارج مصر يحتاج رأي المحامي (تصريح نقل وفق القانون 151 لسنة 2020).
@@ -111,6 +113,7 @@ Tayarak is a local delivery service: a customer orders from several shops in one
 **Everyone:**
 - Name, mobile number and password (stored so it cannot be recovered: scrypt).
 - The email address of anyone who makes their own account in the app, for confirmation codes and password recovery.
+- Anyone who signs in with Google: the name, email and their account ID at Google, only to open their Tayarak account. We never see the Google password.
 - An audit log of important actions: who, when, a network prefix only (IPv4 /24 or IPv6 /48, never the full address) and the browser or app name. No message text.
 - The device's push token (Firebase Cloud Messaging) if you allow notifications, to deliver real-order notices.
 - Crash reports, if the build turns them on: error type, stack, app version and platform only, scrubbed of numbers and personal data.
@@ -151,6 +154,7 @@ Tayarak is a local delivery service: a customer orders from several shops in one
 - **The customer** sees only the position of the Rider carrying their order, during delivery (rounded, not stored), and the Rider's face photo while the order lasts.
 - **Tayarak staff** of your region see what their work needs, and everything they do is logged. **Support may read the chats of an order** to solve problems and stop abuse; every chat screen says so, and every view is logged (without the text). **⚖** (D7 asks counsel to confirm this wording).
 - **Service providers working for us:** hosting [provider and server country — decision D1; staging is currently in Sweden, AWS eu-north-1], Google Firebase Cloud Messaging for delivering notices (it receives the device token, the notice title and the order number only, never chat text, amounts, addresses or positions), and [Cloudflare R2 for public product pictures only, if turned on]. Maps and routes are computed on our servers; map tiles (Protomaps) pass through our server, so your address, position and identity do not reach the map provider.
+- Signing in with Google goes through Google, which learns that you signed in to Tayarak. We do not send it your orders, number or location.
 - **We do not sell your data, do not share it with advertisers, and the apps show no ads.**
 
 **⚖** Transfers to servers outside Egypt need counsel's view (a transfer permit under Law 151 of 2020).

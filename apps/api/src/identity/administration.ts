@@ -3,7 +3,7 @@ import { Prisma, UserRole } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { Mutations } from '../management/mutations';
-import { boolean, integer, object, phone, text } from '../validation';
+import { boolean, integer, object, phone, searchedPhone, text } from '../validation';
 import { AccountModule, AccountService } from './accounts';
 import { AuthRequest, IdentityService, isAdmin, Principal } from './identity';
 import { hashPassword } from './password';
@@ -14,7 +14,7 @@ type Db = Prisma.TransactionClient;
 const pageSize = 50;
 /** Finance is created above the region so that a regional admin cannot supply their own second approver. */
 const managedBy: Partial<Record<UserRole, readonly UserRole[]>> = { ADMIN: ['MERCHANT', 'RIDER', 'SUPPORT'], SUPER_ADMIN: ['MERCHANT', 'RIDER', 'SUPPORT', 'FINANCE', 'ADMIN', 'CUSTOMER'] };
-const select = { id: true, phone: true, displayName: true, role: true, isActive: true, version: true, createdAt: true, passwordSetAt: true, email: true, mfa: { select: { enabledAt: true } }, rider: { select: { status: true } },
+const select = { id: true, phone: true, displayName: true, role: true, isActive: true, version: true, createdAt: true, passwordSetAt: true, googleSub: true, email: true, mfa: { select: { enabledAt: true } }, rider: { select: { status: true } },
   regions: { select: { region: { select: { id: true, name: true } } } }, branches: { select: { branch: { select: { id: true, label: true, regionId: true, vendor: { select: { name: true } } } } } } } satisfies Prisma.UserSelect;
 type Row = Prisma.UserGetPayload<{ select: typeof select }>;
 /** A customer with an email recovers alone. One that staff made has no email, and without this no way back in. */
@@ -36,9 +36,9 @@ export class AccountAdministration {
     return row.id !== user.id && !!managedBy[user.role]?.includes(row.role) && (!own || (row.regions.length + row.branches.length > 0 && [...row.regions.map(r => r.region.id), ...row.branches.map(b => b.branch.regionId)].every(id => own.has(id))));
   }
   private view(user: Principal, own: Set<string> | null, row: Row) {
-    const { mfa, rider, regions, branches, passwordSetAt, email, phone: number, ...rest } = row;
+    const { mfa, rider, regions, branches, passwordSetAt, googleSub, email, phone: number, ...rest } = row;
     // Customer phones are for finding an account, not for a contact list.
-    return { ...rest, phone: row.role === 'CUSTOMER' ? `${number.slice(0, 3)}•••${number.slice(-3)}` : number, activated: !!passwordSetAt, mfaEnabled: !!mfa?.enabledAt, riderStatus: rider?.status ?? null, regions: regions.map(r => r.region),
+    return { ...rest, phone: row.role === 'CUSTOMER' ? `${number.slice(0, 3)}•••${number.slice(-3)}` : number, activated: !!passwordSetAt || !!googleSub, mfaEnabled: !!mfa?.enabledAt, riderStatus: rider?.status ?? null, regions: regions.map(r => r.region),
       branches: branches.map(({ branch }) => ({ id: branch.id, label: branch.label, vendorName: branch.vendor.name })), canManage: this.manages(user, own, row), canGetSetupCode: codeByStaff({ role: row.role, email }),
       // Staff see the email of the accounts they keep (a customer's stays private): password and phone codes go there.
       ...(row.role === 'CUSTOMER' ? {} : { email }) };
@@ -52,8 +52,8 @@ export class AccountAdministration {
     if (!regionId && own) throw new BadRequestException('Choose a region');
     if (regionId && own && !own.has(regionId)) throw new NotFoundException();
     const inRegion: Prisma.UserWhereInput = regionId ? { OR: [{ regions: { some: { regionId } } }, { branches: { some: { branch: { regionId } } } }, { role: 'CUSTOMER', orders: { some: { regionId } } }] } : {};
-    const number = search?.replace(/[\s-]/g, '');
-    const found: Prisma.UserWhereInput = !search ? {} : /^\+?\d{8,15}$/.test(number!) ? { phone: number!.startsWith('+') ? number : number!.startsWith('0') ? '+2' + number : '+' + number } : { displayName: { contains: search, mode: 'insensitive' } };
+    const number = search ? searchedPhone(search, 8) : null;
+    const found: Prisma.UserWhereInput = !search ? {} : number ? { phone: number } : { displayName: { contains: search, mode: 'insensitive' } };
     const rows = await this.db.user.findMany({ where: { AND: [inRegion, found, role ? { role } : {}, after ? { id: { gt: after } } : {}] }, select, orderBy: { id: 'asc' }, take: pageSize + 1 });
     return { items: rows.slice(0, pageSize).map(row => this.view(user, own, row)), nextAfter: rows.length > pageSize ? rows[pageSize - 1].id : null, creatableRoles: managedBy[user.role]!.filter(value => value !== 'CUSTOMER') };
   }
@@ -115,7 +115,10 @@ export class AccountAdministration {
       }
       if (email !== undefined && row.role === 'CUSTOMER') throw new ForbiddenException('A customer changes their own email');
       if (email) await emailFree(tx, email, id);
-      const saved = await tx.user.update({ where: { id }, data: { version: { increment: 1 }, ...(displayName === undefined ? {} : { displayName }), ...(isActive === undefined ? {} : { isActive }), ...(email === undefined ? {} : { email }) }, select });
+      const saved = await tx.user.update({ where: { id }, data: { version: { increment: 1 }, ...(displayName === undefined ? {} : { displayName }), ...(isActive === undefined ? {} : { isActive }), ...(email === undefined || email === row.email ? {} : { email, googleSub: null }) }, select });
+      // A Google account came in through the old address, so it goes with it, and so do the sessions it opened. A Rider
+      // without a password then sets one by «نسيت كلمة المرور» at the new address, or with a setup code.
+      if (row.googleSub && !saved.googleSub) { await tx.authSession.deleteMany({ where: { userId: id } }); await tx.deviceToken.deleteMany({ where: { userId: id } }); }
       if (isActive === false) {
         await tx.authSession.deleteMany({ where: { userId: id } });
         await tx.identityChallenge.updateMany({ where: { userId: id, consumedAt: null }, data: { consumedAt: new Date() } });

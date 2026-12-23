@@ -312,6 +312,9 @@ model User {
   /// Proved with a code (identity/email-accounts.ts), in small letters. Only Riders and customers who made their own account have one.
   /// One customer and one non-customer account may share it (partial unique indexes in 20261215100000_email_per_side).
   email String?
+  /// Google's fixed ID of the person, when they sign in with Google. One customer and one other account may share it
+  /// (partial unique indexes in 20261223120000_google_sign_in).
+  googleSub String?
   joinRequest JoinRequest?
   cart Cart?
   cancellationRequests CancellationRequest[]
@@ -2881,6 +2884,8 @@ model EmailChallenge {
   email String
   codeHash String
   ticketHash String? @unique
+  /// Set when Google, not a code, proved the mailbox: the account it makes signs in with Google.
+  googleSub String?
   attempts Int @default(0)
   expiresAt DateTime @db.Timestamptz(3)
   verifiedAt DateTime? @db.Timestamptz(3)

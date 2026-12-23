@@ -73,8 +73,8 @@ describe('Support desk', () => {
 
   it('finds an order by its short number or the exact phone, hides phones and places, and records each look', async () => {
     const find = search => L.api(L.support, `/support/orders?regionId=${L.region.id}&search=${encodeURIComponent(search)}`);
-    const code = order.id.slice(-6), phone = '+201' + String(Date.now()).slice(-9); await L.db.user.update({ where: { id: order.customer.id }, data: { phone } });
-    for (const search of [code, `#${code.toUpperCase()}`, phone, phone.slice(2)]) { const rows = (await find(search)).body.items; assert.deepEqual(rows.map(row => row.id), [order.id], search); }
+    const code = order.id.slice(-6), phone = '+2010' + String(Date.now()).slice(-8); await L.db.user.update({ where: { id: order.customer.id }, data: { phone } });
+    for (const search of [code, `#${code.toUpperCase()}`, phone, phone.slice(2), `+20 ${phone.slice(2)}`]) { const rows = (await find(search)).body.items; assert.deepEqual(rows.map(row => row.id), [order.id], search); }
     for (const search of [phone.slice(0, -1), 'ZZZZZZ']) assert.deepEqual((await find(search)).body.items, []);
     for (const search of ['ab', '%%%%%%', "' OR 1=1"]) assert.equal((await find(search)).status, 400);
     const view = (await L.api(L.support, `/support/orders/${order.id}`)).body, raw = JSON.stringify(view);

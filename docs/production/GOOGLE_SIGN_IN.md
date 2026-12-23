@@ -1,0 +1,74 @@
+# «كمّل بحساب Google»: sign-in and sign-up with Google
+
+Status: **built, off until `GOOGLE_CLIENT_ID` is set.** Asked for by the owner on 23 December 2026, for both apps. Not run against Google yet: the tests sign their own tokens with throwaway keys (`apps/api/test/google-sign-in.test.mjs`).
+
+## What the person sees
+
+The Google button sits under «تسجيل الدخول» and on the first step of a new account, in the customer and the Rider app. The apps ask `GET /api/auth/google/options` and show it only while the service has Google on, so it can be turned on or off without a new build.
+
+1. They pick a Google account on the phone.
+2. **An account of this app exists** (same Google account, or same Gmail address, with or without its dots): signed in.
+3. **No account:** one last step with the name filled in, the mobile number, and for a Rider the area and vehicle. **No code and no password.** A new Rider still waits for staff (RIDER_SIGN_UP.md).
+
+A Google account on an address that Google does not run (Yahoo, Outlook, a company mailbox) gets one code by email the first time. The code opens and links the account that is on the address, or leads to the last step of a new one. After that the button signs in at once.
+
+The phone number is asked for because the Rider and the customer need it. Google proves the mailbox, not the phone, as an email code does.
+
+## The rules on the server (`identity/google.ts`, `EmailAccounts.google`)
+
+- The token must be signed by one of Google's published keys (RS256), made for our client ID, issued by Google and not expired. The keys are kept as long as Google says; unknown key IDs make at most one request a minute.
+- **The person is Google's `sub`**, never the email. It is stored in `User.googleSub`, unique for the customer side and for the other side, like the email and the phone: one Google account may hold one customer and one Rider account.
+- **An existing account is linked by email only when Google runs the mailbox** (Gmail, or a Workspace domain). For a Google account on any other address the answer is `EMAIL_CODE`, whatever is on the address: Google saw it once, and it may have changed hands since. `POST auth/google/code` sends a code and `POST auth/google/verify` takes it, then links and signs in, or gives the ticket for a new account. The link is written to the audit log (`GOOGLE_LINKED`).
+- A shop's or staff member's account is never opened or linked from here, and a closed account is refused.
+- An account made with Google has no password. It confirms with Google (a token of the last ten minutes) to set one, to change the phone, or to delete the account. «نسيت كلمة المرور» also gives it one; the web page for deleting an account asks for a password, so such a person deletes in the app, or sets one first; the page says so and gives the support email.
+- Deleting the account or declining a Rider's request removes the Google link. So does a new email from staff, which also ends the sessions: a Rider without a password then sets one through «نسيت كلمة المرور» at the new address, or with a setup code.
+- Tokens are never stored or logged.
+
+## Turning it on (the owner, once)
+
+Google Cloud Console, project **tayarak-19ed6** (the Firebase project), with the owner's account. It costs nothing.
+
+1. **Google Auth Platform → Branding:** app name «طيارك», the support email, the privacy page of the portal. **Audience:** External, then **Publish app**. Only the name, email and profile are used, so Google asks for no review.
+2. **Clients → Create client → Web application**, named `tayarak-server`, with no origins or redirects. Its client ID is what the server and the apps use. Its secret is not used.
+3. **Clients → Create client → Android**, four times: one client for each row. A client holds one package and one SHA-1, and Google matches both with the installed app, so each app needs one client for each way it is installed:
+
+| Client | Package name | Installed from | SHA-1 |
+|---|---|---|---|
+| 1 | `com.tayarak.customer` | Google Play | Play Console → the customer app → **Test and release → App integrity → App signing**, "App signing key certificate" |
+| 2 | `com.tayarak.rider` | Google Play | the same page of the Rider app (it is another key) |
+| 3 | `com.tayarak.customer` | tester APK | `20:BA:F1:F7:AD:CE:C2:F8:CB:91:5A:84:9A:81:ED:D2:43:A8:8B:04` |
+| 4 | `com.tayarak.rider` | tester APK | the same as client 3 |
+
+4. On the server, in `/opt/tayarak/shared/.env.prod`: `GOOGLE_CLIENT_ID=<the web client ID>`, then `up -d api`. The API refuses to start with a value that is not a client ID. Undo: remove it; the button disappears, and accounts made with Google get a password through «نسيت كلمة المرور».
+
+**If the account list closes and nothing happens**, the SHA-1 or the package of the installed app has no Android client: Android reports that the same way as a person who closed the list.
+
+Deploy the server before the apps that carry the button. Older apps keep working. If the server has to go back to an older version, sign-up and recovery in the new apps still work: they send the step again without the fields it does not know.
+
+## Recovery fixes made with it (23 December 2026)
+
+People reset their password and still could not sign in. Three things were changed. Only the first is proven to have hit someone: on staging, on 21 December, a recovery ended in 409.
+
+- **The Rider app sent a code to an address that only had a customer account**, then refused it at the last step (409). Two filters were spread one over the other and the wider one won. Now the mail says which app the account is for, and no code is sent.
+- **A new password typed in the other app got "wrong number or password".** With the right password it now says that the number's account is for the other app. The same staging log shows wrong-password answers right after two successful recoveries; this would explain them, and so would a different phone number. The log does not say which.
+- **After a reset, the person had to type a phone number that nobody had ever checked.** The apps now sign in with the new password at once and show the number the account uses.
+
+A review of the change found more ways to end at "wrong password", none of them seen on staging, now closed with tests:
+
+- `+20 010…` was stored with its extra 0 and never matched `010…` again. It is now read as `+2010…` everywhere, in the staff searches too, and a migration corrects numbers already stored that way. Staging had none.
+- With an account in each app, the password of one gave "wrong password" in the other. It now says that it belongs to the other app.
+- A phone set 15 minutes or more ahead refused every session as soon as it was opened. The apps go by the server's clock.
+- A password pasted with a space at the end was saved with it. It is refused.
+- A Gmail address typed with other dots than at sign-up never got its code.
+- After five codes in an hour the app said "wait a minute". It now says an hour.
+- Somebody whose account in this app is closed, or is a shop's, was invited to make a new one. The mail now says to call Tayarak.
+
+Recovery by email keeps to customers and Riders. Shops recover in the portal, and staff get a new setup code.
+
+## Migration and going back
+
+- `20261223120000_google_sign_in` only adds: `User.googleSub` with two partial unique indexes, and `EmailChallenge.googleSub`.
+- `20261223130000_gmail_mailbox_index` adds one index.
+- `20261223140000_phone_extra_zero` corrects account numbers stored as `+20010…`. It leaves a number alone when another account of the same side already has the right form; that person gets in through «نسيت كلمة المرور» with the email. To see if there are any after the deploy: `SELECT count(*) FROM "User" WHERE "phone" ~ '^\+2001[0125][0-9]{8}$'`.
+
+Going back follows [runbooks/rollback.md](runbooks/rollback.md). Older code runs with all three in place. One thing to check afterwards: older code does not clear `googleSub` when it deletes an account, declines a Rider, or takes a new email from staff (`emailChanged` in the audit log, under `ACCOUNT_UPDATED`, `ACCOUNT_ENABLED` or `ACCOUNT_DISABLED`). Clear it on those accounts before going forward again.

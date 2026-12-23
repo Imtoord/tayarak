@@ -6,7 +6,7 @@ Code: `apps/api/src/identity/`. Migration: `20261203002000_identity_accounts`. T
 
 | Role | Created by | First password | Forgotten password |
 |---|---|---|---|
-| Customer | themselves, in the app | at sign-up | phone code |
+| Customer | themselves, in the app, by email code or Google (production/GOOGLE_SIGN_IN.md) | at sign-up; none with Google until they set one | email code |
 | Shop, Rider | region administrator or above | setup code | phone code, or a new setup code |
 | Support | region administrator or above | setup code | new setup code |
 | Finance, region administrator | super administrator | setup code | new setup code |
@@ -22,7 +22,7 @@ Code: `apps/api/src/identity/`. Migration: `20261203002000_identity_accounts`. T
 ## Codes go by email, never by SMS
 
 Owner, 18 December 2026: no SMS. Every code goes by email (`EMAIL_PROVIDER`, `apps/api/src/identity/email.ts`):
-- **Sign-up and its recovery** by email address: customers and Riders (CUSTOMER_SIGN_UP.md, RIDER_SIGN_UP.md).
+- **Sign-up and its recovery** by email address: customers and Riders (CUSTOMER_SIGN_UP.md, RIDER_SIGN_UP.md). After a recovery the apps are signed in at once and show the number the account uses.
 - **A phone account's codes** (`POST /api/auth/recovery/code` with a phone, `POST /api/auth/phone/code` signed in) go to the email **on that account**:
   - a shop, customer or Rider who forgot the password types the phone; the code reaches the account's email;
   - a phone change is confirmed by a code to the account's own email. Without an email on the account it answers 409.

@@ -2,7 +2,7 @@ import { BadRequestException, Controller, ForbiddenException, Get, Header, Injec
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
-import { object, text } from '../validation';
+import { object, searchedPhone, text } from '../validation';
 import { requestOrigin } from '../request-context';
 
 /**
@@ -25,7 +25,7 @@ export class GlobalSearch {
     if (user.role !== 'SUPER_ADMIN' && !await this.db.regionMembership.findFirst({ where: { userId: user.id, regionId } })) throw new NotFoundException();
     await perUser.hit(this.db, user.id);
     const compact = q.replace(/[\s#-]/g, '').replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660));
-    const phone = /^\+?\d{10,15}$/.test(compact) ? (compact.startsWith('+') ? compact : compact.startsWith('0') ? `+2${compact}` : `+${compact}`) : null;
+    const phone = searchedPhone(compact, 10);
     let orderWhere: Prisma.OrderWhereInput | null = null;
     if (phone) orderWhere = { customer: { phone } };
     else if (/^[A-Za-z0-9]{6}$/.test(compact)) orderWhere = { id: { in: (await this.db.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE upper(right(id, 6)) = ${compact.toUpperCase()} AND "regionId" = ${regionId} LIMIT 10`).map(r => r.id) } };
