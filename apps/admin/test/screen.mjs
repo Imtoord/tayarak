@@ -15,7 +15,7 @@ const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => Obje
 const slot = make => now.slots[now.at++] ??= make();
 const useMemo = (make, deps) => { const s = slot(() => ({})); if (!same(s.deps, deps)) { s.deps = deps; s.value = make(); } return s.value; };
 const useEffect = (run, deps) => { const s = slot(() => ({ effect: true })); if (!deps || !same(s.deps, deps)) { s.deps = deps; now.due.push({ s, run }); } };
-const react = {
+const react = { Fragment: 'fragment',
   useMemo, useEffect, useLayoutEffect: useEffect, useCallback: (f, deps) => useMemo(() => f, deps), useRef: value => slot(() => ({ current: value })), useId: () => 'id',
   useState: first => { const { app } = now, s = slot(() => ({ value: typeof first === 'function' ? first() : first }));
     s.set ??= next => { const value = typeof next === 'function' ? next(s.value) : next; if (!Object.is(value, s.value)) { s.value = value; app.dirty = true; } }; return [s.value, s.set]; },

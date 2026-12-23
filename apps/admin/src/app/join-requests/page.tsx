@@ -18,15 +18,16 @@ type Kind = 'ALL' | 'SHOP' | 'RIDER';
 function Requests({ session, expired, regionId }: { session: WebSession; expired: () => void; regionId: string }) {
   const { t, date } = useI18n();
   const { busy, error, run } = usePortalTask(expired), [rows, setRows] = useState<Request[] | null>(null), [kind, setKind] = useState<Kind>('ALL'), asking = useAsk();
-  const load = useCallback(() => run(async () => setRows(await session.request<Request[]>(`admin/join-requests?regionId=${encodeURIComponent(regionId)}`))), [run, session, regionId]);
-  useEffect(() => { void load(); }, [load]);
+  // Not wrapped in run() itself: inside another run() (after an answer) it would be dropped and the list would stay old.
+  const load = useCallback(async () => setRows(await session.request<Request[]>(`admin/join-requests?regionId=${encodeURIComponent(regionId)}`)), [session, regionId]);
+  useEffect(() => { void run(load); }, [run, load]);
   // The note is asked under the card (design v5), not in the browser's prompt(); it stays optional.
   const set = (row: Request, status: string, submit: string) => asking.open({ id: row.id, field: 'note', required: false, danger: status === 'DECLINED', submit,
     label: row.hasAccount && status === 'ACCEPTED' ? t('المندوب هيقدر يستقبل طلبات ويشيل كاش. اتأكدت من رقمه وشخصيته؟ اكتب ملاحظة (اختياري)') : row.hasAccount && status === 'DECLINED' ? t('حساب المندوب هيتقفل. ملاحظة للفريق (اختياري)') : status === 'DECLINED' ? t('سبب الاعتذار (اختياري)') : t('ملاحظة (اختياري)'),
     send: staffNote => void run(async () => { await session.request(`admin/join-requests/${row.id}`, { method: 'PATCH', body: { status, staffNote } }); await load(); }) });
   const count = (value: Kind) => rows?.filter(row => value === 'ALL' || row.kind === value).length ?? 0, shown = rows?.filter(row => kind === 'ALL' || row.kind === kind) ?? [];
   const dial = (phone: string) => /^\+?[0-9]{6,15}$/.test(phone) ? `tel:${phone}` : undefined;
-  return <><TopBar><button className="icon-button" disabled={busy} aria-label={t('تحديث')} onClick={() => void load()}><Icon name="refresh" /></button></TopBar>
+  return <><TopBar><button className="icon-button" disabled={busy} aria-label={t('تحديث')} onClick={() => void run(load)}><Icon name="refresh" /></button></TopBar>
     {busy && <div className="progress" aria-hidden="true" />}
     {rows && rows.length > 0 && <div className="filter-row"><Segments<Kind> label={t('نوع الطلب')} value={kind} onChange={setKind} options={[{ value: 'ALL', label: t('الكل ({count})', { count: count('ALL') }) }, { value: 'SHOP', label: t('محلات ({count})', { count: count('SHOP') }) }, { value: 'RIDER', label: t('مندوبين ({count})', { count: count('RIDER') }) }]} /></div>}
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
