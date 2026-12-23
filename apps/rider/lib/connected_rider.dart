@@ -830,6 +830,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
               StepChips(
                 pickup: next.kind == 'PICKUP',
                 left: route!.stops.length,
+                parcel: next.parcel,
+                returning: next.returning,
                 onStops: showStops,
               ),
               const SizedBox(height: 8),
@@ -1492,7 +1494,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
         // screen. The sandbox delivery, funding and custody entries below are for synthetic trips only.
         if (!route!.sandbox && next.parcel)
           bigButton(
-            pickup ? tr('استلم الطرد من الراسل') : tr('سلّم الطرد بالكود'),
+            pickup
+                ? tr('استلم الطرد من الراسل')
+                : next.returning
+                ? tr('رجّع الطرد بالكود')
+                : tr('سلّم الطرد بالكود'),
             icon: pickup ? Icons.inventory_2_outlined : Icons.task_alt,
             onPressed: busy ? null : () => open(parcels, reload: true),
           )
@@ -1528,7 +1534,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         // Collecting from the shop belongs to a pickup stop; at the customer's door it only distracted.
         if (route!.sandbox && pickup && custody?.historyEnabled == true)
           custodyButton(next.id),
-        if (!route!.sandbox) problemLink(next.orderId, next.title),
+        if (!route!.sandbox) problemLink(next.orderId, stopTitle(next.title)),
       ],
     );
   }
@@ -1613,9 +1619,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
                                 borderRadius: BorderRadius.circular(14),
                               ),
                               child: Icon(
-                                pickup
-                                    ? Icons.storefront_outlined
-                                    : Icons.home_outlined,
+                                next.returning
+                                    ? Icons.assignment_return_outlined
+                                    : !pickup
+                                    ? Icons.home_outlined
+                                    : next.parcel
+                                    ? Icons.inventory_2_outlined
+                                    : Icons.storefront_outlined,
                                 color: tayarakDeepRed,
                                 size: 28,
                               ),
@@ -1626,7 +1636,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    pickup
+                                    next.returning
+                                        ? tr('راجع للراسل')
+                                        : next.parcel
+                                        ? pickup
+                                              ? tr('رايح للراسل')
+                                              : tr('رايح للمستلم')
+                                        : pickup
                                         ? tr('رايح للمحل')
                                         : tr('رايح للعميل'),
                                     style: const TextStyle(
@@ -1636,7 +1652,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
                                   ),
                                   Text(
                                     [
-                                      if (pickup && next.title != null)
+                                      if (pickup &&
+                                          !next.parcel &&
+                                          next.title != null)
                                         next.title!,
                                       if (next.address?.isNotEmpty == true)
                                         next.address!,
@@ -1769,6 +1787,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   StepChips(
                     pickup: pickup,
                     left: stops.length,
+                    parcel: next.parcel,
+                    returning: next.returning,
                     onStops: showStops,
                   ),
                   if (error != null) Notice(error!),
@@ -1812,11 +1832,17 @@ class _ConnectedRiderState extends State<ConnectedRider>
             LegLine(
               drop: stop.kind != 'PICKUP',
               line: index < route!.stops.length - 1,
-              title: tr('{kind} • {title}', {
-                'kind': stop.kind == 'PICKUP' ? tr('استلام') : tr('تسليم'),
-                'title':
-                    stop.title ?? tr('محطة {number}', {'number': index + 1}),
-              }),
+              // A parcel's title already says what happens there.
+              title: stop.parcel && stop.title != null
+                  ? stopTitle(stop.title)!
+                  : tr('{kind} • {title}', {
+                      'kind': stop.kind == 'PICKUP'
+                          ? tr('استلام')
+                          : tr('تسليم'),
+                      'title':
+                          stopTitle(stop.title) ??
+                          tr('محطة {number}', {'number': index + 1}),
+                    }),
               subtitle: [
                 if (stop.address?.isNotEmpty == true) stop.address!,
                 tr('طلب رقم {code}', {'code': orderCode(stop.orderId)}),
@@ -2039,7 +2065,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                pickup
+                next.parcel
+                    ? pickup
+                          ? tr('استلم من الراسل')
+                          : stopTitle(next.title) ?? tr('رايح للمستلم')
+                    : pickup
                     ? tr('استلم من {shop}', {'shop': next.title ?? tr('المحل')})
                     : tr('سلّم للعميل'),
                 style: const TextStyle(
@@ -2182,10 +2212,18 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   child: entry.value.kind == 'PICKUP'
                       ? pin(
                           tayarakInk,
-                          Icons.storefront,
+                          entry.value.parcel
+                              ? Icons.inventory_2
+                              : Icons.storefront,
                           entry.key == 0 ? 46 : 38,
                         )
-                      : pin(successInk, Icons.home, entry.key == 0 ? 46 : 38),
+                      : pin(
+                          successInk,
+                          entry.value.returning
+                              ? Icons.assignment_return
+                              : Icons.home,
+                          entry.key == 0 ? 46 : 38,
+                        ),
                 ),
               ),
           ],

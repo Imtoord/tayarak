@@ -589,6 +589,29 @@ class Coordinate {
   }
 }
 
+/// A stop's title in the app's language. The service writes a few fixed titles in Arabic (route-views.ts and
+/// order-tracking.ts); any other title is a name someone typed and stays as it is.
+String? stopTitle(String? title) {
+  if (title == null) return null;
+  final handOver = keepArabic('تسليم الطرد • ');
+  if (title.startsWith(handOver)) {
+    return tr('تسليم الطرد • {name}', {
+      'name': isolate(title.substring(handOver.length)),
+    });
+  }
+  return {
+        keepArabic('العميل'): tr('العميل'),
+        keepArabic('استلام الطرد'): tr('استلام الطرد'),
+        _parcelReturn: tr('رجوع الطرد للراسل'),
+        keepArabic('مكان استلام الطرد'): tr('مكان استلام الطرد'),
+        keepArabic('نقطة الركوب'): tr('نقطة الركوب'),
+      }[title] ??
+      title;
+}
+
+/// The title of a parcel's last stop once the parcel goes back to its sender.
+final _parcelReturn = keepArabic('رجوع الطرد للراسل');
+
 class RouteStop {
   RouteStop.fromJson(Json value)
     : id = text(value['key']),
@@ -608,6 +631,9 @@ class RouteStop {
   /// A parcel's stop: its steps are on the parcels screen, not the real-orders screen.
   final bool parcel;
   final Coordinate point;
+
+  /// Nobody took the parcel: this stop is its sender again, not the recipient.
+  bool get returning => parcel && title == _parcelReturn;
 }
 
 class RouteSnapshot {
