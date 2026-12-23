@@ -605,6 +605,7 @@ String? stopTitle(String? title) {
         _parcelReturn: tr('رجوع الطرد للراسل'),
         keepArabic('مكان استلام الطرد'): tr('مكان استلام الطرد'),
         keepArabic('نقطة الركوب'): tr('نقطة الركوب'),
+        keepArabic('المحل'): tr('المحل'),
       }[title] ??
       title;
 }
