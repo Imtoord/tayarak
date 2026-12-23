@@ -11,7 +11,7 @@ import SessionGate from '../session-gate';
 import { shopsText } from '../settlements.mjs';
 import { askers, type Found, orderAnswer, type OrderFacts, parseFound, parseOrderFacts, parseTickets, shopStates, type Ticket, ticketState, topics } from '../support.mjs';
 import SupportThread from '../support-thread';
-import { Badge, Empty, Icon, PageHead, Segments, Skeleton, TopBar } from '../ui';
+import { Badge, Empty, Icon, PageHead, Refresh, Segments, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
 
@@ -46,23 +46,23 @@ function Desk({ session, expired, region }: { session: WebSession; expired: () =
   const find = (event: FormEvent) => { event.preventDefault(); read(async () => { setFacts(null); setFound(null); setFound(parseFound(await session.request(`support/orders?regionId=${encodeURIComponent(region)}&search=${encodeURIComponent(search.trim())}`))); }); };
   const chosen = rows?.find(row => row.id === ticket);
   // Design v5 (picture 24): the requests, the conversation and the order side by side; on a phone one after the other.
-  return <><TopBar><button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(() => load(view, null, true))}><Icon name="refresh" /></button></TopBar>
+  return <><Refresh busy={desk.busy} onClick={() => read(() => load(view, null, true))} />
     <PageHead title={t('طلبات المساعدة')}>{t('اللي مستني من زمان بيظهر الأول. ردك بيوصل لصاحب الطلب باسم طيارك.')}</PageHead>
     <div className="support-tools"><Segments<View> label={t('عرض طلبات المساعدة')} value={view} disabled={desk.busy} onChange={setView} options={views.map(row => row.value === 'OPEN' && openCount ? { ...row, label: `${t(row.label)} (${openCount})` } : row)} />
-      <form className="filter-row" role="search" onSubmit={find}><label>{t('دوّر على طلب')}<input value={search} onChange={event => setSearch(event.target.value)} placeholder={t('رقم الطلب أو موبايل العميل كامل')} maxLength={40} required autoComplete="off" /></label><button disabled={desk.busy}>{t('بحث')}</button></form></div>
+      <form className="find-form" role="search" onSubmit={find}><label className="find"><Icon name="search" /><span className="visually-hidden">{t('دوّر على طلب')}</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={t('رقم الطلب أو موبايل العميل كامل')} maxLength={40} required autoComplete="off" /></label><button disabled={desk.busy}>{t('بحث')}</button></form></div>
     <RecoveryStatus {...desk} />
     {found && !facts && (found.length ? <ul className="branch-list panel">{found.map(row => <li key={row.id}><div><strong>{t('طلب {code}', { code: row.code })}</strong><span>{row.customerName} • {row.kind === 'PARCEL' ? t('توصيل طرد') : row.kind === 'RIDE' ? t('مشوار شخصي') : t(shopsText(row.shopCount))} • {date(row.createdAt)}</span></div><Badge tone={orderStates[row.status].tone}>{t(orderStates[row.status].label)}</Badge><button onClick={() => openOrder(row.id)} aria-label={t('فتح طلب {code}', { code: row.code })}>{t('فتح')}</button></li>)}</ul> : <Empty title={t('مفيش طلب بالرقم ده في المنطقة')}>{t('اتأكد من الست حروف والأرقام، أو اكتب رقم الموبايل كامل.')}</Empty>)}
     <div className="support-board" data-open={ticket ? '' : undefined} data-order={facts ? '' : undefined}>
       <section className="support-list" aria-label={t('طلبات المساعدة')}>
-        {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title={t(nothing[view])} />}
+        {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty icon="headset" title={t(nothing[view])} />}
         {!!rows?.length && <ul>{rows.map(row => { const state = ticketState(row, true); return <li key={row.id}><button type="button" className="ticket-row" aria-pressed={ticket === row.id} onClick={() => setTicket(row.id)}>
-          <span className="ticket-top"><strong>{row.openedBy} • {askers[row.openerRole!] ? t(askers[row.openerRole!]) : t('حساب')}</strong><Badge tone={state.tone}>{t(state.label)}</Badge></span>
-          <span>{t(topics[row.topic])}{row.orderCode && <> • {t('طلب {code}', { code: row.orderCode })}</>}</span>
+          <span className="ticket-top"><strong>{t(topics[row.topic])}</strong>{row.late ? <Badge tone="danger">{t('متأخر')}</Badge> : <Badge tone={state.tone}>{t(state.label)}</Badge>}</span>
+          <span>{row.openedBy} • {askers[row.openerRole!] ? t(askers[row.openerRole!]) : t('حساب')}{row.orderCode && <> • {t('طلب {code}', { code: row.orderCode })}</>}</span>
           <span className="preview">{row.preview}</span>
-          <small>{date(row.lastMessageAt)}{row.assignedTo && <> • {t('مع {name}', { name: row.assignedTo })}</>}{typeof row.waitingMinutes === 'number' && <> • {row.waitingMinutes < 120 ? t('مستني رد من {minutes} دقيقة', { minutes: row.waitingMinutes }) : t('مستني رد من {hours} ساعة', { hours: Math.floor(row.waitingMinutes / 60) })}</>}{row.late && <> <Badge tone="danger">{t('متأخر')}</Badge></>}</small></button></li>; })}</ul>}
+          <small>{date(row.lastMessageAt)}{row.assignedTo && <> • {t('مع {name}', { name: row.assignedTo })}</>}{typeof row.waitingMinutes === 'number' && <> • {row.waitingMinutes < 120 ? t('مستني رد من {minutes} دقيقة', { minutes: row.waitingMinutes }) : t('مستني رد من {hours} ساعة', { hours: Math.floor(row.waitingMinutes / 60) })}</>}</small></button></li>; })}</ul>}
         {before && <button disabled={desk.busy} onClick={() => read(() => load(view, before))}>{t('طلبات أكتر')}</button>}</section>
       <section className="support-talk" aria-label={t('المحادثة')}>{ticket ? <SupportThread key={ticket} session={session} expired={expired} id={ticket} desk onBack={() => setTicket('')} onOrder={openOrder} onChanged={() => read(() => load(view, null, true))} />
-        : <Empty title={t('اختار طلب مساعدة')}>{t('المحادثة هتفتح هنا، وبيانات الطلب جنبها.')}</Empty>}</section>
+        : <Empty icon="chat" title={t('اختار طلب مساعدة')}>{t('المحادثة هتفتح هنا، وبيانات الطلب جنبها.')}</Empty>}</section>
       <aside className="support-side" aria-label={t('الطلب وصاحبه')}>
         {chosen && <section className="panel"><h3>{t('صاحب الطلب')}</h3><dl className="finance-balances"><div><dt>{t('الاسم')}</dt><dd>{chosen.openedBy}</dd></div><div><dt>{t('نوع الحساب')}</dt><dd>{askers[chosen.openerRole!] ? t(askers[chosen.openerRole!]) : t('حساب')}</dd></div>
           <div><dt>{t('الموضوع')}</dt><dd>{t(topics[chosen.topic])}</dd></div><div><dt>{t('اتفتح')}</dt><dd>{date(chosen.createdAt)}</dd></div><div><dt>{t('ماسكه')}</dt><dd>{chosen.assignedTo ?? t('لسه ماحدش مسكه')}</dd></div>

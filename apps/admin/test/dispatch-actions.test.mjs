@@ -104,8 +104,8 @@ it('another area does not show the Riders of the one before while its own are on
   const { made, stub } = library(), waiting = answerLater();
   const session = service(path => path === 'regions' ? [{ id: 'r1', name: 'First' }, { id: 'r2', name: 'Second' }] : path === 'admin/regions/r1/riders/map' ? { riders: [seen('one')], hiddenStaleOrNoConsent: 0 } : path.endsWith('/riders/map') ? waiting.promise : []);
   const screen = await open('app/operations/page.tsx', { session, stubs: { 'maplibre-gl': stub, 'dispatch-desk': { default: () => null }, 'live-overdue': { default: () => null }, 'scheduled-upcoming': { default: () => null } } });
-  await screen.type('المنطقة', 'r1'); assert.equal(made.pins.filter(pin => !pin.gone).length, 1);
-  await screen.type('المنطقة', 'r2'); assert.equal(made.pins.filter(pin => !pin.gone).length, 0); assert.equal(made.maps[0].gone, true);
+  assert.equal(made.pins.filter(pin => !pin.gone).length, 1);
+  await screen.change({ region: 'r2' }); assert.equal(made.pins.filter(pin => !pin.gone).length, 0); assert.equal(made.maps[0].gone, true);
   waiting.done({ riders: [seen('two')], hiddenStaleOrNoConsent: 0 }); await screen.settle();
   assert.deepEqual(made.pins.filter(pin => !pin.gone).map(pin => pin.popup.text.includes('Synthetic two')), [true]);
   screen.close();

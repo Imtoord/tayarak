@@ -23,7 +23,7 @@ export const eventLabels = {
   QUOTED: 'العميل طلب سعر', CONFIRMED: 'العميل أكّد الطلب', ACCEPTED: 'مندوب قبل', ASSIGNED: 'الإدارة عيّنت مندوب', RELEASED: 'المندوب ساب الطلب',
   BUDGET_REQUESTED: 'المندوب طلب يزوّد حد المشتريات', BUDGET_APPROVED: 'العميل وافق على الزيادة', BUDGET_REFUSED: 'العميل رفض الزيادة',
   RECEIPT_PHOTO: 'المندوب صوّر الفاتورة', PURCHASED: 'المندوب سجّل الشراء', DELIVERED: 'المندوب سلّم وحصّل', CANCELLED: 'اتلغى',
-  CANCELLATION_AFTER_PURCHASE_REQUESTED: 'العميل طلب إلغاء بعد الشراء (اتحوّل للدعم)', REFUSAL_CONFIRMED: 'الدعم أكد إن العميل رفض المشتريات (D19)', REPORTED_RESTRICTED: 'المندوب بلّغ عن حاجة ممنوعة',
+  CANCELLATION_AFTER_PURCHASE_REQUESTED: 'العميل طلب إلغاء بعد الشراء (اتحوّل للدعم)', REFUSAL_CONFIRMED: 'الدعم أكد إن العميل رفض المشتريات', REPORTED_RESTRICTED: 'المندوب بلّغ عن حاجة ممنوعة',
   RECEIPT_CONFIRMED: 'العميل أكّد الاستلام', RECEIPT_DISPUTED: 'العميل اعترض على الاستلام',
 };
 export const anythingFilters = [

@@ -7,7 +7,7 @@ import RecoveryStatus from '../../recovery-status';
 import RegionScope from '../../region-scope';
 import { appealStates, moderationChoices, parseQueue, type QueueItem, queueNext, type QueueState, queueStates, reasonOf, reportReasons, reviewKinds, reviewSources, reviewStates, starsLabel, starsText } from '../../reviews.mjs';
 import SessionGate from '../../session-gate';
-import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../../ui';
+import { Badge, Empty, PageHead, Refresh, Segments, Skeleton } from '../../ui';
 import { useRecovery } from '../../use-recovery';
 import type { WebSession } from '../../web-session.mjs';
 
@@ -32,10 +32,10 @@ function Queue({ session, expired, region }: { session: WebSession; expired: () 
     desk.send(decision ? `reviews/${encodeURIComponent(row.id)}/appeal/decision` : `reviews/${encodeURIComponent(row.id)}/moderation`,
       decision ? { outcome: step.kind === 'DROP' ? 'HIDE' : 'KEEP', reason, expectedVersion: row.version } : { action: step.kind, reason, expectedVersion: row.version }, t('القرار اتسجل.'), async () => { setStep(null); await load(); });
   };
-  return <><PageHead title={t('مراجعة التقييمات')} actions={<button disabled={desk.busy} onClick={() => read(() => load())}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('التقييمات اللي حد بلّغ عنها واعتراضات المحلات. بتشوف النص بس، من غير اسم الكاتب. القرار بيحتاج سبب وبيتسجل، ومبنغيّرش نص التقييم أو نجومه.')}</PageHead>
+  return <><Refresh busy={desk.busy} onClick={() => read(() => load())} /><PageHead title={t('مراجعة التقييمات')} more={t('بتشوف النص بس، من غير اسم الكاتب. القرار بيحتاج سبب وبيتسجل، ومبنغيّرش نص التقييم أو نجومه.')}>{t('التقييمات اللي حد بلّغ عنها واعتراضات المحلات.')}</PageHead>
     <div className="filter-row"><Segments label={t('التقييمات')} value={state} disabled={desk.busy} options={queueStates} onChange={setState} /></div>
     <RecoveryStatus {...desk} error={problem || desk.error} />
-    {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title={state === 'WAITING' ? t('مفيش تقييمات محتاجة مراجعة') : t('لسه مفيش تقييمات اتاخد فيها قرار')} />}
+    {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty icon="star" title={state === 'WAITING' ? t('مفيش تقييمات محتاجة مراجعة') : t('لسه مفيش تقييمات اتاخد فيها قرار')} />}
     <div className="case-grid">{rows?.map(row => { const state = reviewStates[row.status], choices = moderationChoices(row), mine = step?.id === row.id ? step : null; return <article className="case-card" key={row.id}>
       <header><div><h3><span role="img" aria-label={t(starsLabel(row.rating))}>{starsText(row.rating)}</span> • {t(reviewKinds[row.kind])}</h3><p>{date(row.createdAt)}{row.source === 'ANYTHING' && ` • ${t(reviewSources.ANYTHING)}`}{row.synthetic && <> • {t('تجريبي')}</>}</p></div><Badge tone={state.tone}>{t(state.label)}</Badge></header>
       <blockquote>{row.comment ?? t('من غير تعليق')}</blockquote>

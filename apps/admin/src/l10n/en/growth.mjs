@@ -112,7 +112,6 @@ export default {
 
   // Audit log
   'سجل المراجعة': 'Audit log',
-  'مين عمل إيه ومتى بتوقيت القاهرة. بنعرض السبب اللي الموظف كتبه بس، من غير بيانات شخصية. فتح السجل نفسه بيتسجل.': 'Who did what and when, in Cairo time. We show only the reason the staff member wrote, without personal data. Opening the log is itself recorded.',
   'نوع الحدث': 'Event type',
   'اتعمل على': 'Done on',
   'كود الموظف': 'Staff ID',
@@ -198,7 +197,6 @@ export default {
   // Pricing
   'الأسعار والحدود': 'Prices and limits',
   'الأسعار وحدود التشغيل لكل مركبة': 'Prices and operating limits per vehicle',
-  'السعر الجديد بيمشي على العروض الجديدة بس. أي طلب اتعمل بيفضل على سعره وعمولته.': 'A new price applies to new quotes only. Any order already placed keeps its price and commission.',
   'المركبة': 'Vehicle',
   'سعر التوصيل': 'Delivery price',
   'نسخة {version} • من {value}': 'Version {version} • from {value}',
@@ -250,8 +248,6 @@ export default {
 
   // Promotions
   'العروض والكوبونات': 'Promotions and coupons',
-  'كل عرض بيبدأ مسودة، وزميل تاني لازم يشغّله. خصم المنتجات وخصم التوصيل بيتحسبوا لوحدهم، ومش بيغيّروا فلوس المحل أو رسوم المندوب أو العمولة.': "Every promotion starts as a draft, and another colleague must turn it on. The goods discount and the delivery discount are counted separately and do not change the shop's money, the rider's fee or the commission.",
-  'الطلبات الحقيقية مش بتقبل أكواد لحد ما صاحب المشروع والمحاسب يقرروا مين يتحمل الخصم وإزاي يتسجل (قرار D12). العروض شغالة على الطلبات التجريبية بس.': 'Real orders do not accept codes until the owner and the accountant decide who bears the discount and how it is recorded (decision D12). Promotions work on demo orders only.',
   'عرض جديد': 'New promotion',
   'عرض جديد (مسودة)': 'New promotion (draft)',
   'الخصم اللي اتدى': 'Discounts given',
@@ -330,8 +326,8 @@ export default {
   '{rule} • عمره ما يزيد عن رسوم التوصيل': '{rule} • never more than the delivery fee',
   'المحل ({branch}) هو اللي هيتحمل الخصم': 'The shop ({branch}) will bear the discount',
   'طيارك هي اللي هتتحمل الخصم': 'Tayarak will bear the discount',
-  'العرض {code} هيشتغل للعملاء: {rule}. {who}. لحد {total} مرة. الطلبات الحقيقية مش هتستخدمه لحد قرار الحسابات (D12).': 'Promotion {code} will go live for customers: {rule}. {who}. Up to {total} uses. Real orders will not use it until the accounting decision (D12).',
-  'العرض {code} هيشتغل للعملاء: {rule}. {who}. لحد {total} مرة وميزانية {budget}. الطلبات الحقيقية مش هتستخدمه لحد قرار الحسابات (D12).': 'Promotion {code} will go live for customers: {rule}. {who}. Up to {total} uses and a budget of {budget}. Real orders will not use it until the accounting decision (D12).',
+  'العرض {code} هيشتغل للعملاء: {rule}. {who}. لحد {total} مرة. الطلبات الحقيقية مش هتستخدمه لحد قرار الحسابات.': 'Promotion {code} will go live for customers: {rule}. {who}. Up to {total} uses. Real orders will not use it until the accounting decision.',
+  'العرض {code} هيشتغل للعملاء: {rule}. {who}. لحد {total} مرة وميزانية {budget}. الطلبات الحقيقية مش هتستخدمه لحد قرار الحسابات.': 'Promotion {code} will go live for customers: {rule}. {who}. Up to {total} uses and a budget of {budget}. Real orders will not use it until the accounting decision.',
   'العرض {code} هيقف للطلبات الجديدة. الطلبات اللي اتعملت بيه بتفضل بخصمها، وتقدر ترجّعه بموافقة زميل تاني.': "Promotion {code} will stop for new orders. Orders already placed with it keep their discount, and you can turn it back on with another colleague's approval.",
   'العرض {code} هيخلص نهائيًا ومش هيرجع تاني. الطلبات اللي اتعملت بيه بتفضل بخصمها.': 'Promotion {code} will end for good and cannot come back. Orders already placed with it keep their discount.',
   'المحل هيوافق إنه يتحمل خصم {rule} على طلبات فرعه، لحد {total} مرة.': "The shop will agree to bear a discount of {rule} on its branch's orders, up to {total} uses.",
@@ -341,10 +337,7 @@ export default {
 
   // Referrals
   'ادعي صحابك': 'Invite friends',
-  'كل عميل عنده كود دعوة. لما أول طلب للصاحب الجديد يتسلّم، الحملة الشغالة في المنطقة بتحدد الرصيد لكل واحد فيهم. الرصيد خصم شخصي لمرة واحدة، مش فلوس.': "Every customer has an invite code. When the new friend's first order is delivered, the active campaign in the region sets the credit for each of them. The credit is a one-time personal discount, not money.",
-  'الرصيد مقفول لحد ما صاحب المشروع والمحاسب يقرروا قيمته وشروطه (قرار D13). الأكواد شغالة، وبنسجّل بس مين كان هيستحق.': 'Credit is off until the owner and the accountant decide its value and terms (decision D13). Codes work, and we only record who would have qualified.',
-  'الرصيد بيتستخدم على الطلبات التجريبية بس لحد قرار حسابات الخصومات (D12).': 'Credit is used on demo orders only until the discount accounting decision (D12).',
-  'العملاء الجداد مش هيقدروا يكتبوا كود دعوة لحد ما الإعدادات REFERRAL_ATTACH_DAYS و REFERRAL_BURST_PER_DAY تتحدد.': 'New customers cannot enter an invite code until the settings REFERRAL_ATTACH_DAYS and REFERRAL_BURST_PER_DAY are set.',
+  'الرصيد بيتستخدم على الطلبات التجريبية بس لحد قرار حسابات الخصومات.': 'Credit is used on demo orders only until the discount accounting decision.',
   'العرض': 'View',
   'الحملات': 'Campaigns',
   'تنبيهات التلاعب': 'Abuse alerts',
@@ -391,7 +384,7 @@ export default {
   'فيه حملة تانية شغالة في المنطقة. وقّفها الأول.': 'Another campaign is active in the region. Pause it first.',
   'صاحب الدعوة {referrer} • الصاحب الجديد {referee} • أول طلب يتسلّم بمنتجات {min} أو أكتر • الرصيد صالح {days} يوم': 'Referrer {referrer} • new friend {referee} • first order delivered with goods of {min} or more • credit valid for {days} days',
   'الحملة هتشتغل: {campaign}. الرصيد هيتصرف لما أول طلب للصاحب الجديد يتسلّم.': "The campaign will go live: {campaign}. Credit is granted when the new friend's first order is delivered.",
-  'الحملة هتشتغل: {campaign}. الرصيد لسه مقفول لحد قرار صاحب المشروع (D13): هنسجّل بس مين كان هيستحق.': "The campaign will go live: {campaign}. Credit stays off until the owner's decision (D13): we will only record who would have qualified.",
+  'الحملة هتشتغل: {campaign}. الرصيد لسه مقفول لحد قرار صاحب المشروع: هنسجّل بس مين كان هيستحق.': "The campaign will go live: {campaign}. Credit stays off until the owner's decision: we will only record who would have qualified.",
   'الحملة هتقف: الطلبات اللي هتتسلّم بعد كده مش هتتحسب عليها. الرصيد اللي اتصرف بيفضل لحد ما يخلص.': 'The campaign will pause: orders delivered after this will not count toward it. Credit already granted stays until it expires.',
   'الحملة هتخلص نهائيًا ومش هترجع. الرصيد اللي اتصرف بيفضل لحد ما يخلص.': 'The campaign will end for good and cannot come back. Credit already granted stays until it expires.',
   'اتحسم {decided} • استحق {rewarded} • كان هيستحق {wouldQualify} ({wouldGrant}) • ماستحقش {notQualified} • اتلغى {reversed}': 'Decided {decided} • qualified {rewarded} • would have qualified {wouldQualify} ({wouldGrant}) • did not qualify {notQualified} • reversed {reversed}',
@@ -400,7 +393,6 @@ export default {
   // Banners
   'البانرات': 'Banners',
   'بانرات الصفحة الرئيسية': 'Home page banners',
-  'بتظهر فوق الصفحة الرئيسية لعملاء المنطقة بالترتيب وبتتقلب لوحدها كل ثانيتين، لحد 10 بانرات. البانر اللي بيفتح محل بيختفي لوحده لما المحل يقفل.': 'They show at the top of the home for the region\'s customers, in order, and turn by themselves every two seconds; up to 10. A banner that opens a shop hides by itself when the shop closes.',
   'بانر جديد': 'New banner',
   'العنوان (العميل بيسمعه مع قارئ الشاشة)': 'Title (customers hear it with a screen reader)',
   'بيفتح محل (اختياري)': 'Opens a shop (optional)',
@@ -446,7 +438,6 @@ export default {
   'أقسام المحلات اللي بتجمعها (قسم في كل سطر)': 'Shop sections it groups (one section per line)',
   'حفظ الفئة': 'Save category',
   'صفوف الصفحة الرئيسية': 'Home page rows',
-  'الفئات بتجمع أقسام المحلات تحت اسم واحد، والمحلات المميزة بتظهر في صف «مميز». العميل بيشوف بس اللي يقدر يطلبه دلوقتي. صف العروض بيظهر لوحده لما الكوبونات تتفعّل للطلبات الحقيقية (قرار D12).': 'Categories group shop sections under one name, and featured shops show in a “Featured” row. Customers see only what they can order now. The offers row shows by itself once coupons are turned on for real orders (decision D12).',
   'فئات المنتجات': 'Product categories',
   'فئة جديدة': 'New category',
   'الفئة اتضافت للصفحة الرئيسية.': 'The category was added to the home page.',
@@ -482,4 +473,22 @@ export default {
   'الاسم بالإنجليزي من 2 لـ 30 حرف.': 'The English name is 2 to 30 characters.',
   'اختار المحل.': 'Choose the shop.',
   'النهاية لازم تكون بعد دلوقتي.': 'The end must be after now.',
+
+  // Design v6 (2026-12-23)
+  'البانرات بتتقلب لوحدها كل ثانيتين. البانر اللي بيفتح محل بيختفي لوحده لما المحل يقفل.': 'Banners turn by themselves every two seconds. A banner that opens a shop hides by itself when the shop closes.',
+  'بتظهر فوق الرئيسية للعملاء بالترتيب، لحد 10 بانرات.': 'They show at the top of the home for customers, in order; up to 10.',
+  'الرصيد مقفول لحد قرار صاحب المشروع والمحاسب في قيمته وشروطه. الأكواد شغالة، وبنسجّل بس مين كان هيستحق.': 'Credit is off until the owner and the accountant decide its value and terms. Codes work, and we only record who would have qualified.',
+  'إعدادات السيرفر الناقصة: {names}': 'Missing server settings: {names}',
+  'العملاء الجداد لسه مش بيقدروا يكتبوا كود دعوة: مدة الكود وحد الدعوات في اليوم لسه ماتحددوش في إعدادات السيرفر.': 'New customers cannot enter an invite code yet: how long a code lasts and the daily invite limit are not set on the server.',
+  'كل عميل عنده كود دعوة. الرصيد خصم شخصي لمرة واحدة، مش فلوس.': 'Every customer has an invite code. The credit is a one-time personal discount, not money.',
+  'لما أول طلب للصاحب الجديد يتسلّم، الحملة الشغالة في المنطقة بتحدد الرصيد لكل واحد فيهم.': 'When the new friend\'s first order is delivered, the active campaign in the region sets the credit for each of them.',
+  'السعر الجديد للطلبات الجديدة بس. الطلب اللي اتعمل بيفضل على سعره.': 'A new price is for new orders only. An order already placed keeps its price.',
+  'خصم المنتجات وخصم التوصيل بيتحسبوا لوحدهم، ومش بيغيّروا فلوس المحل أو رسوم المندوب أو العمولة.': 'The goods discount and the delivery discount are counted separately and do not change the shop\'s money, the Rider\'s fee or the commission.',
+  'كل عرض بيبدأ مسودة، وزميل تاني لازم يشغّله.': 'Every promotion starts as a draft, and another colleague must turn it on.',
+  'العميل بيشوف بس اللي يقدر يطلبه دلوقتي.': 'Customers see only what they can order now.',
+  'الفئات بتجمع أقسام المحلات تحت اسم واحد، والمحلات المميزة بتظهر في صف «مميز».': 'Categories group shop sections under one name, and featured shops show in a "Featured" row.',
+  'صف العروض بيظهر لوحده لما الكوبونات تتفعّل للطلبات الحقيقية (قرار D12).': 'The offers row shows by itself once coupons are turned on for real orders (decision D12).',
+  'مين عمل إيه ومتى بتوقيت القاهرة.': 'Who did what and when, in Cairo time.',
+  'بنعرض السبب اللي الموظف كتبه بس، من غير بيانات شخصية. فتح السجل نفسه بيتسجل.': 'We show only the reason the staff member wrote, without personal data. Opening the log is itself recorded.',
+  'العروض شغالة على الطلبات التجريبية بس. الطلبات الحقيقية مستنية قرار صاحب المشروع والمحاسب: مين يتحمل الخصم وإزاي يتسجل.': 'Promotions work on demo orders only. Real orders wait for the owner and the accountant: who bears the discount and how it is recorded.',
 };

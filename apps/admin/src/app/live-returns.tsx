@@ -2,9 +2,11 @@
 import { useI18n } from '../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
 import { AskForm, useAsk } from './inline-ask';
+import { placeLine } from './names.mjs';
+import { orderCode } from './payments.mjs';
 import { usePortalTask } from './portal-task';
 import { OrderPhotos } from './private-photo';
-import { Badge, Empty } from './ui';
+import { Badge, Empty, Skeleton } from './ui';
 import type { WebSession } from './web-session.mjs';
 import { liveReturnReason, liveReturnRefundState, liveReturnState, receiveQuestion, refundReversal, returnForm, returnFormProblem, riderFaultState, type LiveReturn, type ReturnFormKind } from './live-return-rules.mjs';
 
@@ -14,7 +16,7 @@ import { liveReturnReason, liveReturnRefundState, liveReturnState, receiveQuesti
  * the goods value in cash and records it here; the customer confirms in the app (or staff, with written evidence). The
  * delivery fee is kept unless staff find the Rider at fault, which a second (finance) staff member decides.
  */
-export default function LiveReturns({ session, expired, audience, regionId }: { session: WebSession; expired: () => void; audience: 'STAFF' | 'MERCHANT'; regionId?: string }) {
+export default function LiveReturns({ session, expired, audience, regionId, round = 0 }: { session: WebSession; expired: () => void; audience: 'STAFF' | 'MERCHANT'; regionId?: string; /** The page's refresh button counts up: the list is read again. */ round?: number }) {
   const { t, money } = useI18n();
   const { busy, error, run } = usePortalTask(expired);
   const [rows, setRows] = useState<LiveReturn[] | null>(null);
@@ -27,7 +29,7 @@ export default function LiveReturns({ session, expired, audience, regionId }: { 
   const moneyRole = ['FINANCE', 'ADMIN', 'SUPER_ADMIN'].includes(session.actor?.role ?? '');
   const path = audience === 'STAFF' ? `live/regions/${encodeURIComponent(regionId ?? '')}/returns` : 'live/merchant/returns';
   const load = useCallback(async () => setRows(await session.request<LiveReturn[]>(path)), [session, path]);
-  useEffect(() => { void run(load); }, [run, load]);
+  useEffect(() => { void run(load); }, [run, load, round]);
   const post = (row: LiveReturn, step: string, body: object) => run(async () => { await session.request(`live/returns/${encodeURIComponent(row.id)}/${step}`, { method: 'POST', key: crypto.randomUUID(), body: { expectedVersion: row.version, ...body } }); await load(); });
   const send = (path: string, body: object) => run(async () => { await session.request(path, { method: 'POST', key: crypto.randomUUID(), body }); await load(); });
   const open = (row: LiveReturn, kind: ReturnFormKind) => { asking.close(); setForm({ id: row.id, kind, value: '', problem: null }); };
@@ -66,13 +68,15 @@ export default function LiveReturns({ session, expired, audience, regionId }: { 
   };
   return <section className="stops-card" aria-labelledby="live-returns-title"><h2 id="live-returns-title">{t('مرتجعات الطلبات الحقيقية')}</h2>
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
-    {rows && !rows.length && <Empty title={t('مفيش مرتجعات للطلبات الحقيقية')}>{t('لما عميل يطلب يرجّع منتجات بعد الاستلام هتظهر هنا.')}</Empty>}
+    {!rows && busy && <Skeleton rows={1} />}
+    {rows && !rows.length && <Empty icon="returns" title={t('مفيش مرتجعات للطلبات الحقيقية')}>{t('لما عميل يطلب يرجّع منتجات بعد الاستلام هتظهر هنا.')}</Empty>}
+    {!!rows?.length && <p className="hint">{t('المحل بيرجّع قيمة البضاعة، ورسوم التوصيل مش بترجع إلا لو المندوب غلطان.')}</p>}
     {rows?.map(row => { const refundEntry = row.refundEntryId ?? row.refund?.entryId; return <article key={`${row.id}:${row.version}`} className="finance-journal">
-      <p><strong>{row.shop}</strong> <Badge tone={row.state === 'REFUSED' ? 'danger' : row.state === 'RECEIVED' ? 'success' : 'warning'}>{t(liveReturnState(row.state))}</Badge></p>
-      <p>{t('السبب: {reason}', { reason: liveReturnReason(row.reason) })}{row.note ? ` • ${row.note}` : ''}</p>
+      <header className="map-heading"><h3>{t('طلب')} <bdi dir="ltr">{orderCode(row.orderId)}</bdi></h3><Badge tone={row.state === 'REFUSED' ? 'danger' : row.state === 'RECEIVED' ? 'success' : 'warning'}>{t(liveReturnState(row.state))}</Badge></header>
+      <p>{placeLine(row.shop)} • {t('السبب: {reason}', { reason: liveReturnReason(row.reason) })}{row.note ? ` • ${row.note}` : ''}</p>
       <OrderPhotos session={session} photos={row.photos} title={t('صور المشكلة')} />
       <ul className="line-items">{row.lines.map(line => <li key={line.orderItemId}><span>{line.name} × {line.qty}</span><bdi>{money(line.unitPricePiasters * line.qty)}</bdi></li>)}</ul>
-      <p>{t('قيمة البضاعة المطلوب رجوعها:')} <bdi>{money(row.goodsPiasters)}</bdi>. <span className="hint">{t('المحل بيرجّع قيمة البضاعة، ورسوم التوصيل مش بترجع إلا لو المندوب غلطان.')}</span></p>
+      <p className="case-total"><span>{t('قيمة البضاعة المطلوب رجوعها')}</span><bdi>{money(row.goodsPiasters)}</bdi></p>
       <p><Badge tone={row.refundState === 'CONFIRMED' ? 'success' : row.refundState === 'DISPUTED' ? 'danger' : 'warning'}>{t(liveReturnRefundState(row.refundState))}</Badge>
         {row.refund && <> <bdi>{money(row.refund.amountPiasters)}</bdi>{row.refund.answeredBy === 'STAFF' ? ` • ${t('أكدها موظف بدليل')}` : ''}</>}</p>
       {row.riderFault && <p className="hint">{t(riderFaultState(row.riderFault.state))} • <bdi>{money(row.riderFault.feePiasters)}</bdi></p>}
