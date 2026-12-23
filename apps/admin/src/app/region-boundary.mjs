@@ -8,9 +8,9 @@ const refuse = message => { throw new ApiError(400, message); };
 const num = value => typeof value === 'number' && Number.isFinite(value);
 
 const position = value => {
-  if (!Array.isArray(value) || value.length !== 2 || !num(value[0]) || !num(value[1])) refuse('كل نقطة لازم تكون [خط الطول، خط العرض] وأرقام بس.');
-  if (Math.abs(value[0]) > 180) refuse('خط الطول لازم يبقى بين -180 و180.');
-  if (Math.abs(value[1]) > 90) refuse('خط العرض لازم يبقى بين -90 و90.');
+  if (!Array.isArray(value) || value.length !== 2 || !num(value[0]) || !num(value[1])) refuse('كل نقطة في الملف لازم تبقى رقمين: الطول وبعده العرض.');
+  if (Math.abs(value[0]) > 180) refuse('في نقطة في الملف رقمها الأول بره الخريطة (بين -180 و180).');
+  if (Math.abs(value[1]) > 90) refuse('في نقطة في الملف رقمها التاني بره الخريطة (بين -90 و90).');
   return value;
 };
 const ring = value => {

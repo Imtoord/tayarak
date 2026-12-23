@@ -94,7 +94,7 @@ const wordsOf = nodes => nodes.map(n => typeof n === 'object' ? wordsOf(n.childr
 export async function open(file, { session, region = 'r1', props = {}, part = 'default', stubs = {}, locale = 'ar' } = {}) {
   const expired = () => { app.expired = true; };
   const load = loader({ 'session-gate': { default: ({ children }) => children(session, expired) }, 'region-scope': { default: ({ children }) => children(app.region) }, select: { Select: 'select' },
-    'next/link': { default: 'a' }, 'react-dom': { createPortal: children => children }, ...stubs });
+    'next/link': { default: 'a' }, 'next/dynamic': { default: () => () => null }, 'react-dom': { createPortal: children => children }, ...stubs });
   const Screen = load(resolve(src, file))[part], Provider = load(resolve(src, 'l10n/provider.tsx')).default, { TopbarSlot } = load(resolve(src, 'app/ui.tsx'));
   const app = { due: [], dirty: true, region, expired: false, props: { session, expired, ...props } }, root = { slots: [], kids: new Map() };
   const render = () => {

@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { closeMenu, chooseRegion, expectAccessible, fixture, openMenu, openScreen, signIn, signOut, watchConsole, pick, preferences } from './support';
+import { expect } from '@playwright/test';
+import { closeMenu, chooseRegion, expectAccessible, fixture, openMenu, openScreen, signIn, signOut, test, watchConsole, pick, preferences } from './support';
 
 // Each journey signs in once and walks its screens through the sidebar (see support.ts for why).
 // The journeys are independent; playwright.config.ts runs them one at a time.
@@ -19,6 +19,7 @@ test('landing page is Arabic, right-to-left, accessible, and switches to English
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(page.getByRole('heading', { level: 1, name: 'Every trip, in front of your eyes.' })).toBeVisible();
+    await expect(page).toHaveTitle(/\S/); // the page is read again in the new language, its title last
     await expectAccessible(page, testInfo, 'landing-en');
     await page.getByRole('button', { name: /العربية/ }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
@@ -204,11 +205,11 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
     const name = `عدس تجريبي ${world.run}-${mobile ? 'm' : 'd'}`;
     await form.getByLabel('اسم المنتج').fill(name);
     await form.getByLabel('السعر بالجنيه').fill('35');
-    // The quick form (owner, 17 December 2026): a size band instead of weight and volume; quantity under «تفاصيل أكتر».
-    await form.getByRole('button', { name: 'متوسط' }).click();
+    // The size for delivery and the quantity wait under «تفاصيل أكتر» with their usual answers.
     await form.getByText('تفاصيل أكتر').click();
+    await form.getByRole('button', { name: 'متوسط' }).click();
     await form.getByLabel('الكمية المتاحة').fill('7');
-    await form.getByRole('button', { name: 'حفظ المنتج' }).click();
+    await form.getByRole('button', { name: 'احفظ المنتج' }).click();
     await expect(form.locator('.quick-done', { hasText: `${name} اتحفظ، وهيظهر للعملاء بعد مراجعة الإدارة.` })).toBeVisible();
     const card = page.getByRole('row').filter({ hasText: name });
     await expect(card).toContainText('مستني مراجعة الإدارة');

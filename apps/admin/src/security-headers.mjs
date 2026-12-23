@@ -18,12 +18,13 @@ export function contentSecurityPolicy(nonce, development = false, tiles = tileOr
   ].join('; ');
 }
 
-/** Sent with every portal response, pages and static files alike (next.config.mjs). */
+/** Sent with every portal response, pages and static files alike (next.config.mjs). The place of a shop is read by this
+ * site's own pages when a person presses the button (place-picker.tsx); no frame or other site may ask for it. */
 export const staticSecurityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'Referrer-Policy', value: 'no-referrer' },
-  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), hid=()' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self), payment=(), usb=(), bluetooth=(), serial=(), hid=()' },
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
 ];
 

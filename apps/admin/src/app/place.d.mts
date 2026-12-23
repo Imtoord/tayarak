@@ -1,0 +1,10 @@
+export type Place = { lat: number; lng: number };
+export type Reading = Place & { metres: number | null; sure: boolean };
+export const goodAccuracy: number;
+export function fromReading(coords: { latitude: number; longitude: number; accuracy: number }): Reading;
+export function readingProblem(code: number): string;
+export function distanceWords(metres: number): string;
+export function pastedPlace(input: unknown): Place;
+export function nudge(place: Place, key: string, far?: boolean): Place | null;
+export function placeValue(state: { place: Place | null; sure: boolean; inside: boolean | null; saved: boolean }): string;
+export function placeFields(value: unknown): { latitude: number; longitude: number } | null;

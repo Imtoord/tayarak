@@ -46,6 +46,8 @@ const paths: Record<string, string> = {
   headset: 'M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H5a1 1 0 0 1-1-1v-5Zm16 0h-3v6h2a1 1 0 0 0 1-1v-5Z',
   megaphone: 'M3 10v4h3l8 4.5v-13L6 10H3Zm14-1.5a4.5 4.5 0 0 1 0 7',
   more: 'M4 7h16M4 12h16M4 17h10',
+  target: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm0-5a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm0-12v3m0 14v3M2 12h3m14 0h3',
+  camera: 'M4 7.500h3.500L9 5h6l1.500 2.500H20v11.500H4V7.500Zm8 9.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7Z',
 };
 export function Icon({ name }: { name: keyof typeof paths | string }) {
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={paths[name] ?? paths.empty} /></svg>;

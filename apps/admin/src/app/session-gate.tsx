@@ -12,7 +12,7 @@ import type { Actor, WebSession } from './web-session.mjs';
 import { useSharedSession } from './session-provider';
 import { Brand, Empty, Icon, NavCounts, ScreenTitle, TopbarSlot } from './ui';
 import InboxBell from './inbox-bell';
-import { moneyMode } from './money-mode.mjs';
+import { moneyMode, readStatuses } from './money-mode.mjs';
 import { browserToken, onAlertTouched } from './browser-push.mjs';
 import { showsPharmacyMenu } from './pharmacy-chat.mjs';
 
@@ -99,9 +99,11 @@ function MoneyBadge({ session, actorId }: { session: WebSession; actorId: string
     let alive = true;
     void (async () => {
       const regions = await session.request<{ id: string }[]>('regions').catch(() => []);
-      const statuses = await Promise.all((Array.isArray(regions) ? regions : []).slice(0, 20).map(r => session.request<{ liveCashOnDelivery: boolean; paused: boolean }>(`live/regions/${encodeURIComponent(r.id)}/status`).catch(() => null)));
+      // Every region is asked, ten at a time: «no real money» may be said only when none was left out.
+      const statuses = await readStatuses(Array.isArray(regions) ? regions : [], r => session.request<{ liveCashOnDelivery: boolean; paused: boolean }>(`live/regions/${encodeURIComponent(r.id)}/status`), () => alive);
+      if (!alive) return;
       const next = moneyMode(statuses); modeCache = { key: actorId, at: Date.now(), mode: next };
-      if (alive) setMode(next);
+      setMode(next);
     })();
     return () => { alive = false; };
   }, [session, actorId]);
