@@ -85,13 +85,13 @@ function Catalog({ session, expired }: { session: WebSession; expired: () => voi
       {!!rows?.length && <label className="topbar-search"><Icon name="search" /><span className="visually-hidden">{t('بحث في المعروض')}</span><input type="search" value={find} onChange={event => setFind(event.target.value)} placeholder={t('دوّر على منتج…')} /></label>}
       <button className="icon-button" disabled={desk.busy || !branch} aria-label={t('تحديث')} onClick={() => read(() => load(branch))}><Icon name="refresh" /></button>
       <button className="primary" disabled={locked || !branch} aria-expanded={editing === 'new'} onClick={() => setEditing(editing === 'new' ? '' : 'new')}><Icon name="plus" /><span className="label">{t('منتج جديد')}</span></button></TopBar>
+    {editing === 'new' && branch && <QuickProduct key={branch} session={session} expired={expired} branch={branch} staff={staff} category={shop?.category} sections={sections.map(row => row.name).filter(Boolean)} onSaved={() => setAdded(true)} onClose={() => setEditing('')} />}
     <PageHead title={t('منتجات كل فرع')}>{staff ? t('راجع المنتجات الجديدة قبل ما العملاء يشوفوها.') : t('السعر والكمية بيتغيروا فورًا. الاسم والوزن والحجم بيرجعوا لمراجعة الإدارة.')}</PageHead>
     {shop && shop.category !== 'PHARMACY' && <CuisinePicker key={shop.id} session={session} expired={expired} vendorId={shop.id} saved={shop.cuisines} reload={reloadVendors} />}
     <RecoveryStatus {...desk} />
     {notice && <p role="status" className="portal-success">{t(notice)}</p>}
-    {editing === 'new' && branch && <QuickProduct session={session} branch={branch} staff={staff} sections={sections.map(row => row.name).filter(Boolean)} onSaved={() => setAdded(true)} onClose={() => setEditing('')} />}
     {!rows && desk.busy && <Skeleton />}{vendors && !vendors.some(vendor => vendor.branches.length) && <Empty title={t('مفيش فروع مربوطة بحسابك')}>{t('كلّم مسؤول الخدمة علشان يربط حسابك بالفرع.')}</Empty>}
-    {rows && !rows.length && <Empty title={t('الفرع لسه مفيهوش منتجات')}>{t('ابدأ بإضافة أول منتج.')}</Empty>}
+    {rows && !rows.length && editing !== 'new' && <><Empty title={t('الفرع لسه مفيهوش منتجات')}>{t('صوّر أول منتج واكتب اسمه وسعره.')}</Empty><button type="button" className="primary first-product" disabled={locked} onClick={() => setEditing('new')}><Icon name="camera" />{t('ضيف أول منتج')}</button></>}
     {!!rows?.length && <div className="menu-layout">
       <nav className="menu-sections" aria-label={t('أقسام المنيو')}><h2>{t('أقسام المنيو')}</h2>
         <button type="button" aria-pressed={section === null} onClick={() => setSection(null)}><span>{t('كل المنتجات')}</span><span className="menu-count">{rows.length}</span></button>
