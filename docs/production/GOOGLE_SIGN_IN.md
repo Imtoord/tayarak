@@ -1,6 +1,6 @@
 # «كمّل بحساب Google»: sign-in and sign-up with Google
 
-Status: **built, off until `GOOGLE_CLIENT_ID` is set.** Asked for by the owner on 23 December 2026, for both apps. Not run against Google yet: the tests sign their own tokens with throwaway keys (`apps/api/test/google-sign-in.test.mjs`).
+Status: **on, on staging, since 23 December 2026.** Asked for by the owner that day, for both apps. The button shows in app builds made after pull request #251; older builds do not have it. The automatic tests sign their own tokens with throwaway keys (`apps/api/test/google-sign-in.test.mjs`). On an Android 14 emulator the tester build of the customer app opened Google's account list for «طيارك» against the staging server, and closing it gave the sign-in screen back. **A whole sign-in with a real Google account has not been run yet, in either app.**
 
 ## What the person sees
 
@@ -24,24 +24,33 @@ The phone number is asked for because the Rider and the customer need it. Google
 - Deleting the account or declining a Rider's request removes the Google link. So does a new email from staff, which also ends the sessions: a Rider without a password then sets one through «نسيت كلمة المرور» at the new address, or with a setup code.
 - Tokens are never stored or logged.
 
-## Turning it on (the owner, once)
+## The Google side (set up on 23 December 2026)
 
 Google Cloud Console, project **tayarak-19ed6** (the Firebase project), with the owner's account. It costs nothing.
 
-1. **Google Auth Platform → Branding:** app name «طيارك», the support email, the privacy page of the portal. **Audience:** External, then **Publish app**. Only the name, email and profile are used, so Google asks for no review.
-2. **Clients → Create client → Web application**, named `tayarak-server`, with no origins or redirects. Its client ID is what the server and the apps use. Its secret is not used.
-3. **Clients → Create client → Android**, four times: one client for each row. A client holds one package and one SHA-1, and Google matches both with the installed app, so each app needs one client for each way it is installed:
+1. **Google Auth Platform → Branding:** app name «طيارك», the support email, and the portal's home, `/privacy` and `/terms` pages. Google asks for these links before it lets the app be published, and their domain has to be listed under "Authorized domains". The domain is `sslip.io` for now: **when Tayarak has its own domain, change the three links and the authorized domain here.** No logo: a logo starts a review by Google.
+2. **Audience:** External, **In production**. Only the name, email and profile are used, so Google asks for no review.
+3. **Clients:** one Web client, `tayarak-server`, with no origins or redirects. Its client ID is what the server and the apps use. Its secret is not used.
+4. **Android clients:** eight. A client holds one package and one SHA-1, and Google matches both with the installed app, so each app needs one for every key that may have signed it. Google Play lists three keys for each app (Play Console → the app → **Test and release → App integrity → App signing**), and the tester APKs have their own:
 
-| Client | Package name | Installed from | SHA-1 |
+| Client | Package name | Signed with | SHA-1 |
 |---|---|---|---|
-| 1 | `com.tayarak.customer` | Google Play | Play Console → the customer app → **Test and release → App integrity → App signing**, "App signing key certificate" |
-| 2 | `com.tayarak.rider` | Google Play | the same page of the Rider app (it is another key) |
-| 3 | `com.tayarak.customer` | tester APK | `20:BA:F1:F7:AD:CE:C2:F8:CB:91:5A:84:9A:81:ED:D2:43:A8:8B:04` |
-| 4 | `com.tayarak.rider` | tester APK | the same as client 3 |
+| `customer-play` | `com.tayarak.customer` | Google Play, current key | `DF:40:BB:DA:03:BF:13:87:2D:C3:F3:4D:4E:8F:79:18:E0:DD:7C:6F` |
+| `customer-play-post-quantum` | `com.tayarak.customer` | Google Play, post-quantum key | `CC:3F:E6:5F:B3:38:02:D3:94:FB:8A:86:68:E9:55:05:70:27:6D:70` |
+| `customer-play-first-key` | `com.tayarak.customer` | Google Play, earlier key | `44:06:B4:3D:20:1F:72:DC:84:75:22:A3:68:48:E3:AA:3C:29:80:78` |
+| `customer-tester` | `com.tayarak.customer` | tester APK | `20:BA:F1:F7:AD:CE:C2:F8:CB:91:5A:84:9A:81:ED:D2:43:A8:8B:04` |
+| `rider-play` | `com.tayarak.rider` | Google Play, current key | `DE:2B:B5:2D:AA:D9:A5:73:4F:07:C3:7B:45:D3:2C:9B:F6:F2:1A:48` |
+| `rider-play-post-quantum` | `com.tayarak.rider` | Google Play, post-quantum key | `A0:4A:5B:0C:83:5C:EA:62:A1:E4:91:1A:DB:8A:71:39:15:F5:94:74` |
+| `rider-play-first-key` | `com.tayarak.rider` | Google Play, earlier key | `FC:51:32:BC:28:53:87:58:87:C8:8C:2A:C5:38:1A:8C:D3:EB:1B:69` |
+| `rider-tester` | `com.tayarak.rider` | tester APK | the same as `customer-tester` |
 
-4. On the server, in `/opt/tayarak/shared/.env.prod`: `GOOGLE_CLIENT_ID=<the web client ID>`, then `up -d api`. The API refuses to start with a value that is not a client ID. Undo: remove it; the button disappears, and accounts made with Google get a password through «نسيت كلمة المرور».
+5. On the server, in `/opt/tayarak/shared/.env.prod`: `GOOGLE_CLIENT_ID=<the web client ID>`, then `up -d api`. The API refuses to start with a value that is not a client ID. Check: `GET /api/auth/google/options` answers `"enabled":true`. Undo: remove it; the button disappears, and accounts made with Google get a password through «نسيت كلمة المرور».
 
-**If the account list closes and nothing happens**, the SHA-1 or the package of the installed app has no Android client: Android reports that the same way as a person who closed the list.
+A new or changed client can take from five minutes to a few hours to work.
+
+**If the first press on a slow phone fails:** Android gives Google three seconds to answer, and Google's service may still be loading after a restart (seen on the emulator). The app asks a second time by itself, and only then says «جوجل ما فتحش. جرّب تاني».
+
+**If the account list closes and nothing happens**, the SHA-1 or the package of the installed app has no Android client: Android reports that the same way as a person who closed the list. A build signed with a new key (a new tester key, or a key change in Play) needs a client of its own.
 
 Deploy the server before the apps that carry the button. Older apps keep working. If the server has to go back to an older version, sign-up and recovery in the new apps still work: they send the step again without the fields it does not know.
 

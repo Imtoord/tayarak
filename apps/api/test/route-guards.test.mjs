@@ -6,6 +6,7 @@ import { openRecoveryLab } from './recovery-fixture.mjs';
 // A route that answers without a session must be named here on purpose. (auth/refresh is open too; it answers 401 to an
 // unknown refresh token.)
 const open = `
+GET /api/auth/google/options
 GET /api/auth/rider/sign-up/options
 GET /api/banner-images/:id
 GET /api/health
@@ -24,6 +25,9 @@ POST /api/auth/customer/sign-up/code
 POST /api/auth/email/recovery
 POST /api/auth/email/recovery/code
 POST /api/auth/email/verify
+POST /api/auth/google
+POST /api/auth/google/code
+POST /api/auth/google/verify
 POST /api/auth/login
 POST /api/auth/login/second-step
 POST /api/auth/recovery
