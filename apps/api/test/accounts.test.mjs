@@ -78,6 +78,17 @@ describe('Accounts, email codes for phone accounts, recovery and two-step sign-i
     const ip = '198.51.100.7', many = []; for (let i = 0; i < 22; i++) many.push((await call('auth/code/verify', { challengeId: 'x', code: '1' }, { ip })).status); assert.deepEqual([many[19], many[20]], [400, 429]);
   });
 
+  it('reads a code typed on an Arabic or Persian keyboard', async () => {
+    const typed = (code, zero) => code.replace(/\d/g, d => String.fromCharCode(zero + Number(d)));
+    for (const zero of [0x660, 0x6f0]) {
+      const { phone, email } = await signUp(), sent = await yes(codeCall('auth/recovery/code', { phone }, undefined, email));
+      await yes(call('auth/code/verify', { challengeId: sent.challengeId, code: typed(sent.code, zero) }));
+      assert.equal(S.codeHash('a', typed(sent.code, zero)), S.codeHash('a', sent.code));
+    }
+    const shop = await person('MERCHANT', { mfa: true }), first = await yes(login(shop.phone, shop.password));
+    await yes(call('auth/login/second-step', { ticket: first.ticket, code: typed(codeAt(shop.key), 0x660) }));
+  });
+
   it('lets an administrator make a customer account with a one-time setup code, only when switched on (F5b)', async () => {
     const admin = await person('ADMIN'), phone = newPhone(), body = { phone, displayName: 'عميل التجربة', reason: 'Pilot customer checked by phone call' };
     assert.equal((await call('admin/users/customers', body, { token: admin.token })).status, 503, 'off by default');
@@ -157,6 +168,9 @@ describe('Accounts, email codes for phone accounts, recovery and two-step sign-i
     const answers = [await call('auth/activate', { phone: riderPhone, code: setupCode, password: short }), await call('auth/activate', { phone: riderPhone, code: wrong, password: short }), await call('auth/activate', { phone: riderPhone, code: wrong, password: secret() })];
     assert.deepEqual(answers.map(r => r.status), [400, 400, 400]);
     assert.ok(answers.every(r => JSON.stringify(r.body) === JSON.stringify(answers[0].body)), 'a right code with a short password looks like a wrong code');
+    // A rule the password breaks by itself is checked before the code is read, so the portal may name it: it says nothing about the code.
+    const [right, other] = [await call('auth/activate', { phone: riderPhone, code: setupCode, password: 'aaaaaaaaaaaaaaaa' }), await call('auth/activate', { phone: riderPhone, code: wrong, password: 'aaaaaaaaaaaaaaaa' })];
+    assert.equal(right.status, 400); assert.match(right.body.message, /easy|different/); assert.deepEqual(right.body, other.body);
     await yes(call('auth/activate', { phone: riderPhone, code: setupCode, password: secret() }));
   });
 
@@ -412,6 +426,9 @@ describe('Accounts, email codes for phone accounts, recovery and two-step sign-i
     const far = await yes(call('admin/users', body({ regionIds: [other.id] }), above)); assert.equal((await call(`admin/users/${far.id}`, { expectedVersion: 0, isActive: false, reason: 'x' }, { ...own, method: 'PATCH' })).status, 404); assert.equal((await call(`admin/users/${admin.id}`, { expectedVersion: 0, isActive: false, reason: 'x' }, { ...own, method: 'PATCH' })).status, 403, 'nobody disables themselves');
     const list = async (query, options = own) => call(`admin/users?${query}`, undefined, { ...options, method: 'GET' }); assert.equal((await list('')).status, 400); assert.equal((await list(`regionId=${other.id}`)).status, 404); const rows = (await yes(list(`regionId=${L.region.id}`))).items; assert.ok(rows.some(r => r.id === shop.id) && !rows.some(r => r.id === far.id)); assert.equal(rows.find(r => r.id === finance.id).canManage, false);
     const o = await L.order(1), buyer = await L.db.user.findUniqueOrThrow({ where: { id: o.customer.id } }), [found] = (await yes(list(`regionId=${L.region.id}&role=CUSTOMER&search=${encodeURIComponent(buyer.displayName)}`))).items; assert.match(found.phone, /^\+19•••\d{3}$/); assert.equal((await call(`admin/users/${o.customer.id}/setup-code`, { reason: 'x' }, above)).status, 403);
+    // An Arabic or Persian keyboard types the same phone.
+    const mine = shop.phone.slice(2), typed = zero => mine.replace(/\d/g, d => String.fromCharCode(zero + Number(d)));
+    for (const search of [mine, typed(0x660), typed(0x6f0), `+٢${typed(0x660)}`]) assert.deepEqual((await yes(list(`regionId=${L.region.id}&search=${encodeURIComponent(search)}`))).items.map(r => r.id), [shop.id], search);
     assert.equal((await list(`regionId=${L.region.id}`, { token: (await person('SUPPORT')).token })).status, 403);
     const moved = await yes(call(`admin/users/${shop.id}`, { expectedVersion: shop.version, branchIds: [L.branches[1].id], reason: 'Moved' }, { ...own, method: 'PATCH' })); assert.deepEqual(moved.branches.map(b => b.id), [L.branches[1].id]); assert.equal((await call(`admin/users/${shop.id}`, { expectedVersion: shop.version, displayName: 'x', reason: 'Old screen' }, { ...own, method: 'PATCH' })).status, 409);
   });

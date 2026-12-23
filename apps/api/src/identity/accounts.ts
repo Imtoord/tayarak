@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { endedOrderStatuses } from '../cod/live-config';
 import { PrismaService } from '../database/prisma.service';
 import { object, password, phone, text } from '../validation';
-import { AttemptLimit, AuthRequest, FirstStep, guessOnPhone, IdentityService, isStaff, mfaRequired, onSide, phoneGuessesDaily, Public, sideOf, workerFirst } from './identity';
+import { AttemptLimit, AuthRequest, endSessions, FirstStep, guessOnPhone, IdentityService, isStaff, mfaRequired, onSide, phoneGuessesDaily, Public, sideOf, workerFirst } from './identity';
 import { hashPassword, hashToken, verifyPassword } from './password';
 import { emailAllowance, emailReady, sendEmail } from './email';
 import { googleIdentity } from './google';
@@ -101,7 +101,7 @@ export class AccountService {
   }
   private async setPassword(tx: Db, userId: string, passwordHash: string, keepSession?: string) {
     await tx.user.update({ where: { id: userId }, data: { passwordHash, passwordSetAt: new Date(), version: { increment: 1 } } });
-    await tx.authSession.deleteMany({ where: { userId, ...(keepSession ? { id: { not: keepSession } } : {}) } });
+    await endSessions(tx, userId, keepSession);
     await tx.identityChallenge.updateMany({ where: { OR: [{ userId }, { forUserId: userId }], consumedAt: null }, data: { consumedAt: new Date() } });
   }
 
@@ -205,7 +205,7 @@ export class AccountService {
       await this.identity.transaction(async tx => {
         const { phone: number } = await this.useTicket(tx, value, 'CHANGE_PHONE', id);
         await tx.user.update({ where: { id }, data: { phone: number, version: { increment: 1 } } });
-        await tx.authSession.deleteMany({ where: { userId: id, id: { not: req.sessionId } } });
+        await endSessions(tx, id, req.sessionId);
         await this.audit(tx, id, 'PHONE_CHANGED');
       });
     } catch (error) { throw phoneTaken(error); }
@@ -214,7 +214,8 @@ export class AccountService {
   /**
    * Account deletion (roadmap F5e; Google Play requires it in the app and on the web). Customers and Riders delete
    * their own account; shops and staff ask an administrator, who disables it.
-   * - Refused while something is still open: a customer's undelivered order, or a Rider's active order or unsettled cash.
+   * - Refused while something is still open: a customer's undelivered order or order-anything request, or a Rider's active
+   *   one, goods cash, commission or fault charge. The delivery fees a Rider earned are theirs and never count.
    * - Personal fields are replaced (name, phone), and saved addresses, the cart, sessions, codes and two-step sign-in
    *   are removed. The Rider stops sharing a position, and their last position is cleared.
    * - Orders, the cash ledger, the audit log and support threads keep the account's ID only, as a pseudonym, for the
@@ -248,19 +249,26 @@ export class AccountService {
       await this.lockOwner(tx, user);
       // A disputed real order was delivered: it waits only for its open support request, not for ever.
       if (user.role === 'CUSTOMER' && await tx.order.count({ where: { customerId: user.id, OR: [{ status: { notIn: endedOrderStatuses } }, { status: 'DISPUTED', OR: [{ isSandbox: true }, { supportTickets: { some: { status: { not: 'RESOLVED' } } } }] }] } })) throw new ConflictException('Wait until your open orders are delivered or cancelled');
+      if (user.role === 'CUSTOMER') await this.anythingFinished(tx, user.id);
       if (user.role === 'RIDER') {
         const rider = await tx.rider.findUnique({ where: { userId: user.id } });
         if (rider) {
-          if (await tx.dispatchAssignment.count({ where: { active: true, route: { riderId: rider.id } } })) throw new ConflictException('Finish or hand back your orders first');
-          const [position] = await tx.$queryRaw<{ net: bigint; owed: bigint }[]>`SELECT net_cash_piasters AS net, commission_outstanding_piasters AS owed FROM tayarak_cash_ledger_rider_position(${rider.id})`;
-          if (position && (position.net !== 0n || position.owed !== 0n)) throw new ConflictException('Settle your cash with Tayarak first');
+          if (await tx.dispatchAssignment.count({ where: { active: true, route: { riderId: rider.id } } }) || await tx.anythingOrder.count({ where: { riderId: rider.id, status: { in: ['ACCEPTED', 'PURCHASED'] } } })) throw new ConflictException('Finish or hand back your orders first');
+          // What is still open (docs/production/LEDGER.md): goods money that does not come out even, whoever is owed it,
+          // and unpaid commission or fault charges. net_cash also holds the fees the Rider keeps, so it says nothing here.
+          const [open] = await tx.$queryRaw<{ goods: bigint; commission: bigint; charges: bigint }[]>`
+            SELECT goods_collected_piasters + goods_refunded_by_shops_piasters + refusals_reimbursed_piasters - goods_paid_to_shops_piasters AS goods,
+                   commission_outstanding_piasters AS commission, charges_outstanding_piasters AS charges
+              FROM tayarak_cash_ledger_rider_position(${rider.id})`;
+          if (open && (open.goods !== 0n || open.commission > 0n || open.charges > 0n)) throw new ConflictException('Settle your cash with Tayarak first');
           await tx.rider.update({ where: { id: rider.id }, data: { online: false, latitude: null, longitude: null, locationAt: null, locationConsentAt: null, operationVersion: { increment: 1 } } });
         }
       }
-      await tx.authSession.deleteMany({ where: { userId: user.id } });
-      await tx.deviceToken.deleteMany({ where: { userId: user.id } });
-      await tx.identityChallenge.deleteMany({ where: { OR: [{ userId: user.id }, { phone: user.phone }] } });
-      if (user.email) await tx.emailChallenge.deleteMany({ where: { email: user.email } });
+      await endSessions(tx, user.id);
+      // Only this account's codes: the number and the email may hold another account too (identity.ts, `Side`), and its
+      // codes stay good. A code that names no account goes with the number.
+      await tx.identityChallenge.deleteMany({ where: { OR: [{ userId: user.id }, { forUserId: user.id }, { phone: user.phone, userId: null, forUserId: null }] } });
+      if (user.email && !await tx.user.count({ where: { email: user.email, id: { not: user.id } } })) await tx.emailChallenge.deleteMany({ where: { email: user.email } });
       await tx.joinRequest.updateMany({ where: { userId: user.id }, data: { userId: null, name: 'حساب محذوف', phone: '+10000000000', email: null, note: null, status: 'DECLINED' } });
       await tx.customerAddress.deleteMany({ where: { customerId: user.id } });
       await tx.favorite.deleteMany({ where: { customerId: user.id } });
@@ -272,9 +280,16 @@ export class AccountService {
       await this.audit(tx, user.id, 'ACCOUNT_DELETED');
     });
   }
+  /** The order-anything side of `erase`, by the same rule as orders: a disputed request waits for its support ticket. */
+  private async anythingFinished(tx: Db, customerId: string) {
+    const rows = await tx.anythingOrder.findMany({ where: { customerId, status: { in: ['OPEN', 'ACCEPTED', 'PURCHASED', 'DISPUTED'] } }, select: { id: true, status: true } });
+    const disputed = rows.filter(row => row.status === 'DISPUTED');
+    // The ticket names its request at the start of the first message (anything-orders.ts, `receipt`).
+    if (disputed.length < rows.length || disputed.length && await tx.supportTicket.count({ where: { openedById: customerId, status: { not: 'RESOLVED' }, messages: { some: { OR: disputed.map(row => ({ body: { startsWith: `Order anything ${row.id}` } })) } } } })) throw new ConflictException('Wait until your open orders are delivered or cancelled');
+  }
   async endOtherSessions(req: AuthRequest) {
     const id = req.principal.id;
-    await this.identity.transaction(async tx => { await tx.authSession.deleteMany({ where: { userId: id, id: { not: req.sessionId } } }); await this.audit(tx, id, 'OTHER_SESSIONS_ENDED'); });
+    await this.identity.transaction(async tx => { await endSessions(tx, id, req.sessionId); await this.audit(tx, id, 'OTHER_SESSIONS_ENDED'); });
   }
 
   async startMfa(req: AuthRequest, body: unknown) {
@@ -303,7 +318,7 @@ export class AccountService {
       const step = row && matchTotp(unseal(row.secretBox, id), code, row.lastStep);
       if (!step) throw invalidCode();
       await tx.userMfa.update({ where: { userId: id }, data: { enabledAt: new Date(), lastStep: step } });
-      await tx.authSession.deleteMany({ where: { userId: id, id: { not: req.sessionId } } });
+      await endSessions(tx, id, req.sessionId);
       await tx.authSession.update({ where: { id: req.sessionId }, data: { mfaAt: new Date() } });
       await this.audit(tx, id, 'MFA_ENABLED');
       return this.newRecoveryCodes(tx, id);

@@ -2,7 +2,7 @@ import { BadRequestException, Controller, ForbiddenException, Get, Header, Injec
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
-import { object, searchedPhone, text } from '../validation';
+import { latinDigits, object, searchedPhone, text } from '../validation';
 import { requestOrigin } from '../request-context';
 
 /**
@@ -24,20 +24,21 @@ export class GlobalSearch {
     if (!await this.db.user.findFirst({ where: { id: user.id, role: user.role, isActive: true } })) throw new ForbiddenException();
     if (user.role !== 'SUPER_ADMIN' && !await this.db.regionMembership.findFirst({ where: { userId: user.id, regionId } })) throw new NotFoundException();
     await perUser.hit(this.db, user.id);
-    const compact = q.replace(/[\s#-]/g, '').replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660));
+    const compact = latinDigits(q).replace(/[\s#-]/g, '');
     const phone = searchedPhone(compact, 10);
     let orderWhere: Prisma.OrderWhereInput | null = null;
     if (phone) orderWhere = { customer: { phone } };
     else if (/^[A-Za-z0-9]{6}$/.test(compact)) orderWhere = { id: { in: (await this.db.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE upper(right(id, 6)) = ${compact.toUpperCase()} AND "regionId" = ${regionId} LIMIT 10`).map(r => r.id) } };
     const inRegion: Prisma.UserWhereInput = { OR: [{ regions: { some: { regionId } } }, { rider: { regionId } }, { branches: { some: { branch: { regionId } } } }, { role: 'CUSTOMER', orders: { some: { regionId } } }] };
     const [orders, accounts, shops] = await Promise.all([
-      orderWhere ? this.db.order.findMany({ where: { AND: [{ regionId, status: { not: 'DRAFT' } }, orderWhere] }, orderBy: { createdAt: 'desc' }, take: 10, select: { id: true, status: true, isSandbox: true, createdAt: true, customer: { select: { displayName: true } } } }) : [],
+      orderWhere ? this.db.order.findMany({ where: { AND: [{ regionId, status: { not: 'DRAFT' } }, orderWhere] }, orderBy: { createdAt: 'desc' }, take: 10, select: { id: true, kind: true, ride: { select: { orderId: true } }, status: true, isSandbox: true, createdAt: true, customer: { select: { displayName: true } } } }) : [],
       this.db.user.findMany({ where: { AND: [inRegion, phone ? { phone } : { displayName: { contains: q, mode: 'insensitive' } }] }, orderBy: { displayName: 'asc' }, take: 10, select: { id: true, displayName: true, role: true, isActive: true } }),
       phone ? [] : this.db.vendorBranch.findMany({ where: { regionId, OR: [{ label: { contains: q, mode: 'insensitive' } }, { vendor: { name: { contains: q, mode: 'insensitive' } } }] }, orderBy: { label: 'asc' }, take: 10, select: { id: true, label: true, isActive: true, vendor: { select: { id: true, name: true, category: true } } } }),
     ]);
     await this.db.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'ADMIN_GLOBAL_SEARCH', entityKind: 'Region', entityId: regionId, detailJson: { kind: phone ? 'PHONE' : orderWhere ? 'ORDER_CODE' : 'NAME', results: orders.length + accounts.length + shops.length } } });
     return {
-      orders: orders.map(o => ({ id: o.id, code: code(o.id), status: o.status, isSandbox: o.isSandbox, createdAt: o.createdAt, customerName: o.customer.displayName })),
+      // Each kind opens on its own page: a shop order, a parcel or a personal ride.
+      orders: orders.map(o => ({ id: o.id, code: code(o.id), kind: o.ride ? 'RIDE' : o.kind, status: o.status, isSandbox: o.isSandbox, createdAt: o.createdAt, customerName: o.customer.displayName })),
       accounts, shops: shops.map(s => ({ id: s.id, label: s.label, isActive: s.isActive, vendorId: s.vendor.id, vendorName: s.vendor.name, category: s.vendor.category })),
     };
   }

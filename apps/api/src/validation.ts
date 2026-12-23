@@ -18,8 +18,10 @@ export function phone(value: unknown): string {
   // that signing up, signing in and changing the number all mean the same phone.
   return result.replace(/^\+200(1[0125]\d{8})$/, '+20$1');
 }
+/** Arabic (٠١٢) and Persian (۰۱۲) digits as the 0-9 that phones, codes and order numbers are stored in. */
+export const latinDigits = (value: string): string => value.replace(/[٠-٩۰-۹]/g, d => String(d.charCodeAt(0) & 0xf));
 /** A phone as people type or paste it: Arabic digits, spaces, dashes, brackets and invisible direction marks. */
-export const plainPhone = (value: string): string => value.replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[\s().\-\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
+export const plainPhone = (value: string): string => latinDigits(value).replace(/[\s().\-\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
 /** 010…, 2010…, +20 10… and +20 010… in the form phones are stored in; null for anything that is not an Egyptian mobile. */
 export function egyptianMobile(plain: string): string | null {
   const found = /^(?:(?:\+|00)?20)?0?(1[0125]\d{8})$/.exec(plain);

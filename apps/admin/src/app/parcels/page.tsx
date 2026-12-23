@@ -45,8 +45,9 @@ function Parcels({ session, expired, regionId }: { session: WebSession; expired:
   const { t, money, date } = useI18n();
   const { busy, error, run } = usePortalTask(expired);
   const [rows, setRows] = useState<StaffParcel[] | null>(null), [filter, setFilter] = useState<ParcelFilter>('ACTIVE'), [done, setDone] = useState(''), [opened, setOpened] = useState('');
-  const load = useCallback(() => run(async () => setRows(parseParcels(await session.request(`parcels/staff?regionId=${encodeURIComponent(regionId)}`)))), [run, session, regionId]);
-  useEffect(() => { void load(); }, [load]);
+  // Not wrapped in run() itself: inside another run() (after an action) it would be dropped and the list would stay old.
+  const load = useCallback(async () => setRows(parseParcels(await session.request(`parcels/staff?regionId=${encodeURIComponent(regionId)}`))), [session, regionId]);
+  useEffect(() => { void run(load); }, [run, load]);
   const shown = useMemo(() => filterParcels(rows ?? [], filter), [rows, filter]);
   const sum = useMemo(() => parcelSummary(rows ?? []), [rows]);
   const act = (p: StaffParcel, path: 'cancel' | 'unlock-code', ask: string, message: string) => {
@@ -54,7 +55,7 @@ function Parcels({ session, expired, regionId }: { session: WebSession; expired:
     if (!reason) return;
     void run(async () => { await session.request(`parcels/${encodeURIComponent(p.id)}/${path}`, { method: 'POST', body: { reason } }); setDone(message); await load(); });
   };
-  return <><TopBar><button className="icon-button" disabled={busy} aria-label={t('تحديث')} onClick={() => void load()}><Icon name="refresh" /></button></TopBar>
+  return <><TopBar><button className="icon-button" disabled={busy} aria-label={t('تحديث')} onClick={() => void run(load)}><Icon name="refresh" /></button></TopBar>
     <section className="kpis" aria-label={t('ملخص الطرود')}>
       <article className="kpi"><span>{t('شغالة دلوقتي')}</span><strong>{sum.active}</strong><span>{t('من آخر 100 طرد في المنطقة')}</span></article>
       <article className="kpi" data-hot={sum.attention > 0 || undefined}><span>{t('محتاجة تدخل')}</span><strong>{sum.attention}</strong><span>{t('من غير مندوب، راجعة، أو كودها مقفول')}</span></article>

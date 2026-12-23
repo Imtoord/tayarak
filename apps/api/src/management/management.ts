@@ -178,7 +178,7 @@ export class ManagementService {
     const order = await this.db.order.findFirst({ where: { AND: [{ id }, scope, { ride: null }] }, select: {
       id: true, regionId: true, status: true, version: true, isSandbox: true, fulfilment: true, paymentMethod: true, paymentVerification: true, currency: true, productsTotalPiasters: true, deliveryFeePiasters: true, quoteId: true, chosenVehicleType: true, createdAt: true,
       cancellations: { select: { id: true, status: true, statusBefore: true, createdAt: true } },
-      vendorOrders: { select: { id: true, branchId: true, branch: { select: { label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } }, status: true, itemTotalPiasters: true, expectedReadyAt: true, readyAt: true, items: { select: { productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
+      vendorOrders: { select: { id: true, branchId: true, branch: { select: { label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } }, status: true, itemTotalPiasters: true, expectedReadyAt: true, readyAt: true, items: { select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
     } });
     if (!order) throw new NotFoundException();
     // The fee is fixed on the order with its quote; without one there is no fee to show, not a free delivery.

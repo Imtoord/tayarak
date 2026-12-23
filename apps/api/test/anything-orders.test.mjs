@@ -7,6 +7,7 @@ import { after, before, describe, it } from 'node:test';
 import { RoadRouting } from '../dist/logistics/routing.js';
 import { anythingProblems } from '../dist/anything/anything-config.js';
 import { restrictedTerms } from '../dist/anything/restricted.js';
+import { hashPassword } from '../dist/identity/password.js';
 import { fakePushOutbox, sendPendingPushes } from '../dist/notifications/push.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
@@ -306,6 +307,78 @@ describe('Order anything', { concurrency: false }, () => {
     assert.equal(late.status, 409); assert.match(late.body.message, /contact support/);
     assert.equal((await L.api(customer, `/anything/orders/${order.id}/receipt`, 'POST', { answer: 'CONFIRMED' })).status, 409);
     assert.equal((await row(order.id)).receiptAnswer, null);
+  });
+
+  /** Asks to delete an account the way the apps do. The answer's status: 204 deleted, 409 something is still open. */
+  async function leave(who) {
+    const password = 'Nile-boat-' + randomUUID().slice(0, 8);
+    await L.db.user.update({ where: { id: who.id }, data: { passwordHash: await hashPassword(password) } });
+    return (await fetch(`${base}/api/auth/account/deletion`, { method: 'POST', headers: { Authorization: `Bearer ${L.tokenOf(who)}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ password, confirm: 'DELETE' }) })).status;
+  }
+  async function bought(r, order, receiptPiasters = 15000) {
+    await L.ok(r, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: order.version });
+    return L.ok(r, `/anything/rider/orders/${order.id}/purchase`, 'POST', { receiptPiasters, imageId: (await upload(r, order.id)).body.imageId });
+  }
+
+  it('an account with an open request stays until it is over, for the customer and for the Rider who holds it', async () => {
+    open();
+    const undecided = await L.user('CUSTOMER'); await L.ok(undecided, '/anything/quotes', 'POST', request());
+    assert.equal(await leave(undecided), 204, 'a price nobody accepted is not an open request');
+
+    const { customer, order } = await placed(), r = await L.rider();
+    assert.equal(await leave(customer), 409, 'waiting for a Rider');
+    const accepted = await L.ok(r, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: order.version });
+    assert.deepEqual([await leave(customer), await leave(r)], [409, 409], 'a Rider is on the way');
+    const purchased = await L.ok(r, `/anything/rider/orders/${order.id}/purchase`, 'POST', { receiptPiasters: 15000, imageId: (await upload(r, order.id)).body.imageId });
+    assert.equal(accepted.status, 'ACCEPTED');
+    assert.deepEqual([await leave(customer), await leave(r)], [409, 409], 'the Rider carries goods they paid for');
+    await L.ok(r, `/anything/rider/orders/${order.id}/delivery`, 'POST', { goodsPiasters: 15000, feePiasters: purchased.feePiasters });
+    // A disputed one waits for its support request, like an order.
+    const { ticketId } = await L.ok(customer, `/anything/orders/${order.id}/receipt`, 'POST', { answer: 'DISPUTED', note: 'ناقص كيس سكر' });
+    assert.equal(await leave(customer), 409, 'support has not answered the complaint');
+    await L.db.supportTicket.update({ where: { id: ticketId }, data: { status: 'RESOLVED' } });
+    assert.equal(await leave(customer), 204);
+
+    const given = await placed(), back = await L.rider();
+    await L.ok(back, `/anything/rider/orders/${given.order.id}/accept`, 'POST', { expectedVersion: given.order.version });
+    await L.ok(back, `/anything/rider/orders/${given.order.id}/release`, 'POST', { reason: 'Synthetic: flat tyre' });
+    assert.equal(await leave(back), 204, 'a request handed back holds nobody');
+    await L.ok(given.customer, `/anything/orders/${given.order.id}/cancel`, 'POST', { reason: 'Synthetic' });
+    assert.equal(await leave(given.customer), 204);
+  });
+
+  it('a Rider leaves with the fees they earned, and not while goods money, commission or a fault charge is open', async () => {
+    open();
+    const finance = await L.user('FINANCE'), second = await L.user('FINANCE');
+    for (const f of [finance, second]) await L.db.regionMembership.create({ data: { userId: f.id, regionId: L.region.id } });
+    const pay = async (r, kind, amountPiasters) => {
+      const paid = await L.ok(finance, `/live/riders/${r.profileId}/${kind}`, 'POST', { amountPiasters, evidenceReference: `synthetic-slip-${randomUUID()}` });
+      await L.ok(second, `/live/ledger/${paid.entryId}/answer`, 'POST', { answer: 'CONFIRMED' });
+    };
+    const r = await L.rider(), { order } = await placed(), { feePiasters } = await bought(r, order);
+    await L.ok(r, `/anything/rider/orders/${order.id}/delivery`, 'POST', { goodsPiasters: 15000, feePiasters });
+    assert.equal(await leave(r), 409, 'commission is due');
+    await pay(r, 'commission-payments', (await position(r)).commission_outstanding_piasters);
+    const fault = await L.ok(L.support, '/live/rider-faults', 'POST', { anythingOrderId: order.id, reason: 'Synthetic: damaged on the way' });
+    await L.ok(finance, `/live/rider-faults/${fault.id}/decision`, 'POST', { approve: true, note: 'Synthetic: photos confirm' });
+    assert.equal(await leave(r), 409, 'a fault charge is owed to the platform');
+    await pay(r, 'charge-payments', feePiasters);
+
+    // Goods nobody took: what the Rider paid is still out until the platform pays it back.
+    const refused = await placed(); await bought(r, refused.order);
+    await L.ok(L.support, `/anything/orders/${refused.order.id}/refusal`, 'POST', { note: 'Synthetic: refused at the door' });
+    assert.equal((await position(r)).commission_outstanding_piasters, 0);
+    assert.equal(await leave(r), 409, 'the Rider is still owed for the goods');
+    await L.ok(finance, `/anything/orders/${refused.order.id}/reimbursement`, 'POST', { evidenceReference: 'synthetic-office-cash' });
+
+    // A second delivery, so that kept fees remain after everything is paid.
+    const again = await placed(), fee = (await bought(r, again.order)).feePiasters;
+    await L.ok(r, `/anything/rider/orders/${again.order.id}/delivery`, 'POST', { goodsPiasters: 15000, feePiasters: fee });
+    await pay(r, 'commission-payments', (await position(r)).commission_outstanding_piasters);
+    const settled = await position(r);
+    assert.deepEqual([settled.commission_outstanding_piasters, settled.charges_outstanding_piasters], [0, 0]); assert.ok(settled.net_cash_piasters > 0, 'their own earnings');
+    assert.equal(await leave(r), 204);
+    assert.deepEqual(await position(r), settled, 'the ledger stays as it was');
   });
 
   it('clears the receipt photo of a long-finished request (RETENTION_ANYTHING_RECEIPTS_DAYS) and keeps every money record', async () => {

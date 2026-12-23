@@ -60,10 +60,8 @@ export default {
   'طلبات محتاجة توزيع يدوي': 'Orders that need manual dispatch',
   'طلبات فروع مستنية رد المحل': 'Branch orders waiting for the shop',
   'إلغاءات مفتوحة': 'Open cancellations',
-  'مرتجعات ماخلصتش': 'Unfinished returns',
   'طلبات مساعدة مستنية رد': 'Support requests waiting for a reply',
   'بلاغات محادثات جديدة': 'New chat reports',
-  'منتجات مستنية المراجعة': 'Products waiting for review',
 
   // Typed numbers and operating limits (management.mjs).
   '{label}: اكتب رقم صحيح أو كسر لحد {places} خانات.': '{label}: enter a whole number or a decimal with up to {places} places.',
@@ -226,6 +224,11 @@ export default {
   'الفرع المقفول مش بيظهر للعملاء، وطلباته اللي المندوب لسه مااستلمهاش بتقف لحد ما يفتح.': 'A closed branch is hidden from customers, and its orders the rider has not picked up yet wait until it opens.',
   'محل جديد بأول فرع': 'New shop with its first branch',
   'حفظ المحل': 'Save shop',
+  // Refused forms for something new (refusals.mjs)
+  'البيانات دي متسجلة قبل كده، زي رقم الموبايل أو الاسم المختصر. راجعها.': 'This is already registered, such as the mobile number or the short name. Check it.',
+  'الإيميل ده على حساب تاني.': 'This email is on another account.',
+  'مكان الفرع بره حدود المنطقة. راجع خط العرض وخط الطول.': 'The branch is outside the region boundary. Check the latitude and longitude.',
+  'الكود ده مستخدم في المنطقة. اختار كود تاني.': 'This code is already used in the region. Choose another code.',
   'المحل اتضاف. ضيف منتجاته من صفحة المنتجات.': 'Shop added. Add its products from the products page.',
   'اسم المحل': 'Shop name',
   'النوع': 'Type',
@@ -246,7 +249,6 @@ export default {
   'حفظ الفرع الجديد': 'Save new branch',
   'الفرع اتضاف.': 'Branch added.',
   'إضافة فرع لـ {name}': 'Add a branch to {name}',
-  'محلات أكتر': 'More shops',
   'المحلات': 'Shops',
 
   // Accounts.

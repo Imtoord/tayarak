@@ -29,6 +29,7 @@ export function parseThread(row) {
   for (const message of row.messages) { id(message.id); words(message.body); day(message.createdAt); if (typeof message.fromStaff !== 'boolean' || typeof message.mine !== 'boolean') bad(); }
   return row;
 }
+const known = (value, options) => value === undefined || options.includes(value) || bad();
 export function parseFound(page) {
   if (!Array.isArray(page?.items)) bad();
   for (const row of page.items) { id(row.id); words(row.code); words(row.customerName); count(row.shopCount); day(row.createdAt); if (!Object.hasOwn(orderStates, row.status)) bad(); }
@@ -37,7 +38,8 @@ export function parseFound(page) {
 export function parseOrderFacts(row) {
   if (!row || !Array.isArray(row.shops) || !Array.isArray(row.tickets) || !Object.hasOwn(orderStates, row.status) || (row.canCancelLive !== undefined && typeof row.canCancelLive !== 'boolean')) bad();
   id(row.id); words(row.customerName); count(row.productsTotalPiasters); count(row.deliveryFeePiasters); day(row.createdAt);
-  for (const shop of row.shops) { id(shop.id); words(shop.name); count(shop.itemTotalPiasters); if (!Array.isArray(shop.items)) bad(); }
+  known(row.kind, ['STORE', 'PARCEL', 'RIDE']); known(row.fulfilment, ['DELIVERY', 'PICKUP']);
+  for (const shop of row.shops) { id(shop.id); words(shop.name); count(shop.itemTotalPiasters); if (!Array.isArray(shop.items) || (shop.removed !== undefined && !Array.isArray(shop.removed))) bad(); }
   return row;
 }
 /** The same state reads differently for the team and for the person who asked. */
@@ -46,13 +48,34 @@ export function ticketState(row, desk) {
   if (desk) return row.status === 'OPEN' ? { label: 'مستني ردنا', tone: 'danger' } : { label: 'مستنيين رده', tone: 'info' };
   return row.status === 'OPEN' ? { label: 'مستني رد طيارك', tone: 'info' } : { label: row.unread ? 'رد جديد' : 'طيارك رد عليك', tone: row.unread ? 'danger' : 'warning' };
 }
+/** A parcel and a ride have no shop; the pages /parcels and /rides hold their steps. */
+function parcelAnswer(row) {
+  if (row.status === 'DELIVERED') return 'الطرد اتسلم.';
+  if (row.status === 'CANCELLED') return 'الطرد اتلغى أو رجع للمرسل.';
+  if (!row.riderName) return row.status === 'OUT_FOR_DELIVERY' ? 'الطرد مع المندوب في الطريق.' : 'الطرد لسه مستني مندوب يقبله.';
+  return row.status === 'OUT_FOR_DELIVERY' ? fill('الطرد مع المندوب {rider} في الطريق.', { rider: row.riderName }) : fill('المندوب {rider} رايح ياخد الطرد من المرسل.', { rider: row.riderName });
+}
+function rideAnswer(row) {
+  if (row.status === 'DELIVERED') return 'المشوار خلص.';
+  if (row.status === 'CANCELLED') return 'المشوار اتلغى.';
+  if (!row.riderName) return row.status === 'OUT_FOR_DELIVERY' ? 'العميل مع المندوب في الطريق.' : 'المشوار لسه بيدوّر على مندوب.';
+  return row.status === 'OUT_FOR_DELIVERY' ? fill('العميل مع المندوب {rider} في الطريق.', { rider: row.riderName }) : fill('المندوب {rider} قبل المشوار، ولسه مابدأش.', { rider: row.riderName });
+}
 /** One line an agent can read out to the caller. */
 export function orderAnswer(row) {
   // A real order has no request to review: it waits only for a shop the Rider had paid.
   if (row.canCancelLive && row.status === 'CANCELLATION_REQUESTED') return 'الطلب بيتلغى. مستنيين المحل يرجّع فلوس المندوب ويأكد إن البضاعة رجعت.';
   if (row.status === 'DISPUTED' && !row.cancellation) return 'الطلب اتسلم، والعميل قال إن فيه مشكلة.';
   if (row.cancellation && row.status !== 'CANCELLED') return 'في طلب إلغاء بيتراجع. مفيش قرار لحد دلوقتي.';
+  if (row.kind === 'PARCEL') return parcelAnswer(row);
+  if (row.kind === 'RIDE') return rideAnswer(row);
   const waiting = row.shops.filter(shop => ['PENDING', 'ACCEPTED', 'PREPARING'].includes(shop.status)).map(shop => shop.name).join('، ');
+  // «استلام من المحل» is never dispatched and ends at the shop (docs/production/SHOP_PICKUP.md).
+  if (row.fulfilment === 'PICKUP' && !['CANCELLED', 'CANCELLATION_REQUESTED'].includes(row.status)) {
+    if (row.status === 'DELIVERED') return 'العميل استلم الطلب من المحل.';
+    if (row.shops.some(shop => shop.status === 'PENDING')) return fill('استلام من المحل. مستنيين المحل يقبل: {shops}.', { shops: waiting });
+    return waiting ? fill('استلام من المحل. لسه بيجهّز: {shops}.', { shops: waiting }) : fill('الطلب جاهز في المحل، والعميل يقدر يروح يستلمه: {shops}.', { shops: row.shops.map(shop => shop.name).join('، ') });
+  }
   if (row.status === 'DELIVERED') return 'الطلب اتسلم.';
   if (row.status === 'CANCELLED') return 'الطلب اتلغى.';
   if (row.status === 'OUT_FOR_DELIVERY') return row.riderName ? fill('الطلب في الطريق للعميل مع {rider}.', { rider: row.riderName }) : 'الطلب في الطريق للعميل.';

@@ -99,6 +99,16 @@ export class RecoveryCommands {
 }
 
 /**
+ * Brings the screen up to date after a step. Recorded: `done` empties or closes the form, then `reload` reads the rows
+ * again. Refused: only `reload`, because the screen was stale, and what the person typed stays for another try. A plain
+ * function is a `reload` alone. A form for something new gives only `done`: a refusal leaves nothing stale behind it.
+ */
+export async function followUp(after, recorded) {
+  const { reload, done } = typeof after === 'function' ? { reload: after } : after ?? {};
+  if (recorded) { await done?.(); await reload?.(); } else await reload?.().catch(() => {});
+}
+
+/**
  * The tiles on top of «الإلغاءات والمرتجعات» (design v5), counted from the open rows the page shows: open cancellation
  * requests, open return cases, what waits for this reader's decision, and goods still with a Rider.
  */

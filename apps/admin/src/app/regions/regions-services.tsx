@@ -40,12 +40,12 @@ export default function RegionsAndServices({ session, expired }: { session: WebS
     send: reason => services.send(`admin/regions/${encodeURIComponent(place.id)}/services/${row.service}`, { enabled: action.enabled, reason, expectedVersion: row.switch.version }, action.enabled ? t('القفل اتشال.') : t('الخدمة اتقفلت في المنطقة.'), loadServices, 'PUT') }); };
   return <>{owner && <TopBar><button className="primary" aria-expanded={open} disabled={locked} onClick={() => setOpen(!open)}><Icon name="plus" /><span>{t('منطقة جديدة')}</span></button></TopBar>}
     <PageHead title={t('مناطق الخدمة')}>{t('كل منطقة ليها محلاتها ومندوبينها وأسعارها. بعد إضافتها، حدد أسعارها وحدودها، واعمل حساب لمديرها.')}</PageHead>
-    <RecoveryStatus {...desk} />{owner && open && <section className="panel"><EditForm submit={t('إضافة المنطقة')} busy={locked} onCancel={() => setOpen(false)} onSave={(values, reason) => { const slug = String(values.slug).trim().toLowerCase(); if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new ApiError(400, t('الاسم المختصر حروف إنجليزي صغيرة وأرقام، وبينهم شرطة.')); added.current = String(values.name).trim(); desk.send('regions', { name: added.current, slug, reason }, t('المنطقة اتضافت.'), load); }}><Field name="name" label={t('اسم المنطقة')} decimal={false} /><Field name="slug" label={t('اسم مختصر بالإنجليزي')} hint={t('زي minya-center')} decimal={false} /></EditForm></section>}
+    <RecoveryStatus {...desk} />{owner && open && <section className="panel"><EditForm submit={t('إضافة المنطقة')} busy={locked} onCancel={() => setOpen(false)} onSave={(values, reason) => { const slug = String(values.slug).trim().toLowerCase(); if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new ApiError(400, t('الاسم المختصر حروف إنجليزي صغيرة وأرقام، وبينهم شرطة.')); added.current = String(values.name).trim(); desk.send('regions', { name: added.current, slug, reason }, t('المنطقة اتضافت.'), { done: load }); }}><Field name="name" label={t('اسم المنطقة')} decimal={false} /><Field name="slug" label={t('اسم مختصر بالإنجليزي')} hint={t('زي minya-center')} decimal={false} /></EditForm></section>}
     {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title={t('لسه مفيش مناطق')}>{t('ابدأ بإضافة أول منطقة.')}</Empty>}
     {rows && rows.length > 1 && region && <div className="filter-row"><Segments label={t('المناطق')} value={region.id} options={rows.map(row => ({ value: row.id, label: row.name }))} onChange={id => { setPicked(id); asking.close(); }} /></div>}
     {region && <div className="region-layout">
       <article className="case-card region-card" key={region.id}><header><div><h3>{region.name}</h3><p><bdi dir="ltr">{region.slug}</bdi></p></div><Badge tone={region.isActive ? 'success' : 'neutral'}>{region.isActive ? t('شغالة') : t('مقفولة')}</Badge></header>
-        <LivePause session={session} expired={expired} regionId={region.id} />
+        {plan && <LivePause session={session} expired={expired} region={plan} reload={loadServices} />}
         <RegionBoundaryEditor session={session} expired={expired} regionId={region.id} /></article>
       <section className="case-card" aria-labelledby="region-services"><header><div><h3 id="region-services">{t('الخدمات في {name}', { name: region.name })}</h3></div></header>
         <RecoveryStatus {...services} />
@@ -60,6 +60,6 @@ export default function RegionsAndServices({ session, expired }: { session: WebS
             <AskForm asking={asking} id={`${plan.id}:${row.service}`} busy={services.busy || services.uncertain} /></li>; })}</ul>}
         {rollout && !rollout.canSwitch && <p className="hint">{t('إنت شايف مناطقك بس. القفل والفتح للمدير العام.')}</p>}
         {rollout && <p className="small-note">{t('كل خدمة بتتفتح الأول من إعدادات السيرفر بقرار المالك، ومحدش يقدر يفتحها من هنا. جوه ده، المدير العام يقدر يقفل خدمة في منطقة (ويرجّعها) من غير ما السيرفر يتعاد تشغيله. الطلبات المفتوحة بتكمل عادي.')}</p>}
-        {rollout && <p className="small-note">{t('«استلام من المحل» بس مقفولة من الأول، والمدير العام بيفتحها من هنا لكل منطقة لوحدها.')}</p>}
+        {rollout && <p className="small-note">{t('«استلام من المحل» و«محادثة الصيدليات» و«محادثة المحلات قبل الطلب» مقفولين من الأول، والمدير العام بيفتحهم من هنا لكل منطقة لوحدها.')}</p>}
         {rollout && <p className="small-note note-line"><Icon name="shield" />{t('التغيير بيوصل لكل نسخ السيرفر في خلال {seconds} ثواني، وبيتسجل في سجل المراجعة بالسبب.', { seconds: rollout.cacheSeconds })}</p>}</section></div>}</>;
 }

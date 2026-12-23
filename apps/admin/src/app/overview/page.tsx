@@ -18,8 +18,8 @@ import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
 
 /** One button per row of «محتاج تدخل منك»: it opens the screen where the thing is done (management.mjs attention). */
-const attentionActions: Record<string, string> = { needsDispatch: msg('وزّع الطلبات'), waitingMerchant: msg('شوف الطلبات'), cancellations: msg('راجع الإلغاءات'), returnCases: msg('راجع المرتجعات'), supportOpen: msg('رد على العملاء'), chatReports: msg('افتح البلاغات'), productsToReview: msg('راجع المنتجات') };
-const attentionTones: Record<string, Tone> = { needsDispatch: 'danger', waitingMerchant: 'warning', cancellations: 'danger', returnCases: 'warning', supportOpen: 'info', chatReports: 'danger', productsToReview: 'neutral' };
+const attentionActions: Record<string, string> = { needsDispatch: msg('وزّع الطلبات'), waitingMerchant: msg('شوف الطلبات'), cancellations: msg('راجع الإلغاءات'), liveReturns: msg('راجع المرتجعات'), supportOpen: msg('رد على العملاء'), chatReports: msg('افتح البلاغات'), joinRequests: msg('راجع طلبات الانضمام'), riderPhotos: msg('راجع صور المندوبين'), shopImages: msg('راجع صور المحلات'), productsToReview: msg('راجع المنتجات'), reviewAppeals: msg('راجع الاعتراضات') };
+const attentionTones: Record<string, Tone> = { needsDispatch: 'danger', waitingMerchant: 'warning', cancellations: 'danger', liveReturns: 'warning', supportOpen: 'info', chatReports: 'danger', joinRequests: 'info', riderPhotos: 'neutral', shopImages: 'neutral', productsToReview: 'neutral', reviewAppeals: 'warning' };
 /** The orders still moving, as GET orders?status= reads them; the overview lists them for its region only. */
 const moving = ['PENDING_CONFIRMATION', 'CONFIRMED', 'PICKING_UP', 'OUT_FOR_DELIVERY', 'CANCELLATION_REQUESTED'] as const;
 type Moving = typeof moving[number] | 'ALL';

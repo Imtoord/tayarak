@@ -43,6 +43,9 @@ export function securityHeaders(environment: ApiConfig['environment']): Record<s
   };
 }
 
+/** A branch's products from a file, 500 at most (catalog-import.ts): the only JSON larger than 100 KB. */
+const isCatalogFile = (req: IncomingMessage) => req.method === 'POST' && /^\/api\/branches\/[^/?]+\/catalog\/import(?:\/preview)?\/?(?:\?|$)/i.test(req.url ?? '') && /^application\/json\b/i.test(req.headers['content-type'] ?? '');
+
 /** HTTP settings shared by main.ts and the tests that check them. */
 export function configureHttp(app: NestExpressApplication, config: Pick<ApiConfig, 'clientOrigins' | 'trustProxy' | 'environment'>, logger: LoggerService = new JsonLogger()): void {
   app.disable('x-powered-by');
@@ -76,4 +79,8 @@ export function configureHttp(app: NestExpressApplication, config: Pick<ApiConfi
     exposedHeaders: ['Date', 'X-Request-Id'], // Date lets the apps correct a wrong phone clock
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   });
+  // A body is read before the session is checked, so anyone can send one this large: no more than deploy/Caddyfile lets
+  // in. The second line is Nest's usual parser (100 KB) for all the rest; Nest adds it only when there is no JSON parser.
+  app.useBodyParser('json', { limit: 1_000_000, type: isCatalogFile });
+  app.useBodyParser('json');
 }

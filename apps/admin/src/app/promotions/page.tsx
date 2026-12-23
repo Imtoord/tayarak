@@ -12,7 +12,7 @@ import { useSharedSession } from '../session-provider';
 import { Empty, Icon, PageHead, Segments, Skeleton, TopBar } from '../ui';
 import CouponTable from './coupon-table';
 import { useRecovery } from '../use-recovery';
-import type { WebSession } from '../web-session.mjs';
+import { readAllPages, type WebSession } from '../web-session.mjs';
 import { Select } from '../select';
 
 type Branch = { id: string; label: string; vendor: string };
@@ -48,7 +48,7 @@ function Promotions({ session, expired, region, actorRole }: { session: WebSessi
   const [view, setView] = useState<'LIVE' | 'DRAFT' | 'ENDED'>('LIVE'), [open, setOpen] = useState(''), [editing, setEditing] = useState(''), [confirm, setConfirm] = useState<{ action: Action; row: Promotion } | null>(null), [reason, setReason] = useState('');
   const load = useCallback(async () => {
     setOpen(''); setEditing(''); setConfirm(null); setData(parsePromotions(await session.request(`admin/promotions?regionId=${encodeURIComponent(region)}`)));
-    if (canWrite) setBranches(parseVendors(await session.request(`vendors?regionId=${encodeURIComponent(region)}`)).flatMap(v => v.branches.filter(b => b.regionId === region).map(b => ({ id: b.id, label: b.label, vendor: v.name }))));
+    if (canWrite) setBranches(parseVendors(await readAllPages(session, `vendors?regionId=${encodeURIComponent(region)}`)).flatMap(v => v.branches.filter(b => b.regionId === region).map(b => ({ id: b.id, label: b.label, vendor: v.name }))));
   }, [session, region, canWrite]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
@@ -60,7 +60,7 @@ function Promotions({ session, expired, region, actorRole }: { session: WebSessi
     {data && !data.realOrdersEnabled && <p className="portal-error" role="note">{t('الطلبات الحقيقية مش بتقبل أكواد لحد ما صاحب المشروع والمحاسب يقرروا مين يتحمل الخصم وإزاي يتسجل (قرار D12). العروض شغالة على الطلبات التجريبية بس.')}</p>}
     <RecoveryStatus {...desk} />{!data && desk.busy && <Skeleton />}
     {open === 'new' && <article className="case-card"><header><h3>{t('عرض جديد (مسودة)')}</h3></header>
-      <EditForm submit={t('حفظ المسودة')} busy={locked} onCancel={() => setOpen('')} onSave={(values, why) => desk.send('admin/promotions', { regionId: region, ...promotionFrom(values, why) }, t('المسودة اتحفظت. زميل تاني يقدر يشغّلها.'), load)}><Terms branches={branches} /></EditForm></article>}
+      <EditForm submit={t('حفظ المسودة')} busy={locked} onCancel={() => setOpen('')} onSave={(values, why) => desk.send('admin/promotions', { regionId: region, ...promotionFrom(values, why) }, t('المسودة اتحفظت. زميل تاني يقدر يشغّلها.'), { done: load })}><Terms branches={branches} /></EditForm></article>}
     {data && <><section className="kpis" aria-label={t('الخصم اللي اتدى')}>{(Object.keys(fundingLabels) as (keyof Totals)[]).map(f => <article className="kpi" key={f}><span>{t(fundingLabels[f])}</span><strong>{data.totals[f].redemptions} <small>{t('طلب')}</small></strong><span>{t('منتجات {goods} • توصيل {delivery}', { goods: money(data.totals[f].goodsDiscountPiasters), delivery: money(data.totals[f].deliveryDiscountPiasters) })}</span></article>)}</section>
       <div className="filter-row"><Segments label={t('العروض')} value={view} disabled={locked} onChange={setView} options={[{ value: 'LIVE', label: t('شغالة أو متوقفة') }, { value: 'DRAFT', label: t('مسودات') }, { value: 'ENDED', label: t('خلصت') }]} /></div>
       {!shown.length && <Empty title={t('مفيش عروض هنا')} />}

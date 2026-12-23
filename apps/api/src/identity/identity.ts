@@ -6,7 +6,7 @@ import { PrismaService } from '../database/prisma.service';
 import { hashPassword, hashToken, verifyPassword } from './password';
 import { ticket } from './secrets';
 import { staffMfaRequired } from '../config';
-import { object, password, phone } from '../validation';
+import { boolean, object, password, phone } from '../validation';
 import { requestOrigin } from '../request-context';
 
 const PUBLIC = 'tayarak:public', FIRST_STEP = 'tayarak:first-step';
@@ -50,6 +50,18 @@ export const appRoles: readonly UserRole[] = ['CUSTOMER', 'RIDER'];
 export const accessMinutes = 15, refreshDays = 30;
 /** A session is over when its access token has expired and it has no refresh token still valid. */
 export const endedSession = (now: Date): Prisma.AuthSessionWhereInput => ({ expiresAt: { lte: now }, OR: [{ refreshExpiresAt: null }, { refreshExpiresAt: { lte: now } }] });
+/** `keepSignedIn` of a sign-in or a sign-up; an app that does not send it gets the short session. */
+export const staysSignedIn = (value: unknown): boolean => value !== undefined && boolean(value, 'keepSignedIn');
+/**
+ * Ends the account's sessions, all of them or all but `keep`, and the notifications those phones and browsers get with
+ * them: a lost phone must not go on showing this account's orders. A device whose session is not known counts as
+ * another one; the apps register again at each start. Signing out on the device itself, and a session that nobody ended
+ * on purpose (it ran out, or gave way to a newer sign-in), do not come through here. Returns how many sessions ended.
+ */
+export async function endSessions(tx: Prisma.TransactionClient, userId: string, keep?: string): Promise<number> {
+  await tx.deviceToken.deleteMany({ where: { userId, ...(keep ? { OR: [{ sessionId: null }, { sessionId: { not: keep } }] } : {}) } });
+  return (await tx.authSession.deleteMany({ where: { userId, ...(keep ? { id: { not: keep } } : {}) } })).count;
+}
 
 /**
  * A per-key request limit shared by every API instance: the counters live in PostgreSQL ("AttemptCounter"), so a
@@ -115,8 +127,7 @@ export class IdentityService {
 
   async login(body: unknown, ip: string) {
     await this.addresses.hit(this.db, ip);
-    const input = object(body, ['phone', 'password', 'keepSignedIn', 'role']);
-    if (input.keepSignedIn !== undefined && typeof input.keepSignedIn !== 'boolean') throw new BadRequestException('Invalid keepSignedIn');
+    const input = object(body, ['phone', 'password', 'keepSignedIn', 'role']), keepSignedIn = staysSignedIn(input.keepSignedIn);
     const number = phone(input.phone), side = sideOf(input.role);
     await guessOnPhone(this.db, number);
     const secret = password(input.password);
@@ -132,7 +143,7 @@ export class IdentityService {
       // Recheck after the expensive password verification so a concurrent disable/reset wins.
       const current = await tx.user.findFirst({ where: { id: user.id, isActive: true, passwordHash: user.passwordHash }, select: { id: true, role: true, phone: true, mfa: { select: { enabledAt: true } } } });
       if (!current) throw new UnauthorizedException('Invalid credentials');
-      if (!current.mfa?.enabledAt) return this.openSession(tx, current, false, 'AUTH_LOGIN', input.keepSignedIn === true);
+      if (!current.mfa?.enabledAt) return this.openSession(tx, current, false, 'AUTH_LOGIN', keepSignedIn);
       // The password alone opens nothing: this ticket is only good for the second step.
       const value = ticket(), expiresAt = new Date(Date.now() + 5 * 60_000);
       await tx.identityChallenge.create({ data: { purpose: 'MFA_LOGIN', userId: current.id, phone: current.phone, ticketHash: hashToken(value), expiresAt } });

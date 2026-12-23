@@ -5,12 +5,13 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
+import { foundOrder } from '../management.mjs';
 import { usePortalTask } from '../portal-task';
 import { Badge, Empty, PageHead } from '../ui';
 import type { WebSession } from '../web-session.mjs';
 
 /** One search box for administrators: an order number or phone, or names of accounts and shops (Phase 6). Audited. */
-type Result = { orders: { id: string; code: string; status: string; isSandbox: boolean; createdAt: string; customerName: string }[];
+type Result = { orders: { id: string; code: string; kind?: string; status: string; isSandbox: boolean; createdAt: string; customerName: string }[];
   accounts: { id: string; displayName: string; role: string; isActive: boolean }[];
   shops: { id: string; label: string; isActive: boolean; vendorName: string }[] };
 const roles: Record<string, string> = { CUSTOMER: msg('عميل'), RIDER: msg('مندوب'), MERCHANT: msg('محل'), SUPPORT: msg('خدمة عملاء'), FINANCE: msg('مالية'), ADMIN: msg('إدارة'), SUPER_ADMIN: msg('إدارة عامة') };
@@ -29,7 +30,7 @@ function Search({ session, expired, regionId }: { session: WebSession; expired: 
       <button className="primary" disabled={busy || q.trim().length < 2}>{t('ابحث')}</button></form>
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
     {none && <Empty title={t('مالقيناش حاجة في المنطقة دي')} />}
-    {!!r?.orders.length && <section className="stops-card"><h2>{t('الطلبات')}</h2><ul className="line-items">{r.orders.map(o => <li key={o.id}><span><Link href={`/orders?id=${encodeURIComponent(o.id)}`}>{t('طلب')} <bdi dir="ltr">{o.code}</bdi></Link> • {o.customerName}{o.isSandbox && <> <Badge>{t('تجريبي')}</Badge></>}</span><span>{o.status}</span></li>)}</ul></section>}
+    {!!r?.orders.length && <section className="stops-card"><h2>{t('الطلبات')}</h2><ul className="line-items">{r.orders.map(o => { const { kind, href, state } = foundOrder(o); return <li key={o.id}><span><Link href={href}>{t(kind)} <bdi dir="ltr">{o.code}</bdi></Link> • {o.customerName}{o.isSandbox && <> <Badge>{t('تجريبي')}</Badge></>}</span><Badge tone={state.tone}>{t(state.label)}</Badge></li>; })}</ul></section>}
     {!!r?.accounts.length && <section className="stops-card"><h2>{t('الحسابات')}</h2><ul className="line-items">{r.accounts.map(a => <li key={a.id}><span><Link href="/accounts">{a.displayName}</Link> • {t(roles[a.role] ?? a.role)}</span>{!a.isActive && <Badge tone="danger">{t('مقفول')}</Badge>}</li>)}</ul></section>}
     {!!r?.shops.length && <section className="stops-card"><h2>{t('المحلات')}</h2><ul className="line-items">{r.shops.map(s => <li key={s.id}><span><Link href="/vendors">{s.vendorName} • {s.label}</Link></span>{!s.isActive && <Badge tone="danger">{t('مقفول')}</Badge>}</li>)}</ul></section>}
     <p className="hint">{t('كل بحث بيتسجل في سجل المراجعة.')}</p></>;

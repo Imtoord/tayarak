@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { parsePromotions, type Promotion } from '../promotions.mjs';
 import CouponTable from '../promotions/coupon-table';
 import { useRecovery } from '../use-recovery';
-import { ApiError, type WebSession } from '../web-session.mjs';
+import { ApiError, readAllPages, type WebSession } from '../web-session.mjs';
 import { Select } from '../select';
 
 /** The fields a banner has besides its picture, for a new banner or an edit. */
@@ -24,8 +24,8 @@ function BannerFields({ banner, shops }: { banner?: Banner; shops: Vendor[] }) {
     <label>{t('الكلمة الحمرا تحته (اختياري، لحد 24 حرف)')}<input name="badge" maxLength={24} autoComplete="off" defaultValue={banner?.badge ?? ''} /></label>
     <label>{t('بيفتح محل (اختياري)')}<Select name="branchId" defaultValue={banner?.branchId ?? ''}><option value="">{t('مش بيفتح محل')}</option>{shops.flatMap(vendor => vendor.branches.map(branch => <option key={branch.id} value={branch.id}>{vendor.name} – {branch.label}</option>))}</Select></label>
     <label>{t('الترتيب (الأصغر الأول)')}<input name="sortOrder" type="number" min={0} max={99} defaultValue={banner?.sortOrder ?? 0} inputMode="numeric" /></label>
-    <label>{t('يبدأ (اختياري)')}<input name="startsAt" type="datetime-local" defaultValue={localValue(banner?.startsAt ?? null)} /></label>
-    <label>{t('ينتهي (اختياري)')}<input name="endsAt" type="datetime-local" defaultValue={localValue(banner?.endsAt ?? null)} /></label>
+    <label>{t('يبدأ (اختياري، بتوقيت القاهرة)')}<input name="startsAt" type="datetime-local" defaultValue={localValue(banner?.startsAt ?? null)} /></label>
+    <label>{t('ينتهي (اختياري، بتوقيت القاهرة)')}<input name="endsAt" type="datetime-local" defaultValue={localValue(banner?.endsAt ?? null)} /></label>
   </>;
 }
 
@@ -36,7 +36,7 @@ function Banners({ session, expired, region }: { session: WebSession; expired: (
   const load = useCallback(async () => {
     setRows(null); setCoupons(null);
     setRows(parseBanners(await session.request(`admin/regions/${encodeURIComponent(region)}/banners`)));
-    setShops(parseVendors(await session.request(`vendors?regionId=${encodeURIComponent(region)}`)).filter(vendor => vendor.category !== 'PHARMACY'));
+    setShops(parseVendors(await readAllPages(session, `vendors?regionId=${encodeURIComponent(region)}`)).filter(vendor => vendor.category !== 'PHARMACY'));
     // The region's discount codes sit under the banners (design v5, picture 23). They are managed on their own page; a region where they cannot be read shows the banners alone.
     try { setCoupons(parsePromotions(await session.request(`admin/promotions?regionId=${encodeURIComponent(region)}`)).items); } catch (error) { if (error instanceof ApiError && error.status === 401) throw error; }
   }, [session, region]);
@@ -48,7 +48,7 @@ function Banners({ session, expired, region }: { session: WebSession; expired: (
       const values = Object.fromEntries(new FormData(form)), picture = (form.elements.namedItem('picture') as HTMLInputElement).files?.[0];
       if (!picture) throw new Error(t('اختار صورة للبانر.'));
       const query = bannerQuery(values), blob = await preparePicture(picture, 'wide');
-      desk.sendPicture(`admin/regions/${encodeURIComponent(region)}/banners?${query}`, blob, t('البانر ظهر في الصفحة الرئيسية للعملاء.'), async () => { setOpen(false); await load(); });
+      desk.sendPicture(`admin/regions/${encodeURIComponent(region)}/banners?${query}`, blob, t('البانر ظهر في الصفحة الرئيسية للعملاء.'), { done: () => setOpen(false), reload: load });
     } catch (error) { setProblem(error instanceof Error ? error.message : t('البانر مااتحفظش.')); }
   };
   const edit = (banner: Banner, form: HTMLFormElement) => {
@@ -74,7 +74,7 @@ function Banners({ session, expired, region }: { session: WebSession; expired: (
         {(banner.caption || banner.badge) && <div className="banner-words" aria-hidden="true">{banner.caption && <strong>{banner.caption}</strong>}{banner.badge && <span>{banner.badge}</span>}</div>}
       </div>
       <header><span className="banner-order" title={t('الترتيب')}><span className="visually-hidden">{t('الترتيب')} </span>{banner.sortOrder}</span><div><h3>{banner.title}</h3><p>{banner.shopName ? t('بيفتح {shopName}', { shopName: banner.shopName }) : t('مش بيفتح محل')}{(banner.startsAt || banner.endsAt) && <> • {banner.startsAt && banner.endsAt ? t('من {from} لحد {to}', { from: date(banner.startsAt, 'dateTime'), to: date(banner.endsAt, 'dateTime') })
-        : banner.startsAt ? t('بيبدأ {from}', { from: date(banner.startsAt, 'dateTime') }) : t('بينتهي {to}', { to: date(banner.endsAt!, 'dateTime') })}</>}</p></div><Badge tone={banner.live ? 'success' : 'neutral'}>{banner.live ? t('ظاهر دلوقتي') : t('لسه مبدأش')}</Badge></header>
+        : banner.startsAt ? t('بيبدأ {from}', { from: date(banner.startsAt, 'dateTime') }) : t('بينتهي {to}', { to: date(banner.endsAt!, 'dateTime') })}</>}</p></div><Badge tone={banner.live ? 'success' : banner.shopClosed ? 'warning' : 'neutral'}>{banner.live ? t('ظاهر دلوقتي') : banner.shopClosed ? t('المحل مقفول، البانر مستخبي') : t('لسه مبدأش')}</Badge></header>
       {editing === banner.id ? <form className="edit-form" onSubmit={event => { event.preventDefault(); edit(banner, event.currentTarget); }}><BannerFields banner={banner} shops={shops} />{problem && <p role="alert" className="portal-error">{t(problem)}</p>}<p>{t('علشان تغيّر الصورة نفسها، ضيف بانر جديد وشيل ده.')}</p><div className="button-row"><button className="primary" disabled={locked}>{t('حفظ التعديل')}</button><button type="button" onClick={() => setEditing('')}>{t('رجوع')}</button></div></form>
         : removing === banner.id ? <form className="edit-form" onSubmit={event => { event.preventDefault(); desk.send(`banners/${banner.id}`, { reason: reason.trim() }, t('البانر اتشال.'), async () => { setRemoving(''); setReason(''); await load(); }, 'DELETE'); }}><label>{t('سبب شيل البانر')}<input value={reason} onChange={event => setReason(event.target.value)} required maxLength={500} autoComplete="off" /></label><div className="button-row"><button className="danger" disabled={locked || !reason.trim()}>{t('شيل البانر')}</button><button type="button" onClick={() => setRemoving('')}>{t('رجوع')}</button></div></form>
         : <div className="card-actions"><button disabled={locked} aria-label={t('عدّل بانر {title}', { title: banner.title })} onClick={() => { setRemoving(''); setProblem(''); setEditing(banner.id); }}><Icon name="edit" /><span>{t('عدّل')}</span></button><button disabled={locked} aria-label={t('شيل بانر {title}', { title: banner.title })} onClick={() => { setEditing(''); setRemoving(banner.id); }}>{t('شيل')}</button></div>}

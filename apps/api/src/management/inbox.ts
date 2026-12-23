@@ -29,8 +29,9 @@ export const inboxPages: Record<InboxKind, string> = {
   cancellations: '/recovery', liveReturns: '/recovery', supportOpen: '/support', chatReports: '/support/reports', reviewAppeals: '/support/reviews',
 };
 
-type Waiting = { kind: InboxKind; id: string; regionId: string; at: Date | null; title: string };
-/** Every waiting item with its region and the moment it started waiting. `id` changes when the same record waits again. */
+type Waiting = { kind: InboxKind; id: string; regionIds: string[]; at: Date; title: string };
+/** Every waiting item with its region (a shop picture has a row for each region of its branches) and the moment it
+ * started waiting. `id` changes when the same record waits again. */
 const waiting = Prisma.sql`WITH waiting(kind, id, "regionId", at, title) AS (
     SELECT 'joinRequests', j.id, j."regionId", j."createdAt", j.kind FROM "JoinRequest" j WHERE j.status='NEW'
     UNION ALL SELECT 'riderPhotos', p.id, r."regionId", p."takenAt", 'riderPhotos' FROM "RiderPhoto" p JOIN "Rider" r ON r.id=p."riderId" WHERE p.status='PENDING'
@@ -48,9 +49,14 @@ const waiting = Prisma.sql`WITH waiting(kind, id, "regionId", at, title) AS (
     UNION ALL SELECT 'cancellations', c.id, o."regionId", c."createdAt", 'cancellations' FROM "CancellationRequest" c JOIN "Order" o ON o.id=c."orderId" WHERE c.status IN ('REQUESTED','PROCESSING','DISPUTED')
     UNION ALL SELECT 'liveReturns', r.id, r."regionId", r."createdAt", 'liveReturns' FROM "LiveReturnCase" r WHERE r.state='REQUESTED'
     UNION ALL SELECT 'supportOpen', t.id || ':' || (extract(epoch FROM t."lastMessageAt") * 1000)::bigint, t."regionId", t."lastMessageAt", 'supportOpen' FROM "SupportTicket" t WHERE t.status='OPEN'
-    UNION ALL SELECT 'chatReports', r.id, o."regionId", r."createdAt", 'chatReports' FROM "ChatReport" r JOIN "Order" o ON o.id=r."orderId" WHERE r.status='OPEN' AND o."createdAt">now()-interval '24 hours'
+    -- While /support/reports can still open it (chat.ts reports): a real order until a day after it ended, a sandbox one for a day.
+    UNION ALL SELECT 'chatReports', r.id, o."regionId", r."createdAt", 'chatReports' FROM "ChatReport" r JOIN "Order" o ON o.id=r."orderId"
+      WHERE r.status='OPEN' AND CASE WHEN o."isSandbox" THEN o."createdAt">now()-interval '24 hours' ELSE o.status NOT IN ('DELIVERED','CANCELLED','DISPUTED') OR o."updatedAt">now()-interval '24 hours' END
     UNION ALL SELECT 'reviewAppeals', a.id, v."regionId", a."createdAt", 'reviewAppeals' FROM "ReviewAppeal" a JOIN "Review" v ON v.id=a."reviewId" WHERE a.status='OPEN'
   )`;
+/** One count per kind: the bell and the overview's «محتاج تدخل منك» both read this, so they cannot disagree. */
+export const countWaiting = (db: PrismaService, where = Prisma.empty) =>
+  db.$queryRaw<{ kind: InboxKind; count: number; latest: Date | null }[]>`${waiting} SELECT w.kind, count(DISTINCT w.id)::int AS count, max(w.at) AS latest FROM waiting w ${where} GROUP BY w.kind`;
 
 @Injectable()
 export class InboxService {
@@ -59,7 +65,7 @@ export class InboxService {
   async list(user: Principal) {
     if (!['ADMIN', 'SUPER_ADMIN'].includes(user.role)) throw new ForbiddenException();
     const mine = user.role === 'SUPER_ADMIN' ? Prisma.empty : Prisma.sql`WHERE w."regionId" IN (SELECT m."regionId" FROM "RegionMembership" m WHERE m."userId"=${user.id})`;
-    const rows = await this.db.$queryRaw<{ kind: InboxKind; count: number; latest: Date | null }[]>`${waiting} SELECT w.kind, count(*)::int AS count, max(w.at) AS latest FROM waiting w ${mine} GROUP BY w.kind`;
+    const rows = await countWaiting(this.db, mine);
     const items = inboxKinds.flatMap(kind => { const row = rows.find(r => r.kind === kind); return row ? [{ key: kind, count: row.count, href: inboxPages[kind], latest: row.latest }] : []; });
     return { items, total: items.reduce((sum, row) => sum + row.count, 0) };
   }
@@ -76,12 +82,12 @@ export async function sendStaffAlerts(db: PrismaService, web: WebPushSender | nu
   lastRound = now;
   let sent = 0;
   try {
-    const fresh = await db.$queryRaw<Waiting[]>`${waiting} SELECT w.kind, w.id, w."regionId", w.at, w.title FROM waiting w
-      WHERE w.at > now() - interval '15 minutes' AND NOT EXISTS (SELECT 1 FROM "StaffAlert" s WHERE s.kind=w.kind AND s."entityId"=w.id) ORDER BY w.at LIMIT 100`;
+    const fresh = await db.$queryRaw<Waiting[]>`${waiting} SELECT w.kind, w.id, array_agg(w."regionId") AS "regionIds", w.at, w.title FROM waiting w
+      WHERE w.at > now() - interval '15 minutes' AND NOT EXISTS (SELECT 1 FROM "StaffAlert" s WHERE s.kind=w.kind AND s."entityId"=w.id) GROUP BY w.kind, w.id, w.at, w.title ORDER BY w.at LIMIT 100`;
     for (const item of fresh) {
       const claimed = await db.$executeRaw`INSERT INTO "StaffAlert" (kind, "entityId") VALUES (${item.kind}, ${item.id}) ON CONFLICT DO NOTHING`;
       if (!claimed) continue;
-      const devices = await db.deviceToken.findMany({ where: { platform: 'WEB', user: { isActive: true, OR: [{ role: 'SUPER_ADMIN' }, { role: 'ADMIN', regions: { some: { regionId: item.regionId } } }] } }, select: { id: true, token: true } });
+      const devices = await db.deviceToken.findMany({ where: { platform: 'WEB', user: { isActive: true, OR: [{ role: 'SUPER_ADMIN' }, { role: 'ADMIN', regions: { some: { regionId: { in: item.regionIds } } } }] } }, select: { id: true, token: true } });
       for (const d of devices) {
         try {
           // One alert per kind on the screen: the newest replaces the one before.

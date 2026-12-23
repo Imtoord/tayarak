@@ -13,6 +13,9 @@ export function parseCancellation(row: unknown): Cancellation;
 export function sandboxList<T>(read: () => Promise<T>): Promise<T | null>;
 export function parsePage<T>(page: unknown, parse: (row: unknown) => T): RecoveryPage<T>;
 export function cancellationPlan(row: Cancellation, holder?: Record<string, boolean>): { delivered: boolean; collected: number; stopped: number; returns: number };
+/** What a screen does after its step: read the rows again, and with `done` also empty or close the form once it was recorded. */
+export type After = (() => Promise<void>) | { reload?: () => Promise<void>; done: () => void | Promise<void> };
+export function followUp(after: After | null, recorded: boolean): Promise<void>;
 export class RecoveryCommands {
   readonly pending: { path: string } | null;
   constructor(session: WebSession, newKey?: () => string, check?: <T>(row: T) => T);

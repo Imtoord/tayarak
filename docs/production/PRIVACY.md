@@ -50,8 +50,8 @@
 
   Google Play needs both.
 - **Who:** customers and Riders. Shops and staff ask an administrator, who disables the account.
-- **When it is refused:** while an order is open, or while a Rider still holds cash or owes commission.
-- **What is removed and what stays:** see F5e in `docs/ACCOUNTS.md`.
+- **When it is refused:** while an order or an order-anything request is open, or while a Rider still has goods cash to settle, or owes commission or a fault charge. The delivery fees a Rider keeps do not count.
+- **What is removed and what stays:** see «Deleting an account» in `docs/ACCOUNTS.md`.
 
 ## Owner decisions still needed (D7)
 

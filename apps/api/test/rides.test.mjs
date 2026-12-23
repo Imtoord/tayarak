@@ -416,6 +416,11 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
 
   it('sends a ride back to searching when its Rider gives it back, and never to that Rider again', async () => {
     const { customer, rider, id } = await assigned();
+    // What support reads to the caller: who has the ride now, not who gave it back.
+    const desk = async () => { const o = await L.ok(L.support, `/support/orders/${id}`); return [o.kind, o.riderName, o.acceptedAt !== null]; };
+    const nameOf = async who => (await L.db.user.findUniqueOrThrow({ where: { id: who.id } })).displayName;
+    assert.deepEqual(await desk(), ['RIDE', await nameOf(rider), true]);
+    assert.deepEqual((await L.ok(L.admin, `/admin/search?regionId=${L.region.id}&q=${id.slice(-6)}`)).orders.map(o => [o.id, o.kind]), [[id, 'RIDE']], 'the portal search opens it on /rides');
     await L.ok(rider, `/live/rides/${id}/arrived`, 'POST', {});
     assert.equal((await step(rider, id, 'release', {})).status, 400, 'a reason is required');
     const key = randomUUID(), body = { reason: 'Synthetic flat tyre' };
@@ -423,7 +428,7 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     assert.deepEqual(await L.ok(rider, `/live/rides/${id}/release`, 'POST', body, key), { rideId: id, stage: 'SEARCHING' });
     const back = await row(id);
     assert.equal(back.stage, 'SEARCHING'); assert.equal(back.riderId, null); assert.equal(back.searchNo, 2); assert.equal(back.arrivedAt, null); assert.equal(back.searchRound, 0, 'a new search');
-    assert.equal((await L.db.order.findUniqueOrThrow({ where: { id } })).status, 'CONFIRMED');
+    assert.equal((await L.db.order.findUniqueOrThrow({ where: { id } })).status, 'CONFIRMED'); assert.deepEqual(await desk(), ['RIDE', null, false], 'nobody has it now');
     assert.equal((await L.ok(rider, '/rider/route')).route, null); assert.equal((await home(rider)).offers.length, 0);
     const seen = await view(customer, id);
     assert.equal(seen.stage, 'SEARCHING'); assert.equal(seen.rider, null); assert.equal(seen.startCode, null);
@@ -433,7 +438,7 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     await tick();
     assert.equal((await home(rider)).offers.length, 0); assert.equal((await home(other)).offers.length, 1);
     // The same start code still opens the trip with the new Rider.
-    await L.ok(other, `/live/rides/offers/${(await home(other)).offers[0].id}/accept`, 'POST', {});
+    await L.ok(other, `/live/rides/offers/${(await home(other)).offers[0].id}/accept`, 'POST', {}); assert.deepEqual(await desk(), ['RIDE', await nameOf(other), true]);
     await L.ok(other, `/live/rides/${id}/arrived`, 'POST', {});
     await L.ok(other, `/live/rides/${id}/start`, 'POST', { code: back.startCode });
     await L.ok(other, `/live/rides/${id}/complete`, 'POST', { farePiasters: FARE });

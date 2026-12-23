@@ -5,3 +5,7 @@ export function matching<T extends { name: string }>(rows: T[] | null | undefine
 export function availabilityChange(product: Pick<Row, 'version'>, available: boolean): { isAvailable: boolean; expectedVersion: number; reason: string };
 export function availabilityWord(product: Pick<Row, 'isAvailable' | 'stockQuantity'>): string;
 export function offerPercent(was: number, now: number): number;
+export function offerState(row: { pricePiasters: number; wasPricePiasters?: number | null; offerEndsAt?: string | null; optionGroups?: { kind: string }[] }, now?: Date): 'RUNNING' | 'ENDED' | null;
+export type QuickKeys = { product: string; picture: string; id?: string };
+export function keysAfterChange(keys: QuickKeys | null, field: string, newKey: () => string): QuickKeys | null;
+export function optionsVersion(read: { version: number; groups: import('./product-options.mjs').OptionGroup[] }, product: { version: number; optionGroups?: import('./product-options.mjs').OptionGroup[] }): number;

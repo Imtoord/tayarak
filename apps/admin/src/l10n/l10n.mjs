@@ -131,9 +131,15 @@ export function formatDate(locale, value, preset = 'dateTime') {
   const date = value instanceof Date ? value : new Date(value);
   return cachedFormat('d', dateTag(locale), { timeZone: 'Africa/Cairo', ...options }).format(date);
 }
-/** Piasters as Egyptian pounds: "12.50 ج.م" or "EGP 12.50". The amount is checked as egp() checks it. */
-export function formatMoney(locale, piasters) {
+const pounds = piasters => {
   if (!Number.isSafeInteger(piasters) || piasters < 0 || piasters > 2147483647) throw new RangeError('Invalid amount');
-  const amount = `${Math.floor(piasters / 100)}.${String(piasters % 100).padStart(2, '0')}`;
-  return readLocale(locale) === 'en' ? `EGP ${amount}` : fill('{amount} ج.م', { amount });
-}
+  return `${Math.floor(piasters / 100)}.${String(piasters % 100).padStart(2, '0')}`;
+};
+const inPounds = (locale, amount) => readLocale(locale) === 'en' ? `EGP ${amount}` : fill('{amount} ج.م', { amount });
+/** Piasters as Egyptian pounds: "12.50 ج.م" or "EGP 12.50". The amount is checked as egp() checks it. */
+export const formatMoney = (locale, piasters) => inPounds(locale, pounds(piasters));
+/**
+ * A net or a balance, which may be below zero: "-20.00 ج.م" or "EGP -20.00". A price or a payment uses formatMoney,
+ * which refuses a minus. The number is isolated (U+2066, U+2069), or right-to-left text would show it as "20.00-".
+ */
+export const formatSignedMoney = (locale, piasters) => piasters < 0 ? inPounds(locale, `\u2066-${pounds(-piasters)}\u2069`) : formatMoney(locale, piasters);

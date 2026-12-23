@@ -12,7 +12,7 @@ const pageSize = 50;
 const withReason = new Set(staffActions);
 /** Actions an auditor may filter on. Customer-text and credential events are left out on purpose. */
 export const explorerActions = [...staffActions, 'AUDIT_LOG_VIEWED', 'LIVE_ORDER_CREATED', 'LIVE_ORDER_DELIVERED', 'LIVE_ORDER_CANCELLATION', 'ORDER_CANCELLATION_REQUESTED', 'LIVE_SHOP_PAID', 'LIVE_SHOP_REFUND_RECORDED', 'LIVE_COMMISSION_PAYMENT_RECORDED', 'LIVE_REVERSAL_REQUESTED', 'LIVE_VENDOR_ORDER_REFUSED', 'LIVE_GOODS_HANDED_OVER', 'LIVE_GOODS_RETURNED', 'PICKUP_COLLECTED_STATED_BY_SHOP', 'PICKUP_NO_SHOW_CANCELLED', 'SANDBOX_CANCELLATION_RESOLVED', 'CHAT_REPORT_REVIEWED'];
-export const explorerEntities = ['Vendor', 'VendorBranch', 'Product', 'Logistics', 'User', 'Region', 'Order', 'VendorOrder', 'CashLedgerEntry', 'Rider', 'AuditLog'];
+export const explorerEntities = ['Vendor', 'VendorBranch', 'Product', 'HomeBanner', 'Logistics', 'User', 'Region', 'Order', 'VendorOrder', 'CashLedgerEntry', 'Rider', 'AuditLog'];
 type Item = { id: string; action: string; entityKind: string; entityId: string; actorId: string | null; actorName: string | null; actorRole: string | null; reason: string | null; createdAt: Date };
 
 function id(value: unknown, name: string): string | null {

@@ -5,7 +5,7 @@ import { PrismaService } from '../database/prisma.service';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, object, phone, searchedPhone, text } from '../validation';
 import { AccountModule, AccountService } from './accounts';
-import { AuthRequest, IdentityService, isAdmin, Principal } from './identity';
+import { AuthRequest, endSessions, IdentityService, isAdmin, Principal } from './identity';
 import { hashPassword } from './password';
 import { emailAddress } from './email';
 import { requestOrigin } from '../request-context';
@@ -120,7 +120,7 @@ export class AccountAdministration {
       // without a password then sets one by «نسيت كلمة المرور» at the new address, or with a setup code.
       if (row.googleSub && !saved.googleSub) { await tx.authSession.deleteMany({ where: { userId: id } }); await tx.deviceToken.deleteMany({ where: { userId: id } }); }
       if (isActive === false) {
-        await tx.authSession.deleteMany({ where: { userId: id } });
+        await endSessions(tx, id);
         await tx.identityChallenge.updateMany({ where: { userId: id, consumedAt: null }, data: { consumedAt: new Date() } });
         await tx.rider.updateMany({ where: { userId: id }, data: { online: false, operationVersion: { increment: 1 } } });
       }
@@ -170,7 +170,7 @@ export class AccountAdministration {
   resetMfa(user: Principal, id: string, body: unknown) {
     return this.sensitive(user, id, body, async (tx, row, reason) => {
       if (!row.mfa) throw new ConflictException('Two-step sign-in is not on');
-      await tx.userMfa.delete({ where: { userId: row.id } }); await tx.authSession.deleteMany({ where: { userId: row.id } });
+      await tx.userMfa.delete({ where: { userId: row.id } }); await endSessions(tx, row.id);
       await this.audit(tx, user, 'ACCOUNT_MFA_RESET', row.id, { reason });
       return { id: row.id, mfaEnabled: false };
     });
@@ -183,11 +183,11 @@ export class AccountAdministration {
     const rows = await this.db.authSession.findMany({ where: { userId: id, expiresAt: { gt: new Date() } }, orderBy: { lastSeenAt: 'desc' }, take: 50, select: { id: true, createdAt: true, lastSeenAt: true, expiresAt: true, mfaAt: true, refreshHash: true } });
     return rows.map(({ refreshHash, ...r }) => ({ ...r, app: refreshHash !== null }));
   }
-  /** Ends every session of the account at once (a lost phone, a suspected takeover). Audited with the reason. */
+  /** Ends every session of the account at once (a lost phone, a suspected takeover), and what those phones receive. Audited with the reason. */
   revokeSessions(user: Principal, id: string, body: unknown) {
     return this.sensitive(user, id, body, async (tx, row, reason) => {
       if (row.id === user.id) throw new ForbiddenException('Use "sign out other devices" on your own account');
-      const { count } = await tx.authSession.deleteMany({ where: { userId: row.id } });
+      const count = await endSessions(tx, row.id);
       await this.audit(tx, user, 'ACCOUNT_SESSIONS_REVOKED', row.id, { reason, sessions: count });
       return { id: row.id, ended: count };
     });

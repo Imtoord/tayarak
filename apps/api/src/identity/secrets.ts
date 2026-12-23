@@ -1,13 +1,15 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { hashToken } from './password';
+import { latinDigits } from '../validation';
 
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 export const ticket = (): string => randomBytes(32).toString('base64url');
 export const numberCode = (): string => String(randomInt(0, 1_000_000)).padStart(6, '0');
 /** 50 random bits without look-alike characters, so it can be read out over the phone. */
 export const spokenCode = (): string => Array.from({ length: 10 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(0, 32)]).join('').replace(/(.{5})/, '$1-');
-export const normalCode = (value: string): string => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** The code as it was made, however it was typed: small letters, dashes, spaces, or an Arabic or Persian keyboard's digits. */
+export const normalCode = (value: string): string => latinDigits(value).toUpperCase().replace(/[^A-Z0-9]/g, '');
 /** The owning record is part of the hash, so a stored hash is useless for any other record. */
 export const codeHash = (owner: string, code: string): string => hashToken(`${owner}:${normalCode(code)}`);
 export const sameHash = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -25,7 +27,8 @@ export function totp(secret: Buffer, step: number): string {
   return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
 }
 /** One step of clock difference either way. A step that was already used is never accepted again. */
-export function matchTotp(secret: Buffer, code: string, lastStep: number, now = Date.now()): number | null {
+export function matchTotp(secret: Buffer, typed: string, lastStep: number, now = Date.now()): number | null {
+  const code = normalCode(typed);
   if (!/^\d{6}$/.test(code)) return null;
   for (const step of [totpStep(now), totpStep(now) - 1, totpStep(now) + 1]) if (step > lastStep && timingSafeEqual(Buffer.from(totp(secret, step)), Buffer.from(code))) return step;
   return null;
