@@ -61,8 +61,8 @@ function Accounts({ session, expired, region }: { session: WebSession; expired: 
       <tbody>{page.items.map(row => { const state = accountState(row), opened = open === row.id || open.endsWith(`:${row.id}`), staffRole = !['CUSTOMER', 'RIDER'].includes(row.role); return <Fragment key={`${row.id}:${row.version}`}><tr data-current={opened || undefined}>
         <td className="cell-wide"><span className="person"><span className="avatar" aria-hidden="true">{[...row.displayName.trim()][0] ?? ''}</span><span><strong>{row.displayName}</strong><small><bdi dir="ltr">{row.phone}</bdi></small></span></span></td>
         <td><Badge tone={tones[row.role] ?? 'neutral'}>{t(roleLabels[row.role])}</Badge></td>
-        <td data-label={row.role === 'MERCHANT' ? t('الفروع') : t('المنطقة')} className="cell-where">{where(row) || '—'}</td>
-        <td data-label={t('الدخول بخطوتين')}>{staffRole ? <Badge tone={row.mfaEnabled ? 'success' : 'warning'}>{row.mfaEnabled ? t('مفعّل') : t('مش مفعّل')}</Badge> : <span className="muted">—</span>}</td>
+        <td data-label={row.role === 'MERCHANT' ? t('الفروع') : t('المنطقة')} className={where(row) ? 'cell-where' : 'cell-none'}>{where(row) || '—'}</td>
+        <td data-label={t('الدخول بخطوتين')} className={staffRole ? undefined : 'cell-none'}>{staffRole ? <Badge tone={row.mfaEnabled ? 'success' : 'warning'}>{row.mfaEnabled ? t('مفعّل') : t('مش مفعّل')}</Badge> : <span className="muted">—</span>}</td>
         <td><Badge tone={state.tone}>{t(state.label)}</Badge></td>
         <td className="cell-actions">{row.canManage && <RowOpen open={opened} label={t('خيارات {displayName}', { displayName: row.displayName })} onClick={() => setOpen(opened ? '' : `menu:${row.id}`)} />}</td></tr>
         {opened && row.canManage && <tr className="row-detail"><td colSpan={6}><div className="account-detail">

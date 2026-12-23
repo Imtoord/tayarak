@@ -81,6 +81,7 @@ export default function LiveReturns({ session, expired, audience, regionId, roun
         {row.refund && <> <bdi>{money(row.refund.amountPiasters)}</bdi>{row.refund.answeredBy === 'STAFF' ? ` • ${t('أكدها موظف بدليل')}` : ''}</>}</p>
       {row.riderFault && <p className="hint">{t(riderFaultState(row.riderFault.state))} • <bdi>{money(row.riderFault.feePiasters)}</bdi></p>}
       {row.events.length > 1 && <ol className="hint">{row.events.slice(1).map(e => <li key={e.version}>{t(liveReturnState(e.state))}{e.note ? `: ${e.note}` : ''}</li>)}</ol>}
+      {/* Empty when nobody here has a step to take; the style then hides it. */}
       <div className="actions">
         {audience === 'STAFF' && row.state === 'REQUESTED' && session.actor?.role !== 'FINANCE' && <><button className="primary" disabled={busy} onClick={() => open(row, 'approve')}>{t('موافقة على الرجوع')}</button><button disabled={busy} onClick={() => open(row, 'refuse')}>{t('رفض')}</button></>}
         {audience === 'MERCHANT' && row.refundState === 'SHOP_TO_REFUND' && <button className="primary" disabled={busy} onClick={() => open(row, 'refund')}>{t('سجّل إني رجّعت الفلوس للعميل')}</button>}
