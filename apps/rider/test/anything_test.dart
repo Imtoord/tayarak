@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -369,6 +370,156 @@ void main() {
       handle.dispose();
     });
   }
+  testWidgets(
+    'a shop pinned without a name is on the map, before and after taking the request',
+    (t) async {
+      t.view.physicalSize = const Size(420, 1800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      Map<String, dynamic> pinned(String status) =>
+          request(status, extra: {'storeName': null, 'canChat': false});
+      final api = await rider((r) async {
+        if (r.url.path.endsWith('/anything/rider/board')) {
+          return reply({
+            'reason': null,
+            'mine': [],
+            'open': [
+              pinned('OPEN'),
+              request(
+                'OPEN',
+                extra: {'id': 'any-2', 'storeLat': null, 'storeLng': null},
+              ),
+            ],
+          });
+        }
+        return reply(pinned('ACCEPTED'));
+      }, []);
+      void shows(List<(double, double)> places) => expect([
+        for (final marker
+            in t.widget<MarkerLayer>(find.byType(MarkerLayer)).markers)
+          (marker.point.latitude, marker.point.longitude),
+      ], unorderedEquals(places));
+      const shop = (30.05, 31.33), customer = (30.06, 31.34);
+
+      await t.pumpWidget(
+        host(RiderAnythingScreen(api: api, photo: () async => null)),
+      );
+      await t.pumpAndSettle();
+      expect(find.textContaining('محل متحدد'), findsOneWidget);
+      expect(find.byType(FlutterMap), findsNothing, reason: 'short cards');
+      // Only the request with a pinned shop offers its place.
+      await t.tap(find.text('المكان على الخريطة'));
+      await t.pumpAndSettle();
+      // The customer's place shows after the Rider takes it, as with every other offer.
+      shows([shop]);
+      Navigator.of(t.element(find.byType(AnythingPlacesMap))).pop();
+      await t.pumpAndSettle();
+
+      await t.pumpWidget(
+        host(
+          RiderAnythingOrderScreen(
+            key: const ValueKey('mine'),
+            api: api,
+            order: AnythingOrder.fromJson(pinned('ACCEPTED')),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      shows([shop, customer]);
+      await t.tap(find.bySemanticsLabel('المكان على الخريطة').first);
+      await t.pumpAndSettle();
+      expect(find.text('المكان على الخريطة'), findsOneWidget);
+      shows([shop, customer]);
+    },
+  );
+
+  testWidgets(
+    'the tile on «الطلبات» follows the board with each read of the page',
+    (t) async {
+      var open = 0, fail = true, reads = 0;
+      String? reason;
+      final api = await rider((r) async {
+        reads++;
+        if (fail) return reply({}, 503);
+        return reply({
+          'reason': reason,
+          'mine': [],
+          'open': [for (var i = 0; i < open; i++) request('OPEN')],
+        });
+      }, []);
+      Future<void> page(int token) async {
+        await t.pumpWidget(
+          host(
+            Scaffold(
+              body: RiderAnythingTile(api: api, refreshToken: token),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+      }
+
+      await page(1);
+      expect(find.text('اطلب أي حاجة'), findsNothing);
+      fail = false;
+      await page(2);
+      expect(find.text('مفيش طلبات قريبة دلوقتي'), findsOneWidget);
+      open = 1;
+      await page(3);
+      expect(find.text('1 طلب قريب منك'), findsOneWidget);
+      await page(3);
+      expect(reads, 3, reason: 'only when the page was read');
+      reason = 'CLOSED';
+      await page(4);
+      await page(5);
+      expect(find.text('اطلب أي حاجة'), findsNothing);
+      expect(reads, 4, reason: 'a closed service is not asked again and again');
+    },
+  );
+
+  testWidgets(
+    'a request somebody else took leaves the list, and the reason stays',
+    (t) async {
+      t.view.physicalSize = const Size(420, 1800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      var gone = false;
+      final api = await rider((r) async {
+        if (r.method == 'POST') {
+          gone = true;
+          return reply({'message': 'taken'}, 409);
+        }
+        return reply({
+          'reason': null,
+          'mine': [],
+          'open': [if (!gone) request('OPEN')],
+        });
+      }, []);
+      await t.pumpWidget(
+        host(RiderAnythingScreen(api: api, photo: () async => null)),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('اقبل الطلب'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('أيوه'));
+      await t.pumpAndSettle();
+      expect(find.text('اقبل الطلب'), findsNothing);
+      expect(find.textContaining('مندوب تاني سبقك'), findsOneWidget);
+    },
+  );
+
+  testWidgets('offline: the hint names the tab that has the switch', (t) async {
+    final api = await rider(
+      (r) async => reply({'reason': 'OFFLINE', 'mine': [], 'open': []}),
+      [],
+    );
+    await t.pumpWidget(
+      host(RiderAnythingScreen(api: api, photo: () async => null)),
+    );
+    await t.pumpAndSettle();
+    expect(find.textContaining('«الطلبات»'), findsOneWidget);
+    expect(find.textContaining('رحلتي'), findsNothing);
+  });
+
   testWidgets('the Rider holding a request can message the customer', (
     t,
   ) async {

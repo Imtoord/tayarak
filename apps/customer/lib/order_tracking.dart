@@ -696,7 +696,12 @@ class _TrackingMapState extends State<_TrackingMap> {
         MarkerLayer(
           markers: [
             for (final p in value.pickups)
-              pin(p.latLng, Icons.storefront, tayarakInk, p.title ?? tr('محل')),
+              pin(
+                p.latLng,
+                Icons.storefront,
+                tayarakInk,
+                stopTitle(p.title) ?? tr('محل'),
+              ),
             pin(
               value.destination!.latLng,
               Icons.home_rounded,

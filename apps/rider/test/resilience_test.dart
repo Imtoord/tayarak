@@ -1,11 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_rider/connected_rider.dart';
+import 'package:tayarak_rider/rider_home.dart' show DeliveredScreen;
 import 'package:material_ui/material_ui.dart';
 
 import 'connected_test.dart' show app, response;
@@ -32,6 +36,234 @@ Json trip() => {
     ],
   },
 };
+
+/// A Rider with a real order in hand and one more offer, as the service answers them; [accept], [reject] and [routeStatus]
+/// say how it takes the next step.
+class RiderService {
+  bool paid = false, delivered = false, taken = false, offerOpen = true;
+  bool parcel = false, returning = false, dropAnswer = false;
+  bool inHand = true;
+
+  /// The route has no stop for the unpaid shop, as after staff undid its payment.
+  bool shopStopGone = false;
+
+  /// «اطلب أي حاجة» is open in the region.
+  bool anything = false;
+  int boardReads = 0;
+  int accept = 201, reject = 201, selfStatus = 200;
+  int routeStatus = 200, figuresReads = 0;
+  String acceptMessage = '';
+  final keys = <String, List<String>>{};
+
+  late final api = TayarakApi(
+    base: Uri.parse('https://synthetic.example/api/'),
+    transport: MockClient((r) async {
+      final path = r.url.path.replaceFirst('/api/', '');
+      http.Response refuse(int status, [String message = '']) =>
+          http.Response('{"message":"$message"}', status);
+      if (r.method == 'POST') {
+        (keys[path.split('/').last] ??= []).add(
+          r.headers['Idempotency-Key'] ?? '',
+        );
+      }
+      switch (path) {
+        case 'auth/login':
+          return response({
+            'accessToken': 'A' * 43,
+            'expiresAt': DateTime.now()
+                .add(const Duration(hours: 1))
+                .toIso8601String(),
+          });
+        case 'auth/me':
+          return response({'id': 'r1', 'displayName': 'طيار', 'role': 'RIDER'});
+        case 'dispatch/offers/offer-2/accept':
+          if (accept != 201) return refuse(accept, acceptMessage);
+          taken = true;
+          if (dropAnswer) {
+            dropAnswer = false;
+            throw http.ClientException('the answer was lost');
+          }
+          return response({'routeId': 'route-1'});
+        case 'dispatch/offers/offer-2/reject':
+          if (reject != 201) return refuse(reject);
+          offerOpen = false;
+          return response({'rejected': true});
+        case 'live/rider/vendor-orders/vo-1/payment':
+          paid = true;
+          return response({});
+        case 'live/rider/orders/order-1/delivery':
+          delivered = true;
+          return response({});
+        case 'rider/self':
+          if (selfStatus != 200) return refuse(selfStatus);
+          return response({
+            'activeMasterOrderCount':
+                (inHand && !delivered ? 1 : 0) + (taken ? 1 : 0),
+            'rider': {'status': 'ACTIVE', 'online': true},
+            'offers': [
+              if (offerOpen && !taken)
+                {
+                  'id': 'offer-2',
+                  'job': {'orderId': 'order-2'},
+                  'expiresAt': DateTime.now()
+                      .add(const Duration(days: 3650))
+                      .toIso8601String(),
+                },
+            ],
+          });
+        case 'rider/route':
+          if (routeStatus != 200) return refuse(routeStatus);
+          final stops = [
+            if (inHand && !delivered) ...[
+              if (!paid && !returning && !shopStopGone)
+                {
+                  'key': parcel ? 'order-1:pickup' : 'vo-1',
+                  'orderId': 'order-1',
+                  'kind': 'PICKUP',
+                  'title': parcel ? 'استلام الطرد' : 'كشري تجريبي',
+                  'address': 'شارع المحطة',
+                  'lat': 27.556,
+                  'lng': 30.8085,
+                  if (parcel) 'parcel': true,
+                },
+              {
+                'key': 'order-1',
+                'orderId': 'order-1',
+                'kind': 'DROPOFF',
+                'title': returning
+                    ? 'رجوع الطرد للراسل'
+                    : parcel
+                    ? 'تسليم الطرد • منى'
+                    : 'العميل',
+                'address': 'شارع البحر',
+                'lat': 27.57,
+                'lng': 30.82,
+                if (parcel) 'parcel': true,
+              },
+            ],
+            if (taken)
+              {
+                'key': 'order-2',
+                'orderId': 'order-2',
+                'kind': 'DROPOFF',
+                'title': 'العميل',
+                'address': 'شارع النيل',
+                'lat': 27.58,
+                'lng': 30.83,
+              },
+          ];
+          if (stops.isEmpty) {
+            return response({'route': null, 'geometryState': 'NO_ROUTE'});
+          }
+          return response({
+            'geometryState': 'DISABLED',
+            'route': {
+              'id': 'route-1',
+              'version': 1,
+              'isFrozen': false,
+              'mode': 'LIVE',
+              'activeMasterOrderCount': 1,
+              'maxOrders': 3,
+              'riderLocation': null,
+              'geometry': null,
+              'stops': stops,
+            },
+          });
+        case 'live/rider/orders':
+          return response([
+            {
+              'id': 'order-1',
+              'status': paid ? 'OUT_FOR_DELIVERY' : 'CONFIRMED',
+              'destinationText': 'بيت العميل',
+              'deliveryFeePiasters': 1900,
+              'toCollectPiasters': 11900,
+              'chatAvailable': false,
+              'vendorOrders': [
+                {
+                  'id': 'vo-1',
+                  'status': paid ? 'PICKED_UP' : 'READY',
+                  'version': 1,
+                  'itemTotalPiasters': 10000,
+                  'branch': {
+                    'label': 'ديروط',
+                    'addressText': 'شارع المحطة',
+                    'vendor': {'name': 'كشري تجريبي'},
+                  },
+                },
+              ],
+              'cashLedgerEntries': [],
+            },
+          ]);
+        case 'live/rider/statement':
+          figuresReads++;
+          return refuse(404);
+        case 'notifications':
+          return response({
+            'items': [
+              for (final (id, order, title) in [
+                ('n1', 'order-2', 'عرض توصيل جديد'),
+                ('n2', 'order-1', 'المحل جهّز الطلب'),
+              ])
+                {
+                  'id': id,
+                  'kind': 'OFFER_OPENED',
+                  'orderId': order,
+                  'channel': 'offers',
+                  'read': true,
+                  'resourceType': 'RIDER_WORK',
+                  'isSandbox': false,
+                  'title': title,
+                  'createdAt': '2026-12-20T10:00:00.000Z',
+                },
+            ],
+            'nextBefore': null,
+            'unreadCount': 0,
+          });
+        case 'parcels/rider':
+          return response([]);
+        case 'anything/rider/board' when anything:
+          boardReads++;
+          return response({'reason': null, 'mine': [], 'open': []});
+      }
+      return refuse(404);
+    }),
+  );
+
+  /// Signs in and shows the page after its first read, on «الطلبات» unless [map].
+  Future<void> show(WidgetTester tester, {bool map = false}) async {
+    await api.login('+10000000000', 'test password 1', requiredRole: 'RIDER');
+    await tester.pumpWidget(app(ConnectedRider(client: api)));
+    await refresh(tester);
+    if (map && find.byType(FlutterMap).evaluate().isEmpty) {
+      await tester.ensureVisible(find.text('افتح الخريطة'));
+      await tester.tap(find.text('افتح الخريطة'));
+      await tester.pumpAndSettle();
+    }
+  }
+
+  Future<void> refresh(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    api.close();
+  }
+}
+
+/// A tall phone, so the whole page is on screen.
+void tallPhone(WidgetTester tester) {
+  tester.view.physicalSize = const Size(800, 3200);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+Future<void> press(WidgetTester tester, Finder what) async {
+  await tester.ensureVisible(what);
+  await tester.tap(what);
+  await tester.pumpAndSettle();
+}
 
 void main() {
   testWidgets(
@@ -404,4 +636,321 @@ void main() {
       api.close();
     },
   );
+
+  testWidgets(
+    'a refused accept keeps the trip in hand and says that the road is the reason',
+    (tester) async {
+      tallPhone(tester);
+      final s = RiderService()
+        ..accept = 503
+        ..acceptMessage =
+            'No safe route meets precedence, capacity, readiness and deadlines';
+      await s.show(tester);
+      expect(find.text('استلم من كشري تجريبي'), findsOneWidget);
+      await press(tester, find.text('اقبل الطلب'));
+      expect(find.text('استلم من كشري تجريبي'), findsOneWidget);
+      expect(find.text('اقبل الطلب'), findsOneWidget);
+      expect(find.textContaining('مش قادرين نحسب الطريق'), findsOneWidget);
+      expect(find.textContaining('مش مفعّلة'), findsNothing);
+      for (final status in [403, 404]) {
+        s.accept = status;
+        await press(tester, find.text('اقبل الطلب'));
+        expect(
+          find.text('استلم من كشري تجريبي'),
+          findsOneWidget,
+          reason: '$status on an action',
+        );
+      }
+      // The page's own read: a service that does not answer keeps the trip, a revoked account does not.
+      s.selfStatus = 503;
+      await s.refresh(tester);
+      expect(find.text('استلم من كشري تجريبي'), findsOneWidget);
+      s.selfStatus = 403;
+      await s.refresh(tester);
+      expect(find.text('استلم من كشري تجريبي'), findsNothing);
+      expect(find.text('اقبل الطلب'), findsNothing);
+      await s.close(tester);
+    },
+  );
+
+  testWidgets(
+    'accepting again after a lost answer is the same request, and the order opens',
+    (tester) async {
+      tallPhone(tester);
+      final s = RiderService()
+        ..inHand = false
+        ..dropAnswer = true;
+      await s.show(tester);
+      await press(tester, find.text('اقبل الطلب'));
+      expect(find.textContaining('مفيش اتصال بالخدمة'), findsOneWidget);
+      await press(tester, find.text('اقبل الطلب'));
+      expect(s.keys['accept'], hasLength(2));
+      expect(s.keys['accept']!.toSet(), hasLength(1), reason: 'the same key');
+      expect(find.byType(FlutterMap), findsOneWidget);
+      expect(find.byType(Notice), findsNothing);
+      await s.close(tester);
+    },
+  );
+
+  testWidgets(
+    'a "taken" answer about an order already in this trip opens it without an error',
+    (tester) async {
+      tallPhone(tester);
+      final s = RiderService()..inHand = false;
+      await s.show(tester);
+      // Accepted by the lost answer meanwhile; an older service then refuses the second try.
+      s
+        ..taken = true
+        ..accept = 409
+        ..acceptMessage = 'Another Rider already took this order';
+      await press(tester, find.text('اقبل الطلب'));
+      expect(find.byType(FlutterMap), findsOneWidget);
+      expect(find.textContaining('مندوب تاني'), findsNothing);
+      await s.close(tester);
+    },
+  );
+
+  testWidgets('rejecting an offer that is gone takes its card away', (
+    tester,
+  ) async {
+    tallPhone(tester);
+    final s = RiderService()..reject = 409;
+    await s.show(tester);
+    s.offerOpen = false;
+    await press(tester, find.text('مش هقدر'));
+    expect(find.text('اقبل الطلب'), findsNothing);
+    expect(find.textContaining('البيانات اتغيّرت'), findsOneWidget);
+    expect(find.text('استلم من كشري تجريبي'), findsOneWidget);
+    await s.close(tester);
+  });
+
+  testWidgets(
+    'a paid shop leaves the trip even when the next route read fails, and comes back when the service says so',
+    (tester) async {
+      tallPhone(tester);
+      final s = RiderService()..offerOpen = false;
+      await s.show(tester);
+      s.routeStatus = 429;
+      await press(tester, find.text('دفعت واستلمت الطلب'));
+      await press(tester, find.text('أيوه'));
+      expect(find.text('استلم من كشري تجريبي'), findsNothing);
+      expect(find.text('سلّم للعميل'), findsOneWidget);
+      expect(find.textContaining('سلّمت وحصّلت'), findsOneWidget);
+      expect(find.byType(FlutterMap), findsOneWidget);
+      expect(find.textContaining('المسار ماتحدثش'), findsOneWidget);
+
+      // Staff undid the payment: the service's stops are the trip again, and paying is a new request.
+      s
+        ..routeStatus = 200
+        ..paid = false;
+      await s.refresh(tester);
+      expect(find.text('استلم من كشري تجريبي'), findsOneWidget);
+      expect(find.textContaining('المسار ماتحدثش'), findsNothing);
+      await press(tester, find.text('دفعت واستلمت الطلب'));
+      await press(tester, find.text('أيوه'));
+      expect(s.keys['payment']!.toSet(), hasLength(2));
+      expect(find.text('سلّم للعميل'), findsOneWidget);
+      await s.close(tester);
+    },
+  );
+
+  testWidgets(
+    'an unpaid shop the route has no stop for is paid on the orders screen',
+    (tester) async {
+      tallPhone(tester);
+      final s = RiderService()
+        ..offerOpen = false
+        ..shopStopGone = true;
+      await s.show(tester);
+      await press(tester, find.text('استلم من كل المحلات الأول'));
+      expect(find.byType(RiderLiveScreen), findsOneWidget);
+      Navigator.of(tester.element(find.byType(RiderLiveScreen))).pop();
+      await tester.pumpAndSettle();
+      await s.close(tester);
+    },
+  );
+
+  testWidgets(
+    'a delivered last order leaves the map even when the next read fails',
+    (tester) async {
+      tallPhone(tester);
+      final s = RiderService()
+        ..offerOpen = false
+        ..paid = true;
+      await s.show(tester);
+      s.selfStatus = 503;
+      await press(tester, find.textContaining('سلّمت وحصّلت'));
+      await press(tester, find.text('أيوه'));
+      Navigator.of(tester.element(find.byType(DeliveredScreen))).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(FlutterMap), findsNothing);
+      // The next order comes with another offer waiting: the list of offers, not its map.
+      s
+        ..selfStatus = 200
+        ..offerOpen = true
+        ..paid = false
+        ..delivered = false;
+      await s.refresh(tester);
+      expect(find.text('اقبل الطلب'), findsOneWidget);
+      expect(find.byType(FlutterMap), findsNothing);
+      await s.close(tester);
+    },
+  );
+
+  testWidgets('a finished delivery is read into today\'s figures', (
+    tester,
+  ) async {
+    tallPhone(tester);
+    final s = RiderService()..offerOpen = false;
+    await s.show(tester);
+    await press(tester, find.byTooltip('الطلبات والعروض'));
+    final before = s.figuresReads;
+    // Finished on another screen (a parcel, the orders' screen): the next read of the page notices.
+    s.delivered = true;
+    await s.refresh(tester);
+    expect(s.figuresReads, before + 1);
+    await s.refresh(tester);
+    expect(s.figuresReads, before + 1, reason: 'only when a job ended');
+    await s.close(tester);
+  });
+
+  testWidgets(
+    'nearby requests are read with the page, and the figures on the way back from them',
+    (tester) async {
+      tallPhone(tester);
+      final s = RiderService()..anything = true;
+      await s.show(tester);
+      final reads = s.boardReads;
+      await s.refresh(tester);
+      expect(s.boardReads, reads + 1);
+      final figures = s.figuresReads;
+      await press(tester, find.text('شوفهم'));
+      Navigator.of(tester.element(find.text('مفيش طلبات دلوقتي'))).pop();
+      await tester.pumpAndSettle();
+      expect(s.figuresReads, figures + 1);
+      await s.close(tester);
+    },
+  );
+
+  testWidgets(
+    'an offer notice opens the offers and a notice about the trip opens its map, from any tab',
+    (tester) async {
+      tallPhone(tester);
+      final s = RiderService();
+      await s.show(tester);
+      for (final (title, map) in [
+        ('عرض توصيل جديد', false),
+        ('المحل جهّز الطلب', true),
+      ]) {
+        await press(tester, find.text('حسابي').last);
+        await press(tester, find.text('الإشعارات').first);
+        await press(tester, find.text(title));
+        expect(find.text('بيانات حسابي'), findsNothing);
+        expect(
+          find.text('اقبل الطلب'),
+          map ? findsNothing : findsOneWidget,
+          reason: title,
+        );
+        expect(
+          find.byType(FlutterMap),
+          map ? findsOneWidget : findsNothing,
+          reason: title,
+        );
+      }
+      await s.close(tester);
+    },
+  );
+
+  testWidgets(
+    'the back button closes the map, then goes to the first tab, then leaves',
+    (tester) async {
+      tallPhone(tester);
+      var left = 0;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'SystemNavigator.pop') left++;
+          return null;
+        },
+      );
+      final s = RiderService();
+      await s.show(tester, map: true);
+      Future<void> back() async {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+
+      await back();
+      expect(find.byType(FlutterMap), findsNothing);
+      expect(find.text('اقبل الطلب'), findsOneWidget);
+      await press(tester, find.text('فلوسي'));
+      expect(find.text('اقبل الطلب'), findsNothing);
+      await back();
+      expect(find.text('اقبل الطلب'), findsOneWidget);
+      expect(left, 0);
+      await back();
+      expect(left, 1);
+      await s.close(tester);
+    },
+  );
+
+  testWidgets('a problem opens on the kind the Rider tapped', (tester) async {
+    tallPhone(tester);
+    final s = RiderService();
+    await s.show(tester);
+    for (final topic in ['PAYMENT', 'SHOP']) {
+      await press(tester, find.text('فيه مشكلة في الطلب؟'));
+      await press(tester, find.text(supportTopics[topic]!));
+      expect(
+        tester
+            .widgetList<ChoicePill>(find.byType(ChoicePill))
+            .where((pill) => pill.selected)
+            .map((pill) => pill.label),
+        [supportTopics[topic]],
+      );
+      Navigator.of(tester.element(find.byType(ChoicePill).first)).pop();
+      await tester.pumpAndSettle();
+    }
+    await s.close(tester);
+  });
+
+  testWidgets('on a short phone the card on top hides no stop', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final s = RiderService()..offerOpen = false;
+    await s.show(tester);
+    await tester.tap(find.byTooltip('كل محطات المسار'));
+    await tester.pumpAndSettle();
+    final card = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('رايح للمحل'),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    // The customer is the northern stop; its pin is 38 px high.
+    final pin = tester.getCenter(find.byIcon(Icons.home)).dy - 19;
+    expect(pin, greaterThan(card.bottom));
+    await s.close(tester);
+  });
+
+  testWidgets('a phone held sideways still shows the stops, not the world', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(780, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final s = RiderService()..offerOpen = false;
+    await s.show(tester);
+    MapCamera camera() =>
+        MapCamera.of(tester.element(find.byType(MarkerLayer).first));
+    expect(camera().zoom, greaterThan(8));
+    await tester.tap(find.byTooltip('كل محطات المسار'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(camera().zoom, greaterThan(8));
+    expect(tester.takeException(), isNull);
+    await s.close(tester);
+  });
 }

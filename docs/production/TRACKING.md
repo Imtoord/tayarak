@@ -20,7 +20,7 @@ The customer follows the Rider carrying their order on the order screen ("تاب
 - **When it stops:** the GPS is switched off, or the position stream fails or ends.
   - Sharing then stops and the screen says at once that no position is being sent, with "ابعت موقعي" to start again.
   - Before this, the error was swallowed, and the app still showed the Rider as online and receiving offers.
-- **Stale warning:** if no position has reached the service for two minutes while sharing runs, the screen warns the Rider before dispatch stops offering.
+- **Stale warning:** if no position has reached the service for two minutes while sharing runs (or none at all since it started), the screen warns the Rider before dispatch stops offering. A mocked position is said at once.
 - **Unchanged:** the 30 s / 25 m throttle and the refusal of mocked positions.
 - **Tests:** a stand-in position source (`PositionSource`, used only in tests; the app uses Android's GPS) checks start refusals, the throttle, mocked positions, GPS switched off, stream failure, and a stop by the Rider not being reported as a loss.
 

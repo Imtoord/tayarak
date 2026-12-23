@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/keep_fresh.dart';
@@ -9,6 +11,8 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/photo.dart';
 import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/ui.dart';
+
+import 'map_tiles.dart';
 
 // "اطلب أي حاجة" for the Rider (docs/production/ANYTHING_ORDERS.md): take a nearby request, buy it with your own cash
 // within the customer's limit, photograph the receipt, deliver and collect the receipt amount plus the fee.
@@ -54,6 +58,92 @@ mixin _Work<T extends StatefulWidget> on State<T> {
 String _km(int meters) => meters < 1000
     ? tr('{m} متر', {'m': '$meters'})
     : tr('{km} كم', {'km': (meters / 1000).toStringAsFixed(1)});
+
+/// Where to buy and where to deliver, as the customer pinned them. The customer's place shows only once the request is
+/// this Rider's, as with every other offer. Inside a page it is a still picture; on its own screen it moves and zooms.
+class AnythingPlacesMap extends StatelessWidget {
+  const AnythingPlacesMap(this.order, {super.key, this.still = false});
+  final AnythingOrder order;
+  final bool still;
+  @override
+  Widget build(BuildContext context) {
+    final places = [
+      if (order.storePinned)
+        (
+          LatLng(order.storeLat!, order.storeLng!),
+          Icons.storefront,
+          tayarakInk,
+          tr('المحل'),
+        ),
+      if (order.status != 'OPEN' &&
+          order.destinationLat != null &&
+          order.destinationLng != null)
+        (
+          LatLng(order.destinationLat!, order.destinationLng!),
+          Icons.home,
+          successInk,
+          tr('العميل'),
+        ),
+    ];
+    if (places.isEmpty) return const SizedBox.shrink();
+    final points = [for (final (at, _, _, _) in places) at];
+    return FlutterMap(
+      options: MapOptions(
+        initialCenter: points.first,
+        initialZoom: 16,
+        initialCameraFit: points.toSet().length < 2
+            ? null
+            : CameraFit.bounds(
+                bounds: LatLngBounds.fromPoints(points),
+                padding: EdgeInsets.all(still ? 28 : 60),
+                maxZoom: 17,
+              ),
+        interactionOptions: InteractionOptions(
+          flags: still ? InteractiveFlag.none : InteractiveFlag.all,
+        ),
+      ),
+      children: [
+        const ColoredBox(color: Color(0xFFEEF2EE), child: SizedBox.expand()),
+        ...basemap(),
+        MarkerLayer(
+          markers: [
+            for (final (at, icon, color, label) in places.reversed)
+              Marker(
+                point: at,
+                width: 40,
+                height: 40,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 3),
+                  ),
+                  child: Icon(
+                    icon,
+                    color: Colors.white,
+                    size: 20,
+                    semanticLabel: label,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The same map on the whole screen.
+void _openPlaces(BuildContext context, AnythingOrder order) =>
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => Scaffold(
+          appBar: riderBar(context, tr('المكان على الخريطة')),
+          body: SafeArea(top: false, child: AnythingPlacesMap(order)),
+        ),
+      ),
+    );
 
 String _preview(AnythingOrder o) => o.lines.length == 1
     ? o.lines.first.text
@@ -209,10 +299,17 @@ class _RiderAnythingScreenState extends State<RiderAnythingScreen> with _Work {
     );
     if (!yes || !mounted) return;
     await work(() async {
-      final taken = await widget.api.anythingAccept(
-        o,
-        keyFor('accept:${o.id}'),
-      );
+      final AnythingOrder taken;
+      try {
+        taken = await widget.api.anythingAccept(o, keyFor('accept:${o.id}'));
+      } on ApiException catch (e) {
+        // Taken by someone else or changed: show what is open now, and still say why.
+        if (e.status == 409) {
+          done('accept:${o.id}');
+          await quiet();
+        }
+        rethrow;
+      }
       done('accept:${o.id}');
       if (!mounted) return;
       await read();
@@ -285,6 +382,12 @@ class _RiderAnythingScreenState extends State<RiderAnythingScreen> with _Work {
         ),
         const SizedBox(height: 12),
         bigButton(tr('اقبل الطلب'), onPressed: busy ? null : () => accept(o)),
+        if (o.storePinned)
+          quietButton(
+            tr('المكان على الخريطة'),
+            icon: Icons.map_outlined,
+            onPressed: () => _openPlaces(context, o),
+          ),
       ],
     ),
   );
@@ -332,7 +435,9 @@ class _RiderAnythingScreenState extends State<RiderAnythingScreen> with _Work {
             )
           else if (b?.reason == 'OFFLINE')
             Notice(
-              tr('اتصل الأول من «رحلتي» علشان تشوف الطلبات اللي حواليك.'),
+              tr('اتصل الأول من «{tab}» علشان تشوف الطلبات اللي حواليك.', {
+                'tab': tr('الطلبات'),
+              }),
               tone: Tone.info,
             )
           else if (b != null) ...[
@@ -696,6 +801,30 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
             ),
           ],
         ),
+        // Until it is delivered: which shop, and where to take it.
+        if (['ACCEPTED', 'PURCHASED'].contains(order.status) &&
+            (order.storePinned || order.destinationLat != null))
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 12),
+            child: Semantics(
+              button: true,
+              label: tr('المكان على الخريطة'),
+              child: InkWell(
+                onTap: () => _openPlaces(context, order),
+                child: ExcludeSemantics(
+                  child: IgnorePointer(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: SizedBox(
+                        height: 150,
+                        child: AnythingPlacesMap(order, still: true),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (order.canChat)
           AnythingChatTile(
             key: ValueKey('anything-chat-${order.id}'),
@@ -716,32 +845,57 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
   );
 }
 
-/// On «رحلتي»: a way in, with what is waiting. Nothing where the service is closed.
+/// On «الطلبات»: a way in, with what is waiting. Nothing where the service is closed.
 class RiderAnythingTile extends StatefulWidget {
   const RiderAnythingTile({
     super.key,
     required this.api,
     this.photo = cameraPhoto,
+    this.refreshToken = 0,
+    this.onBack,
   });
   final TayarakApi api;
   final PhotoSource photo;
+
+  /// Changes with each read of the home page (its timer, a pull, back in front): the tile reads the board again then,
+  /// because no notice says that a new request is open.
+  final int refreshToken;
+
+  /// Called on the way back from the requests, where a job may have been finished.
+  final VoidCallback? onBack;
   @override
   State<RiderAnythingTile> createState() => _RiderAnythingTileState();
 }
 
 class _RiderAnythingTileState extends State<RiderAnythingTile> {
   AnythingBoard? board;
+  bool reading = false;
   @override
   void initState() {
     super.initState();
     load();
   }
 
+  @override
+  void didUpdateWidget(RiderAnythingTile old) {
+    super.didUpdateWidget(old);
+    // Where the service is closed there is nothing to wait for until the page is opened again.
+    if (old.refreshToken != widget.refreshToken && board?.reason != 'CLOSED') {
+      load();
+    }
+  }
+
+  /// Quiet: a failure keeps what is shown until the next read.
   Future<void> load() async {
+    if (reading) return;
+    reading = true;
     try {
       final value = await widget.api.anythingBoard();
       if (mounted) setState(() => board = value);
-    } on ApiException catch (_) {}
+    } on ApiException catch (_) {
+    } finally {
+      reading = false;
+    }
   }
 
   @override
@@ -756,6 +910,7 @@ class _RiderAnythingTileState extends State<RiderAnythingTile> {
               RiderAnythingScreen(api: widget.api, photo: widget.photo),
         ),
       );
+      widget.onBack?.call();
       await load();
     }
 

@@ -155,7 +155,7 @@ Rules the screens keep:
 
 ## Rider app
 
-`apps/rider/lib/rider_ride.dart`, shown on the Rider's "رحلتي" page above the shop-order offers.
+`apps/rider/lib/rider_ride.dart`, shown on the Rider's "الطلبات" page above the shop-order offers.
 
 | Part | What the Rider sees and does |
 |---|---|

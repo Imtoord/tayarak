@@ -30,6 +30,8 @@ The real-order rules still apply: `LIVE_COD_MAX_ORDER_PIASTERS` caps spending li
 
 Before buying, the Rider may give the request back (it is OPEN again), or ask the customer to raise the limit; the customer answers yes or no. The limit only rises.
 
+**On the map.** A nearby request with a pinned shop has "المكان على الخريطة", which shows the shop only. Once the request is the Rider's, a small map of the shop and the customer's place is on its page until delivery, and a tap opens it on the whole screen.
+
 ## Money (cash ledger)
 
 | Step | Row | Amount |

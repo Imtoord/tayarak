@@ -445,7 +445,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         (
           Icons.storefront,
           tr('لسه هيستلم من: {shops}', {
-            'shops': joinNames(value.pickups.map((p) => p.title ?? tr('محل'))),
+            'shops': joinNames(
+              value.pickups.map((p) => stopTitle(p.title) ?? tr('محل')),
+            ),
           }),
         ),
       if (value.stopsBeforeYou != null && value.stopsBeforeYou! > 0)
@@ -607,7 +609,7 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
                   p.latLng,
                   Icons.storefront,
                   tayarakInk,
-                  p.title ?? tr('محل'),
+                  stopTitle(p.title) ?? tr('محل'),
                 ),
               pin(
                 value.destination!.latLng,

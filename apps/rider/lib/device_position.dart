@@ -46,10 +46,17 @@ class DevicePosition {
   final DateTime Function() clock;
   StreamSubscription<Position>? _subscription;
   StreamSubscription<ServiceStatus>? _service;
-  DateTime? _last;
+  DateTime? _last, _since;
+  bool _faked = false;
 
   /// When the last position was accepted by the service, for the "last sent" line.
   DateTime? get lastSent => _last;
+
+  /// When this sharing started; null while it is off.
+  DateTime? get since => _since;
+
+  /// The phone's newest position is a faked one (a "mock location" app), so it was not sent.
+  bool get faked => _faked;
 
   static bool get supported => const PositionSource().supported;
   bool get running => _subscription != null;
@@ -95,6 +102,7 @@ class DevicePosition {
       ),
     );
     _settings = settings;
+    _since = clock();
     _subscription = source
         .positions(settings)
         .listen(_pass, onError: (Object _) => _lose(), onDone: _lose);
@@ -129,6 +137,7 @@ class DevicePosition {
   Future<void> _pass(Position p, {bool force = false}) async {
     if (!running) return;
     final now = clock();
+    _faked = p.isMocked;
     if (!force && _last != null && now.difference(_last!).inSeconds < 30) {
       return;
     }
@@ -155,15 +164,38 @@ class DevicePosition {
     _service = null;
     _settings = null;
     _last = null;
+    _since = null;
+    _faked = false;
   }
 }
 
 /// A warning when sharing runs but nothing reached the service for over two minutes (weak signal, no network, the
 /// phone holding back fixes). Dispatch stops offering after the region's limit, so the Rider should know first.
-String? staleSharingNote(DateTime? lastSent, DateTime now) {
-  if (lastSent == null) return null;
-  final minutes = now.difference(lastSent).inMinutes;
+/// [since] is when this sharing started: a position from an earlier one says nothing about now, and none at all since
+/// then is worth the same warning. [faked] is said at once, because no waiting helps.
+String? staleSharingNote(
+  DateTime? lastSent,
+  DateTime now, {
+  DateTime? since,
+  bool faked = false,
+}) {
+  if (faked) {
+    return tr(
+      'الموبايل شغّال بموقع وهمي، فموقعك مش بيتبعت ومش هتجيلك عروض. اقفل برنامج الموقع الوهمي.',
+    );
+  }
+  final sent = lastSent != null && since != null && lastSent.isBefore(since)
+      ? null
+      : lastSent;
+  final from = sent ?? since;
+  if (from == null) return null;
+  final minutes = now.difference(from).inMinutes;
   if (minutes < 2) return null;
+  if (sent == null) {
+    return tr(
+      'موقعك لسه ماوصلش للخدمة، فمش هتجيلك عروض. اتأكد من النت والـ GPS، وجرّب في مكان مكشوف.',
+    );
+  }
   return tr(
     'آخر موقع وصل من {n} دقيقة. لو فضل كده مش هتجيلك عروض: اتأكد من النت والـ GPS.',
     {'n': minutes},

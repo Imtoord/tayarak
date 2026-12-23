@@ -44,10 +44,12 @@ String get openOrdersLimitMessage => tr(
   'عندك طلبات لسه مفتوحة ووصلت للحد المسموح. استنى طلب منهم يخلص، أو الغيه من «طلباتي»، وبعدين أكّد تاني.',
 );
 
-/// The clear text for a refusal (409 or 400) whose reason the customer can act on, or null. The service's own words are
-/// only compared with the known ones and never shown.
+/// The clear text for a refusal (400, 401, 409, 429 or 503) whose reason the person can act on, or null. The service's own words
+/// are only compared with the known ones and never shown.
 String? _knownRefusal(http.Response response) {
-  if (!const [400, 401, 409, 429].contains(response.statusCode)) return null;
+  if (!const [400, 401, 409, 429, 503].contains(response.statusCode)) {
+    return null;
+  }
   try {
     final body = jsonDecode(utf8.decode(response.bodyBytes));
     final message = body is Map ? body['message'] : null;
@@ -109,6 +111,16 @@ String? _knownRefusal(http.Response response) {
       'Offer no longer open' => tr('العرض ده خلص وقته أو الطلب اتلغى.'),
       'Another Rider already took this order' => tr(
         'الطلب ده اتقبل من مندوب تاني.',
+      ),
+      // The road server is down, or no road plan fits the orders in hand (logistics/routing.ts).
+      'No safe route meets precedence, capacity, readiness and deadlines' ||
+      'Reliable road routing is unavailable for this vehicle' ||
+      'Reliable road routing unavailable' ||
+      'Incomplete road matrix' => tr(
+        'مش قادرين نحسب الطريق دلوقتي. جرّب تاني بعد شوية.',
+      ),
+      'Wrong start code' => tr(
+        'كود البدء غلط. اتأكد منه مع العميل واكتبه تاني.',
       ),
       _ => _accountRefusal(message),
     };
@@ -623,6 +635,30 @@ class Coordinate {
   }
 }
 
+/// A stop's title in the app's language. The service writes a few fixed titles in Arabic (route-views.ts and
+/// order-tracking.ts); any other title is a name someone typed and stays as it is.
+String? stopTitle(String? title) {
+  if (title == null) return null;
+  final handOver = keepArabic('تسليم الطرد • ');
+  if (title.startsWith(handOver)) {
+    return tr('تسليم الطرد • {name}', {
+      'name': isolate(title.substring(handOver.length)),
+    });
+  }
+  return {
+        keepArabic('العميل'): tr('العميل'),
+        keepArabic('استلام الطرد'): tr('استلام الطرد'),
+        _parcelReturn: tr('رجوع الطرد للراسل'),
+        keepArabic('مكان استلام الطرد'): tr('مكان استلام الطرد'),
+        keepArabic('نقطة الركوب'): tr('نقطة الركوب'),
+        keepArabic('المحل'): tr('المحل'),
+      }[title] ??
+      title;
+}
+
+/// The title of a parcel's last stop once the parcel goes back to its sender.
+final _parcelReturn = keepArabic('رجوع الطرد للراسل');
+
 class RouteStop {
   RouteStop.fromJson(Json value)
     : id = text(value['key']),
@@ -642,6 +678,9 @@ class RouteStop {
   /// A parcel's stop: its steps are on the parcels screen, not the real-orders screen.
   final bool parcel;
   final Coordinate point;
+
+  /// Nobody took the parcel: this stop is its sender again, not the recipient.
+  bool get returning => parcel && title == _parcelReturn;
 }
 
 class RouteSnapshot {

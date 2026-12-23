@@ -151,6 +151,48 @@ void main() {
     expect([device.running, lost], [false, 0]);
   });
 
+  test(
+    'knows when sharing started and that the phone gives a faked position',
+    () async {
+      source.first = at(30.0444, 31.2357, mocked: true);
+      final device = make();
+      expect(device.since, isNull);
+      await device.start();
+      expect(device.since, now);
+      expect([device.faked, sent.isEmpty], [true, true]);
+      source.fixes.add(at(30.045, 31.236));
+      await pumpEventQueue();
+      expect([device.faked, sent.length], [false, 1]);
+      await device.stop();
+      expect(device.since, isNull);
+    },
+  );
+
+  test('warns when nothing reached the service since sharing started', () {
+    final start = DateTime.utc(2026, 12, 7, 10);
+    DateTime after(int minutes) => start.add(Duration(minutes: minutes));
+    expect(staleSharingNote(null, after(1), since: start), isNull);
+    expect(
+      staleSharingNote(null, after(3), since: start),
+      contains('لسه ماوصلش'),
+    );
+    // A position from the shift before says nothing about this one.
+    final before = start.subtract(const Duration(hours: 3));
+    expect(staleSharingNote(before, after(1), since: start), isNull);
+    expect(
+      staleSharingNote(before, after(3), since: start),
+      contains('لسه ماوصلش'),
+    );
+    expect(
+      staleSharingNote(after(2), after(7), since: start),
+      contains('5 دقيقة'),
+    );
+    expect(
+      staleSharingNote(after(2), after(2), since: start, faked: true),
+      contains('موقع وهمي'),
+    );
+  });
+
   test('warns when no position reached the service for two minutes', () {
     final sent = DateTime.utc(2026, 12, 7, 10);
     expect(staleSharingNote(null, sent), isNull);

@@ -467,7 +467,10 @@ class ProblemSheet extends StatelessWidget {
   });
   final String code;
   final String? place;
-  final VoidCallback onTopic, onSupport;
+
+  /// Takes the topic tapped, a key of [supportTopics].
+  final ValueChanged<String> onTopic;
+  final VoidCallback onSupport;
 
   static const icons = {
     'LATE': Icons.hourglass_bottom,
@@ -529,7 +532,7 @@ class ProblemSheet extends StatelessWidget {
                     KitRow(
                       icon: entry.value,
                       title: supportTopics[entry.key]!,
-                      onTap: onTopic,
+                      onTap: () => onTopic(entry.key),
                     ),
               ],
             ),
