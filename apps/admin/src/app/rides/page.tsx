@@ -18,7 +18,7 @@ import { Select } from '../select';
 /** Personal rides (مشوار شخصي): what is happening now, one ride's whole story, and the ride fare. */
 const km = (meters: number | null) => meters === null ? '—' : fill('{km} كم', { km: (meters / 1000).toFixed(1) });
 type Filter = 'OPEN' | StaffRide['stage'];
-type FreeRider = { id: string; displayName: string; vehicleType: string; online: boolean; locationFresh: boolean; activeMasterOrderCount: number; status: string };
+type FreeRider = { id: string; displayName: string; vehicleType: string; online: boolean; locationFresh: boolean; activeMasterOrderCount: number; holdsAnything: boolean; status: string };
 
 function RideCard({ ride, session, region, canAct, busy, send, onChanged }: { ride: StaffRide; session: WebSession; region: string; canAct: boolean; busy: boolean; send: ReturnType<typeof useRecovery>['send']; onChanged: () => Promise<void> }) {
   const { t, money, date } = useI18n();
@@ -26,7 +26,7 @@ function RideCard({ ride, session, region, canAct, busy, send, onChanged }: { ri
   const [reason, setReason] = useState(''), [rider, setRider] = useState(''), [error, setError] = useState('');
   const state = rideStages[ride.stage], openRide = !['COMPLETED', 'CANCELLED'].includes(ride.stage);
   const show = async () => { setError(''); try { setDetail(parseRideDetail(await session.request(`admin/rides/${encodeURIComponent(ride.id)}`))); setOpen(true); } catch { setError(msg('تعذّر تحميل تفاصيل المشوار.')); } };
-  const pickRider = async () => { setMode('offer'); setRider(''); setReason(''); try { setRiders((await readRiders<FreeRider>(session, region)).filter(r => r.vehicleType === ride.vehicleType && r.status === 'ACTIVE' && r.online && r.locationFresh && r.activeMasterOrderCount === 0)); } catch { setRiders([]); } };
+  const pickRider = async () => { setMode('offer'); setRider(''); setReason(''); try { setRiders((await readRiders<FreeRider>(session, region)).filter(r => r.vehicleType === ride.vehicleType && r.status === 'ACTIVE' && r.online && r.locationFresh && r.activeMasterOrderCount === 0 && !r.holdsAnything)); } catch { setRiders([]); } };
   return <article className="case-card">
     <header><div><h3>{t('مشوار #{code} • {vehicle}', { code: ride.code, vehicle: vehicleKinds[ride.vehicleType as keyof typeof vehicleKinds] ?? ride.vehicleType })}</h3><p>{t('{at} • العميل {name}', { at: date(ride.createdAt, 'dateTime'), name: ride.customerName })}</p></div><Badge tone={ride.needsStaff ? 'danger' : state.tone}>{ride.needsStaff ? t('محتاج تدخل') : t(state.label)}</Badge></header>
     <ul className="line-items"><li><span>{t('من')}</span><bdi>{ride.pickup.text}</bdi></li><li><span>{t('إلى')}</span><bdi>{ride.destination.text}</bdi></li>

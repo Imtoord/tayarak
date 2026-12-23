@@ -251,10 +251,10 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
 
   // ---- Searching for a Rider -----------------------------------------------------------------------------------
 
-  /** A Rider who may be offered a ride now: active, online, a fresh position, the right vehicle, and carrying nothing. */
+  /** A Rider who may be offered a ride now: active, online, a fresh position, the right vehicle, and carrying nothing: no order, no order-anything request, no other ride. */
   private async eligible(db: Tx, riderId: string, regionId: string, kind: VehicleType, locationMaxAgeSeconds: number) {
     const rider = await db.rider.findFirst({ where: { id: riderId, regionId, vehicleType: kind, status: 'ACTIVE', online: true, locationConsentAt: { not: null }, locationAt: { gte: new Date(Date.now() - locationMaxAgeSeconds * 1000) }, latitude: { not: null }, longitude: { not: null },
-      user: { isActive: true, role: 'RIDER' }, rides: { none: { stage: { in: inHand } } }, OR: [{ dispatchRoute: null }, { dispatchRoute: { isFrozen: false, assignments: { none: { active: true } } } }] } });
+      user: { isActive: true, role: 'RIDER' }, rides: { none: { stage: { in: inHand } } }, anythingOrders: { none: { status: { in: ['ACCEPTED', 'PURCHASED'] } } }, OR: [{ dispatchRoute: null }, { dispatchRoute: { isFrozen: false, assignments: { none: { active: true } } } }] } });
     if (!rider) return null;
     if ((await db.$queryRaw<{ cases: number }[]>`SELECT cases FROM sandbox_rider_held_returns(${riderId})`)[0].cases > 0) return null;
     if ((await commissionDue(db, riderId)).overdue) return null;
@@ -386,6 +386,10 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
     if (!offer) throw new NotFoundException();
     const replay = await this.mutations.replay(user, key, operation, body);
     if (replay) return replay;
+    // Pressed again after the first answer was lost: the ride is already this Rider's, so the answer is the same.
+    const mine = (state: string, ride: { riderId: string | null; stage: RideStage }) => state === 'ACCEPTED' && ride.riderId === me.id && inHand.includes(ride.stage);
+    const accepted = { rideId: offer.rideId, stage: 'ASSIGNED' as const };
+    if (mine(offer.state, offer.ride)) return accepted;
     const regionId = offer.ride.order.regionId, kind = offer.ride.order.chosenVehicleType!;
     assertRideRegion(regionId);
     if (!dispatchOn()) throw new ServiceUnavailableException('Rides are not being dispatched now');
@@ -408,6 +412,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "Rider" WHERE id = ${me.id} FOR UPDATE`;
       const [current, ride, order] = [await tx.rideOffer.findUniqueOrThrow({ where: { id } }), await tx.ride.findUniqueOrThrow({ where: { orderId } }), await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true, customerId: true } })];
+      if (mine(current.state, ride)) return accepted;
       if (current.state !== 'OFFERED' || current.expiresAt <= new Date() || ride.stage !== 'SEARCHING' || order.status !== 'CONFIRMED') throw lost(ride.stage, current.state);
       const rider = await this.eligible(tx, me.id, regionId, kind, policy.locationMaxAgeSeconds);
       if (!rider || rider.userId !== user.id || rider.operationVersion !== me.operationVersion) throw new ConflictException('You cannot take a ride now');
@@ -425,7 +430,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       await rideEvent(tx, orderId, 'RIDER_ACCEPTED', user.id, { offerId: id, riderId: rider.id, routeId: route.id });
       await rideNotice(tx, orderId, 'RIDE_ACCEPTED', `ride-accepted:${id}`, { customerId: order.customerId });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'RIDE_ACCEPTED', entityKind: 'Order', entityId: orderId, detailJson: { offerId: id, riderId: rider.id } } });
-      return { rideId: orderId, stage: 'ASSIGNED' };
+      return accepted;
     });
   }
 

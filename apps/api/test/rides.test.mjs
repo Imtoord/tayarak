@@ -9,7 +9,7 @@ import { openRecoveryLab } from './recovery-fixture.mjs';
 
 // Personal ride (مشوار شخصي), part 2: the ride from the request to the cash fare. Synthetic people and places only.
 const rules = { LIVE_COD_MAX_ORDER_PIASTERS: '1000000', LIVE_COD_MAX_OPEN_ORDERS: '5', LIVE_COD_SHOP_ACCEPT_MINUTES: '10', LIVE_COD_WEEK_START: '6' };
-const names = ['LIVE_COD_REGIONS', 'LIVE_RIDE_REGIONS', 'LOGISTICS_DISPATCH_ENABLED', 'LIVE_RIDE_PICKUP_WAIT_MINUTES', 'LIVE_RIDE_SEARCH_MINUTES', 'LIVE_CHAT_ENABLED', 'REVIEW_WINDOW_DAYS', ...Object.keys(rules)];
+const names = ['LIVE_COD_REGIONS', 'LIVE_RIDE_REGIONS', 'LOGISTICS_DISPATCH_ENABLED', 'LIVE_RIDE_PICKUP_WAIT_MINUTES', 'LIVE_RIDE_SEARCH_MINUTES', 'LIVE_CHAT_ENABLED', 'REVIEW_WINDOW_DAYS', 'ANYTHING_ORDERS_REGIONS', 'ANYTHING_MAX_GOODS_PIASTERS', ...Object.keys(rules)];
 const A = { pickupText: 'Synthetic pickup', pickupLat: 27.002, pickupLng: 31.002 }, B = { destinationText: 'Synthetic destination', destinationLat: 27.02, destinationLng: 31.02 };
 // The stand-in road is the straight line, so a nearer Rider is really nearer. A to B is 2826 m: fare 2700, commission 405.
 const metres = (a, b) => a.lat === b.lat && a.lng === b.lng ? 0 : Math.max(1, Math.round(Math.hypot(a.lat - b.lat, a.lng - b.lng) * 111_000));
@@ -35,7 +35,7 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
 
   function open() {
     Object.assign(process.env, { LIVE_COD_REGIONS: L.region.id, LIVE_RIDE_REGIONS: L.region.id, LOGISTICS_DISPATCH_ENABLED: 'true' }, rules);
-    for (const n of ['LIVE_RIDE_PICKUP_WAIT_MINUTES', 'LIVE_RIDE_SEARCH_MINUTES', 'LIVE_CHAT_ENABLED', 'REVIEW_WINDOW_DAYS']) delete process.env[n];
+    for (const n of ['LIVE_RIDE_PICKUP_WAIT_MINUTES', 'LIVE_RIDE_SEARCH_MINUTES', 'LIVE_CHAT_ENABLED', 'REVIEW_WINDOW_DAYS', 'ANYTHING_ORDERS_REGIONS']) delete process.env[n];
   }
   const quote = (customer, extra = {}) => L.ok(customer, '/live/rides/quotes', 'POST', { regionId: L.region.id, vehicleType: 'MOTORCYCLE', ...A, ...B, locationConsent: true, ...extra });
   const ask = async (customer, key) => L.api(customer, '/live/rides', 'POST', { quoteId: (await quote(customer)).id }, key);
@@ -245,6 +245,11 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     assert.deepEqual([ra.status, rb.status].sort(), [201, 409], JSON.stringify([ra.body, rb.body]));
     assert.equal((ra.status === 409 ? ra : rb).body.message, 'Another Rider already took this order');
     const winner = ra.status === 201 ? a : b, loser = winner === a ? b : a;
+    // The winner's first answer was lost and the app asks again with a new key: the same answer, and nothing changes.
+    const before = await row(id), again = offer => L.api(winner, `/live/rides/offers/${offer.id}/accept`, 'POST', {});
+    const repeated = await again(winner === a ? offerA : offerB);
+    assert.deepEqual([repeated.status, repeated.body], [201, winner === a ? ra.body : rb.body]); assert.deepEqual(await row(id), before);
+    assert.equal((await L.api(loser, `/live/rides/offers/${(winner === a ? offerB : offerA).id}/accept`, 'POST', {})).body.message, 'Another Rider already took this order');
     assert.ok((await notices(loser)).some(n => n.kind === 'RIDE_OFFER_TAKEN' && n.orderId === id), 'the others are told');
     const stored = await row(id);
     assert.equal(stored.stage, 'ASSIGNED'); assert.equal(stored.riderId, winner.profileId);
@@ -422,6 +427,43 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     await L.ok(other, `/live/rides/${id}/complete`, 'POST', { farePiasters: FARE });
     assert.deepEqual((await L.db.cashLedgerEntry.findMany({ where: { orderId: id } })).map(e => e.riderId), [other.profileId, other.profileId]);
     assert.deepEqual((await L.db.rideOffer.findMany({ where: { rideId: id }, orderBy: { createdAt: 'asc' } })).map(o => [o.state, o.searchNo]), [['RELEASED', 1], ['ACCEPTED', 2]]);
+    // The finished ride's conversation stays readable for a day, for the Rider who finished it.
+    process.env.LIVE_CHAT_ENABLED = 'true';
+    for (const actor of [customer, other]) assert.equal((await L.ok(actor, `/orders/${id}/chat/rider`)).closed, true);
+    assert.equal((await L.api(rider, `/orders/${id}/chat/rider`)).status, 404);
+  });
+
+  it('closes the conversation at once to a Rider who gave the ride back, also when the customer then cancels', async () => {
+    process.env.LIVE_CHAT_ENABLED = 'true';
+    const { customer, rider, id } = await assigned(), chat = `/orders/${id}/chat/rider`;
+    await L.ok(rider, chat, 'POST', { text: 'أنا في الطريق' });
+    await L.ok(rider, `/live/rides/${id}/release`, 'POST', { reason: 'Synthetic flat tyre' });
+    for (const actor of [customer, rider]) assert.equal((await L.api(actor, chat)).status, 404);
+    await L.ok(customer, `/live/rides/${id}/cancel`, 'POST', { reason: 'Synthetic: too slow' });
+    for (const actor of [customer, rider]) { assert.equal((await L.api(actor, chat)).status, 404); assert.ok(!(await L.ok(actor, '/chats')).items.some(i => i.orderId === id)); }
+  });
+
+  it('never gives one Rider a ride and an order-anything request together', async () => {
+    Object.assign(process.env, { ANYTHING_ORDERS_REGIONS: L.region.id, ANYTHING_MAX_GOODS_PIASTERS: '200000' });
+    const errand = async () => {
+      const customer = await L.user('CUSTOMER'), priced = await L.ok(customer, '/anything/quotes', 'POST', { regionId: L.region.id, items: [{ text: 'عيش بلدي', qty: 10 }], storeName: 'بقالة', storeLat: 27.002, storeLng: 31.002, destinationText: 'Synthetic', destinationLat: 27.009, destinationLng: 31.009, vehicleType: 'MOTORCYCLE', maxGoodsPiasters: 5000, locationConsent: true });
+      return L.ok(customer, `/anything/orders/${priced.id}/confirm`, 'POST', { expectedVersion: priced.version, restrictedConsent: true });
+    };
+    const take = (rider, request) => L.api(rider, `/anything/rider/orders/${request.id}/accept`, 'POST', { expectedVersion: request.version });
+    const holds = async rider => (await L.ok(L.admin, `/admin/riders?regionId=${L.region.id}`)).find(r => r.id === rider.profileId).holdsAnything;
+    // Offered a ride first, then busy with a request: the offer is refused and no new one comes.
+    const busy = await riderAt(27.001, 31.001), first = await request(), [offer] = (await home(busy)).offers;
+    assert.equal(await holds(busy), false);
+    assert.equal((await take(busy, await errand())).status, 201);
+    assert.equal(await holds(busy), true, 'the portal leaves this Rider out of «offer to a Rider»');
+    assert.equal((await L.api(busy, `/live/rides/offers/${offer.id}/accept`, 'POST', {})).status, 409);
+    assert.equal((await L.api(L.admin, `/admin/rides/${first.id}/offers`, 'POST', { riderId: busy.profileId, reason: 'Synthetic' })).status, 409);
+    const second = await request(); await tick();
+    assert.equal(await L.db.rideOffer.count({ where: { rideId: second.id } }), 0);
+    // The other way round: a Rider on a ride takes no request, and staff cannot assign one.
+    const { rider } = await assigned(), waiting = await errand(), refused = await take(rider, waiting);
+    assert.deepEqual([refused.status, refused.body.message], [409, 'Finish the ride you are on first']);
+    assert.equal((await L.api(L.admin, `/anything/orders/${waiting.id}/assign`, 'POST', { riderId: rider.profileId, reason: 'Synthetic', expectedVersion: waiting.version })).status, 409);
   });
 
   it('lets a Rider close a no-show only when the owner set a waiting time, and only after it passed', async () => {
