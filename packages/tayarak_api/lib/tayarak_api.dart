@@ -44,10 +44,10 @@ String get openOrdersLimitMessage => tr(
   'عندك طلبات لسه مفتوحة ووصلت للحد المسموح. استنى طلب منهم يخلص، أو الغيه من «طلباتي»، وبعدين أكّد تاني.',
 );
 
-/// The clear text for a refusal (409 or 400) whose reason the customer can act on, or null. The service's own words are
-/// only compared with the known ones and never shown.
+/// The clear text for a refusal (400, 409 or 503) whose reason the person can act on, or null. The service's own words
+/// are only compared with the known ones and never shown.
 String? _knownRefusal(http.Response response) {
-  if (response.statusCode != 409 && response.statusCode != 400) return null;
+  if (![400, 409, 503].contains(response.statusCode)) return null;
   try {
     final body = jsonDecode(utf8.decode(response.bodyBytes));
     final message = body is Map ? body['message'] : null;
@@ -105,6 +105,16 @@ String? _knownRefusal(http.Response response) {
       'Offer no longer open' => tr('العرض ده خلص وقته أو الطلب اتلغى.'),
       'Another Rider already took this order' => tr(
         'الطلب ده اتقبل من مندوب تاني.',
+      ),
+      // The road server is down, or no road plan fits the orders in hand (logistics/routing.ts).
+      'No safe route meets precedence, capacity, readiness and deadlines' ||
+      'Reliable road routing is unavailable for this vehicle' ||
+      'Reliable road routing unavailable' ||
+      'Incomplete road matrix' => tr(
+        'مش قادرين نحسب الطريق دلوقتي. جرّب تاني بعد شوية.',
+      ),
+      'Wrong start code' => tr(
+        'كود البدء غلط. اتأكد منه مع العميل واكتبه تاني.',
       ),
       _ => null,
     };

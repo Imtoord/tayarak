@@ -77,7 +77,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
   /// null where the service has no real orders open (the button then opens the real-orders screen as before).
   List<LiveRiderOrder>? liveOrders;
 
-  /// One key per pending step: a retry after an unknown result is the same request, never a second payment.
+  /// One key per pending step or answer to an offer: a retry after an unknown result is the same request, never a
+  /// second payment.
   final stepKeys = <String, String>{};
 
   /// Personal rides offered to this Rider and the ride in hand; null where the service does not answer for them.
@@ -246,18 +247,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
       if (waiting != null) await waiting;
       await action();
     } on ApiException catch (e) {
-      if (mounted) {
-        setState(() {
-          error = e.message;
-          // 409 only means that one thing changed, such as an expired offer. The
-          // trip itself is still the Rider's own.
-          if ([401, 403, 404, 503].contains(e.status)) {
-            clearPrivate(
-              sessionChanged: readerRevision != null && !currentReader,
-            );
-          }
-        });
-      }
+      // A refused action never hides the trip or the offers; only [read] may.
+      if (mounted) setState(() => error = e.message);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -282,16 +273,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         await read();
         if (mounted && error != null) setState(() => error = null);
       } on ApiException catch (e) {
-        if (mounted) {
-          setState(() {
-            error = e.message;
-            if ([401, 403, 404, 503].contains(e.status)) {
-              clearPrivate(
-                sessionChanged: readerRevision != null && !currentReader,
-              );
-            }
-          });
-        }
+        if (mounted) setState(() => error = e.message);
       } catch (_) {
         if (mounted) {
           setState(() {
@@ -324,7 +306,21 @@ class _ConnectedRiderState extends State<ConnectedRider>
     });
   }
 
+  /// Reads the whole page. Only this read takes the private page down, and only when the account may not see it any
+  /// more or the session changed: a service that does not answer leaves the trip where it is.
   Future<void> read() async {
+    try {
+      await readPage();
+    } on ApiException catch (e) {
+      final changed = readerRevision != null && !currentReader;
+      if (mounted && (changed || e.status == 401 || e.status == 403)) {
+        setState(() => clearPrivate(sessionChanged: changed));
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> readPage() async {
     // Dispatch forgets a Rider whose position is older than a few minutes.
     // Local demo video: an outside script drives the synthetic position, so this build does not send its own.
     if (widget.simulatePosition &&
@@ -365,7 +361,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       current = await api.riderRoute();
     } on ApiException catch (e) {
       // Offers do not depend on the map. Keep them usable when only it fails.
-      if (![0, 409, 429, 502].contains(e.status)) rethrow;
+      if (![0, 409, 429, 500, 502, 503, 504].contains(e.status)) rethrow;
       routeError = e;
     }
     List<LiveRiderOrder>? live;
@@ -397,18 +393,27 @@ class _ConnectedRiderState extends State<ConnectedRider>
       if (done != null &&
           current != null &&
           !current.stops.any((stop) => stop.id == done.id)) {
-        position = done.point;
-        positionSent = null;
+        standAt(done);
       }
       setState(() {
         readerRevision = revision;
         readerActor = actor;
+        // A job that ended, on whichever screen, changes today's figures.
+        if (self.activeOrders < (rider?.activeOrders ?? 0)) figuresEpoch++;
         rider = self;
         route = current ?? route;
         routeProblem = routeError?.message;
         custody = available;
         rides = ridesNow;
         liveOrders = live;
+        // Recorded, so its key is spent: if staff undo that payment, paying again is a new request.
+        for (final order in live ?? const <LiveRiderOrder>[]) {
+          for (final shop in order.shops) {
+            if (order.paymentFor(shop.id) != null) {
+              stepKeys.remove('pay:${shop.id}');
+            }
+          }
+        }
         // A trip just accepted, or open when the app starts: straight to its map, unless offers wait on «الرئيسية».
         if (moved && ridesNow?.ride == null && self.offers.isEmpty) {
           tab = 0;
@@ -781,9 +786,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
       if (rides?.ride != null) ...[
         SectionTitle(tr('المشوار اللي معاك')),
         RiderRideCard(
+          // The progress bar and the notices come and go above it.
+          key: ValueKey('ride-${rides!.ride!.id}'),
           api: api,
           ride: rides!.ride!,
           busy: busy,
+          keys: stepKeys,
           step: perform,
           reload: read,
         ),
@@ -1190,6 +1198,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
   /// In the demo the Rider "stands" at the last stop they finished.
   Coordinate position = Coordinate(demoOrigin[0], demoOrigin[1]);
   DateTime? positionSent;
+  void standAt(RouteStop stop) {
+    if (!widget.simulatePosition) return;
+    position = stop.point;
+    positionSent = null;
+  }
+
   Future<void> sendPosition() async {
     await api.sendPosition(position);
     positionSent = DateTime.now();
@@ -1251,21 +1265,59 @@ class _ConnectedRiderState extends State<ConnectedRider>
     },
   );
 
+  bool inTrip(String orderId) =>
+      route?.stops.any((stop) => stop.orderId == orderId) == true;
+
+  /// Sends one step or one answer to an offer. Its key stays until the service gives a definite answer, so a second
+  /// tap after a lost one is the same request. After a refusal the page shows what is true now, and still says why.
+  Future<void> send(String step, Future<void> Function(String key) call) async {
+    try {
+      await call(stepKeys[step] ??= mutationKey());
+      stepKeys.remove(step);
+    } on ApiException catch (e) {
+      if (e.status >= 400 && e.status < 500) stepKeys.remove(step);
+      if (e.status != 0) {
+        try {
+          await read();
+        } on ApiException catch (_) {
+          // The refusal is what the Rider needs to read.
+        }
+      }
+      rethrow;
+    }
+  }
+
+  /// Accepts an offer. The service may say "taken" about an order that is already this Rider's (an earlier answer got
+  /// lost): once [mine] says it is in hand, that is a success.
+  Future<void> accept(
+    String step,
+    Future<void> Function(String key) call,
+    bool Function() mine,
+  ) async {
+    try {
+      await send(step, call);
+    } on ApiException {
+      if (!mine()) rethrow;
+      return;
+    }
+    await read();
+  }
+
   Widget rideOfferCard(RideOffer offer) => RideOfferCard(
     offer: offer,
     busy: busy,
-    onAccept: () => perform(() async {
-      try {
-        await api.acceptRideOffer(offer.id, mutationKey());
-      } on ApiException catch (e) {
-        // Taken by someone else or expired: show what is open now, and still say why.
-        if (e.status == 409) await read();
-        rethrow;
-      }
-      await read();
-    }),
+    onAccept: () => perform(
+      () => accept(
+        'accept-ride:${offer.id}',
+        (key) => api.acceptRideOffer(offer.id, key),
+        () => rides?.ride?.id == offer.rideId,
+      ),
+    ),
     onReject: () => perform(() async {
-      await api.rejectRideOffer(offer.id, mutationKey());
+      await send(
+        'reject-ride:${offer.id}',
+        (key) => api.rejectRideOffer(offer.id, key),
+      );
       await read();
     }),
   );
@@ -1378,14 +1430,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
             onPressed: blocked
                 ? null
                 : () => perform(() async {
-                    try {
-                      await api.acceptOffer(offer.id, mutationKey());
-                    } on ApiException catch (e) {
-                      // Show what is really open now, and still say why.
-                      if (e.status == 409) await read();
-                      rethrow;
-                    }
-                    await read();
+                    await accept(
+                      'accept:${offer.id}',
+                      (key) => api.acceptOffer(offer.id, key),
+                      () => inTrip(offer.orderId),
+                    );
                     if (mounted &&
                         route?.stops.isNotEmpty == true &&
                         rider?.offers.isEmpty == true) {
@@ -1399,10 +1448,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
             onPressed: blocked
                 ? null
                 : () => perform(() async {
-                    await api.rejectOffer(
-                      offer.id,
-                      'Rider declined from app',
-                      mutationKey(),
+                    await send(
+                      'reject:${offer.id}',
+                      (key) => api.rejectOffer(
+                        offer.id,
+                        'Rider declined from app',
+                        key,
+                      ),
                     );
                     await read();
                   }),
@@ -1787,9 +1839,10 @@ class _ConnectedRiderState extends State<ConnectedRider>
     );
   }
 
-  /// One confirmed step of a real order, then the trip again; a failure keeps its key for the retry. A delivery that
-  /// went through shows what it made ([delivered]) before the next offer.
+  /// One confirmed step of a real order at [stop], then the trip again. A delivery that went through shows what it made
+  /// ([delivered]) before the next offer.
   Future<void> step(
+    RouteStop stop,
     String key,
     String title,
     String body,
@@ -1799,9 +1852,14 @@ class _ConnectedRiderState extends State<ConnectedRider>
     if (!await agree(title, body, tr('أيوه'))) return;
     var sent = false;
     await perform(() async {
-      await call(stepKeys[key] ??= mutationKey());
-      stepKeys.remove(key);
+      await send(key, call);
       sent = true;
+      // The service took it, so this stop is over here too, even when the next route read fails. The next one that
+      // answers brings the service's own stops, whatever they are by then.
+      if (mounted) {
+        standAt(stop);
+        setState(() => route?.stops.removeWhere((s) => s.id == stop.id));
+      }
       await read();
     });
     // Delivered and nothing left: back to «الطلبات» for the next offer.
@@ -1818,7 +1876,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
       });
     }
     if (sent && delivered != null && mounted) {
-      setState(() => figuresEpoch++);
       await open(
         () => DeliveredScreen(
           api: api,
@@ -1856,6 +1913,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         onPressed: busy
             ? null
             : () => step(
+                next,
                 'pay:${shop.id}',
                 tr('دفعت {amount} واستلمت الطلب؟', {
                   'amount': egp(shop.goodsPiasters),
@@ -1884,6 +1942,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         onPressed: busy
             ? null
             : () => step(
+                next,
                 'deliver:${order.id}',
                 tr('سلّمت الطلب وحصّلت {amount}؟', {'amount': egp(total)}),
                 tr('سجّل بس بعد ما العميل يستلم ويدفع فعلًا.'),
@@ -1902,9 +1961,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
               ),
       );
     } else {
+      // A shop is unpaid but the route has no stop for it (staff undid its payment): it is paid on the orders' screen.
       primary = bigButton(
         tr('استلم من كل المحلات الأول'),
         icon: Icons.storefront,
+        onPressed: busy
+            ? null
+            : () => open(() => RiderLiveScreen(api: api), reload: true),
       );
     }
     return Column(

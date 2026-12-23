@@ -73,6 +73,10 @@ class Service {
 
   /// The status the next step answers with; 201 by default.
   int stepStatus = 201;
+  String refusal = 'refused';
+
+  /// The next step is recorded, and its answer never arrives.
+  bool dropAnswer = false;
 
   late final api = TayarakApi(
     base: Uri.parse('https://synthetic.example/api/'),
@@ -161,7 +165,7 @@ class Service {
       if (r.method == 'POST' && path.contains('/live/rides/')) {
         steps.add(r);
         if (stepStatus != 201) {
-          return json({'message': 'refused'}, stepStatus);
+          return json({'message': refusal}, stepStatus);
         }
         if (path.endsWith('/accept')) {
           offers = [];
@@ -176,6 +180,10 @@ class Service {
             path.endsWith('/release') ||
             path.endsWith('/no-show')) {
           ride = null;
+        }
+        if (dropAnswer) {
+          dropAnswer = false;
+          throw http.ClientException('the answer was lost');
         }
         return json({'ok': true}, 201);
       }
@@ -422,18 +430,77 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a step or an accept whose answer was lost is sent again as the same request',
+    (t) async {
+      final service = await open(t);
+      service.ride = inHand();
+      await start(t, service);
+      service.dropAnswer = true;
+      await t.tap(find.text('وصلت لنقطة الركوب'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('مفيش اتصال بالخدمة'), findsOneWidget);
+      await t.tap(find.text('وصلت لنقطة الركوب'));
+      await t.pumpAndSettle();
+      expect(service.steps, hasLength(2));
+      expect(
+        service.steps.map((s) => s.headers['Idempotency-Key']).toSet(),
+        hasLength(1),
+      );
+
+      service
+        ..ride = null
+        ..offers = [offer()];
+      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await t.pumpAndSettle();
+      service.dropAnswer = true;
+      await t.tap(find.text('قبول المشوار'));
+      await t.pumpAndSettle();
+      // The ride is his already, and an older service calls a second accept "taken".
+      service
+        ..stepStatus = 409
+        ..refusal = 'Another Rider already took this order';
+      await t.tap(find.text('قبول المشوار'));
+      await t.pumpAndSettle();
+      expect(
+        service.steps[2].headers['Idempotency-Key'],
+        service.steps[3].headers['Idempotency-Key'],
+      );
+      expect(find.text('المشوار اللي معاك'), findsOneWidget);
+      expect(find.textContaining('مندوب تاني'), findsNothing);
+      await close(t, service);
+    },
+  );
+
+  testWidgets('refusing a ride offer that is gone takes its card away', (
+    t,
+  ) async {
+    final service = await open(t);
+    service.offers = [offer()];
+    await start(t, service);
+    service
+      ..stepStatus = 409
+      ..offers = [];
+    await t.tap(find.text('رفض'));
+    await t.pumpAndSettle();
+    expect(find.text('قبول المشوار'), findsNothing);
+    await close(t, service);
+  });
+
   testWidgets('a wrong code says so and keeps the ride as it was', (t) async {
     final service = await open(t);
     service.ride = inHand({'stage': 'ARRIVED'});
     await start(t, service);
-    service.stepStatus = 409;
+    service
+      ..stepStatus = 409
+      ..refusal = 'Wrong start code';
     await t.tap(find.text('ابدأ المشوار بالكود'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), '0000');
     await t.pump();
     await t.tap(find.widgetWithText(FilledButton, 'ابدأ المشوار'));
     await t.pumpAndSettle();
-    expect(find.byType(Notice), findsWidgets);
+    expect(find.textContaining('كود البدء غلط'), findsOneWidget);
     expect(find.text('خد كود البدء من العميل'), findsOneWidget);
     // Another try with another code is another request, with a new key.
     service.stepStatus = 201;
