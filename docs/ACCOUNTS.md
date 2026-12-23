@@ -26,6 +26,7 @@ Owner, 18 December 2026: no SMS. Every code goes by email (`EMAIL_PROVIDER`, `ap
 - **A phone account's codes** (`POST /api/auth/recovery/code` with a phone, `POST /api/auth/phone/code` signed in) go to the email **on that account**:
   - a shop, customer or Rider who forgot the password types the phone; the code reaches the account's email;
   - a phone change is confirmed by a code to the account's own email. Without an email on the account it answers 409.
+  A recovery code changes the password of the account whose email received it, and of no other account on that number.
 - Staff (support, finance, admin, super admin) never recover by code: their administrator gives a setup code.
 - Staff may give a shop, Rider or staff account its email when creating or editing it (`email` on `POST /api/admin/users` and `PATCH /api/admin/users/:id`; `null` removes it). A customer's email is only theirs to change.
 - Phone sign-up (`/api/auth/sign-up/code`, `/api/auth/sign-up`) is gone; `SmsSender`, `IDENTITY_SANDBOX_SMS_ENABLED` and `SMS_DAILY_LIMIT` were removed.
