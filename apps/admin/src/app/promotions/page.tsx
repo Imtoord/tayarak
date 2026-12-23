@@ -12,7 +12,7 @@ import { useSharedSession } from '../session-provider';
 import { Empty, Icon, PageHead, Segments, Skeleton, TopBar } from '../ui';
 import CouponTable from './coupon-table';
 import { useRecovery } from '../use-recovery';
-import type { WebSession } from '../web-session.mjs';
+import { readAllPages, type WebSession } from '../web-session.mjs';
 import { Select } from '../select';
 
 type Branch = { id: string; label: string; vendor: string };
@@ -48,7 +48,7 @@ function Promotions({ session, expired, region, actorRole }: { session: WebSessi
   const [view, setView] = useState<'LIVE' | 'DRAFT' | 'ENDED'>('LIVE'), [open, setOpen] = useState(''), [editing, setEditing] = useState(''), [confirm, setConfirm] = useState<{ action: Action; row: Promotion } | null>(null), [reason, setReason] = useState('');
   const load = useCallback(async () => {
     setOpen(''); setEditing(''); setConfirm(null); setData(parsePromotions(await session.request(`admin/promotions?regionId=${encodeURIComponent(region)}`)));
-    if (canWrite) setBranches(parseVendors(await session.request(`vendors?regionId=${encodeURIComponent(region)}`)).flatMap(v => v.branches.filter(b => b.regionId === region).map(b => ({ id: b.id, label: b.label, vendor: v.name }))));
+    if (canWrite) setBranches(parseVendors(await readAllPages(session, `vendors?regionId=${encodeURIComponent(region)}`)).flatMap(v => v.branches.filter(b => b.regionId === region).map(b => ({ id: b.id, label: b.label, vendor: v.name }))));
   }, [session, region, canWrite]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);

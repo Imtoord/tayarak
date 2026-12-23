@@ -13,6 +13,7 @@ export class WebSession {
   renamed(displayName: string): Actor | null;
   logout(device?: () => Promise<string | null>): Promise<void>;
 }
+export function readAllPages(session: Pick<WebSession, 'request'>, path: string, onPage?: (rows: unknown[]) => void): Promise<unknown[]>;
 export function phoneNumber(input: unknown): string;
 export function egp(piasters: number): string;
 export function parseEgpPiasters(input: string): number;

@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { parsePromotions, type Promotion } from '../promotions.mjs';
 import CouponTable from '../promotions/coupon-table';
 import { useRecovery } from '../use-recovery';
-import { ApiError, type WebSession } from '../web-session.mjs';
+import { ApiError, readAllPages, type WebSession } from '../web-session.mjs';
 import { Select } from '../select';
 
 /** The fields a banner has besides its picture, for a new banner or an edit. */
@@ -36,7 +36,7 @@ function Banners({ session, expired, region }: { session: WebSession; expired: (
   const load = useCallback(async () => {
     setRows(null); setCoupons(null);
     setRows(parseBanners(await session.request(`admin/regions/${encodeURIComponent(region)}/banners`)));
-    setShops(parseVendors(await session.request(`vendors?regionId=${encodeURIComponent(region)}`)).filter(vendor => vendor.category !== 'PHARMACY'));
+    setShops(parseVendors(await readAllPages(session, `vendors?regionId=${encodeURIComponent(region)}`)).filter(vendor => vendor.category !== 'PHARMACY'));
     // The region's discount codes sit under the banners (design v5, picture 23). They are managed on their own page; a region where they cannot be read shows the banners alone.
     try { setCoupons(parsePromotions(await session.request(`admin/promotions?regionId=${encodeURIComponent(region)}`)).items); } catch (error) { if (error instanceof ApiError && error.status === 401) throw error; }
   }, [session, region]);

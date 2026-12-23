@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ApiError, egp, parseEgpPiasters, WebSession } from '../src/app/web-session.mjs';
+import { ApiError, egp, parseEgpPiasters, readAllPages, WebSession } from '../src/app/web-session.mjs';
 const token = 'A'.repeat(43);
 const json = (data, status = 200) => Response.json(data, { status });
 const login = () => json({ accessToken: token, expiresAt: new Date(Date.now() + 3600000).toISOString() });
@@ -67,4 +67,12 @@ test('a refusal the shop can act on says what to do; any other 409 keeps the usu
   for (const other of ['Invalid or stale transition', 'toString', ['x'], undefined]) await refused(other, 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.');
   body = () => new Response('<html>', { status: 409 });
   await assert.rejects(session.request('vendor-orders/v/status'), error => error.status === 409 && error.message === 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.');
+});
+test('a list given in pages is read to its end', async () => {
+  const rows = Array.from({ length: 53 }, (_, i) => ({ id: `v${String(i).padStart(3, '0')}` })), asked = [], parts = [];
+  const session = { request: async path => { asked.push(path); const cursor = new URL(path, 'https://portal.test').searchParams.get('cursor') ?? ''; return rows.filter(row => row.id > cursor).slice(0, 50); } };
+  assert.deepEqual(await readAllPages(session, 'vendors?regionId=r1', part => parts.push(part.length)), rows);
+  assert.deepEqual(asked, ['vendors?regionId=r1', 'vendors?regionId=r1&cursor=v049']); assert.deepEqual(parts, [50, 3]);
+  asked.length = 0; await readAllPages(session, 'branches/b1/products'); assert.equal(asked[1], 'branches/b1/products?cursor=v049');
+  await assert.rejects(readAllPages({ request: async () => ({ items: [] }) }, 'vendors'), error => error.status === 502);
 });

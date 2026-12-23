@@ -8,7 +8,7 @@ import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
 import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
-import type { WebSession } from '../web-session.mjs';
+import { readAllPages, type WebSession } from '../web-session.mjs';
 import { Select } from '../select';
 
 const problemOf = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
@@ -51,7 +51,7 @@ function HomeRows({ session, expired, region }: { session: WebSession; expired: 
     const found = parseCategories(await session.request(`${base}/product-categories`));
     setCategories(found.categories); setSections(found.sections);
     setFeatured(parseFeatured(await session.request(`${base}/featured-shops`)));
-    setShops(parseVendors(await session.request(`vendors?regionId=${encodeURIComponent(region)}`)).filter(vendor => vendor.category !== 'PHARMACY'));
+    setShops(parseVendors(await readAllPages(session, `vendors?regionId=${encodeURIComponent(region)}`)).filter(vendor => vendor.category !== 'PHARMACY'));
   }, [session, region, base]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(() => load()); }, [load]);

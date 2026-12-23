@@ -66,6 +66,17 @@ export class WebSession {
     if (token) try { await this.fetcher('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000) }); } catch { /* Local session cleared. Server expiry still applies if offline. */ }
   }
 }
+/** Every row of a list the service gives 50 at a time, each page starting after the last id of the one before. `onPage` can show the rows as they come. */
+export async function readAllPages(session, path, onPage) {
+  const rows = [];
+  for (let cursor = ''; ;) {
+    const page = await session.request(cursor ? `${path}${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(cursor)}` : path);
+    if (!Array.isArray(page)) throw new ApiError(502, 'استجابة غير صالحة من الخدمة.');
+    rows.push(...page); onPage?.(page);
+    if (page.length < 50) return rows;
+    cursor = page[page.length - 1].id;
+  }
+}
 /** Accepts the way people write Egyptian numbers: 010…, ٠١٠…, +20 10…, 2010…, also pasted with invisible direction marks. */
 export function phoneNumber(input) {
   const digits = String(input ?? '').replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace(/[\s().\-\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
