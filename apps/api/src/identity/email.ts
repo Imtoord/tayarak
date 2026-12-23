@@ -27,7 +27,7 @@ const logger = new Logger('Email');
 /** For news that must not undo the step it tells about. */
 export async function tryEmail(message: Email): Promise<void> {
   if (!emailReady()) return;
-  try { await sendEmail(message); } catch (error) { logger.warn({ event: 'email.send.failed', code: (error as { code?: string })?.code ?? 'unknown' }); }
+  try { await sendEmail(message); } catch (error) { logger.warn({ event: 'email.send.failed', reason: (error as { code?: string })?.code ?? 'unknown' }); }
 }
 
 const accountNames = { CUSTOMER: 'حساب العميل', RIDER: 'حساب المندوب', MERCHANT: 'حساب المحل' } as const;

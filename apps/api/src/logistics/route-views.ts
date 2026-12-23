@@ -10,7 +10,9 @@ import { shopPlace } from '../commerce/shop-place';
 @Injectable()
 export class RouteViews {
   private readonly cache = new Map<string, { expires: number; result: Promise<RoadGeometry> }>();
-  private readonly budgets = new AttemptLimit('route:geometry', 6, 'Geometry refresh budget reached; retry later');
+  private readonly paidLines = new AttemptLimit('route:geometry', 6, 'Geometry refresh budget reached; retry later');
+  /** Our own OSRM server costs nothing per line, so a Rider on the move keeps theirs; the limit only stops a loop. */
+  private readonly ownLines = new AttemptLimit('route:geometry', 40, 'Geometry refresh budget reached; retry later');
   constructor(private readonly db: PrismaService, private readonly directions: DirectionsRouting) {}
 
   private async load(user: Principal, riderId?: string) {
@@ -65,12 +67,12 @@ export class RouteViews {
       const fingerprint = createHash('sha256').update(JSON.stringify({ id: route.id, version: route.version, rider: rider.operationVersion, policy: policy!.version, points, road: plan.road })).digest('hex');
       const now = Date.now();
       for (const [key, entry] of this.cache) if (entry.expires <= now) this.cache.delete(key);
-      // The budget protects the paid road line only. Past it, as when the provider fails, the stops still come without the
+      // The budget protects the road line's provider only. Past it, as when the provider fails, the stops still come without the
       // line: the Rider must see the next step, whatever the map shows.
       try {
         if (!this.cache.has(fingerprint)) {
           if (this.cache.size >= 100) throw new ServiceUnavailableException('Geometry request budget reached; retry later');
-          await this.budgets.hit(this.db, user.id);
+          await (process.env.ROUTES_PROVIDER === 'osrm' ? this.ownLines : this.paidLines).hit(this.db, user.id);
           const result = this.directions.directions(points, rider.vehicleType, plan.road.profile, plan.road.isMock);
           this.cache.set(fingerprint, { expires: now + 10000, result });
           void result.catch(() => this.cache.delete(fingerprint));

@@ -9,6 +9,7 @@ import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_rider/connected_rider.dart';
+import 'package:tayarak_rider/device_position.dart' show PositionSource;
 import 'package:tayarak_rider/rider_home.dart' show DeliveredScreen;
 import 'package:material_ui/material_ui.dart';
 
@@ -230,9 +231,15 @@ class RiderService {
   );
 
   /// Signs in and shows the page after its first read, on «الطلبات» unless [map].
-  Future<void> show(WidgetTester tester, {bool map = false}) async {
+  Future<void> show(
+    WidgetTester tester, {
+    bool map = false,
+    PositionSource gps = const PositionSource(),
+  }) async {
     await api.login('+10000000000', 'test password 1', requiredRole: 'RIDER');
-    await tester.pumpWidget(app(ConnectedRider(client: api)));
+    await tester.pumpWidget(
+      app(ConnectedRider(client: api, positionSource: gps)),
+    );
     await refresh(tester);
     if (map && find.byType(FlutterMap).evaluate().isEmpty) {
       await tester.ensureVisible(find.text('افتح الخريطة'));

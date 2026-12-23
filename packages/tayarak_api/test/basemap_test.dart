@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/basemap.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/map/protomaps_style.g.dart';
-import 'package:vector_map_tiles/vector_map_tiles.dart';
+import 'package:tayarak_api/map/streets.dart';
 import 'package:vector_tile_renderer/vector_tile_renderer.dart' as vtr;
 
 class _Warnings implements vtr.Logger {
@@ -103,8 +103,8 @@ void main() {
           ),
         ),
       );
-      final layer = tester.widget<VectorTileLayer>(
-        find.byType(VectorTileLayer),
+      final layer = tester.widget<StreetLayer>(
+        find.byType(StreetLayer),
       );
       expect(layer.key, ValueKey('protomaps-${language.name}'));
       expect(find.text(protomapsAttribution), findsOneWidget);

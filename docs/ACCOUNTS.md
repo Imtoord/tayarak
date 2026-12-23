@@ -19,6 +19,14 @@ Code: `apps/api/src/identity/`. Migration: `20261203002000_identity_accounts`. T
 - Disabling an account ends its sessions at once, and its notifications with them. Enabling it does not bring them back.
 - A Rider still needs a vehicle and limits in `/riders` before they get offers. Their region changes there, not in the account.
 
+## Signing in: the phone or the email
+
+- `POST /api/auth/login` takes the password with a `phone`, or with an `email` and the app's `role` (`CUSTOMER` or `RIDER`); both at once is a 400. Shops and staff sign in with the phone only.
+- One phone number and one mailbox may each hold a customer account and a Rider account. They are two accounts with two passwords: each app opens its own, and says so when the password belongs to the other app's account.
+- Guesses are limited per number, per mailbox and per network address. A new password by email also forgets the wrong guesses made with that address.
+- **After a new password**, by email or by phone code, the account's mailbox gets «كلمة المرور اتغيرت»: which account changed (customer or Rider) and the number it signs in with. The number on an account can differ from the one the person types, and the mail settles that for every version of the app.
+- Both apps switch between «رقم الموبايل» and «الإيميل» on the sign-in screen (`packages/tayarak_api/lib/account_screens.dart`).
+
 ## Codes go by email, never by SMS
 
 Owner, 18 December 2026: no SMS. Every code goes by email (`EMAIL_PROVIDER`, `apps/api/src/identity/email.ts`):

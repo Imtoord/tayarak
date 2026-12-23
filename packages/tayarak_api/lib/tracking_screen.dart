@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'basemap.dart';
 import 'l10n.dart';
+import 'map/moving_marker.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
@@ -430,13 +431,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     );
   }
 
-  Widget _map(OrderTrackingView value) => _LiveTrackingMap(
-    view: value,
-    // The marker glides between two readings instead of jumping; it reaches the newest one before the next.
-    glide: MediaQuery.maybeDisableAnimationsOf(context) ?? false
-        ? Duration.zero
-        : value.pollAfter * 0.85,
-  );
+  Widget _map(OrderTrackingView value) => _LiveTrackingMap(view: value);
 
   /// The same facts without a map, for phones without a basemap and for screen readers.
   Widget _timeline(OrderTrackingView value) {
@@ -505,9 +500,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
 /// One map for the whole visit: the camera fits the points once and follows only if the Rider leaves the view, so
 /// the tiles are not loaded again on every reading and a customer who moved the map keeps their view.
 class _LiveTrackingMap extends StatefulWidget {
-  const _LiveTrackingMap({required this.view, required this.glide});
+  const _LiveTrackingMap({required this.view});
   final OrderTrackingView view;
-  final Duration glide;
   @override
   State<_LiveTrackingMap> createState() => _LiveTrackingMapState();
 }
@@ -620,27 +614,17 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
             ],
           ),
           if (rider != null)
-            TweenAnimationBuilder<LatLng>(
-              tween: _LatLngTween(begin: rider, end: rider),
-              duration: widget.glide,
-              builder: (context, at, _) => MarkerLayer(
-                markers: [
-                  pin(at, Icons.delivery_dining, tayarakRed, tr('المندوب')),
-                ],
-              ),
+            MovingMarker(
+              at: rider,
+              child: pin(
+                rider,
+                Icons.delivery_dining,
+                tayarakRed,
+                tr('المندوب'),
+              ).child,
             ),
         ],
       ),
     );
   }
-}
-
-class _LatLngTween extends Tween<LatLng> {
-  _LatLngTween({required LatLng begin, required LatLng end})
-    : super(begin: begin, end: end);
-  @override
-  LatLng lerp(double t) => LatLng(
-    begin!.latitude + (end!.latitude - begin!.latitude) * t,
-    begin!.longitude + (end!.longitude - begin!.longitude) * t,
-  );
 }

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { emailProblems } from '../dist/identity/email-config.js';
-import { emailAddress, fakeInbox } from '../dist/identity/email.js';
+import { fakeInbox } from '../dist/identity/email.js';
+import { emailAddress } from '../dist/identity/mailbox.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
 // A Rider makes their own account with an email code; staff decide before they get offers (docs/production/RIDER_SIGN_UP.md).

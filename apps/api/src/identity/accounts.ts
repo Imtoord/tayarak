@@ -74,7 +74,7 @@ export class AccountService {
       const what = purpose === 'RECOVER' ? 'كود تغيير كلمة المرور' : 'كود تأكيد رقم الموبايل الجديد';
       // Sent after the answer, so how long it takes does not tell whether the phone has an account with an email.
       void sendEmail({ to, subject: `كود طيارك: ${code}`, text: `${what} في طيارك: ${code}\nالكود صالح 10 دقايق.\n\nماتقولش الكود لحد، وطيارك عمره ما هيطلبه منك. لو مش انت اللي طلبته، سيب الرسالة.` })
-        .catch(error => this.logger.warn({ event: 'email.code.failed', code: (error as { code?: string })?.code ?? 'unknown' }));
+        .catch(error => this.logger.warn({ event: 'email.code.failed', reason: (error as { code?: string })?.code ?? 'unknown' }));
     }
     return { challengeId, expiresAt, resendAt: new Date(now.getTime() + minute), delivery: 'EMAIL' as const };
   }

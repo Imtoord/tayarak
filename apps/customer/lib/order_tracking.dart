@@ -13,6 +13,7 @@ import 'package:tayarak_api/basemap.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_screen.dart';
+import 'package:tayarak_api/map/moving_marker.dart';
 import 'package:tayarak_api/pickup_card.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
@@ -711,15 +712,19 @@ class _TrackingMapState extends State<_TrackingMap> {
               successInk,
               tr('عنوانك'),
             ),
-            if (value.rider != null)
-              pin(
-                value.rider!.latLng,
-                Icons.delivery_dining,
-                tayarakRed,
-                tr('المندوب'),
-              ),
           ],
         ),
+        if (value.rider != null)
+          MovingMarker(
+            at: value.rider!.latLng,
+            size: 44,
+            child: pin(
+              value.rider!.latLng,
+              Icons.delivery_dining,
+              tayarakRed,
+              tr('المندوب'),
+            ).child,
+          ),
       ],
     );
   }

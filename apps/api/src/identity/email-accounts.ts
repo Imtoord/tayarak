@@ -82,7 +82,7 @@ export class EmailAccounts {
       // The person has an account, but a code would only fail at the last step: closed or a shop's, or in the other app.
       : !side ? 'NOTHING' : any ? 'NOT_FROM_HERE' : !other ? 'NOTHING' : side === 'RIDER' ? 'ONLY_CUSTOMER' : 'ONLY_RIDER';
     // Sent after the answer, so how long it takes does not tell whether the address has an account.
-    void this.deliver(mail, purpose, email, code).catch(error => this.logger.warn({ event: 'email.code.failed', code: (error as { code?: string })?.code ?? 'unknown' }));
+    void this.deliver(mail, purpose, email, code).catch(error => this.logger.warn({ event: 'email.code.failed', reason: (error as { code?: string })?.code ?? 'unknown' }));
     return { challengeId: id, expiresAt, resendAt: new Date(now.getTime() + minute) };
   }
   private async deliver(mail: Mail, purpose: Purpose, to: string, code: string) {

@@ -20,6 +20,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/map/moving_marker.dart';
 import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
@@ -199,12 +200,10 @@ class RideMap extends StatefulWidget {
     required this.pickup,
     required this.destination,
     this.rider,
-    this.glide = Duration.zero,
     this.height = 220,
   });
   final RidePoint pickup, destination;
   final Coordinate? rider;
-  final Duration glide;
   final double height;
   @override
   State<RideMap> createState() => _RideMapState();
@@ -297,30 +296,21 @@ class _RideMapState extends State<RideMap> {
               ],
             ),
             if (now != null)
-              TweenAnimationBuilder<LatLng>(
-                tween: _Glide(begin: now, end: now),
-                duration: widget.glide,
-                builder: (context, at, _) => MarkerLayer(
-                  markers: [
-                    _pin(at, Icons.two_wheeler, tayarakInk, tr('المندوب')),
-                  ],
-                ),
+              MovingMarker(
+                at: now,
+                size: 40,
+                child: _pin(
+                  now,
+                  Icons.two_wheeler,
+                  tayarakInk,
+                  tr('المندوب'),
+                ).child,
               ),
           ],
         ),
       ),
     );
   }
-}
-
-class _Glide extends Tween<LatLng> {
-  _Glide({required LatLng begin, required LatLng end})
-    : super(begin: begin, end: end);
-  @override
-  LatLng lerp(double t) => LatLng(
-    begin!.latitude + (end!.latitude - begin!.latitude) * t,
-    begin!.longitude + (end!.longitude - begin!.longitude) * t,
-  );
 }
 
 // ---- Asking for a ride --------------------------------------------------------------------------------------
@@ -1134,9 +1124,6 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                 pickup: value.pickup,
                 destination: value.destination,
                 rider: value.riderPosition,
-                glide: MediaQuery.maybeDisableAnimationsOf(context) ?? false
-                    ? Duration.zero
-                    : value.pollAfter * 0.85,
               ),
             ],
             const SizedBox(height: 8),

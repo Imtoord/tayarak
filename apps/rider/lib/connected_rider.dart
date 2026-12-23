@@ -12,6 +12,7 @@ import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/rider_performance_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/live_screen.dart';
+import 'package:tayarak_api/map/moving_marker.dart';
 import 'package:tayarak_api/rider_parcel_screen.dart';
 import 'package:tayarak_api/push.dart';
 import 'package:tayarak_api/session_store.dart';
@@ -93,11 +94,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
   /// once ignored); a tap made meanwhile waits for it, then runs.
   Future<void>? background;
 
-  /// Rebuilds the street layer once after a new route appears: a layer built in the same moment as the accepted
-  /// offer could stay without streets until the map was rebuilt (seen on the emulator; its tiles are cached).
-  int basemapEpoch = 0;
-  final mapTimers = <Timer>[];
-
   /// 0 «الطلبات», 1 «فلوسي», 2 «حسابي».
   int tab = 0;
 
@@ -164,6 +160,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       if (!api.authenticated || !foreground) {
         return;
       }
+      keepPlace();
       setState(() {});
       if (!busy &&
           background == null &&
@@ -229,9 +226,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
     unawaited(device.stop());
     profileFacts.dispose();
     timer?.cancel();
-    for (final pending in mapTimers) {
-      pending.cancel();
-    }
     clearPrivate(sessionChanged: true);
     WidgetsBinding.instance.removeObserver(this);
     map.dispose();
@@ -393,8 +387,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       throw ApiException(401, tr('جلسة المندوب اتغيّرت. حدّث الرحلة من جديد.'));
     }
     if (mounted) {
-      // A new route, or the first one: fit the map to it once it is laid out (again a moment later, because a map
-      // built in the same frame as the accepted offer could stay without tiles until its camera moved).
+      // A new route, or the first one: fit the map to it once it is laid out.
       final moved =
           current != null &&
           current.stops.isNotEmpty &&
@@ -440,19 +433,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && mapKey.currentContext != null && currentReader) fit();
         });
-        mapTimers
-          ..add(
-            Timer(const Duration(milliseconds: 600), () {
-              if (mounted && mapKey.currentContext != null && currentReader) {
-                fit();
-              }
-            }),
-          )
-          ..add(
-            Timer(const Duration(milliseconds: 1500), () {
-              if (mounted) setState(() => basemapEpoch++);
-            }),
-          );
       }
     }
   }
@@ -481,9 +461,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       return;
     }
     final points = route!.stops.map((s) => point(s.point)).toList();
-    if (route!.location != null) {
-      points.add(point(route!.location!));
-    }
+    if (ownPlace case final at?) points.add(point(at));
     // One distinct point has no area to fit (the zoom would be infinite): centre on it instead.
     if (points.toSet().length == 1) {
       map.move(points.first, 16);
@@ -500,13 +478,50 @@ class _ConnectedRiderState extends State<ConnectedRider>
     }
   }
 
-  /// Room around the stops for the pins and the card on top. On a map only a strip high (a phone held sideways) it
-  /// shrinks, so the stops keep a part of the map: a fixed room larger than the map itself showed the whole world.
+  /// The card on top of the trip's map, with the offers waiting under it.
+  final tripCardKey = GlobalKey();
+
+  /// Room around the stops for the pins, the card on top and the round buttons at the side. On a map only a strip high
+  /// (a phone held sideways) it shrinks, so the stops keep a part of the map: a fixed room larger than the map itself
+  /// showed the whole world.
   EdgeInsets fitPadding(Size size) {
-    const top = 130.0, end = 45.0;
-    final side = min(45.0, size.width * 0.2);
+    const end = 45.0;
+    final card = switch (tripCardKey.currentContext?.findRenderObject()) {
+      final RenderBox box when box.hasSize => box.size.height,
+      _ => 110.0,
+    };
+    final top = card + 42;
+    final side = min(40.0, size.width * 0.12);
+    final buttons = min(92.0, size.width * 0.25);
     final share = min(1.0, size.height * 0.7 / (top + end));
-    return EdgeInsets.fromLTRB(side, top * share, side, end * share);
+    return EdgeInsetsDirectional.fromSTEB(
+      side,
+      top * share,
+      buttons,
+      end * share,
+    ).resolve(Directionality.of(context));
+  }
+
+  /// Where the Rider is on their own map: this phone's newest reading, or the last place the service has.
+  Coordinate? get ownPlace => switch (device.here) {
+    final here? => Coordinate(here.latitude, here.longitude),
+    null => route?.location,
+  };
+
+  /// The direction of the last reading taken on the move, in degrees from north.
+  double heading = 0;
+  DateTime? placeRead;
+
+  /// The trip's map is on screen: read the phone's place often, so the Rider's own arrow keeps up with them.
+  void keepPlace() {
+    final here = device.here;
+    if (here != null && here.speed > 1.5) heading = here.heading;
+    if (!showTrip) return;
+    followRider(ownPlace);
+    final now = DateTime.now();
+    if (placeRead != null && now.difference(placeRead!).inSeconds < 5) return;
+    placeRead = now;
+    unawaited(device.refresh());
   }
 
   String routeState(String state) => switch (state) {
@@ -1685,6 +1700,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
             children: [
               Positioned.fill(key: mapKey, child: routeMap()),
               PositionedDirectional(
+                key: tripCardKey,
                 top: 10,
                 start: 12,
                 end: 12,
@@ -2273,7 +2289,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
     return FlutterMap(
       mapController: map,
       options: MapOptions(
-        initialCenter: point(route!.location ?? route!.stops.first.point),
+        initialCenter: point(ownPlace ?? route!.stops.first.point),
         initialZoom: 14,
         onPositionChanged: (camera, gesture) {
           if (gesture && !panMap) setState(() => panMap = true);
@@ -2283,7 +2299,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
             : CameraFit.bounds(
                 bounds: LatLngBounds.fromPoints([
                   ...stops.map((s) => point(s.point)),
-                  if (route!.location != null) point(route!.location!),
+                  if (ownPlace case final at?) point(at),
                 ]),
                 padding: fitPadding(size),
                 maxZoom: 17,
@@ -2291,11 +2307,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       ),
       children: [
         const ColoredBox(color: Color(0xFFEEF2EE), child: SizedBox.expand()),
-        for (final (index, layer) in basemap().indexed)
-          KeyedSubtree(
-            key: ValueKey('basemap-$basemapEpoch-$index'),
-            child: layer,
-          ),
+        ...basemap(),
         if (route!.geometry.isNotEmpty)
           PolylineLayer(
             polylines: [
@@ -2336,22 +2348,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
               ),
           ],
         ),
-        // The Rider glides to each new reading (about every 15 s) instead of jumping.
-        if (route!.location != null)
-          TweenAnimationBuilder<LatLng>(
-            tween: _LatLngTween(point(route!.location!)),
-            duration: MediaQuery.maybeDisableAnimationsOf(context) ?? false
-                ? Duration.zero
-                : const Duration(seconds: 12),
-            builder: (context, at, _) => MarkerLayer(
-              markers: [
-                Marker(
-                  point: at,
-                  width: 48,
-                  height: 48,
-                  child: pin(mapRiderBlue, Icons.navigation, 48),
-                ),
-              ],
+        if (ownPlace case final at?)
+          MovingMarker(
+            at: point(at),
+            size: 48,
+            stillWithin: 5,
+            // The arrow points where the phone is going; standing still, the reading has no direction.
+            child: Transform.rotate(
+              angle: heading * pi / 180,
+              child: pin(mapRiderBlue, Icons.navigation, 48),
             ),
           ),
         if (!basemapEnabled)
@@ -2385,15 +2390,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
             ),
             reload: true,
           ),
-  );
-}
-
-class _LatLngTween extends Tween<LatLng> {
-  _LatLngTween(LatLng at) : super(begin: at, end: at);
-  @override
-  LatLng lerp(double t) => LatLng(
-    begin!.latitude + (end!.latitude - begin!.latitude) * t,
-    begin!.longitude + (end!.longitude - begin!.longitude) * t,
   );
 }
 

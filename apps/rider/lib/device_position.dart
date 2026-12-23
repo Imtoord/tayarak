@@ -30,7 +30,9 @@ class PositionSource {
 ///   manifest) keeps positions coming while the app is in the background, as long as Android keeps the app alive.
 /// - Back in front while online, the screen restarts sharing without a prompt if Android stopped it ([start] with
 ///   `ask: false`), and sends one position at once ([sendNow]) (QA 1.0.0 B3).
-/// - At most one position every 30 seconds, and only after moving 25 metres, is passed on.
+/// - At most one position every 10 seconds is passed on, and one every 30 seconds while the Rider stands still (less
+///   than 25 metres): the customer sees a move, and a stop, soon after it happens.
+/// - [here] is the phone's newest reading for the Rider's own map. It stays on the phone.
 /// - If the GPS is switched off or the position stream fails while sharing, sharing stops and [onLost] is called, so
 ///   the screen says that no position is being sent instead of still showing the Rider as reachable (phase 4).
 class DevicePosition {
@@ -46,8 +48,20 @@ class DevicePosition {
   final DateTime Function() clock;
   StreamSubscription<Position>? _subscription;
   StreamSubscription<ServiceStatus>? _service;
-  DateTime? _last, _since;
-  bool _faked = false;
+  DateTime? _last, _since, _hereAt;
+  Position? _sent, _here;
+  bool _faked = false, _refreshing = false;
+
+  /// How long a reading says where the phone is, for the Rider's own map.
+  static const hereFor = Duration(seconds: 60);
+
+  /// Where the phone is now, or null when it is not sharing or its last reading is old or faked.
+  Position? get here {
+    final at = _hereAt;
+    return running && at != null && clock().difference(at) <= hereFor
+        ? _here
+        : null;
+  }
 
   /// When the last position was accepted by the service, for the "last sent" line.
   DateTime? get lastSent => _last;
@@ -90,7 +104,7 @@ class DevicePosition {
     final settings = AndroidSettings(
       accuracy: LocationAccuracy.high,
       // No distance filter: a Rider waiting in one place must still report, or dispatch sees a stale position
-      // (older than the region's limit) and neither offers nor lets them accept. [_pass] sends at most one in 30 s.
+      // (older than the region's limit) and neither offers nor lets them accept. [_pass] holds back what is too much.
       distanceFilter: 0,
       intervalDuration: const Duration(seconds: 15),
       foregroundNotificationConfig: ForegroundNotificationConfig(
@@ -120,7 +134,23 @@ class DevicePosition {
     return null;
   }
 
-  /// One position now, past the 30-second limit: the app came back to the front and the service may hold an old one.
+  /// A newer reading while the Rider looks at the trip's map. One at a time; the limits of [_pass] still hold.
+  Future<void> refresh() async {
+    final settings = _settings;
+    if (!running || settings == null || _refreshing) return;
+    _refreshing = true;
+    try {
+      await _pass(
+        await source.current(settings).timeout(const Duration(seconds: 10)),
+      );
+    } on Exception {
+      /* The stream sends the next fix when it comes. */
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  /// One position now, past the time limits: the app came back to the front and the service may hold an old one.
   Future<void> sendNow() async {
     final settings = _settings;
     if (!running || settings == null) return;
@@ -138,13 +168,28 @@ class DevicePosition {
     if (!running) return;
     final now = clock();
     _faked = p.isMocked;
-    if (!force && _last != null && now.difference(_last!).inSeconds < 30) {
-      return;
+    if (!p.isMocked && _here?.timestamp.isAfter(p.timestamp) != true) {
+      _here = p;
+      _hereAt = now;
+    }
+    final last = _last, sent = _sent;
+    if (!force && last != null) {
+      final still =
+          sent != null &&
+          Geolocator.distanceBetween(
+                sent.latitude,
+                sent.longitude,
+                p.latitude,
+                p.longitude,
+              ) <
+              25;
+      if (now.difference(last).inSeconds < (still ? 30 : 10)) return;
     }
     if (p.isMocked) return; // A faked position is never sent.
     _last = now;
     try {
       await send(p.latitude, p.longitude);
+      _sent = p;
     } on Exception {
       _last = null; // Try again with the next fix.
     }
@@ -165,6 +210,8 @@ class DevicePosition {
     _settings = null;
     _last = null;
     _since = null;
+    _hereAt = null;
+    _here = _sent = null;
     _faked = false;
   }
 }

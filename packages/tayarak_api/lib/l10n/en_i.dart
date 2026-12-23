@@ -30,6 +30,5 @@ const enI = <String, String>{
   'الدخول بالإيميل': 'Sign in with email',
   'الدخول برقم الموبايل': 'Sign in with mobile number',
   'الإيميل أو كلمة المرور غلط.': 'Wrong email or password.',
-  'رقم الموبايل أو كلمة المرور غلط. لو مش متأكد من الرقم اللي على حسابك، اختار «الدخول بالإيميل».':
-      'Wrong mobile number or password. If you are not sure which number is on your account, choose “Sign in with email”.',
+  'رقم الموبايل أو كلمة المرور غلط. لو مش متأكد من الرقم اللي على حسابك، اختار «الدخول بالإيميل».': 'Wrong mobile number or password. If you are not sure which number is on your account, choose “Sign in with email”.',
 };
