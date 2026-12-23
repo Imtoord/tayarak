@@ -1,6 +1,7 @@
 // «المنيو» (design v5): the shop's products in sections, and the one-tap switch that takes a product off or back on.
 // Pure helpers: no DOM, no network.
 import { keepArabic } from '../l10n/text.mjs';
+import { parseOptionGroups } from './product-options.mjs';
 
 /** The sections of a branch's menu in the order they first appear, with how many products each has. */
 export function menuSections(rows) {
@@ -35,3 +36,9 @@ export function offerPercent(was, now) {
  * any other change is the next product, also when the last one was saved and only its picture did not arrive.
  */
 export const keysAfterChange = (keys, field, newKey) => keys && field === 'picture' ? { ...keys, picture: newKey() } : null;
+/**
+ * The version to save sizes with. The product form beside them saves the same product, which moves its version on. While
+ * the product still has the sizes the editor read, its new version is right; sizes changed by somebody else keep the old
+ * version, so the service refuses instead of writing over them.
+ */
+export const optionsVersion = (read, product) => product.version > read.version && JSON.stringify(parseOptionGroups(product.optionGroups)) === JSON.stringify(read.groups) ? product.version : read.version;

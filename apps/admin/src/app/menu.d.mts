@@ -7,3 +7,4 @@ export function availabilityWord(product: Pick<Row, 'isAvailable' | 'stockQuanti
 export function offerPercent(was: number, now: number): number;
 export type QuickKeys = { product: string; picture: string; id?: string };
 export function keysAfterChange(keys: QuickKeys | null, field: string, newKey: () => string): QuickKeys | null;
+export function optionsVersion(read: { version: number; groups: import('./product-options.mjs').OptionGroup[] }, product: { version: number; optionGroups?: import('./product-options.mjs').OptionGroup[] }): number;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { availabilityChange, availabilityWord, inSection, keysAfterChange, matching, menuSections, offerPercent } from '../src/app/menu.mjs';
+import { availabilityChange, availabilityWord, inSection, keysAfterChange, matching, menuSections, offerPercent, optionsVersion } from '../src/app/menu.mjs';
 
 const rows = [{ name: 'كشري كبير', section: 'كشري' }, { name: 'Pepsi', section: 'مشروبات' }, { name: 'كشري وسط', section: ' كشري ' }, { name: 'سلطة', section: null }];
 test('sections keep the order they first appear in, with their counts; no section is its own group', () => {
@@ -31,4 +31,13 @@ test('quick add: after a saved product only its picture may use its keys; anythi
   assert.deepEqual(keysAfterChange(saved, 'picture', newKey), { product: 'k1', picture: 'k9', id: 'p1' }, 'another picture is another request for the same product');
   assert.deepEqual(keysAfterChange(sent, 'picture', newKey), { product: 'k1', picture: 'k9' }, 'the product may be saved without an answer: never a second one');
   assert.equal(keysAfterChange(null, 'picture', newKey), null);
+});
+test('sizes are saved with the version the form beside them made, and never over somebody else’s sizes', () => {
+  const groups = [{ id: 'g1', kind: 'SIZE', name: 'الحجم', minChoices: 1, maxChoices: 1, position: 0, options: [{ id: 'o1', name: 'كبير', pricePiasters: 5000, isAvailable: true, position: 0 }] }];
+  const read = { version: 3, groups: [{ id: 'g1', kind: 'SIZE', name: 'الحجم', minChoices: 1, maxChoices: 1, options: [{ id: 'o1', name: 'كبير', pricePiasters: 5000, isAvailable: true }] }] };
+  assert.equal(optionsVersion(read, { version: 3, optionGroups: groups }), 3);
+  assert.equal(optionsVersion(read, { version: 4, optionGroups: groups }), 4, 'only the price was saved');
+  assert.equal(optionsVersion(read, { version: 4, optionGroups: [{ ...groups[0], options: [{ ...groups[0].options[0], pricePiasters: 6000 }] }] }), 3, 'the service refuses this one');
+  assert.equal(optionsVersion(read, { version: 2, optionGroups: groups }), 3, 'an older row than the one read');
+  assert.equal(optionsVersion({ version: 0, groups: [] }, { version: 1 }), 1, 'no sizes on either side');
 });
