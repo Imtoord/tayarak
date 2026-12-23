@@ -157,6 +157,9 @@ describe('Accounts, email codes for phone accounts, recovery and two-step sign-i
     const answers = [await call('auth/activate', { phone: riderPhone, code: setupCode, password: short }), await call('auth/activate', { phone: riderPhone, code: wrong, password: short }), await call('auth/activate', { phone: riderPhone, code: wrong, password: secret() })];
     assert.deepEqual(answers.map(r => r.status), [400, 400, 400]);
     assert.ok(answers.every(r => JSON.stringify(r.body) === JSON.stringify(answers[0].body)), 'a right code with a short password looks like a wrong code');
+    // A rule the password breaks by itself is checked before the code is read, so the portal may name it: it says nothing about the code.
+    const [right, other] = [await call('auth/activate', { phone: riderPhone, code: setupCode, password: 'aaaaaaaaaaaaaaaa' }), await call('auth/activate', { phone: riderPhone, code: wrong, password: 'aaaaaaaaaaaaaaaa' })];
+    assert.equal(right.status, 400); assert.match(right.body.message, /easy|different/); assert.deepEqual(right.body, other.body);
     await yes(call('auth/activate', { phone: riderPhone, code: setupCode, password: secret() }));
   });
 

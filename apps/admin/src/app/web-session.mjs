@@ -1,8 +1,9 @@
 import { fill, keepArabic } from '../l10n/text.mjs';
 import { refusalText } from './refusals.mjs';
 
+/** `explained`: the message is the service's own reason in clear words (refusals.mjs), so no screen should replace it. */
 export class ApiError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, explained = false) { super(message); this.status = status; this.explained = explained; }
 }
 export class WebSession {
   #token = null;
@@ -30,7 +31,9 @@ export class WebSession {
     if (epoch !== this.#generation) throw new ApiError(401, 'الجلسة اتغيّرت.');
     if (response.status === 401 && isPublic) throw new ApiError(401, 'رقم الموبايل أو كلمة المرور غلط.');
     if (response.status === 401) { this.clear(); throw new ApiError(401, 'الجلسة انتهت. سجّل دخولك من جديد.'); }
-    if (!response.ok) throw new ApiError(response.status, await refusalText(response) ?? ({ 403: 'الحساب مش مسموح له بالخطوة دي.', 404: 'البيانات مش متاحة للحساب.', 409: 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.', 429: 'محاولات كتير. استنى شوية وجرب تاني.', 503: 'الخدمة دي غير مفعّلة حاليًا.' })[response.status] ?? 'تعذّر تنفيذ الخطوة.');
+    const reason = response.ok ? null : await refusalText(response);
+    if (reason) throw new ApiError(response.status, reason, true);
+    if (!response.ok) throw new ApiError(response.status, ({ 403: 'الحساب مش مسموح له بالخطوة دي.', 404: 'البيانات مش متاحة للحساب.', 409: 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.', 429: 'محاولات كتير. استنى شوية وجرب تاني.', 503: 'الخدمة دي غير مفعّلة حاليًا.' })[response.status] ?? 'تعذّر تنفيذ الخطوة.');
     if (response.status === 204) return null;
     let data;
     try { data = asPicture ? await response.blob() : await response.json(); } catch { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); }
@@ -67,6 +70,10 @@ export class WebSession {
     if (subscription) try { await this.fetcher('/api/devices', { method: 'DELETE', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ token: subscription }), cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000) }); } catch { /* The server forgets it when someone else signs in here. */ }
     if (token) try { await this.fetcher('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000) }); } catch { /* Local session cleared. Server expiry still applies if offline. */ }
   }
+}
+/** The screen's own words for a refused step, by status, unless the service named a reason that says what to do. */
+export async function explain(action, texts) {
+  try { return await action; } catch (problem) { throw problem instanceof ApiError && !problem.explained && texts[problem.status] ? new ApiError(problem.status, texts[problem.status]) : problem; }
 }
 /** Every row of a list the service gives 50 at a time, each page starting after the last id of the one before. `onPage` can show the rows as they come. */
 export async function readAllPages(session, path, onPage) {

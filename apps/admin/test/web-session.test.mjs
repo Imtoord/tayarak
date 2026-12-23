@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ApiError, egp, parseEgpPiasters, readAllPages, WebSession } from '../src/app/web-session.mjs';
+import { readFileSync } from 'node:fs';
+import { ApiError, egp, explain, parseEgpPiasters, readAllPages, WebSession } from '../src/app/web-session.mjs';
 const token = 'A'.repeat(43);
 const json = (data, status = 200) => Response.json(data, { status });
 const login = () => json({ accessToken: token, expiresAt: new Date(Date.now() + 3600000).toISOString() });
@@ -86,4 +87,19 @@ test('a list given in pages is read to its end', async () => {
   assert.deepEqual(asked, ['vendors?regionId=r1', 'vendors?regionId=r1&cursor=v049']); assert.deepEqual(parts, [50, 3]);
   asked.length = 0; await readAllPages(session, 'branches/b1/products'); assert.equal(asked[1], 'branches/b1/products?cursor=v049');
   await assert.rejects(readAllPages({ request: async () => ({ items: [] }) }, 'vendors'), error => error.status === 502);
+});
+test('a refused new password says which rule it broke; every other refusal keeps the words of its screen', async () => {
+  let message;
+  const session = new WebSession(async () => json({ statusCode: 400, message, error: 'Bad Request' }, 400));
+  const refused = async (path, texts) => { try { await explain(session.request(path, { method: 'POST', body: {}, public: true }), texts); } catch (error) { return error; } };
+  const code = { 400: 'الكود أو الرقم غلط، أو الكود خلص وقته. اطلب كود جديد من الإدارة.' };
+  // Every rule of the service that is checked before the code, so its answer tells a stranger nothing (accounts.test.mjs of the API).
+  const policy = readFileSync(new URL('../../api/src/identity/password-policy.ts', import.meta.url), 'utf8'), rules = [...policy.matchAll(/BadRequestException\('([^']+)'\)/g)].map(match => match[1]);
+  assert.equal(rules.length, 4);
+  for (message of rules) for (const path of ['auth/activate', 'auth/recovery', 'auth/password']) { const error = await refused(path, code); assert.equal(error.status, 400); assert.match(error.message, /كلمة المرور/, message); }
+  message = 'Password must not contain your phone number'; assert.match((await refused('auth/activate', code)).message, /رقم موبايلك/);
+  // A right code with a password too short for the role must look like a wrong code.
+  for (message of ['Invalid or expired code, or a password shorter than this account needs', 'Invalid or expired code', 'This step expired; start again', 'The current password is wrong', undefined]) assert.equal((await refused('auth/activate', code)).message, code[400], message);
+  assert.equal((await refused('auth/activate', { 409: 'x' })).message, 'تعذّر تنفيذ الخطوة.');
+  assert.equal(await explain(Promise.resolve(5), code), 5);
 });

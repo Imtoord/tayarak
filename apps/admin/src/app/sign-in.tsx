@@ -2,7 +2,7 @@
 import { msg } from '../l10n/text.mjs';
 import { useT } from '../l10n/provider';
 import { type FormEvent, type ReactNode, useState } from 'react';
-import { type Actor, ApiError, phoneNumber, type WebSession } from './web-session.mjs';
+import { type Actor, ApiError, explain, phoneNumber, type WebSession } from './web-session.mjs';
 
 type Mode = 'LOGIN' | 'SECOND' | 'ACTIVATE' | 'FORGOT' | 'CODE' | 'RESET';
 type Sent = { challengeId: string };
@@ -12,7 +12,7 @@ const PhoneField = () => {
 };
 export const NewPassword = ({ name = 'password', label = msg('كلمة المرور الجديدة') }: { name?: string; label?: string }) => {
   const t = useT();
-  return <label>{t(label)}<input name={name} type="password" autoComplete="new-password" minLength={15} maxLength={128} required /><small>{t('15 حرف أو أكتر. جملة من كام كلمة أسهل في الحفظ.')}</small></label>;
+  return <label>{t(label)}<input name={name} type="password" autoComplete="new-password" minLength={15} maxLength={128} required /><small>{t('15 حرف أو أكتر، من غير رقم موبايلك. جملة من كام كلمة أسهل في الحفظ.')}</small></label>;
 };
 export const CodeField = ({ label, hint }: { label: string; hint?: string }) => <label>{label}<input name="code" dir="ltr" inputMode="text" autoComplete="one-time-code" autoCapitalize="characters" maxLength={20} required autoFocus />{hint && <small>{hint}</small>}</label>;
 
@@ -28,8 +28,6 @@ export default function SignIn({ title, session, roles, onActor }: { title: stri
     try { await action(name => String(values.get(name) ?? '')); form.reset(); } catch (problem) { setError(problem instanceof ApiError ? problem.message : t('حصلت مشكلة. جرّب تاني.')); } finally { setBusy(false); }
   };
   const open = (path: string, body: Record<string, unknown>) => session.request<never>(path, { method: 'POST', body, public: true });
-  /** A refused code is the usual mistake here, so it gets its own words. */
-  const explain = async <T,>(action: Promise<T>, texts: Record<number, string>) => { try { return await action; } catch (problem) { if (problem instanceof ApiError && texts[problem.status]) throw new ApiError(problem.status, texts[problem.status]); throw problem; } };
   const card = (heading: string, text: string, fields: ReactNode, button: string, action: (value: (name: string) => string) => Promise<void>, links: ReactNode) => <form key={mode} className="login-card" onSubmit={submit(action)}>
     <p className="eyebrow">{t(title)}</p><h1>{heading}</h1><p>{text}</p>{done && <p role="status" className="portal-success">{t(done)}</p>}{fields}{error && <p role="alert" className="portal-error">{t(error)}</p>}
     <button className="primary" disabled={busy}>{busy ? t('ثواني…') : button}</button><div className="login-links">{links}</div></form>;
