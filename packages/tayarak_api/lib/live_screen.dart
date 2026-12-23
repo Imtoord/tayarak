@@ -774,13 +774,23 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
       send: tr('إلغاء الطلب'),
     );
     if (reason == null || reason.isEmpty) return;
+    await sendCancel(o, reason);
+  }
+
+  /// Both ways to cancel are one request, and the service decides: goods the Rider already carries turn it into a
+  /// support request (`needsSupport`), and the order's card then says so. Another reason is another request.
+  Future<void> sendCancel(LiveCustomerOrder o, String reason) async {
+    final action = 'cancel:${o.id}:$reason';
     await work(() async {
-      await widget.api.liveCancel(
+      final answer = await widget.api.liveCancel(
         o.id,
         reason: reason,
-        key: keyFor('cancel:${o.id}'),
+        key: keyFor(action),
       );
-      done('cancel:${o.id}');
+      done(action);
+      if (answer['needsSupport'] == true && mounted) {
+        setState(() => askedSupport.add(o.id));
+      }
     });
     await reread(load);
   }
@@ -798,18 +808,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
       send: tr('إرسال'),
     );
     if (reason == null || reason.isEmpty) return;
-    await work(() async {
-      final answer = await widget.api.liveCancel(
-        o.id,
-        reason: reason,
-        key: keyFor('cancel:${o.id}'),
-      );
-      done('cancel:${o.id}');
-      if (answer['needsSupport'] == true && mounted) {
-        setState(() => askedSupport.add(o.id));
-      }
-    });
-    await reread(load);
+    await sendCancel(o, reason);
   }
 
   Future<void> reportProblem(LiveCustomerOrder o) async {
@@ -1042,9 +1041,21 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
       ),
   ];
 
+  /// The shops the customer pays for: one that refused its part is not paid, so its goods stay in the list above and
+  /// out of the bill. A wholly cancelled order keeps them all, and says that nothing is paid.
+  List<LiveShop> billed(LiveCustomerOrder o) {
+    if (const ['CANCELLED', 'CANCELLATION_REQUESTED'].contains(o.status)) {
+      return o.shops;
+    }
+    return [
+      for (final s in o.shops)
+        if (!const ['CANCELLED', 'RETURNED'].contains(s.status)) s,
+    ];
+  }
+
   /// The bill: each shop's goods, the delivery on its own line, then the one sentence about the cash.
   List<Widget> bill(LiveCustomerOrder o) => [
-    for (final s in o.shops) ...[
+    for (final s in billed(o)) ...[
       KvRow(
         o.shops.length == 1 ? tr('المنتجات') : isolate(s.name),
         egp(s.goodsPiasters),
@@ -1118,8 +1129,9 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
             await reread(load);
           },
         ),
-      // Owner, 16 December 2026: the shop and the Rider together; the Rider's opens once a Rider took it.
-      if (o.chatAvailable)
+      // Owner, 16 December 2026: the shop and the Rider together; the Rider's opens once a Rider took it. A disputed
+      // order's conversations are closed: support answers it.
+      if (o.chatAvailable && o.status != 'DISPUTED')
         ..._customerContact(
           context,
           widget.api,
@@ -1130,6 +1142,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
             ))
               (id: shop.id, name: shop.name),
           ],
+          pickup: o.isPickup,
           riderAssigned: o.riderAssigned,
         ),
       _supportLink(
@@ -2261,12 +2274,13 @@ Widget _supportLink(
 // Rider's; these are only the customer's.
 
 /// «كلّم المحل» and «كلّم المندوب» as rows. With several shops, one row each, named. The Rider's row stays off,
-/// with the reason under it, until a Rider took the order.
+/// with the reason under it, until a Rider took the order; an order collected at the shop has no Rider at all.
 List<Widget> _customerContact(
   BuildContext context,
   TayarakApi api, {
   required String orderId,
   required List<({String id, String name})> shops,
+  required bool pickup,
   required bool riderAssigned,
 }) {
   void open(String channel, String title) => Navigator.push<void>(
@@ -2293,14 +2307,15 @@ List<Widget> _customerContact(
           tr('كلّم المحل • {shop}', {'shop': isolate(shop.name)}),
         ),
       ),
-    LinkTile(
-      icon: Icons.delivery_dining_outlined,
-      title: tr('كلّم المندوب'),
-      subtitle: riderAssigned
-          ? null
-          : tr('«كلّم المندوب» بيفتح لما مندوب ياخد الطلب.'),
-      onTap: riderAssigned ? () => open('rider', tr('كلّم المندوب')) : null,
-    ),
+    if (!pickup)
+      LinkTile(
+        icon: Icons.delivery_dining_outlined,
+        title: tr('كلّم المندوب'),
+        subtitle: riderAssigned
+            ? null
+            : tr('«كلّم المندوب» بيفتح لما مندوب ياخد الطلب.'),
+        onTap: riderAssigned ? () => open('rider', tr('كلّم المندوب')) : null,
+      ),
   ];
 }
 
