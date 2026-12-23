@@ -9,6 +9,7 @@ export const states: { value: string; label: string }[];
 export const orderStates: Record<string, string>;
 export function splitCairo(label: string): [string, string];
 export function parseHistory(page: unknown): ChatHistory;
+export function refreshHistory(old: ChatHistory | null, next: ChatHistory): ChatHistory;
 export function parseInbox(page: unknown): { items: InboxRow[]; nextBefore: number | null };
 export function unreadByShopOrder(page: unknown): Record<string, { customer: number; rider: number }>;
 export function author(row: ChatMessage, reader: Reader): string;

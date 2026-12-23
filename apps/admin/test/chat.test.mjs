@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { author, closedReason, conversationState, orderCode, orderStates, parseHistory, parseInbox, side, splitCairo, staffPath, unreadByShopOrder } from '../src/app/chat.mjs';
+import { later, open as openScreen, service } from './screen.mjs';
 
 const at = '2026-12-10T10:00:00.000Z';
 const msg = (change = {}) => ({ id: 'm1', sequence: 1, body: 'أهلاً', senderRole: 'CUSTOMER', mine: false, fromStaff: false, createdAt: at, createdAtCairo: '10/12/2026، 12:00 م', ...change });
@@ -64,4 +65,81 @@ test('splits the Cairo label and builds safe paths', () => {
   assert.deepEqual(splitCairo('12:00'), ['', '12:00']);
   assert.equal(orderCode('cxyzabc123456'), '123456');
   assert.equal(staffPath('o/1', 'rs-v?1'), 'staff/chats/o%2F1/rs-v%3F1');
+});
+
+test('a refresh keeps the older messages a person opened, without repeats, and the way to older ones', async () => {
+  const { refreshHistory } = await import('../src/app/chat.mjs');
+  const page = (from, to, change = {}) => parseHistory({ items: Array.from({ length: to - from + 1 }, (_, i) => msg({ id: `m${from + i}`, sequence: from + i })), nextBefore: from > 1 ? from : null, ...change });
+  const numbers = shown => shown.items.map(row => row.sequence), opened = { ...page(51, 70), items: [...page(1, 50).items, ...page(51, 70).items], nextBefore: null };
+  const next = refreshHistory(opened, page(52, 71, { closed: true }));
+  assert.deepEqual(numbers(next), Array.from({ length: 71 }, (_, i) => i + 1)); assert.equal(next.nextBefore, null, 'the way to older messages stays where the person is'); assert.equal(next.closed, true, 'the state is the new one');
+  // Nothing opened, nothing before: the newest page as it came.
+  assert.deepEqual(numbers(refreshHistory(null, page(5, 9))), [5, 6, 7, 8, 9]);
+  // More arrived than one page: a hole in the middle would be worse than starting from the newest page.
+  assert.deepEqual(numbers(refreshHistory(page(1, 20), page(31, 50))), Array.from({ length: 20 }, (_, i) => i + 31)); assert.equal(refreshHistory(page(1, 20), page(31, 50)).nextBefore, 31);
+  assert.deepEqual(numbers(refreshHistory(page(1, 20), parseHistory({ items: [] }))), []);
+});
+
+// ---- the three conversations and the staff inbox, as screens ---------------------------------------------------------
+
+const inboxRow = (orderId, change = {}) => ({ orderId, channel: 'rider', orderStatus: 'CONFIRMED', regionName: 'ديروط', isSandbox: false, closed: false, held: false, blocked: false, openReports: 0, messages: 3, last: { senderRole: 'RIDER', fromStaff: false, body: `last of ${orderId}`, createdAt: at, createdAtCairo: '10/12/2026، 12:00 م' }, ...change });
+const pharmacyList = { items: [{ id: 'c1', branchId: 'b1', pharmacyName: 'Synthetic', branchLabel: 'Synthetic branch', customerName: 'Synthetic customer', unread: 0, closed: false, category: 'PHARMACY', last: { body: 'hello', mine: false, kind: 'TEXT' } }], branches: [{ id: 'b1', label: 'Synthetic branch', pharmacyName: 'Synthetic', open: true }], unreadTotal: 0, retentionDays: 30 };
+const chats = [
+  { name: "the shop's order chat", file: 'app/merchant/chat.tsx', props: { id: 'v1' }, chat: 'vendor-orders/v1/chat', send: 'vendor-orders/v1/chat', open: 'المحادثات', box: 'رسالتك' },
+  { name: "the shop's customer chats", file: 'app/merchant/pharmacy-chats/page.tsx', list: { path: 'pharmacy-chats', answer: pharmacyList }, chat: 'pharmacy-chats/c1/chat', send: 'pharmacy-chats/c1/chat', open: 'Synthetic customer', box: 'رسالتك' },
+  { name: 'the staff conversation', file: 'app/support/chats/page.tsx', list: { path: 'staff/chats?', answer: { items: [inboxRow('order1')], nextBefore: null } }, chat: 'staff/chats/order1/rider', send: 'staff/chats/order1/rider/messages', open: 'last of order1', box: 'رسالة من دعم طيارك' },
+];
+/** Opens one conversation; `history(before)` answers each reading of it. */
+async function conversation(t, { file, props, list, chat, open: button }, history) {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const session = service((path, { method }) => method === 'POST' ? {} : list && (path === list.path || path.startsWith(list.path) && list.path.endsWith('?')) ? list.answer : path.startsWith(chat) ? history(Number(path.split('before=')[1]) || null) : {}, file.includes('support') ? 'SUPPORT' : 'MERCHANT');
+  const screen = await openScreen(file, { session, props });
+  await screen.press(button);
+  return { session, screen, tick: async () => { t.mock.timers.tick(5000); await screen.settle(); } };
+}
+
+for (const chat of chats) {
+  test(`${chat.name}: what is sent during the quiet refresh goes out once, when the refresh ends`, async t => {
+    let answer = () => ({ items: [msg()] });
+    const { session, screen, tick } = await conversation(t, chat, () => answer()), waiting = later();
+    await screen.type(chat.box, 'on its way');
+    answer = () => waiting.promise; await tick();
+    await screen.press('إرسال'); assert.equal(session.sent(chat.send).length, 0, 'one request at a time');
+    assert.equal(screen.button('إرسال').props.disabled, true, 'and the button says it is working');
+    answer = () => ({ items: [msg(), msg({ id: 'm2', sequence: 2, body: 'on its way' })] }); waiting.done({ items: [msg()] }); await screen.settle();
+    assert.deepEqual(session.sent(chat.send).map(c => c.body), [{ text: 'on its way' }]); assert.equal(screen.field(chat.box).props.value, '');
+    // The refresh goes on afterwards.
+    const read = session.calls.length; await tick(); assert.equal(session.calls.length > read, true);
+    screen.close();
+  });
+  test(`${chat.name}: older messages stay after the next refresh`, async t => {
+    const { screen, tick } = await conversation(t, chat, before => before ? { items: [msg({ id: 'm1', sequence: 1, body: 'how it began' })], nextBefore: null } : { items: [msg({ id: 'm2', sequence: 2, body: 'the newest' })], nextBefore: 2 });
+    await screen.press('رسايل أقدم'); assert.match(screen.words(), /how it began/);
+    await tick(); assert.match(screen.words(), /how it began.*the newest/); assert.equal(screen.button('رسايل أقدم'), undefined);
+    screen.close();
+  });
+}
+
+test('the staff inbox keeps the older conversations a person opened', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const session = service(path => path.includes('before=7') ? { items: [inboxRow('order2')], nextBefore: 3 } : { items: [inboxRow('order1')], nextBefore: 7 }, 'SUPPORT');
+  const screen = await openScreen('app/support/chats/page.tsx', { session });
+  await screen.press('محادثات أقدم'); assert.match(screen.words(), /last of order1.*last of order2/);
+  t.mock.timers.tick(20000); await screen.settle();
+  assert.match(screen.words(), /last of order1.*last of order2/);
+  await screen.press('محادثات أقدم'); assert.match(session.calls.at(-1).path, /before=3/, 'and the next page is the one after them');
+  screen.close();
+});
+
+test('a filter chosen during the quiet refresh is asked at once, and the old answer is not shown under it', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let slow = null;
+  const session = service(path => path.includes('kind=RIDER_SHOP') ? { items: [inboxRow('order2', { channel: 'rs-v1' })], nextBefore: null } : slow?.promise ?? { items: [inboxRow('order1')], nextBefore: null }, 'SUPPORT');
+  const screen = await openScreen('app/support/chats/page.tsx', { session });
+  slow = later(); t.mock.timers.tick(20000); await screen.settle();
+  await screen.press('المندوب والمحل');
+  assert.match(session.calls.at(-1).path, /kind=RIDER_SHOP/); assert.match(screen.words(), /last of order2/); assert.doesNotMatch(screen.words(), /last of order1/);
+  slow.done({ items: [inboxRow('order1')], nextBefore: null }); await screen.settle();
+  assert.match(screen.words(), /last of order2/); assert.doesNotMatch(screen.words(), /last of order1/);
+  screen.close();
 });
