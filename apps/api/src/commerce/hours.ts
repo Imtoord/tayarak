@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { branchOpenState, HoursClosure, HoursInterval } from '../domain/branch-hours';
+import { activeBranch } from './access';
 import { scheduledRules } from './scheduled-config';
 
 /** What the opening state of a branch needs: its weekly rows and the closures that can still matter (at most 50 are
@@ -14,6 +15,12 @@ export const MAX_ACTIVE_CLOSURES = 50;
 
 type HoursBranch = { isActive: boolean; hours: HoursInterval[]; closures: HoursClosure[] };
 export const openState = (branch: HoursBranch, now = new Date()) => branchOpenState({ isActive: branch.isActive, intervals: branch.hours, closures: branch.closures, now });
+/** The region's active shops that pass `test` (open now, or orderable). A list with a limit asks for them first, so that
+ * shut shops never use up its places. */
+export async function branchesWhere(db: Prisma.TransactionClient, regionId: string, test: (branch: HoursBranch) => boolean): Promise<string[]> {
+  const rows = await db.vendorBranch.findMany({ where: { ...activeBranch, regionId }, select: { id: true, isActive: true, ...hoursSelect } });
+  return rows.filter(test).map(row => row.id);
+}
 /** For listings: the branch without its hours rows, with what a customer needs to see. */
 export function withOpen<T extends HoursBranch>(branch: T, now = new Date()) {
   const { hours, closures, ...rest } = branch;

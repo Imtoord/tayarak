@@ -4,14 +4,12 @@ import { PrismaService } from '../database/prisma.service';
 import { Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, object, text } from '../validation';
-import { activeBranch, branchScope, customer, managedBranch, optionGroupsSelect, productSelect, shownImage } from './access';
+import { activeBranch, branchScope, customer, managedBranch, productSelect, shelfProduct, shelfSelect } from './access';
 import { hoursInclude, withOpen } from './hours';
 import { productView } from './images';
-import { liveOffer } from './offers';
 import { Cuisine } from './cuisines';
 import { ratings } from '../reviews/reviews';
 import { requestOrigin } from '../request-context';
-import { productPicture } from '../media/links';
 import { shopPictures, shownShopImages } from '../media/links';
 
 /** Far above any real shelf, and far below the column limit that a returned quantity could overflow. */
@@ -58,10 +56,9 @@ export class CatalogService {
       const branch = await this.db.vendorBranch.findFirst({ where: { id: branchId, ...activeBranch }, select: { id: true } });
       if (!branch) throw new NotFoundException();
       const rows = await this.db.product.findMany({ where: { branchId, branch: activeBranch, isAvailable: true, isApproved: true, stockQuantity: { gt: 0 }, ...(cursor ? { id: { gt: cursor } } : {}) },
-        select: { id: true, branchId: true, name: true, section: true, description: true, pricePiasters: true, wasPricePiasters: true, offerEndsAt: true, images: shownImage, optionGroups: optionGroupsSelect }, take: 50, orderBy: { id: 'asc' } });
+        select: shelfSelect, take: 50, orderBy: { id: 'asc' } });
       const now = new Date();
-      // A product on offer carries the price before it (docs/production/OFFERS.md); a priced-by-size product never does.
-      return rows.map(({ images, wasPricePiasters, offerEndsAt, ...row }) => ({ ...row, ...(row.optionGroups.some(g => g.kind === 'SIZE') ? null : liveOffer({ pricePiasters: row.pricePiasters, wasPricePiasters, offerEndsAt }, now)), ...productPicture(images[0]) }));
+      return rows.map(row => shelfProduct(row, now));
     }
     await managedBranch(this.db, user, branchId);
     return (await this.db.product.findMany({ where: { branchId, branch: branchScope(user), ...(cursor ? { id: { gt: cursor } } : {}) }, select: productSelect, take: 50, orderBy: { id: 'asc' } })).map(productView);

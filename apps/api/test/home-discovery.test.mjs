@@ -45,7 +45,7 @@ describe('Customer home discovery', { concurrency: false }, () => {
     assert.deepEqual(page.products.map(p => p.pricePiasters), [900, 1200, 1500], 'cheapest first');
     assert.deepEqual(page.products.map(p => p.branch.id), [L.branches[1].id, L.branches[2].id, L.branches[0].id]);
     assert.equal(page.products[0].branch.vendor.name, 'Synthetic vendor 1'); assert.equal(page.products[0].branch.openNow, true);
-    assert.deepEqual(Object.keys(page.products[0]).sort(), ['branch', 'branchId', 'id', 'imageId', 'imageUrl', 'name', 'pricePiasters', 'thumbUrl']);
+    assert.deepEqual(Object.keys(page.products[0]).sort(), ['branch', 'branchId', 'description', 'id', 'imageId', 'imageUrl', 'name', 'optionGroups', 'pricePiasters', 'section', 'thumbUrl']);
 
     // Not orderable now: out of stock, a pharmacy, a shop switched off.
     await L.db.product.update({ where: { id: L.products[1].id }, data: { stockQuantity: 0 } });
@@ -73,6 +73,32 @@ describe('Customer home discovery', { concurrency: false }, () => {
     for (const actor of [L.merchants[0], L.admin]) assert.equal((await L.api(actor, `/catalog/home?regionId=${L.region.id}`)).status, 403);
     assert.equal((await L.api(shopper, '/catalog/categories/missing/products')).status, 404);
     assert.deepEqual((await home(shopper, 'elsewhere')).body, { categories: [], featured: [], offers: { enabled: false, items: [] } });
+  });
+
+  it('shows a category product as its own shop does, by the price a customer can pay, and never cuts an open shop out', async () => {
+    const [b0, b1, b2] = L.branches, make = (branch, data) => L.db.product.create({ data: { branchId: branch.id, section: 'بيتزا', stockQuantity: 5, isApproved: true, ...data } });
+    // Nobody pays the 1.00 of the sized product: its cheapest size on the menu is 60.00, dearer than the plain one on offer.
+    const size = (name, pricePiasters, position, isAvailable = true) => ({ name, pricePiasters, position, isAvailable });
+    const sized = await make(b0, { name: 'Synthetic pizza', description: 'Synthetic cheese', pricePiasters: 100,
+      optionGroups: { create: [{ kind: 'SIZE', name: 'Size', minChoices: 1, maxChoices: 1, position: 0, options: { create: [size('Mini', 500, 0, false), size('Small', 6000, 1), size('Large', 9000, 2)] } }] } });
+    const offer = await make(b1, { name: 'Synthetic pizza slice', pricePiasters: 2000, wasPricePiasters: 3000 });
+    const { id } = (await addCategory({ nameAr: 'بيتزا', nameEn: 'Pizza', sections: ['بيتزا'] })).body;
+    const products = async () => (await L.ok(shopper, `/catalog/categories/${id}/products`)).products;
+    const page = await products();
+    assert.deepEqual(page.map(p => p.id), [offer.id, sized.id]);
+    for (const { branch, ...product } of page) assert.deepEqual(product, (await L.ok(shopper, `/branches/${branch.id}/products`)).find(p => p.id === product.id), 'the same product as on its shop page');
+    assert.deepEqual(page[1].optionGroups[0].options.map(o => o.pricePiasters), [500, 6000, 9000]); assert.equal(page[0].wasPricePiasters, 3000);
+
+    // Sixty cheaper products of a shut shop fill the page only after the open shops.
+    const { count } = await L.db.product.createMany({ data: Array.from({ length: 60 }, (_, i) => ({ branchId: b2.id, name: `Synthetic shut ${i}`, section: 'بيتزا', pricePiasters: 50, stockQuantity: 5, isApproved: true })) });
+    const closure = await L.db.branchClosure.create({ data: { branchId: b2.id, startsAt: new Date(Date.now() - 60_000), endsAt: new Date(Date.now() + 3_600_000), reason: 'Synthetic closure', createdById: L.admin.id } });
+    try {
+      const full = await products();
+      assert.equal(full.length, count); assert.deepEqual(full.slice(0, 3).map(p => [p.id, p.branch.openNow]), [[offer.id, true], [sized.id, true], [full[2].id, false]]);
+    } finally {
+      await L.db.branchClosure.update({ where: { id: closure.id }, data: { removedAt: new Date(), removedById: L.admin.id } });
+      await L.db.product.deleteMany({ where: { section: 'بيتزا' } });
+    }
   });
 
   it('edits with a version and takes a category down with a reason, both audited', async () => {

@@ -107,6 +107,21 @@ describe('Customer offers tab', { concurrency: false }, () => {
     assert.deepEqual((await offers(shopper, 'missing')).body, { deals: [], discounts: [], discountsEnabled: false });
   });
 
+  it('is never filled by the deals of shops that are shut now', async () => {
+    const [b0, , b2] = L.branches, now = Date.now(), data = { branchId: b2.id, pricePiasters: 1000, wasPricePiasters: 2000, stockQuantity: 5, isApproved: true, offerEndsAt: new Date(now + 1_800_000) };
+    await L.db.product.createMany({ data: Array.from({ length: 101 }, (_, i) => ({ ...data, name: `Synthetic shut deal ${i}` })) });
+    const open = await make(b0, { name: 'Synthetic open deal', offerEndsAt: new Date(now + 3_600_000) });
+    const closure = await L.db.branchClosure.create({ data: { branchId: b2.id, startsAt: new Date(now - 60_000), endsAt: new Date(now + 3_600_000), reason: 'Synthetic closure', createdById: L.admin.id } });
+    try {
+      const { deals } = await L.ok(shopper, `/catalog/regions/${L.region.id}/offers`);
+      assert.ok(deals.some(d => d.id === open.id), 'the open shop is shown, however many shut deals end sooner');
+      assert.ok(deals.every(d => d.branchId !== b2.id));
+    } finally {
+      await L.db.branchClosure.update({ where: { id: closure.id }, data: { removedAt: new Date(), removedById: L.admin.id } });
+      await L.db.product.deleteMany({ where: { name: { startsWith: 'Synthetic shut deal' } } });
+    }
+  });
+
   it('is for customers only', async () => {
     for (const actor of [L.merchants[0], L.admin, L.support, await L.user('RIDER')]) assert.equal((await offers(actor)).status, 403);
     assert.equal((await L.api(null, `/catalog/regions/${L.region.id}/offers`)).status, 401);

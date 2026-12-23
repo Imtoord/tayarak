@@ -4,9 +4,10 @@ import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { text } from '../validation';
-import { activeBranch, customer, shownImage } from './access';
+import { activeBranch, customer, optionGroupsSelect, shownImage } from './access';
 import { available, CartProduct } from './cart';
 import { hoursInclude, openState } from './hours';
+import { lowestPrice } from './options';
 import { productPicture } from '../media/links';
 import { shopPictures, shownShopImages } from '../media/links';
 
@@ -14,7 +15,7 @@ import { shopPictures, shownShopImages } from '../media/links';
 export const favoriteLimit = 100;
 
 const branchInclude = { vendor: { include: { images: shownShopImages } }, region: true, ...hoursInclude } satisfies Prisma.VendorBranchInclude;
-const productInclude = { images: shownImage, branch: { include: branchInclude } } satisfies Prisma.ProductInclude;
+const productInclude = { images: shownImage, optionGroups: optionGroupsSelect, branch: { include: branchInclude } } satisfies Prisma.ProductInclude;
 type Kind = 'product' | 'branch';
 
 type ShopRow = Prisma.VendorBranchGetPayload<{ include: typeof branchInclude }>;
@@ -25,12 +26,12 @@ function shopLink(b: ShopRow | null | undefined) {
   return { id: b.id, regionId: b.regionId, label: b.label, vendor: { name: b.vendor.name, category: b.vendor.category, ...shopPictures(b.vendor.images) }, openNow: state.open, nextOpensAt: state.nextOpensAt ?? null };
 }
 
-/** What the customer may see of a favorite. An item that is gone, unapproved or a pharmacy shows no name and no price. */
+/** What the customer may see of a favorite. A product sold by size shows its cheapest size: nobody pays the product price. An item that is gone, unapproved or a pharmacy shows no name and no price. */
 export function productState(product: Prisma.ProductGetPayload<{ include: typeof productInclude }> | null) {
   const visible = !!product && product.isApproved && product.branch.vendor.category !== 'PHARMACY';
   if (!product || !visible) return { available: false, name: null, pricePiasters: null, imageId: null, imageUrl: null, thumbUrl: null, branchLabel: null, vendorName: null };
   const { images, ...rest } = product;
-  return { available: available(rest as unknown as CartProduct, 1, rest.branch.regionId), name: product.name, pricePiasters: product.pricePiasters, ...productPicture(images[0]), branchLabel: product.branch.label, vendorName: product.branch.vendor.name };
+  return { available: available(rest as unknown as CartProduct, 1, rest.branch.regionId), name: product.name, pricePiasters: lowestPrice(product), ...productPicture(images[0]), branchLabel: product.branch.label, vendorName: product.branch.vendor.name };
 }
 
 @Injectable()
