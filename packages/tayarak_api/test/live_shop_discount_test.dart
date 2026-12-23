@@ -199,6 +199,14 @@ void main() {
     });
     expect(shop.goodsPiasters, 1667);
     expect(shop.discountPiasters, 333);
+    final mine = LiveShop.fromJson({
+      'id': 'v1',
+      'status': 'READY',
+      'version': 1,
+      'itemTotalPiasters': 2000,
+      'shopDiscountPiasters': 333,
+    });
+    expect(mine.goodsPiasters, 1667, reason: "the customer's list: no cash");
     final older = LiveShop.fromJson({
       'id': 'v2',
       'status': 'READY',

@@ -137,6 +137,10 @@ class HostState extends State<Host> {
 /// another body.
 class Service {
   final quotes = <Json>[], orders = <Json>[], used = <String>[];
+
+  /// The saved addresses; reading them waits for [gate] when there is one.
+  final addresses = {'a1': 'شارع تجريبي'};
+  Completer<void>? gate;
   final _bodies = <String, String>{};
   bool addressesDown = false, loseNextPrice = false, slotsOpen = false;
 
@@ -150,18 +154,24 @@ class Service {
     final path = request.url.path;
     if (path.endsWith('customer/addresses')) {
       if (addressesDown) return json({'message': 'down'}, 500);
+      await gate?.future;
       return json({
         'items': [
-          {
-            'id': 'a1',
-            'label': 'البيت',
-            'details': 'شارع تجريبي',
-            'version': 0,
-            'latitude': 27.18,
-            'longitude': 31.18,
-          },
+          for (final e in addresses.entries)
+            {
+              'id': e.key,
+              'label': 'البيت',
+              'details': e.value,
+              'version': 0,
+              'latitude': 27.18,
+              'longitude': 31.18,
+            },
         ],
       });
+    }
+    if (path.contains('customer/addresses/') && request.method == 'DELETE') {
+      addresses.remove(path.split('/').last);
+      return json({'removed': true});
     }
     if (path.contains('customer/addresses/')) {
       used.add(path.split('/').reversed.skip(1).first);
@@ -460,7 +470,58 @@ void main() {
     expect(enabled(tester), isFalse);
     await tester.pumpAndSettle();
     expect(service.quotes.map((q) => q['cartVersion']), [4, 9]);
+
+    // The same while a price is on its way: the answer for an old cart does not ask for the one in between.
+    final slow = service.held[3] = Completer<void>();
+    host.change(cartAt(10, 2));
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(service.quotes, hasLength(3));
+    host.change(cartAt(11, 3));
+    await tester.pump(const Duration(milliseconds: 200));
+    slow.complete();
+    await tester.pump(const Duration(milliseconds: 200));
+    host.change(cartAt(12, 4));
+    await tester.pumpAndSettle();
+    expect(service.quotes.map((q) => q['cartVersion']), [4, 9, 10, 12]);
+    expect(enabled(tester), isTrue);
   });
+
+  testWidgets(
+    'an address that was removed leaves the page at once, and another one is priced even when the list does not load again',
+    (tester) async {
+      final service = Service()..addresses['a2'] = 'شارع تاني';
+      await open(tester, service);
+      service.addressesDown = true;
+      await tester.tap(find.text('مسح'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('امسحه'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('شارع تجريبي'), findsNothing);
+      expect(find.textContaining('شارع تاني'), findsOneWidget);
+      expect(service.quotes, hasLength(2));
+      expect(enabled(tester), isTrue);
+    },
+  );
+
+  testWidgets(
+    'a customer who leaves while the cart is saved and an address is read leaves nothing behind',
+    (tester) async {
+      final service = Service()..addresses['a2'] = 'شارع تاني';
+      final (host, _) = await open(tester, service);
+      service.gate = Completer<void>();
+      await tester.tap(find.text('مسح'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('امسحه'));
+      await tester.pump(const Duration(milliseconds: 400));
+      host.change(cartAt(5, 2));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpWidget(const SizedBox());
+      service.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(service.quotes, hasLength(1));
+    },
+  );
 
   testWidgets(
     'a refused order says why above the button, reads the cart and the price again, and the next tap sends the new price',

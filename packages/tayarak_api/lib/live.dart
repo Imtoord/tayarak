@@ -231,10 +231,13 @@ class LiveShop {
     : id = text(v['id']),
       status = text(v['status']),
       version = v['version'] is int ? v['version'] as int : _badLive(),
-      // What the Rider pays this shop and collects for it: the goods minus a discount the shop funds. An older
-      // service sends no cashPiasters, and then it is the goods total.
+      // What the Rider pays this shop and collects for it: the goods minus a discount the shop funds. The customer's
+      // list and an older service send no cashPiasters: then it is worked out here.
       goodsPiasters = v['cashPiasters'] == null
-          ? _piasters(v['itemTotalPiasters'])
+          ? _piasters(v['itemTotalPiasters']) -
+                (v['shopDiscountPiasters'] == null
+                    ? 0
+                    : _piasters(v['shopDiscountPiasters']))
           : _piasters(v['cashPiasters']),
       discountPiasters = v['shopDiscountPiasters'] == null
           ? 0
@@ -409,7 +412,8 @@ class LiveCustomerOrder {
       toPayPiasters = _piasters(v['toPayPiasters']),
       shops = objects(v['vendorOrders']).map(LiveShop.fromJson).toList(),
       preference = v['substitutionPreference'] as String? ?? 'CONTACT_ME',
-      chatAvailable = v['chatAvailable'] == true,
+      // A disputed order's conversations are closed (support answers it), whatever an older service says.
+      chatAvailable = v['chatAvailable'] == true && v['status'] != 'DISPUTED',
       riderAssigned = v['riderAssigned'] == true,
       returnsOpen = v['returnsOpen'] == true,
       deliveryPhotos = OrderPhoto.list(v['deliveryPhotos']),
@@ -446,6 +450,15 @@ class LiveCustomerOrder {
   final DateTime? receivedConfirmedAt;
   List<Substitution> get waiting =>
       substitutions.where((s) => s.needsCustomer).toList();
+
+  /// The shops the customer pays for: one that refused its part is not paid, so its goods are not in the bill. A wholly
+  /// cancelled order keeps them all; its own line says that nothing is paid.
+  List<LiveShop> get billed => [
+    for (final s in shops)
+      if (const ['CANCELLED', 'CANCELLATION_REQUESTED'].contains(status) ||
+          !const ['CANCELLED', 'RETURNED'].contains(s.status))
+        s,
+  ];
 
   /// Scheduled orders (F10.7): the slot in Cairo time, or null for an order delivered now.
   final String? scheduledDay, scheduledTime, scheduleIssue;

@@ -220,7 +220,7 @@ void main() {
       tester.view.physicalSize = const Size(411, 1800);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      var sandbox = false, returnsOpen = true;
+      var sandbox = false, returnsOpen = true, status = 'DELIVERED';
       String? confirmedAt;
       final api = await logged((request) async {
         final path = request.url.path;
@@ -229,7 +229,7 @@ void main() {
             if (!sandbox)
               {
                 'id': 'order-1',
-                'status': 'DELIVERED',
+                'status': status,
                 'version': 3,
                 'createdAt': '2026-12-22T10:00:00.000Z',
                 'deliveryFeePiasters': 1500,
@@ -259,7 +259,7 @@ void main() {
         if (path.endsWith('orders/order-1')) {
           return response({
             'id': 'order-1',
-            'status': 'DELIVERED',
+            'status': status,
             'version': 3,
             'isSandbox': sandbox,
             'productsTotalPiasters': 9000,
@@ -281,7 +281,7 @@ void main() {
             'items': [
               {
                 'id': 'order-1',
-                'status': 'DELIVERED',
+                'status': status,
                 'createdAt': '2026-12-22T10:00:00.000Z',
                 'productsTotalPiasters': 9000,
                 'vendorOrderCount': 1,
@@ -319,7 +319,19 @@ void main() {
       expect(find.textContaining('وصلك الطلب كله؟'), findsNothing);
       expect(find.text('رجّع منتجات'), findsOneWidget);
 
+      // A reported problem is with support: the products can still go back, and nothing is asked again.
+      (status, confirmedAt) = ('DISPUTED', null);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(app(CustomerOrders(api: api)));
+      await tester.pumpAndSettle();
+      expect(find.text('مشكلة أو مرتجع؟'), findsOneWidget);
+      await tester.tap(find.text('تفاصيل الطلب'));
+      await tester.pumpAndSettle();
+      expect(find.text('رجّع منتجات'), findsOneWidget);
+      expect(find.textContaining('وصلك الطلب كله؟'), findsNothing);
+
       // Confirmed, and no returns here: nothing is offered. A sandbox order keeps its own report.
+      (status, confirmedAt) = ('DELIVERED', '2026-12-22T11:00:00.000Z');
       returnsOpen = false;
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(app(CustomerOrders(api: api)));

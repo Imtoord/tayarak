@@ -458,14 +458,12 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
       'CANCELLED',
       'CANCELLATION_REQUESTED',
     ].contains(value.status);
-    // A shop that refused its part sends nothing: its items are not counted beside the amount.
-    final items = value.shops
-        .where((s) => cancelled || s.status != 'CANCELLED')
-        .fold<int>(
-          0,
-          (sum, s) =>
-              sum + s.lines.fold<int>(0, (n, l) => n + l.qty - l.removedQty),
-        );
+    // Only what the amount beside it is for: a shop that refused its part sends nothing.
+    final items = value.billed.fold<int>(
+      0,
+      (sum, s) =>
+          sum + s.lines.fold<int>(0, (n, l) => n + l.qty - l.removedQty),
+    );
     final paid = const ['DELIVERED', 'DISPUTED'].contains(value.status);
     final payLine = cancelled
         ? tr('مفيش حاجة تدفعها')

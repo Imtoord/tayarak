@@ -1041,21 +1041,9 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
       ),
   ];
 
-  /// The shops the customer pays for: one that refused its part is not paid, so its goods stay in the list above and
-  /// out of the bill. A wholly cancelled order keeps them all, and says that nothing is paid.
-  List<LiveShop> billed(LiveCustomerOrder o) {
-    if (const ['CANCELLED', 'CANCELLATION_REQUESTED'].contains(o.status)) {
-      return o.shops;
-    }
-    return [
-      for (final s in o.shops)
-        if (!const ['CANCELLED', 'RETURNED'].contains(s.status)) s,
-    ];
-  }
-
   /// The bill: each shop's goods, the delivery on its own line, then the one sentence about the cash.
   List<Widget> bill(LiveCustomerOrder o) => [
-    for (final s in billed(o)) ...[
+    for (final s in o.billed) ...[
       KvRow(
         o.shops.length == 1 ? tr('المنتجات') : isolate(s.name),
         egp(s.goodsPiasters),
@@ -1129,9 +1117,8 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
             await reread(load);
           },
         ),
-      // Owner, 16 December 2026: the shop and the Rider together; the Rider's opens once a Rider took it. A disputed
-      // order's conversations are closed: support answers it.
-      if (o.chatAvailable && o.status != 'DISPUTED')
+      // Owner, 16 December 2026: the shop and the Rider together; the Rider's opens once a Rider took it.
+      if (o.chatAvailable)
         ..._customerContact(
           context,
           widget.api,
@@ -1465,7 +1452,17 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     if (sure != true || !mounted) return;
     await work(() async {
       await widget.api.removeAddress(current.id);
-      if (mounted) setState(() => place = null);
+      // Gone from the page at once: when the read below fails, another address or a new one can still be chosen.
+      if (mounted) {
+        setState(() {
+          places = [
+            for (final p in places!)
+              if (p.id != current.id) p,
+          ];
+          place = places!.firstOrNull;
+          quote = null;
+        });
+      }
       await readPlaces();
     });
     await price();
@@ -1635,6 +1632,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   /// Asks the delivery price for the chosen address and vehicle as soon as both are known, and again after either
   /// changes. A change while a price is on its way asks once more when it arrives; an old answer is never shown.
   Future<void> price() async {
+    if (!mounted) return;
     if (_soon != null) {
       _soon!.cancel();
       setState(() => _soon = null);
@@ -1680,7 +1678,8 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
         rethrow;
       }
     });
-    if (!mounted) return;
+    // The cart changed again meanwhile: its price is asked in a moment, with the last change.
+    if (!mounted || _soon != null) return;
     if (_again || !current()) return price();
     if (refused) await widget.onStale?.call();
   }

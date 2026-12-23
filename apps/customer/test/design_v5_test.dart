@@ -194,9 +194,36 @@ void main() {
                   'status': 'PICKED_UP',
                   'version': 1,
                   'itemTotalPiasters': 13600,
+                  'items': [
+                    {
+                      'id': 'line-1',
+                      'productNameSnapshot': 'كشري',
+                      'qty': 2,
+                      'unitPricePiasters': 6800,
+                    },
+                  ],
                   'branch': {
                     'label': 'فرع ديروط',
                     'vendor': {'name': 'كشري أبو علي'},
+                  },
+                },
+                // This shop refused its part: nothing of it comes, and nothing is paid for it.
+                {
+                  'id': 'vo2',
+                  'status': 'CANCELLED',
+                  'version': 1,
+                  'itemTotalPiasters': 20400,
+                  'items': [
+                    {
+                      'id': 'line-2',
+                      'productNameSnapshot': 'كشري',
+                      'qty': 3,
+                      'unitPricePiasters': 6800,
+                    },
+                  ],
+                  'branch': {
+                    'label': 'فرع ديروط',
+                    'vendor': {'name': 'فرن الأمل'},
                   },
                 },
               ],
@@ -235,6 +262,7 @@ void main() {
       expect(find.textContaining('هيوصل'), findsNothing, reason: 'no estimate');
       expect(find.text('هتدفع كاش للمندوب'), findsOneWidget);
       expect(find.textContaining('151.00'), findsOneWidget);
+      expect(find.textContaining('2 أصناف'), findsOneWidget);
       expect(find.byTooltip('كلّم المندوب'), findsOneWidget);
       expect(find.text('محتاج مساعدة في الطلب؟'), findsOneWidget);
       // No phone number from the service: no call button.

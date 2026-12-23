@@ -2857,7 +2857,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                   qty: qty,
                   name: line.name,
                   enabled: !busy,
-                  // More of it waits for the customer's review; fewer, or none, always works.
+                  // More of it waits for the customer's review; taking less, or none, is never locked.
                   canAdd: line.available && !line.priceChanged,
                   // A choice the shop no longer has cannot be ordered in any quantity.
                   onSet: (value) => value == 0 || line.optionsProblem != null

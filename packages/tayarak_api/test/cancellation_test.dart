@@ -190,10 +190,14 @@ void main() {
         ];
       }
 
-      // 10.00 for the shop that accepted and 5.00 delivery are the 15.00 to pay.
+      // 10.00 for the shop that accepted (12.00 less its own 2.00 discount) and 5.00 delivery are the 15.00 to pay.
       expect(
         await bill('CONFIRMED', [
-          shop('v1', 'ACCEPTED'),
+          {
+            ...shop('v1', 'ACCEPTED'),
+            'itemTotalPiasters': 1200,
+            'shopDiscountPiasters': 200,
+          },
           shop('v2', 'CANCELLED'),
         ]),
         ['${isolate('محل v1 • فرع')}: ${egp(1000)}', 'التوصيل: ${egp(500)}'],
@@ -212,6 +216,15 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  test('an order that ended in a dispute has no open conversation', () {
+    bool open(String status) => LiveCustomerOrder.fromJson({
+      ...customerOrder(status, [shop('v1', 'PICKED_UP')]),
+      'chatAvailable': true,
+    }).chatAvailable;
+    expect(open('OUT_FOR_DELIVERY'), isTrue);
+    expect(open('DISPUTED'), isFalse);
+  });
 
   testWidgets(
     'a cancellation that became a support request says so, and is not offered again',
