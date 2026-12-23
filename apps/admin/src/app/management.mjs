@@ -1,6 +1,7 @@
 import { ApiError } from './web-session.mjs';
 import { fill } from '../l10n/text.mjs';
 import { cairoInstant, cairoLocal } from './promotions.mjs';
+import { inboxLabels } from './inbox.mjs';
 
 export const vehicleKinds = { MOTORCYCLE: 'موتوسيكل', BICYCLE: 'عجلة', TUKTUK: 'توك توك', CAR: 'عربية' };
 export const vendorCategories = { RESTAURANT: 'مطعم', GROCERY: 'بقالة', BAKERY: 'مخبز', PHARMACY: 'صيدلية', OTHER: 'محل تاني' };
@@ -58,19 +59,29 @@ export function parseOrders(page) {
   return { items: list(page.items, row => { id(row.id); known(row.status, orderStates); count(row.vendorOrderCount); count(row.productsTotalPiasters); return row; }), nextCursor: page.pageInfo.nextCursor ?? null };
 }
 
+/** One order in the search results: what it is, its state in words, and the page that shows its kind. A parcel and a ride have no /orders panel. */
+export function foundOrder(row) {
+  const at = { PARCEL: { kind: 'طرد', href: '/parcels' }, RIDE: { kind: 'مشوار', href: '/rides' } }[row.kind] ?? { kind: 'طلب', href: `/orders?id=${encodeURIComponent(row.id)}` };
+  return { ...at, state: orderStates[row.status] ?? { label: 'الحالة محتاجة تحديث', tone: 'neutral' } };
+}
+
 /** What each audited action means to the person reading the log. */
 export const activityLabels = { VENDOR_CREATED: 'ضاف محل', BRANCH_CREATED: 'ضاف فرع', BRANCH_UPDATED: 'عدّل فرع', BRANCH_OPENED: 'فتح فرع', BRANCH_CLOSED: 'قفل فرع', PRODUCT_CREATED: 'ضاف منتج', PRODUCT_UPDATED: 'عدّل منتج', PRODUCT_IMAGE_UPLOADED: 'ضاف صورة لمنتج', PRODUCT_IMAGE_APPROVED: 'وافق على صورة منتج', PRODUCT_IMAGE_REJECTED: 'رفض صورة منتج', PRODUCT_IMAGE_REMOVED: 'شال صورة منتج', VEHICLE_POLICY_SET: 'غيّر حدود التشغيل', TARIFF_VERSION_CREATED: 'حط سعر جديد', RIDER_SETTINGS_SET: 'عدّل ملف مندوب', RIDER_STOPPED: 'وقف مندوب', ACCOUNT_CREATED: 'عمل حساب', ACCOUNT_UPDATED: 'عدّل حساب', ACCOUNT_DISABLED: 'قفل حساب', ACCOUNT_ENABLED: 'فتح حساب', ACCOUNT_SETUP_CODE_ISSUED: 'عمل كود تفعيل', ACCOUNT_MFA_RESET: 'لغى الخطوة التانية لحساب', SANDBOX_RETURN_POLICY_SET: 'غيّر سياسة المرتجعات', REGION_SERVICE_SET: 'قفل أو فتح خدمة في المنطقة',
   // The service lists these too (api management/overview.ts actions); without them one such row failed the whole log.
   SHOP_IMAGE_UPLOADED: 'ضاف صورة لمحل', SHOP_IMAGE_APPROVED: 'وافق على صورة محل', SHOP_IMAGE_REJECTED: 'رفض صورة محل', SHOP_IMAGE_REMOVED: 'شال صورة محل', BANNER_CREATED: 'ضاف بانر', BANNER_EDITED: 'عدّل بانر', BANNER_REMOVED: 'شال بانر', RIDER_PHOTO_TAKEN: 'صوّر مندوب', RIDER_PHOTO_SUBMITTED: 'بعت صورة مندوب', RIDER_PHOTO_APPROVED: 'وافق على صورة مندوب', RIDER_PHOTO_REJECTED: 'رفض صورة مندوب', RIDER_PHOTO_REMOVED: 'شال صورة مندوب' };
-/** Each number opens the screen where somebody can act on it. */
+/** Each number opens the screen where somebody can act on it: everything the bell counts (inbox.mjs), and orders a shop has not answered. */
 export const attention = [
-  { key: 'needsDispatch', label: 'طلبات محتاجة توزيع يدوي', href: '/operations' },
+  { key: 'needsDispatch', label: inboxLabels.needsDispatch, href: '/operations' },
   { key: 'waitingMerchant', label: 'طلبات فروع مستنية رد المحل', href: '/orders' },
-  { key: 'cancellations', label: 'إلغاءات مفتوحة', href: '/recovery' },
-  { key: 'returnCases', label: 'مرتجعات ماخلصتش', href: '/recovery' },
-  { key: 'supportOpen', label: 'طلبات مساعدة مستنية رد', href: '/support' },
-  { key: 'chatReports', label: 'بلاغات محادثات جديدة', href: '/support/reports' },
-  { key: 'productsToReview', label: 'منتجات مستنية المراجعة', href: '/catalog' },
+  { key: 'cancellations', label: inboxLabels.cancellations, href: '/recovery' },
+  { key: 'liveReturns', label: inboxLabels.liveReturns, href: '/recovery' },
+  { key: 'supportOpen', label: inboxLabels.supportOpen, href: '/support' },
+  { key: 'chatReports', label: inboxLabels.chatReports, href: '/support/reports' },
+  { key: 'joinRequests', label: inboxLabels.joinRequests, href: '/join-requests' },
+  { key: 'riderPhotos', label: inboxLabels.riderPhotos, href: '/riders' },
+  { key: 'shopImages', label: inboxLabels.shopImages, href: '/vendors' },
+  { key: 'productsToReview', label: inboxLabels.productsToReview, href: '/catalog' },
+  { key: 'reviewAppeals', label: inboxLabels.reviewAppeals, href: '/support/reviews' },
 ];
 const overviewKeys = ['newToday', 'deliveredToday', 'activeOrders', 'ridersOnline', 'ridersActive', 'branchesClosed', ...attention.map(row => row.key)];
 export function parseOverview(row) { if (!row) bad(); for (const key of overviewKeys) count(row[key]); return row; }

@@ -7,9 +7,10 @@ import { pushSender } from '../notifications/push';
  * What staff need to see that the service is alive (Phase 6, ADMIN-01). Counts and times only, never personal data.
  * Backups run in their own container and write to a volume the API cannot read. The backup service inserts each result
  * into "BackupRun" with an INSERT-only login (deploy/backup/backup.sh, deploy/db/grants.sql); the API only reads those
- * rows (F13.14). A base backup is expected every BACKUP_INTERVAL_HOURS (24 by default): older than 26 hours is late.
+ * rows (F13.14). A base backup is expected every BACKUP_INTERVAL_HOURS (24 by default), the setting the backup service
+ * itself runs on; two hours past that it is late.
  */
-const backupLateHours = 26;
+const backupLateHours = () => (/^[1-9]\d{0,3}$/.test(process.env.BACKUP_INTERVAL_HOURS ?? '') ? Number(process.env.BACKUP_INTERVAL_HOURS) : 24) + 2;
 type BackupRow = { id: string; kind: string; ok: boolean; at: Date; name: string | null; bytes: bigint | null; seconds: number | null; offsite: boolean; detail: unknown };
 const backupView = (r: BackupRow) => ({ id: r.id, ok: r.ok, at: r.at, name: r.name, bytes: r.bytes === null ? null : Number(r.bytes), seconds: r.seconds, offsite: r.offsite });
 /** Only the fields the drill is known to write: never pass through anything else the row may hold. */
@@ -29,10 +30,10 @@ export async function backupStatus(db: PrismaService) {
     db.backupRun.findMany({ where: { kind: 'RESTORE_DRILL' }, orderBy: { at: 'desc' }, take: 5, select }),
   ]);
   const lastOffsite = await db.backupRun.findFirst({ where: { kind: 'BASE_BACKUP', ok: true, offsite: true }, orderBy: { at: 'desc' }, select: { at: true } });
-  const ageHours = lastSuccess ? (Date.now() - lastSuccess.at.valueOf()) / 3_600_000 : null;
+  const ageHours = lastSuccess ? (Date.now() - lastSuccess.at.valueOf()) / 3_600_000 : null, lateAfterHours = backupLateHours();
   return {
-    lateAfterHours: backupLateHours,
-    late: ageHours === null ? null : ageHours > backupLateHours,
+    lateAfterHours,
+    late: ageHours === null ? null : ageHours > lateAfterHours,
     lastSuccess: lastSuccess ? backupView(lastSuccess) : null,
     lastFailure: lastFailure ? backupView(lastFailure) : null,
     lastOffsiteCopyAt: lastOffsite?.at ?? null,
@@ -73,8 +74,10 @@ export class ServiceHealth {
     return {
       checkedAt: new Date(), version: process.env.TAYARAK_VERSION ?? null,
       database: { up: true, latencyMs: databaseMs, lastMigration: migration?.name ?? null },
-      // The worker runs every 5 seconds when DISPATCH_WORKER_ENABLED=true; the retention purge once a day.
-      dispatchWorker: { enabled: process.env.DISPATCH_WORKER_ENABLED === 'true', lastRound: worker, late: worker === null ? null : worker.seconds > 60 },
+      // The worker runs every 5 seconds; the retention purge once a day. Only the worker container has
+      // DISPATCH_WORKER_ENABLED=true (deploy/compose.prod.yml), so this process knows it by its heartbeat: one that beat
+      // once and stopped is late, not switched off.
+      dispatchWorker: { enabled: worker !== null || process.env.DISPATCH_WORKER_ENABLED === 'true', lastRound: worker, late: worker === null ? null : worker.seconds > 60 },
       retention: { lastRun: retention, late: retention === null ? null : retention.seconds > 26 * 3600 },
       push: { provider: pushSender() ? process.env.PUSH_PROVIDER : 'off', waiting: pendingPushes },
       clientErrorsLastDay: clientErrors,

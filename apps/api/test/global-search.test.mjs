@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
@@ -23,6 +24,9 @@ describe('Administrator search', { concurrency: false }, () => {
       const row = (await find(typed)).body; assert.ok(row.orders.some(x => x.id === o.id), typed); assert.ok(row.accounts.some(a => a.id === o.customer.id), typed);
       const listed = await L.api(L.admin, `/admin/users?regionId=${L.region.id}&search=${encodeURIComponent(typed)}`); assert.deepEqual(listed.body.items.map(a => a.id), [o.customer.id], typed);
     }
+    // An Arabic or Persian keyboard finds the same, and a parcel says it is one (its page is /parcels, not /orders).
+    const parcel = await L.db.order.create({ data: { kind: 'PARCEL', customerId: o.customer.id, regionId: L.region.id, status: 'CONFIRMED', isSandbox: false, idempotencyKey: randomUUID(), destinationText: 'Synthetic', destinationLat: 27, destinationLng: 31 } });
+    for (const zero of [0x660, 0x6f0]) assert.deepEqual((await find(phone.slice(2).replace(/\d/g, d => String.fromCharCode(zero + Number(d))))).body.orders.map(x => [x.id, x.kind]), [[parcel.id, 'PARCEL'], [o.id, 'STORE']]);
     assert.ok((await find('synthetic vendor')).body.shops.length >= 2);
     assert.ok((await find('Synthetic ADMIN')).body.accounts.some(a => a.id === L.admin.id));
     const other = await L.db.region.create({ data: { slug: 'search-other-' + Date.now(), name: 'Synthetic other' } });

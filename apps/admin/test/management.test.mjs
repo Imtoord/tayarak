@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { calculateDeliveryQuote } from '../../api/src/domain/pricing.mjs';
-import { accepted, attention, needsReview, orderStates, parseActivity, parseLogistics, parseOrders, parseOverview, parseProducts, parseRiders, parseVendors, policyFields, policyFrom, productChanges, riderChanges, riderStates, scaled, tariffExample, tariffFrom, unscaled, vehicleKinds, vendorCategories, newRider, preparationSeconds } from '../src/app/management.mjs';
+import { accepted, attention, foundOrder, needsReview, orderStates, parseActivity, parseLogistics, parseOrders, parseOverview, parseProducts, parseRiders, parseVendors, policyFields, policyFrom, productChanges, riderChanges, riderStates, scaled, tariffExample, tariffFrom, unscaled, vehicleKinds, vendorCategories, newRider, preparationSeconds } from '../src/app/management.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 
 const product = { id: 'p1', name: 'عيش', pricePiasters: 1050, stockQuantity: 5, isAvailable: true, isApproved: true, version: 3, weightGrams: 500, volumeCm3: 1200, cargoClass: 'GENERAL' };
@@ -67,6 +67,19 @@ it('links every waiting count to a screen and refuses unknown or missing overvie
   const row = { id: 'a1', action: 'TARIFF_VERSION_CREATED', subject: 'CAR', reason: null, actorName: null, actorRole: null, createdAt: '2026-12-02T10:00:00.000Z' };
   assert.equal(parseActivity({ items: [row], nextBefore: null }).items[0].subject, 'عربية');
   for (const bad of [{ action: 'UNKNOWN' }, { createdAt: 'x' }, { subject: 1 }]) assert.throws(() => parseActivity({ items: [{ ...row, ...bad }] }), ApiError);
+});
+
+it('the overview lists every kind the bell counts, under the same words and on the same screen', async () => {
+  const { readFileSync } = await import('node:fs'), { inboxLabels } = await import('../src/app/inbox.mjs');
+  const api = readFileSync(new URL('../../api/src/management/inbox.ts', import.meta.url), 'utf8');
+  const kinds = JSON.parse(api.match(/inboxKinds = (\[[^\]]+\])/)[1].replace(/'/g, '"')), pages = Object.fromEntries([...api.match(/inboxPages[^{]+\{([\s\S]+?)\};/)[1].matchAll(/(\w+): '([^']+)'/g)].map(m => [m[1], m[2]]));
+  assert.deepEqual(kinds.map(kind => { const row = attention.find(a => a.key === kind); return [kind, row?.label, row?.href]; }), kinds.map(kind => [kind, inboxLabels[kind], pages[kind]]));
+});
+it('a search result names its kind, says its state in Arabic and opens the page of that kind', () => {
+  const found = { id: 'o/1', code: 'ABC123', status: 'PICKING_UP', customerName: 'منى', createdAt: '2026-12-19T10:00:00.000Z', isSandbox: false };
+  assert.deepEqual(['STORE', 'PARCEL', 'RIDE'].map(kind => foundOrder({ ...found, kind })).map(o => [o.kind, o.href]), [['طلب', '/orders?id=o%2F1'], ['طرد', '/parcels'], ['مشوار', '/rides']]);
+  for (const status of Object.keys(orderStates)) assert.equal(foundOrder({ ...found, kind: 'STORE', status }).state, orderStates[status]);
+  assert.deepEqual([foundOrder({ ...found, kind: 'NEW_KIND', status: 'NEW_STATUS' }).href, foundOrder({ ...found, status: 'NEW_STATUS' }).state.label], ['/orders?id=o%2F1', 'الحالة محتاجة تحديث']);
 });
 
 it('the quick product form: name, price and details; a size band instead of weight and volume (owner, 17 December 2026)', async () => {

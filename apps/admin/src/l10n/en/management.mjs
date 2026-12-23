@@ -60,10 +60,8 @@ export default {
   'طلبات محتاجة توزيع يدوي': 'Orders that need manual dispatch',
   'طلبات فروع مستنية رد المحل': 'Branch orders waiting for the shop',
   'إلغاءات مفتوحة': 'Open cancellations',
-  'مرتجعات ماخلصتش': 'Unfinished returns',
   'طلبات مساعدة مستنية رد': 'Support requests waiting for a reply',
   'بلاغات محادثات جديدة': 'New chat reports',
-  'منتجات مستنية المراجعة': 'Products waiting for review',
 
   // Typed numbers and operating limits (management.mjs).
   '{label}: اكتب رقم صحيح أو كسر لحد {places} خانات.': '{label}: enter a whole number or a decimal with up to {places} places.',

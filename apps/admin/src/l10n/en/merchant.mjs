@@ -489,7 +489,7 @@ export default {
   'العميل هيستلم من المحل ويدفعلك كاش. اختار هيبقى جاهز بعد كام دقيقة.': 'The customer will collect at the shop and pay you cash. Choose how many minutes until it is ready.',
   'الطلب جاهز ومستني العميل ييجي يستلمه ويدفعلك.': 'The order is ready and waiting for the customer to collect it and pay you.',
   'وعدت العميل يبقى جاهز الساعة {time}': 'You promised the customer it will be ready at {time}',
-  '«استلام من المحل» بس مقفولة من الأول، والمدير العام بيفتحها من هنا لكل منطقة لوحدها.': 'Only «Shop pickup» starts closed; the super admin opens it here for each region separately.',
+  '«استلام من المحل» و«محادثة الصيدليات» و«محادثة المحلات قبل الطلب» مقفولين من الأول، والمدير العام بيفتحهم من هنا لكل منطقة لوحدها.': '«Shop pickup», «Pharmacy chat» and «Shop chat before ordering» start closed; the super admin opens them here for each region separately.',
   'افتحها في المنطقة دي': 'Open it in this region',
   'ليه هتفتح الخدمة دي في المنطقة؟': 'Why are you opening this service in the region?',
   'ليه هتفتحها؟ الخدمة هتفضل مقفولة من إعدادات السيرفر.': 'Why are you opening it? The service will stay closed by the server settings.',

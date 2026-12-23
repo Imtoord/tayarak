@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto';
+import { createDecipheriv, createECDH, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { after, before, describe, it } from 'node:test';
 import { PrismaService } from '../dist/database/prisma.service.js';
-import { resetStaffAlertClock, sendStaffAlerts } from '../dist/management/inbox.js';
+import { inboxKinds, resetStaffAlertClock, sendStaffAlerts } from '../dist/management/inbox.js';
 import { webPushSender } from '../dist/notifications/web-push.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
@@ -78,6 +78,48 @@ describe('Staff inbox', { concurrency: false }, () => {
     await join(other.id, 'SHOP'); resetStaffAlertClock(); got.length = 0;
     assert.equal(await sendStaffAlerts(db, web), 1); assert.equal(got[0].path, theirs.path);
     assert.equal(theirs.open(got[0].body).title, 'محل جديد عايز ينضم لطيارك');
+    // One picture of a shop with branches in two regions: either admin may decide it, so both are told, once.
+    const vendor = await db.vendor.create({ data: { name: 'Synthetic chain', category: 'GROCERY', branches: { create: [L.region.id, other.id].map(regionId => ({ regionId, label: 'Synthetic branch', addressText: 'Synthetic', latitude: 27, longitude: 31 })) } } });
+    await db.shopImage.create({ data: { vendorId: vendor.id, kind: 'LOGO', status: 'PENDING', uploadedById: L.admin.id, sha256: 'b'.repeat(64), bytes: Buffer.alloc(200, 1), width: 300, height: 300 } });
+    resetStaffAlertClock(); got.length = 0;
+    assert.equal(await sendStaffAlerts(db, web), 2); assert.deepEqual(got.map(g => g.path).sort(), [mine.path, theirs.path].sort());
+    resetStaffAlertClock(); assert.equal(await sendStaffAlerts(db, web), 0, 'once'); await db.shopImage.deleteMany({ where: { vendorId: vendor.id } });
     resetStaffAlertClock(); assert.equal(await sendStaffAlerts(db, null), 0, 'off without browser push');
+  });
+
+  // A real order in one of the lab's regions, with one shop, seeded: these tests are about what is counted, not how it got there.
+  const realOrder = async (status, at = new Date()) => {
+    const customer = await L.user('CUSTOMER');
+    const order = await db.order.create({ data: { customerId: customer.id, regionId: L.region.id, status, isSandbox: false, destinationText: 'Synthetic', destinationLat: 27, destinationLng: 31, idempotencyKey: randomUUID(), createdAt: at, updatedAt: at } });
+    return { ...order, customer };
+  };
+
+  it('shows the same counts in the bell and on the overview, for every kind', async () => {
+    const o = await realOrder('CONFIRMED');
+    const shop = await db.vendorOrder.create({ data: { orderId: o.id, branchId: L.branches[0].id, itemTotalPiasters: 0 } });
+    await db.liveReturnCase.create({ data: { orderId: o.id, vendorOrderId: shop.id, regionId: L.region.id, customerId: o.customer.id, reason: 'DAMAGED', items: [{ orderItemId: 'synthetic', qty: 1 }], goodsPiasters: 100, windowHours: 24, state: 'REQUESTED' } });
+    await db.joinRequest.updateMany({ data: { status: 'DECLINED' } }); await join(L.region.id); await join(other.id);
+    const vendorId = L.branches[0].vendorId, picture = { bytes: Buffer.alloc(200, 1), width: 300, height: 300 };
+    // One picture of a shop with branches in two regions is one decision, also for the staff of both.
+    await db.vendorBranch.create({ data: { vendorId, regionId: other.id, label: 'Synthetic far branch', addressText: 'x', latitude: 27, longitude: 31 } });
+    await db.shopImage.create({ data: { vendorId, kind: 'LOGO', status: 'PENDING', uploadedById: L.admin.id, sha256: 'a'.repeat(64), ...picture } });
+    const bell = await L.ok(L.admin, '/admin/inbox'), overview = await L.ok(L.admin, `/admin/regions/${L.region.id}/overview`);
+    for (const kind of inboxKinds) assert.equal(overview[kind], count(bell, kind), kind);
+    assert.deepEqual([overview.liveReturns, overview.joinRequests, overview.shopImages], [1, 1, 1]);
+    assert.equal(count(await L.ok(await L.user('SUPER_ADMIN'), '/admin/inbox'), 'shopImages'), 1, 'counted once');
+    await db.shopImage.deleteMany({ where: { vendorId } });
+  });
+
+  it('keeps a chat report of a real order until it is decided, as long as the reports screen can open it', async () => {
+    const hours = n => new Date(Date.now() - n * 3_600_000);
+    const report = async (status, at) => {
+      const o = await realOrder(status, at);
+      return db.chatReport.create({ data: { orderId: o.id, channel: 'CUSTOMER_RIDER', messageId: randomUUID(), reporterId: o.customer.id, reason: 'Synthetic' } });
+    };
+    const moving = await report('OUT_FOR_DELIVERY', hours(30)), over = await report('DELIVERED', hours(30)), before = count(await L.ok(L.admin, '/admin/inbox'), 'chatReports');
+    assert.equal(before, 1, 'an order that is still moving counts, whenever it was placed; one that ended a day ago is closed to staff');
+    assert.equal((await L.ok(L.admin, `/admin/regions/${L.region.id}/overview`)).chatReports, 1);
+    await db.chatReport.updateMany({ where: { id: { in: [moving.id, over.id] } }, data: { status: 'DISMISSED' } });
+    assert.equal(count(await L.ok(L.admin, '/admin/inbox'), 'chatReports'), 0);
   });
 });

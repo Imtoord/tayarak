@@ -81,7 +81,9 @@ export class RiderPhotos {
     const { id } = await riderSelf(this.db, user);
     const rows = await this.db.riderPhoto.findMany({ where: { riderId: id, ...ownRows.where }, select: ownRows.select, orderBy: ownRows.orderBy, take: 3 });
     const waiting = rows.find(row => row.status === 'PENDING'), last = rows[0];
-    return { inUse: rows.some(row => row.status === 'APPROVED'), waitingSince: waiting?.takenAt ?? null, refusedBecause: last?.status === 'REJECTED' ? last.reviewNote : null };
+    // Asked for on its own: the photo in use stays through any number of refusals, so it may be older than those rows.
+    const inUse = await this.db.riderPhoto.count({ where: { riderId: id, status: 'APPROVED' } }) > 0;
+    return { inUse, waitingSince: waiting?.takenAt ?? null, refusedBecause: last?.status === 'REJECTED' ? last.reviewNote : null };
   }
 
   /** Staff of the Rider's region approve a waiting photo, which replaces the one in use, or refuse it with a reason. */

@@ -19,7 +19,7 @@ import { picture, readPicture, send, sizeOf } from './upload';
 type Db = Prisma.TransactionClient;
 /** At most this many banners are up at once in a region: the home shows them in turn, and more would never be seen. */
 export const maxBanners = 10;
-const staffView = { id: true, title: true, caption: true, badge: true, branchId: true, sortOrder: true, startsAt: true, endsAt: true, width: true, height: true, storedAt: true, createdAt: true, branch: { select: { label: true, vendor: { select: { name: true } } } } } as const;
+const staffView = { id: true, title: true, caption: true, badge: true, branchId: true, sortOrder: true, startsAt: true, endsAt: true, width: true, height: true, storedAt: true, createdAt: true, branch: { select: { label: true, isActive: true, vendor: { select: { name: true, isActive: true, category: true } } } } } as const;
 
 export function bannerLinks(banner: { id: string; storedAt: Date | null }) {
   const link = (size: PictureSize) => (banner.storedAt ? publicObjectUrl(bannerImageKey(banner.id, size)) : null) ?? `banner-images/${encodeURIComponent(banner.id)}${size === 'small' ? '?size=small' : ''}`;
@@ -135,8 +135,10 @@ export class Banners {
   }
 
   private staffRow({ branch, storedAt, ...row }: Prisma.HomeBannerGetPayload<{ select: typeof staffView }>) {
-    const now = new Date(), live = (!row.startsAt || row.startsAt <= now) && (!row.endsAt || row.endsAt > now);
-    return { ...row, ...bannerLinks({ id: row.id, storedAt }), shopName: branch ? `${branch.vendor.name} – ${branch.label}` : null, live };
+    // The same shop rule as `shown` below (activeBranch), so staff read what customers see.
+    const shopClosed = !!branch && !(branch.isActive && branch.vendor.isActive && branch.vendor.category !== 'PHARMACY');
+    const now = new Date(), live = !shopClosed && (!row.startsAt || row.startsAt <= now) && (!row.endsAt || row.endsAt > now);
+    return { ...row, ...bannerLinks({ id: row.id, storedAt }), shopName: branch ? `${branch.vendor.name} – ${branch.label}` : null, shopClosed, live };
   }
   async staffList(user: Principal, regionId: string) {
     const region = text(regionId, 'regionId', 64);

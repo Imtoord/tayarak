@@ -54,7 +54,9 @@ export class MetricsService {
           FROM "Order" o WHERE o."regionId" = ${region} AND NOT o."isSandbox" AND o.status = 'CANCELLED' AND NOT EXISTS (SELECT 1 FROM "Ride" x WHERE x."orderId" = o.id)) c, b WHERE c.at >= b.s AND c.at < b.e GROUP BY 1
       UNION ALL
       SELECT to_char(e."occurredAt" AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD'), 'accrued', count(*), COALESCE(sum(e."amountPiasters"), 0)::bigint, 0::bigint
-        FROM ledger e JOIN "Order" o ON o.id = e."orderId" WHERE e.kind = 'RIDER_COMMISSION_ACCRUAL' AND o."regionId" = ${region} AND NOT o."isSandbox" GROUP BY 1
+        -- An order-anything delivery has no Order row: its commission names the AnythingOrder instead.
+        FROM ledger e LEFT JOIN "Order" o ON o.id = e."orderId" LEFT JOIN "AnythingOrder" x ON x.id = e."anythingOrderId"
+        WHERE e.kind = 'RIDER_COMMISSION_ACCRUAL' AND COALESCE(o."regionId", x."regionId") = ${region} AND o."isSandbox" IS NOT TRUE GROUP BY 1
       UNION ALL
       SELECT to_char(e."occurredAt" AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD'), 'collected', count(*), COALESCE(sum(e."amountPiasters"), 0)::bigint, 0::bigint
         FROM ledger e JOIN "Rider" r ON r.id = e."riderId" JOIN "CashLedgerAcknowledgement" k ON k."entryId" = e.id AND k.answer = 'CONFIRMED'

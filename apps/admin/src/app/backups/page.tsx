@@ -27,7 +27,7 @@ function Board({ session, expired }: { session: WebSession; expired: () => void 
     {s && <div className="case-grid">
       <article className="case-card"><h3>{t('آخر نسخة ناجحة')} {s.late === null ? <Badge tone="danger">{t('مفيش ولا نسخة متسجلة')}</Badge> : s.late ? <Badge tone="danger">{t('متأخرة')}</Badge> : <Badge tone="success">{t('في معادها')}</Badge>}</h3>
         {s.lastSuccess ? <><p>{when(s.lastSuccess.at)}</p><p>{t('الحجم: {size} • المدة: {duration}', { size: size(s.lastSuccess.bytes), duration: duration(s.lastSuccess.seconds) })}</p></> : <p>{t('لسه.')}</p>}
-        <p className="hint">{t('المفروض نسخة كل يوم. لو عدّى أكتر من {hours} ساعة تبقى متأخرة: بص على سجل خدمة النسخ.', { hours: s.lateAfterHours })}</p></article>
+        <p className="hint">{t('لو عدّى أكتر من {hours} ساعة على آخر نسخة ناجحة تبقى متأخرة: بص على سجل خدمة النسخ.', { hours: s.lateAfterHours })}</p></article>
       <article className="case-card"><h3>{t('نسخة برا السيرفر')} {s.lastOffsiteCopyAt ? <Badge tone="success">{t('موجودة')}</Badge> : <Badge tone="warning">{t('مفيش')}</Badge>}</h3>
         <p>{s.lastOffsiteCopyAt ? t('آخر نسخة برا: {when}', { when: when(s.lastOffsiteCopyAt) }) : t('النسخ كلها على نفس السيرفر. النسخة البرّانية المشفّرة محتاجة حساب تخزين من صاحب المشروع.')}</p></article>
       <article className="case-card"><h3>{t('آخر فشل')} {s.lastFailure ? <Badge tone="danger">{when(s.lastFailure.at)}</Badge> : <Badge tone="success">{t('مفيش')}</Badge>}</h3></article>
