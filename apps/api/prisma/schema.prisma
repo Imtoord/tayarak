@@ -264,6 +264,7 @@ model User {
   version Int @default(0)
   mfa UserMfa?
   identityChallenges IdentityChallenge[]
+  recoveryCodes IdentityChallenge[] @relation("RecoveryCodes")
   imagesUploaded ProductImage[] @relation("ImageUploader")
   imagesReviewed ProductImage[] @relation("ImageReviewer")
   shopImagesUploaded ShopImage[] @relation("ShopImageUploader")
@@ -1174,6 +1175,8 @@ model IdentityChallenge {
   phone String
   userId String?
   user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  forUserId String? // RECOVER: the account whose email received the code; only its password may change
+  forUser User? @relation("RecoveryCodes", fields: [forUserId], references: [id], onDelete: Cascade)
   codeHash String?
   ticketHash String? @unique
   attempts Int @default(0)

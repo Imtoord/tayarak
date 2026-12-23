@@ -36,7 +36,7 @@ export class AccountService {
   private readonly logger = new Logger('Accounts');
   constructor(private readonly db: PrismaService, private readonly identity: IdentityService) {}
   private audit(tx: Db, actorId: string, action: string) { return tx.auditLog.create({ data: { ...requestOrigin(), actorId, action, entityKind: 'User', entityId: actorId } }); }
-  private async challenge(tx: Db, data: { purpose: IdentityPurpose; phone: string; userId?: string; expiresAt: Date; createdAt: Date }, code: string) {
+  private async challenge(tx: Db, data: { purpose: IdentityPurpose; phone: string; userId?: string; forUserId?: string; expiresAt: Date; createdAt: Date }, code: string) {
     // The id is part of the stored hash, so the row exists before its hash is known.
     const row = await tx.identityChallenge.create({ data: { ...data, codeHash: hashToken(ticket()) }, select: { id: true } });
     await tx.identityChallenge.update({ where: { id: row.id }, data: { codeHash: codeHash(row.id, code) } });
@@ -51,8 +51,9 @@ export class AccountService {
     await this.attempts.hit(this.db, ip);
     const number = phone(rawPhone), side = sideOf(rawSide);
     if (!emailReady()) throw new ServiceUnavailableException('Email codes are not enabled');
-    // One phone may hold a customer and a Rider/shop account (#244): the code goes to the account recover() will pick.
-    const owner = userId ? null : workerFirst(await this.db.user.findMany({ where: { phone: number, isActive: true, ...(side ? onSide(side) : {}) }, select: { role: true, email: true }, take: 2 }))[0];
+    // One phone may hold a customer and a Rider/shop account (#244): the code goes to one of them, and recover()
+    // changes that one only (forUserId).
+    const owner = userId ? null : workerFirst(await this.db.user.findMany({ where: { phone: number, isActive: true, ...(side ? onSide(side) : {}) }, select: { id: true, role: true, email: true }, take: 2 }))[0];
     const to = userId
       ? (await this.db.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } })).email
       : owner && !isStaff(owner.role) ? owner.email : null;
@@ -67,7 +68,7 @@ export class AccountService {
       if (recent.length >= 5) throw new HttpException('Too many codes this hour; try again later', 429);
       if (recent[0] && now.getTime() - recent[0].createdAt.getTime() < minute) throw new HttpException('Wait before asking for another code', 429);
       await tx.identityChallenge.updateMany({ where: { phone: number, purpose, consumedAt: null }, data: { consumedAt: now } });
-      return this.challenge(tx, { purpose, phone: number, userId, expiresAt, createdAt: now }, code);
+      return this.challenge(tx, { purpose, phone: number, userId, forUserId: to && owner ? owner.id : undefined, expiresAt, createdAt: now }, code);
     });
     if (to) {
       const what = purpose === 'RECOVER' ? 'كود تغيير كلمة المرور' : 'كود تأكيد رقم الموبايل الجديد';
@@ -94,14 +95,14 @@ export class AccountService {
     return { ticket: value, expiresAt };
   }
   private async useTicket(tx: Db, value: string, purpose: Code, userId: string | null = null) {
-    const row = await tx.identityChallenge.findFirst({ where: { ticketHash: hashToken(value), purpose, userId, verifiedAt: { not: null }, consumedAt: null, expiresAt: { gt: new Date() } }, select: { id: true, phone: true } });
+    const row = await tx.identityChallenge.findFirst({ where: { ticketHash: hashToken(value), purpose, userId, verifiedAt: { not: null }, consumedAt: null, expiresAt: { gt: new Date() } }, select: { id: true, phone: true, forUserId: true } });
     if (!row || (await tx.identityChallenge.updateMany({ where: { id: row.id, consumedAt: null }, data: { consumedAt: new Date() } })).count !== 1) throw invalidTicket();
-    return row.phone;
+    return row;
   }
   private async setPassword(tx: Db, userId: string, passwordHash: string, keepSession?: string) {
     await tx.user.update({ where: { id: userId }, data: { passwordHash, passwordSetAt: new Date(), version: { increment: 1 } } });
     await tx.authSession.deleteMany({ where: { userId, ...(keepSession ? { id: { not: keepSession } } : {}) } });
-    await tx.identityChallenge.updateMany({ where: { userId, consumedAt: null }, data: { consumedAt: new Date() } });
+    await tx.identityChallenge.updateMany({ where: { OR: [{ userId }, { forUserId: userId }], consumedAt: null }, data: { consumedAt: new Date() } });
   }
 
   /** Staff cannot recover by phone alone: an administrator verifies them and gives a new setup code. */
@@ -109,9 +110,9 @@ export class AccountService {
     await this.attempts.hit(this.db, ip);
     const input = object(body, ['ticket', 'password', 'role']), side = sideOf(input.role), value = ticketValue(input.ticket), secret = newPassword(input.password), passwordHash = await hashPassword(secret);
     await this.identity.transaction(async tx => {
-      const number = await this.useTicket(tx, value, 'RECOVER');
-      // The portal, the only screen that recovers by phone today, does not say a side: it means the account that is not a customer's.
-      const [user] = workerFirst(await tx.user.findMany({ where: { phone: number, isActive: true, ...(side ? onSide(side) : {}) }, select: { id: true, role: true }, take: 2 }));
+      const { phone: number, forUserId } = await this.useTicket(tx, value, 'RECOVER');
+      // Only the account whose email received the code. A side named here may confirm it, never choose another account.
+      const user = forUserId ? await tx.user.findFirst({ where: { id: forUserId, phone: number, isActive: true, ...(side ? onSide(side) : {}) }, select: { id: true, role: true } }) : null;
       if (!user || isStaff(user.role)) throw new ConflictException('This account cannot be recovered by phone');
       notPhone(secret, number);
       longEnough(secret, user.role);
@@ -202,7 +203,7 @@ export class AccountService {
     const value = ticketValue(object(body, ['ticket']).ticket), id = req.principal.id;
     try {
       await this.identity.transaction(async tx => {
-        const number = await this.useTicket(tx, value, 'CHANGE_PHONE', id);
+        const { phone: number } = await this.useTicket(tx, value, 'CHANGE_PHONE', id);
         await tx.user.update({ where: { id }, data: { phone: number, version: { increment: 1 } } });
         await tx.authSession.deleteMany({ where: { userId: id, id: { not: req.sessionId } } });
         await this.audit(tx, id, 'PHONE_CHANGED');
