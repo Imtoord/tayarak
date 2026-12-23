@@ -216,17 +216,21 @@ mixin ApiWork<T extends StatefulWidget> on State<T> {
   Timer? _liveTimer;
   AppLifecycleListener? _lifecycle;
 
-  /// Reads [refresh] again every [every] while this page is the one on screen, and when the app comes back to
-  /// the front, so an order's progress shows without pulling to refresh. [refresh] must be quiet (no spinner).
+  /// Reads [refresh] again every 15 seconds, or as often as [every] says when it is asked before each wait, while
+  /// this page is the one on screen, and when the app comes back to the front, so an order's progress shows without
+  /// pulling to refresh. [refresh] must be quiet (no spinner).
   void keepFresh(
     Future<void> Function() refresh, {
-    Duration every = const Duration(seconds: 15),
+    Duration Function()? every,
   }) {
     bool showing() =>
         mounted && !busy && (ModalRoute.of(context)?.isCurrent ?? true);
-    _liveTimer = Timer.periodic(every, (_) {
-      if (showing()) refresh();
-    });
+    void wait() =>
+        _liveTimer = Timer(every?.call() ?? const Duration(seconds: 15), () {
+          if (showing()) refresh();
+          wait();
+        });
+    wait();
     _lifecycle = AppLifecycleListener(
       onResume: () {
         if (showing()) refresh();

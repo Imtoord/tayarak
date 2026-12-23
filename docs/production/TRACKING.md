@@ -36,7 +36,7 @@ The customer follows the Rider carrying their order on the order screen ("تاب
 
 ## Transport: polling, not realtime
 
-- **Interval:** the app polls every `pollAfterSeconds`, which the server sets to 10 s (6 a minute, under the 30-a-minute limit). The app never polls faster than every 10 s or slower than every 60 s. The Rider's marker reaches a new position in 1.5 s and then stands still until the next one (`packages/tayarak_api/lib/map/moving_marker.dart`; it jumps with the system's reduced-motion setting). A change under 20 m is not shown as a move: a phone standing still reads a few metres here and there, and the answer is rounded to about 11 m. The map keeps its camera: it fits the points once and moves only if the Rider leaves the view.
+- **Interval:** the app polls every `pollAfterSeconds`, which the server sets to 10 s (6 a minute, under the 30-a-minute limit). The app never polls faster than every 10 s or slower than every 60 s. The Rider's marker reaches a new position in 1.5 s and then stands still until the next one (`packages/tayarak_api/lib/map/moving_marker.dart`; it jumps with the system's reduced-motion setting). A change under 20 m is not shown as a move: a phone standing still reads a few metres here and there, and the answer is rounded to about 11 m. The map keeps its camera: it fits the points once and moves only if the Rider leaves the view. When one answer does not come, the customer's page keeps the last map for two minutes; a refusal (401, 403, 404) removes it at once.
 - **Why polling:** the Rider sends a position every 10 to 30 s. A socket would not make the map any fresher, and it would add a connection to authorize again on every reconnect.
 - **When polling stops:**
   - the order ends;

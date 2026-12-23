@@ -138,8 +138,19 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
-    keepFresh(quiet);
+    // The service says how often to ask while the Rider is on the way.
+    keepFresh(
+      quiet,
+      every: () => tracking == null || tracking!.ended
+          ? const Duration(seconds: 15)
+          : tracking!.pollAfter,
+    );
   }
+
+  /// How long the last map stays while its next answer does not come: a weak signal does not blink it away, and an
+  /// old place is not shown as if it were still true.
+  static const keepMapFor = Duration(minutes: 2);
+  DateTime? _trackedAt;
 
   Future<void> read() async {
     final rows = await widget.api.liveCustomerOrders();
@@ -150,8 +161,18 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
         where = OrderTrackingView.fromJson(
           await widget.api.orderTracking(widget.orderId),
         );
-      } catch (_) {
+        _trackedAt = widget.clock();
+      } catch (e) {
         // The map and the estimate are a help; the order's state still shows.
+        final refused =
+            e is ApiException && const [401, 403, 404].contains(e.status);
+        final at = _trackedAt;
+        if (!refused &&
+            found.status == order?.status &&
+            at != null &&
+            widget.clock().difference(at) < keepMapFor) {
+          where = tracking;
+        }
       }
     }
     if (mounted) {
@@ -215,7 +236,10 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
               child: Stack(
                 children: [
                   if (map)
-                    SizedBox(height: 320, child: _TrackingMap(view: view!))
+                    SizedBox(
+                      height: 300 + MediaQuery.paddingOf(context).top,
+                      child: _TrackingMap(view: view!),
+                    )
                   else
                     _MapPlaceholder(height: 200, order: value),
                   PositionedDirectional(
@@ -613,9 +637,15 @@ class _TrackingMapState extends State<_TrackingMap> {
     widget.view.destination!.latLng,
   ];
 
+  /// Every pin stays clear of the status bar and the back button above, and of the sheet's round edge below.
   CameraFit fit(List<LatLng> at) => CameraFit.bounds(
     bounds: LatLngBounds.fromPoints(at),
-    padding: const EdgeInsets.fromLTRB(50, 80, 50, 60),
+    padding: EdgeInsets.fromLTRB(
+      50,
+      MediaQuery.paddingOf(context).top + 84,
+      50,
+      60,
+    ),
     maxZoom: 16,
   );
 
