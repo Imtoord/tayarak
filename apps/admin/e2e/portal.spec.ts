@@ -19,6 +19,7 @@ test('landing page is Arabic, right-to-left, accessible, and switches to English
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(page.getByRole('heading', { level: 1, name: 'Every trip, in front of your eyes.' })).toBeVisible();
+    await expect(page).toHaveTitle(/\S/); // the page is read again in the new language, its title last
     await expectAccessible(page, testInfo, 'landing-en');
     await page.getByRole('button', { name: /العربية/ }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
