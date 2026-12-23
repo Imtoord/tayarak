@@ -80,8 +80,11 @@ async function searchCycle(db: Tx, job: { id: string; createdAt: Date; searchFro
 export class DispatchService implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setInterval>;
   private ring?: ReturnType<typeof setInterval>;
+  private pusher?: ReturnType<typeof setInterval>;
   private ticking = false;
   private ringing = false;
+  private pushing?: Promise<boolean>;
+  private stopping = false;
   /** The circle each growing job was last looked at with, so the one-second loop checks only the new ring. */
   private readonly looked = new Map<string, { start: number; radius: number }>();
   private readonly logger = new Logger('Dispatch');
@@ -92,6 +95,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     if (this.timer) return;
     this.timer = setInterval(() => { void this.leaderTick().catch(error => this.logger.warn({ event: 'dispatch.tick.failed', ...errorSummary(error) })); /* jobs stay retryable */ }, 5000); this.timer.unref();
     this.ring = setInterval(() => { void this.ringTick().catch(error => this.logger.warn({ event: 'dispatch.ring.failed', ...errorSummary(error) })); }, 1000); this.ring.unref();
+    this.pusher = setInterval(() => { void this.pushTick(); }, 5000); this.pusher.unref();
   }
   /**
    * SEC-19: with several API instances, only one runs each worker round. The round holds a PostgreSQL advisory lock
@@ -105,11 +109,26 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       await this.tickSystem();
       // Referral decisions and reversals that a failure or a crash left behind (each in its own transaction; never throws).
       await sweepReferrals(this.db).catch(error => this.logger.warn({ event: 'referral.sweep.failed', ...errorSummary(error) }));
-      // Push for real-order notices (D9); off unless PUSH_PROVIDER is set. Never throws.
-      await sendPendingPushes(this.db);
       await beat(this.db, 'dispatch-worker').catch(() => undefined);
       return true;
     }, { maxWait: 5000, timeout: 55_000 });
+  }
+  /**
+   * Push for real-order notices (D9), off unless a push service is set. Its own round and advisory lock, outside
+   * [leaderTick]: Google or a browser's push service may not answer for a while, and no order waits for that. A second
+   * call while a round runs gets that same round. Never throws. Returns whether this instance ran it.
+   */
+  pushTick(): Promise<boolean> { return this.pushing ??= this.pushRound().finally(() => { this.pushing = undefined; }); }
+  private async pushRound(): Promise<boolean> {
+    try {
+      return await this.db.$transaction(async tx => {
+        const [row] = await tx.$queryRaw<{ leader: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtextextended('tayarak:push-worker', 0)) AS leader`;
+        if (!row?.leader) return false;
+        // Ends well inside the time of this transaction (push.ts), so the lock is held until the last notice is marked.
+        await sendPendingPushes(this.db, undefined, undefined, () => this.stopping);
+        return true;
+      }, { maxWait: 5000, timeout: 55_000 });
+    } catch (error) { this.logger.warn({ event: 'dispatch.push.failed', ...errorSummary(error) }); return false; }
   }
   /**
    * The one-second loop of the expanding search: only jobs whose circle still grows, and for each only the Riders who
@@ -136,7 +155,12 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const growing = new Set(jobs.map(job => job.id));
     for (const id of this.looked.keys()) if (!growing.has(id)) this.looked.delete(id);
   }
-  onModuleDestroy() { if (this.timer) clearInterval(this.timer); if (this.ring) clearInterval(this.ring); }
+  async onModuleDestroy() {
+    for (const timer of [this.timer, this.ring, this.pusher]) clearInterval(timer);
+    // Pushes already on their way are marked as sent before the database closes, or the next worker would ring again.
+    this.stopping = true;
+    if (this.pushing) await Promise.race([this.pushing, new Promise(resolve => setTimeout(resolve, 5000).unref())]);
+  }
 
   /** Whether this Rider may have the order now, and their road with it. `roads` counts the ones still timed in this look. */
   async candidate(orderId: string, riderId: string, roads?: { left: number }): Promise<Candidate> {
