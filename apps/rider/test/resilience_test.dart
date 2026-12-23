@@ -46,6 +46,10 @@ class RiderService {
 
   /// The route has no stop for the unpaid shop, as after staff undid its payment.
   bool shopStopGone = false;
+
+  /// «اطلب أي حاجة» is open in the region.
+  bool anything = false;
+  int boardReads = 0;
   int accept = 201, reject = 201, selfStatus = 200;
   int routeStatus = 200, figuresReads = 0;
   String acceptMessage = '';
@@ -217,6 +221,9 @@ class RiderService {
           });
         case 'parcels/rider':
           return response([]);
+        case 'anything/rider/board' when anything:
+          boardReads++;
+          return response({'reason': null, 'mine': [], 'open': []});
       }
       return refuse(404);
     }),
@@ -652,6 +659,8 @@ void main() {
       expect(find.text('استلم من كشري تجريبي'), findsNothing);
       expect(find.text('سلّم للعميل'), findsOneWidget);
       expect(find.textContaining('سلّمت وحصّلت'), findsOneWidget);
+      expect(find.byType(FlutterMap), findsOneWidget);
+      expect(find.textContaining('المسار ماتحدثش'), findsOneWidget);
 
       // Staff undid the payment: the service's stops are the trip again, and paying is a new request.
       s
@@ -659,6 +668,7 @@ void main() {
         ..paid = false;
       await s.refresh(tester);
       expect(find.text('استلم من كشري تجريبي'), findsOneWidget);
+      expect(find.textContaining('المسار ماتحدثش'), findsNothing);
       await press(tester, find.text('دفعت واستلمت الطلب'));
       await press(tester, find.text('أيوه'));
       expect(s.keys['payment']!.toSet(), hasLength(2));
@@ -726,6 +736,24 @@ void main() {
     expect(s.figuresReads, before + 1, reason: 'only when a job ended');
     await s.close(tester);
   });
+
+  testWidgets(
+    'nearby requests are read with the page, and the figures on the way back from them',
+    (tester) async {
+      tallPhone(tester);
+      final s = RiderService()..anything = true;
+      await s.show(tester);
+      final reads = s.boardReads;
+      await s.refresh(tester);
+      expect(s.boardReads, reads + 1);
+      final figures = s.figuresReads;
+      await press(tester, find.text('شوفهم'));
+      Navigator.of(tester.element(find.text('مفيش طلبات دلوقتي'))).pop();
+      await tester.pumpAndSettle();
+      expect(s.figuresReads, figures + 1);
+      await s.close(tester);
+    },
+  );
 
   testWidgets(
     'an offer notice opens the offers and a notice about the trip opens its map, from any tab',

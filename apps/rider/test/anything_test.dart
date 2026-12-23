@@ -438,6 +438,37 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a request somebody else took leaves the list, and the reason stays',
+    (t) async {
+      t.view.physicalSize = const Size(420, 1800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      var gone = false;
+      final api = await rider((r) async {
+        if (r.method == 'POST') {
+          gone = true;
+          return reply({'message': 'taken'}, 409);
+        }
+        return reply({
+          'reason': null,
+          'mine': [],
+          'open': [if (!gone) request('OPEN')],
+        });
+      }, []);
+      await t.pumpWidget(
+        host(RiderAnythingScreen(api: api, photo: () async => null)),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('اقبل الطلب'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('أيوه'));
+      await t.pumpAndSettle();
+      expect(find.text('اقبل الطلب'), findsNothing);
+      expect(find.textContaining('مندوب تاني سبقك'), findsOneWidget);
+    },
+  );
+
   testWidgets('offline: the hint names the tab that has the switch', (t) async {
     final api = await rider(
       (r) async => reply({'reason': 'OFFLINE', 'mine': [], 'open': []}),

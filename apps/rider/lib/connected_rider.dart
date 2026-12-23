@@ -787,13 +787,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         next == null;
     void openPhoto() => open(() => RiderPhotoScreen(api: api), reload: true);
     return [
-      if (routeProblem != null)
-        Notice(
-          tr('المسار ماتحدثش: {problem} العروض شغالة عادي.', {
-            'problem': routeProblem,
-          }),
-          tone: Tone.warning,
-        ),
+      ?routeNote(),
       if (me != null && me.status != 'ACTIVE' && !me.awaitingApproval)
         Notice(
           tr('الإدارة موقفة حسابك عن استقبال العروض. كلّمهم.'),
@@ -1622,6 +1616,16 @@ class _ConnectedRiderState extends State<ConnectedRider>
         ),
       );
 
+  /// The stops could not be read, so what shows may be old.
+  Widget? routeNote() => routeProblem == null
+      ? null
+      : Notice(
+          tr('المسار ماتحدثش: {problem} العروض شغالة عادي.', {
+            'problem': routeProblem,
+          }),
+          tone: Tone.warning,
+        );
+
   /// «الطلبات» with a trip in hand (design v5 ٥ and ٦): the map fills the screen, a white card on top says where to
   /// go, and the sheet under it has one step at a time with one big button, done here without another screen.
   Widget tripView() {
@@ -1845,6 +1849,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                     onStops: showStops,
                   ),
                   if (error != null) Notice(error!),
+                  ?routeNote(),
                   if (warning)
                     Notice(routeState(route!.state), tone: Tone.warning),
                   if (route!.sandbox)

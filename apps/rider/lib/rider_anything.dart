@@ -296,10 +296,17 @@ class _RiderAnythingScreenState extends State<RiderAnythingScreen> with _Work {
     );
     if (!yes || !mounted) return;
     await work(() async {
-      final taken = await widget.api.anythingAccept(
-        o,
-        keyFor('accept:${o.id}'),
-      );
+      final AnythingOrder taken;
+      try {
+        taken = await widget.api.anythingAccept(o, keyFor('accept:${o.id}'));
+      } on ApiException catch (e) {
+        // Taken by someone else or changed: show what is open now, and still say why.
+        if (e.status == 409) {
+          done('accept:${o.id}');
+          await quiet();
+        }
+        rethrow;
+      }
       done('accept:${o.id}');
       if (!mounted) return;
       await read();
