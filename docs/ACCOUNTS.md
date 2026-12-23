@@ -55,7 +55,7 @@ Owner, 18 December 2026: no SMS. Every code goes by email (`EMAIL_PROVIDER`, `ap
   - The apps renew one request at a time, so they never present the same refresh token twice.
   - If the phone is offline, the token is kept. If the service refuses it, the token is deleted.
   - A refresh token issued while the phone lost its connection is lost with it, so that person signs in again.
-- **An ended session ends its notifications.** `DeviceToken.sessionId` says which sign-in registered a phone or browser. A new password, a new phone number, «خروج من الأجهزة التانية», turning the second step on, and staff ending the sessions, resetting the second step or disabling the account take the devices of the ended sessions away; the one that stays signed in keeps its own. A session that simply runs out changes nothing: the phone goes on getting its notices.
+- **An ended session ends its notifications.** `DeviceToken.sessionId` says which sign-in registered a phone or browser. A new password, a new phone number, «خروج من الأجهزة التانية», turning the second step on, and staff ending the sessions, resetting the second step or disabling the account take the devices of the ended sessions away; the one that stays signed in keeps its own. Nothing changes when nobody ended the session on purpose (it ran out, a sixth sign-in took its place, or an old refresh token came back): that phone goes on getting its notices.
 - **Signing everyone out:** see `docs/production/runbooks/revoke-sessions.md`.
 
 ## Two-step sign-in

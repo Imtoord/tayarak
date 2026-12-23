@@ -54,8 +54,8 @@ export const staysSignedIn = (value: unknown): boolean => value !== undefined &&
 /**
  * Ends the account's sessions, all of them or all but `keep`, and the notifications those phones and browsers get with
  * them: a lost phone must not go on showing this account's orders. A device whose session is not known counts as
- * another one; the apps register again at each start. Signing out on the device itself, and a session that simply runs
- * out, do not come through here. Returns how many sessions ended.
+ * another one; the apps register again at each start. Signing out on the device itself, and a session that nobody ended
+ * on purpose (it ran out, or gave way to a newer sign-in), do not come through here. Returns how many sessions ended.
  */
 export async function endSessions(tx: Prisma.TransactionClient, userId: string, keep?: string): Promise<number> {
   await tx.deviceToken.deleteMany({ where: { userId, ...(keep ? { OR: [{ sessionId: null }, { sessionId: { not: keep } }] } : {}) } });
