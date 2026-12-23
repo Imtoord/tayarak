@@ -28,7 +28,7 @@ export default function Hours({ session, expired , expanded = false }: { session
   const addRow = (id: string, day: number) => setForms(all => ({ ...all, [id]: { ...all[id], [day]: [...all[id][day], { open: '', close: '' }] } }));
   const dropRow = (id: string, day: number, index: number) => setForms(all => ({ ...all, [id]: { ...all[id], [day]: all[id][day].filter((_, i) => i !== index) } }));
   const save = (branch: Branch) => attempt(() => desk.send(`branches/${branch.id}/hours`, scheduleBody(forms[branch.id], views[branch.id].version), t('مواعيد الفرع اتحفظت.'), load, 'PUT'));
-  const addClosure = (branch: Branch) => attempt(() => { const body = closureBody(closing[branch.id] ?? { startsAt: '', endsAt: '', reason: '' }); desk.send(`branches/${branch.id}/closures`, body, t('القفل اتسجل.'), async () => { setClosing(all => ({ ...all, [branch.id]: { startsAt: '', endsAt: '', reason: '' } })); await load(); }); });
+  const addClosure = (branch: Branch) => attempt(() => { const body = closureBody(closing[branch.id] ?? { startsAt: '', endsAt: '', reason: '' }); desk.send(`branches/${branch.id}/closures`, body, t('القفل اتسجل.'), { done: () => setClosing(all => ({ ...all, [branch.id]: { startsAt: '', endsAt: '', reason: '' } })), reload: load }); });
   const removeClosure = (branch: Branch, row: ClosureRow) => desk.send(`branches/${branch.id}/closures/${row.id}`, {}, t('القفل اتشال.'), load, 'DELETE');
   return <details className="panel opening" open={expanded || undefined}><summary>{t('مواعيد الفتح والإجازات')}{Object.values(views).some(view => !view.openNow) && <> • {t('في فرع مقفول دلوقتي')}</>}</summary><RecoveryStatus {...desk} />
     {problem && <p role="alert" className="portal-error">{t(problem)}</p>}

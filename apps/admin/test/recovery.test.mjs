@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { it } from 'node:test';
 import { ApiError, WebSession } from '../src/app/web-session.mjs';
-import { actionForms, cancellationPlan, caseStates, eventLabels, parseCase, parsePage, reasonLabels, RecoveryCommands, recoveryFigures } from '../src/app/recovery.mjs';
+import { actionForms, cancellationPlan, caseStates, eventLabels, followUp, parseCase, parsePage, reasonLabels, RecoveryCommands, recoveryFigures } from '../src/app/recovery.mjs';
 
 const flags = { isSandbox: true, financialMovement: false, refundRecorded: false, refundPromised: false };
 const row = (change = {}) => ({ id: 'c1', orderId: 'o1', vendorOrderId: 'v1', origin: 'CANCELLATION', reason: 'ORDER_CANCELLED', state: 'WITH_RIDER', version: 1, items: [{ name: 'x', qty: 1 }], goodsPiasters: 5, events: [{ version: 1, kind: 'OPENED', state: 'WITH_RIDER' }], actions: [], ...flags, ...change });
@@ -34,6 +35,23 @@ it('drops a command only after a definite refusal or a changed session', async (
   for (const status of [400, 401, 403, 404, 409]) { const commands = new RecoveryCommands(fake([new ApiError(status, 'no')])); await assert.rejects(commands.send('a', {})); assert.equal(commands.pending, null); }
   const session = fake([new ApiError(0, 'offline')]), commands = new RecoveryCommands(session); await assert.rejects(commands.send('a', {})); session.revision++; await assert.rejects(commands.retry(), e => e.status === 401); assert.equal(commands.pending, null); assert.equal(session.calls.length, 1);
   assert.ok(new WebSession(() => {}));
+});
+
+it('empties a form only once its step was recorded, and reads the rows again either way', async () => {
+  const seen = [], after = { done: () => seen.push('done'), reload: async () => { seen.push('reload'); } };
+  await followUp(after, true); assert.deepEqual(seen.splice(0), ['done', 'reload']);
+  await followUp(after, false); assert.deepEqual(seen.splice(0), ['reload'], 'a refusal keeps what was typed');
+  await followUp(after.reload, true); await followUp(after.reload, false); assert.deepEqual(seen, ['reload', 'reload']);
+  await followUp(null, true); await followUp(null, false);
+  // The refusal's own reason must stay on the screen, so a failed read after it says nothing; after a success it does.
+  const offline = async () => { throw new ApiError(0, 'offline'); };
+  await followUp(offline, false); await assert.rejects(followUp(offline, true), /offline/);
+});
+it('keeps a help request and a reply that were refused', () => {
+  for (const [file, clears] of [['merchant/help/page.tsx', 'setWriting(false)'], ['support-thread.tsx', "setDraft('')"]]) {
+    const source = readFileSync(new URL(`../src/app/${file}`, import.meta.url), 'utf8'), after = source.slice(source.indexOf('{ done: '), source.indexOf('reload: '));
+    assert.ok(after.includes(clears), file);
+  }
 });
 
 it('counts the tiles from the open rows: what waits for this reader and goods still with a Rider', () => {

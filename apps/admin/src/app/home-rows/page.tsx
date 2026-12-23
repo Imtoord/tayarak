@@ -55,7 +55,7 @@ function HomeRows({ session, expired, region }: { session: WebSession; expired: 
   }, [session, region, base]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(() => load()); }, [load]);
-  const done = async () => { setOpen(''); await load(); };
+  const done = async () => { setOpen(''); await load(); }, added = { done: () => setOpen(''), reload: load };
   const loose = sections.filter(section => !section.categoryId);
   const featuredIds = new Set(featured?.filter(row => !row.ended).map(row => row.branchId));
 
@@ -63,7 +63,7 @@ function HomeRows({ session, expired, region }: { session: WebSession; expired: 
     <RecoveryStatus {...desk} />
 
     <section className="panel"><header className="button-row"><h3>{t('فئات المنتجات')}</h3><button className="primary" disabled={locked} aria-expanded={open === 'category'} onClick={() => setOpen(open === 'category' ? '' : 'category')}>{t('فئة جديدة')}</button></header>
-      {open === 'category' && <CategoryForm locked={locked} onCancel={() => setOpen('')} onSave={body => desk.send(`${base}/product-categories`, body, t('الفئة اتضافت للصفحة الرئيسية.'), done)} />}
+      {open === 'category' && <CategoryForm locked={locked} onCancel={() => setOpen('')} onSave={body => desk.send(`${base}/product-categories`, body, t('الفئة اتضافت للصفحة الرئيسية.'), added)} />}
       {!categories && desk.busy && <Skeleton />}
       {categories && !categories.length && <Empty title={t('مفيش فئات في المنطقة')}>{t('ضيف فئة وحط فيها أقسام المحلات (زي «مشروبات») علشان تظهر للعملاء.')}</Empty>}
       <div className="case-grid">{categories?.map(row => <article className="case-card" key={row.id}>
@@ -81,7 +81,7 @@ function HomeRows({ session, expired, region }: { session: WebSession; expired: 
     <section className="panel"><header className="button-row"><h3>{t('المحلات المميزة')}</h3><button className="primary" disabled={locked} aria-expanded={open === 'feature'} onClick={() => setOpen(open === 'feature' ? '' : 'feature')}>{t('ميّز محل')}</button></header>
       {open === 'feature' && <form className="edit-form" onSubmit={event => {
         event.preventDefault(); setProblem('');
-        try { desk.send(`${base}/featured-shops`, featureBody(Object.fromEntries(new FormData(event.currentTarget))), t('المحل ظهر في صف «مميز».'), done); } catch (error) { setProblem(problemOf(error, t('المحل مااتميّزش.'))); }
+        try { desk.send(`${base}/featured-shops`, featureBody(Object.fromEntries(new FormData(event.currentTarget))), t('المحل ظهر في صف «مميز».'), added); } catch (error) { setProblem(problemOf(error, t('المحل مااتميّزش.'))); }
       }}>
         <label>{t('المحل')}<Select name="branchId" required defaultValue=""><option value="" disabled>{t('اختار محل')}</option>{shops.filter(vendor => vendor.isActive).flatMap(vendor => vendor.branches.filter(branch => branch.isActive && !featuredIds.has(branch.id)).map(branch => <option key={branch.id} value={branch.id}>{vendor.name} – {branch.label}</option>))}</Select></label>
         <label>{t('الترتيب (الأصغر الأول)')}<input name="sortOrder" type="number" min={0} max={99} defaultValue={0} inputMode="numeric" /></label>

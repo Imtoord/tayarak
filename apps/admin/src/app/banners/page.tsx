@@ -48,7 +48,7 @@ function Banners({ session, expired, region }: { session: WebSession; expired: (
       const values = Object.fromEntries(new FormData(form)), picture = (form.elements.namedItem('picture') as HTMLInputElement).files?.[0];
       if (!picture) throw new Error(t('اختار صورة للبانر.'));
       const query = bannerQuery(values), blob = await preparePicture(picture, 'wide');
-      desk.sendPicture(`admin/regions/${encodeURIComponent(region)}/banners?${query}`, blob, t('البانر ظهر في الصفحة الرئيسية للعملاء.'), async () => { setOpen(false); await load(); });
+      desk.sendPicture(`admin/regions/${encodeURIComponent(region)}/banners?${query}`, blob, t('البانر ظهر في الصفحة الرئيسية للعملاء.'), { done: () => setOpen(false), reload: load });
     } catch (error) { setProblem(error instanceof Error ? error.message : t('البانر مااتحفظش.')); }
   };
   const edit = (banner: Banner, form: HTMLFormElement) => {
