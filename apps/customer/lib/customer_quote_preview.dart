@@ -251,303 +251,237 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
       (groups[line.branchId] ??= []).add(line);
     }
     return Scaffold(
-      appBar: AppBar(title: Text(tr('العنوان والتوصيل'))),
-      body: !current
-          ? Center(child: Text(tr('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.')))
-          : Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
-                child: ListView(
-                  padding: const EdgeInsets.all(20),
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: tayarakRed,
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            tr('فاضل خطوتين'),
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          SizedBox(height: 8),
-                          Text(
-                            tr(
-                              'اختار هتستلم فين وبإيه، وهنقولك سعر التوصيل قبل ما تأكد. نسخة تجريبية، والمسافات مش حقيقية.',
-                            ),
-                            style: TextStyle(color: Colors.white),
-                          ),
-                        ],
-                      ),
+      appBar: tayarakBar(
+        context,
+        title: tr('العنوان والتوصيل'),
+        actions: [
+          if (current)
+            DiscButton(
+              icon: Icons.refresh,
+              tooltip: tr('تحديث السلة'),
+              onPressed: locked ? null : refresh,
+            ),
+        ],
+      ),
+      body: PageBody(
+        children: !current
+            ? [Notice(tr('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.'))]
+            : [
+                if (busy)
+                  LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
+                StepHeading(
+                  tr('فاضل خطوتين'),
+                  message: tr(
+                    'اختار هتستلم فين وبإيه، وهنقولك سعر التوصيل قبل ما تأكد. نسخة تجريبية، والمسافات مش حقيقية.',
+                  ),
+                ),
+                if (error != null) Notice(error!),
+                if (busy && pending != null)
+                  Hint(tr('بنحسب التوصيل…'), icon: Icons.hourglass_empty),
+                if (pending != null && !busy)
+                  Notice(
+                    tr(
+                      'الرد ماوصلش. احسب تاني بنفس الاختيارات، ومفيش طلب اتعمل لسه.',
                     ),
-                    const SizedBox(height: 20),
-                    if (busy) const LinearProgressIndicator(),
-                    if (error != null)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(
-                          error!,
-                          semanticsLabel: error,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
+                    tone: Tone.warning,
+                    action: TextButton(
+                      onPressed: request,
+                      child: Text(tr('احسب تاني')),
+                    ),
+                  ),
+                if (capabilities != null && !ready)
+                  Notice(
+                    tr(
+                      'التوصيل مش متاح للسلة دي دلوقتي. راجع المنتجات أو جرّب بعد شوية.',
+                    ),
+                    tone: Tone.warning,
+                  ),
+                for (final group in groups.values)
+                  Panel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          group.first.branchLabel,
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                      ),
-                    if (busy && pending != null) Text(tr('بنحسب التوصيل…')),
-                    if (pending != null && !busy) ...[
-                      Text(
-                        tr(
-                          'الرد ماوصلش. احسب تاني بنفس الاختيارات، ومفيش طلب اتعمل لسه.',
-                        ),
-                      ),
-                      FilledButton(
-                        onPressed: busy ? null : request,
-                        child: Text(tr('احسب تاني')),
-                      ),
-                    ],
-                    if (capabilities != null && !ready)
-                      Padding(
-                        padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Text(
-                          tr(
-                            'التوصيل مش متاح للسلة دي دلوقتي. راجع المنتجات أو جرّب بعد شوية.',
+                        for (final line in group)
+                          KvRow(
+                            '${line.name} × ${line.qty}',
+                            egp(line.qty * line.observedPiasters),
                           ),
-                        ),
-                      ),
-                    for (final group in groups.values)
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                group.first.branchLabel,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              for (final line in group)
-                                Text(
-                                  '${line.name} × ${line.qty} • ${egp(line.qty * line.observedPiasters)}',
-                                ),
-                            ],
+                      ],
+                    ),
+                  ),
+                if (ready) ...[
+                  const Band(space: 10),
+                  GroupTitle(tr('هتستلم فين؟')),
+                  if (addresses.isEmpty) ...[
+                    Text(
+                      tr('نقط تجريبية. التطبيق مش بياخد موقع جهازك.'),
+                      style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final point in SyntheticQuoteDestination.values)
+                          ChoicePill(
+                            label: point.label,
+                            icon: Icons.location_on_outlined,
+                            selected: destination == point,
+                            onTap: locked
+                                ? null
+                                : () => choose(() => destination = point),
                           ),
-                        ),
-                      ),
-                    if (ready) ...[
-                      const SizedBox(height: 16),
-                      Text(
-                        tr('هتستلم فين؟'),
-                        style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      if (addresses.isEmpty) ...[
-                        Text(tr('نقط تجريبية. التطبيق مش بياخد موقع جهازك.')),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final point
-                                in SyntheticQuoteDestination.values)
-                              ChoiceChip(
-                                label: Text(point.label),
-                                selected: destination == point,
-                                onSelected: locked
-                                    ? null
-                                    : (_) => choose(() => destination = point),
-                              ),
-                          ],
-                        ),
-                      ] else
-                        RadioGroup<DeliveryPlace>(
-                          groupValue: destination,
-                          onChanged: (value) {
-                            if (!locked && value != null) {
-                              choose(() => destination = value);
-                            }
-                          },
-                          child: Column(
-                            children: [
-                              for (final address in addresses)
-                                Card(
-                                  clipBehavior: Clip.antiAlias,
-                                  child: RadioListTile<DeliveryPlace>(
-                                    value: address,
-                                    enabled: !locked,
-                                    title: Text(
-                                      address.label,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    subtitle: Text(address.details),
+                      ],
+                    ),
+                  ] else
+                    RadioGroup<DeliveryPlace>(
+                      groupValue: destination,
+                      onChanged: (value) {
+                        if (!locked && value != null) {
+                          choose(() => destination = value);
+                        }
+                      },
+                      child: Column(
+                        children: [
+                          for (final address in addresses)
+                            Panel(
+                              padding: EdgeInsets.zero,
+                              color: destination == address
+                                  ? tayarakRedSoft
+                                  : tayarakSurface,
+                              edge: destination == address
+                                  ? tayarakRed
+                                  : tayarakLine,
+                              child: RadioListTile<DeliveryPlace>(
+                                value: address,
+                                enabled: !locked,
+                                title: Text(
+                                  address.label,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
                                   ),
                                 ),
-                            ],
-                          ),
-                        ),
-                      TextButton.icon(
-                        onPressed: locked ? null : addAddress,
-                        icon: const Icon(Icons.add_location_alt_outlined),
-                        label: Text(tr('ضيف عنوان')),
-                      ),
-                      const SizedBox(height: 20),
-                      Text(
-                        tr('وسيلة التوصيل'),
-                        style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(tr('السعر والحمولة بيختلفوا حسب الوسيلة.')),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final v in capabilities!.vehicles)
-                            ChoiceChip(
-                              label: Text(v.label),
-                              selected: vehicle == v,
-                              onSelected: locked
-                                  ? null
-                                  : (_) => setState(() {
-                                      vehicle = v;
-                                      quote = null;
-                                      agreed = false;
-                                    }),
+                                subtitle: Text(address.details),
+                              ),
                             ),
                         ],
                       ),
-                      if (vehicle != null &&
-                          !capabilities!.online.contains(vehicle))
-                        Padding(
-                          padding: const EdgeInsets.only(top: 10),
-                          child: Text(
-                            tr(
-                              'مفيش {vehicle} متصل دلوقتي. ممكن تستنى أكتر، أو اختار وسيلة تانية.',
-                              {'vehicle': vehicle!.label},
-                            ),
-                            style: const TextStyle(color: warningInk),
-                          ),
+                    ),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: locked ? null : addAddress,
+                      icon: const Icon(Icons.add_location_alt_outlined),
+                      label: Text(tr('ضيف عنوان')),
+                    ),
+                  ),
+                  const Band(space: 10),
+                  GroupTitle(tr('وسيلة التوصيل')),
+                  Text(
+                    tr('السعر والحمولة بيختلفوا حسب الوسيلة.'),
+                    style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final v in capabilities!.vehicles)
+                        ChoicePill(
+                          label: v.label,
+                          icon: vehicleIcons[v.code],
+                          selected: vehicle == v,
+                          onTap: locked
+                              ? null
+                              : () => setState(() {
+                                  vehicle = v;
+                                  quote = null;
+                                  agreed = false;
+                                }),
                         ),
-                      CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        value: agreed,
-                        onChanged: locked
-                            ? null
-                            : (v) => setState(() {
-                                agreed = v == true;
-                              }),
-                        title: Text(
-                          tr(
-                            'موافق إن العنوان يتبعت لحساب التوصيل، وللمندوب اللي هيوصّل.',
-                          ),
-                        ),
-                      ),
-                      FilledButton.icon(
-                        onPressed: locked || !agreed ? null : request,
-                        icon: const Icon(Icons.delivery_dining),
-                        label: Text(tr('احسب سعر التوصيل')),
-                      ),
                     ],
-                    if (quote case final q?)
-                      Card(
-                        color: tayarakGoldSoft,
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                q.expired
-                                    ? tr('السعر خلص وقته')
-                                    : tr('سعر طلبك'),
-                                style: const TextStyle(
-                                  fontSize: 21,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Text(
-                                tr('{count} محل • {vehicle}', {
-                                  'count': q.vendors,
-                                  'vehicle': q.vehicle.label,
-                                }),
-                              ),
-                              Text(
-                                tr('المنتجات: {amount}', {
-                                  'amount': egp(q.goodsPiasters),
-                                }),
-                              ),
-                              Text(
-                                tr('التوصيل: {amount}', {
-                                  'amount': egp(q.deliveryPiasters),
-                                }),
-                              ),
-                              const Divider(),
-                              Text(
-                                tr('الإجمالي: {amount}', {
-                                  'amount': egp(q.totalPiasters),
-                                }),
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Text(
-                                q.expired
-                                    ? tr(
-                                        'احسب التوصيل تاني علشان تاخد سعر جديد.',
-                                      )
-                                    : tr(
-                                        'متبقي تقريبًا {minutes} دقيقة. السعر ثابت لحد ما الوقت يخلص.',
-                                        {
-                                          'minutes':
-                                              (q.expiresAt
-                                                          .difference(
-                                                            serviceNow(),
-                                                          )
-                                                          .inSeconds /
-                                                      60)
-                                                  .ceil(),
-                                        },
-                                      ),
-                              ),
-                            ],
+                  ),
+                  if (vehicle != null &&
+                      !capabilities!.online.contains(vehicle))
+                    Hint(
+                      tr(
+                        'مفيش {vehicle} متصل دلوقتي. ممكن تستنى أكتر، أو اختار وسيلة تانية.',
+                        {'vehicle': vehicle!.label},
+                      ),
+                      tone: Tone.warning,
+                    ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: agreed,
+                    onChanged: locked
+                        ? null
+                        : (v) => setState(() {
+                            agreed = v == true;
+                          }),
+                    title: Text(
+                      tr(
+                        'موافق إن العنوان يتبعت لحساب التوصيل، وللمندوب اللي هيوصّل.',
+                      ),
+                      style: const TextStyle(fontSize: 14, height: 1.5),
+                    ),
+                  ),
+                  FilledButton.icon(
+                    onPressed: locked || !agreed ? null : request,
+                    icon: const Icon(Icons.delivery_dining),
+                    label: Text(tr('احسب سعر التوصيل')),
+                  ),
+                ],
+                if (quote case final q?) ...[
+                  const Band(),
+                  GroupTitle(q.expired ? tr('السعر خلص وقته') : tr('سعر طلبك')),
+                  Text(
+                    '${shopsText(q.vendors)} • ${q.vehicle.label}',
+                    style: const TextStyle(color: tayarakMuted, fontSize: 13.5),
+                  ),
+                  KvRow(tr('المنتجات'), egp(q.goodsPiasters)),
+                  KvRow(tr('التوصيل'), egp(q.deliveryPiasters)),
+                  const DashedLine(),
+                  KvRow(tr('الإجمالي'), egp(q.totalPiasters), total: true),
+                  Hint(
+                    q.expired
+                        ? tr('احسب التوصيل تاني علشان تاخد سعر جديد.')
+                        : tr(
+                            'متبقي تقريبًا {minutes} دقيقة. السعر ثابت لحد ما الوقت يخلص.',
+                            {
+                              'minutes':
+                                  (q.expiresAt
+                                              .difference(serviceNow())
+                                              .inSeconds /
+                                          60)
+                                      .ceil(),
+                            },
                           ),
-                        ),
-                      ),
-                    if (quote != null &&
-                        !quote!.expired &&
-                        capabilities?.sandboxCheckoutEnabled == true)
-                      FilledButton.icon(
-                        onPressed: locked ? null : openFundingReview,
-                        icon: const Icon(Icons.science_outlined),
-                        label: Text(tr('كمّل لطريقة الدفع')),
-                      ),
-                    const SizedBox(height: 16),
-                    OutlinedButton(
-                      onPressed: locked ? null : refresh,
-                      child: Text(tr('تحديث السلة')),
-                    ),
-                    FilledButton(
-                      onPressed: null,
-                      child: Text(tr('الطلب والدفع الحقيقي لسه مقفولين')),
-                    ),
-                    const SizedBox(height: 24),
-                  ],
+                    icon: Icons.schedule,
+                    tone: q.expired ? Tone.warning : Tone.neutral,
+                  ),
+                ],
+                if (quote != null &&
+                    !quote!.expired &&
+                    capabilities?.sandboxCheckoutEnabled == true) ...[
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    onPressed: locked ? null : openFundingReview,
+                    icon: const Icon(Icons.science_outlined),
+                    label: Text(tr('كمّل لطريقة الدفع')),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: null,
+                  child: Text(tr('الطلب والدفع الحقيقي لسه مقفولين')),
                 ),
-              ),
-            ),
+              ],
+      ),
     );
   }
 }

@@ -10,6 +10,8 @@ import 'package:tayarak_api/pickup_card.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'total_line.dart';
+
 http.Response json(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
   status,
@@ -319,7 +321,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('شارع المحطة، ديروط'), findsOneWidget);
-      expect(find.text('هتدفع للمحل ${egp(5000)}'), findsOneWidget);
+      expect(totalLine('هتدفع للمحل', egp(5000)), findsOneWidget);
       expect(find.textContaining('منها توصيل'), findsNothing);
       expect(
         find.text('إلغاء الطلب'),

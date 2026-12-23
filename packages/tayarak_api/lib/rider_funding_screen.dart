@@ -4,7 +4,7 @@ import 'l10n.dart';
 import 'rider_kit.dart';
 import 'tayarak_api.dart';
 import 'funding_money.dart';
-import 'ui.dart' show latinDigits, serverMoment;
+import 'ui.dart';
 
 class _RiderCommand {
   _RiderCommand(
@@ -235,186 +235,211 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) => Directionality(
-    textDirection: appTextDirection,
-    child: Scaffold(
-      appBar: riderBar(context, tr('فلوس بضاعة طلباتك')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            tr(
-              'سجّل اللي دفعته للمحل، وأكّد اللي استلمته من العميل. ده تمن البضاعة بس، وأجرتك في «حسابي مع طيارك».',
-            ),
-          ),
+  Tone tone(Object? state) => switch (state) {
+    'CONFIRMED' => Tone.success,
+    'REJECTED' => Tone.danger,
+    'WITHDRAWN' => Tone.neutral,
+    _ => Tone.warning,
+  };
+
+  /// One shop whose goods this Rider pays for, or is paid back for.
+  Widget shop(Json row, bool locked) => Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        KitRow(
+          icon: Icons.storefront_outlined,
+          title: '${text(row['merchantName'])} • ${text(row['branchLabel'])}',
+          subtitle: modes[row['mode']] ?? tr('خطة محتاجة مراجعة'),
+        ),
+        KvRow(
+          tr('تمن البضاعة'),
+          egp(integer(row['expectedPiasters'])),
+          total: true,
+        ),
+        if (selected?['id'] != row['id']) ...[
+          const SizedBox(height: 8),
           OutlinedButton(
-            onPressed: busy || pending != null
-                ? null
-                : () => work(() => load()),
-            child: Text(tr('تحديث')),
+            onPressed: locked ? null : () => work(() => open(row)),
+            child: Text(tr('تسجيل الدفع ومتابعته')),
           ),
-          if (busy) const LinearProgressIndicator(),
-          if (error != null) Text(error!),
-          if (notice != null) Text(notice!),
-          if (pending != null && !busy) ...[
-            Text(tr('الرد ماوصلش. أكّد نفس الخطوة تاني ومش هتتكرر.')),
-            FilledButton(
-              onPressed: () => work(execute),
-              child: Text(tr('أكّد نفس الخطوة تاني')),
-            ),
-          ],
-          if (rows.isEmpty && !busy)
-            Text(tr('مفيش طلبات معاك محتاجة دفع بضاعة.')),
-          for (final row in rows)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      '${text(row['merchantName'])} • ${text(row['branchLabel'])}',
-                    ),
-                    Text(modes[row['mode']] ?? tr('خطة محتاجة مراجعة')),
-                    Text(
-                      tr('تمن البضاعة: {amount}', {
-                        'amount': egp(integer(row['expectedPiasters'])),
-                      }),
-                    ),
-                    OutlinedButton(
-                      onPressed: busy || pending != null
-                          ? null
-                          : () => work(() => open(row)),
-                      child: Text(tr('تسجيل الدفع ومتابعته')),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          if (before != null)
-            OutlinedButton(
-              onPressed: busy || pending != null
-                  ? null
-                  : () => work(() => load(older: true)),
-              child: Text(tr('أقدم')),
-            ),
-          if (selected != null) ...[
-            Text(text(selected!['merchantName'])),
-            if (['RIDER_COD', 'PLATFORM_RIDER'].contains(selected!['mode']) &&
-                recordedPiasters >= integer(selected!['expectedPiasters']))
-              Text(
-                tr('دفعك للمحل اتسجل. لو فيه غلط اسحب التسجيل وسجّل من جديد.'),
-              )
-            else if ([
-              'RIDER_COD',
-              'PLATFORM_RIDER',
-            ].contains(selected!['mode'])) ...[
-              TextField(
-                controller: amount,
-                enabled: !busy && pending == null,
-                maxLength: 12,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [latinDigits],
-                decoration: InputDecoration(
-                  labelText: tr('المبلغ اللي دفعته بالجنيه'),
-                ),
-              ),
-              FilledButton(
-                onPressed: busy || pending != null ? null : submit,
-                child: Text(tr('دفعت للمحل')),
-              ),
-            ] else
-              Text(tr('مش مطلوب منك تدفع للمحل ده.')),
-            for (final row in claims)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(egp(integer(row['amountPiasters']))),
-                      Text(states[row['state']] ?? tr('حدّث الحالة')),
-                      Text(
-                        tr('القاهرة: {time}', {
-                          'time': serverMoment(
-                            row['createdAt'],
-                            text(row['createdAtCairo']),
-                          ),
-                        }),
-                      ),
-                      if (row['acknowledgedByPayee'] == true)
-                        Text(tr('اللي استلم أكّد. فاضل المراجعة المالية.')),
-                      if (row['canAcknowledge'] == true &&
-                          row['flow'] == 'CUSTOMER_TO_RIDER' &&
-                          [
-                            'SUBMITTED',
-                            'VERIFICATION_PENDING',
-                          ].contains(row['state'])) ...[
-                        CheckboxListTile(
-                          value: ackConsent == row['id'],
-                          onChanged: busy || pending != null
-                              ? null
-                              : (v) => setState(
-                                  () => ackConsent = v == true
-                                      ? text(row['id'])
-                                      : null,
-                                ),
-                          title: Text(
-                            tr(
-                              'استلمت تمن البضاعة ده من العميل. رسوم التوصيل مش منه.',
-                            ),
-                          ),
-                        ),
-                        OutlinedButton(
-                          onPressed:
-                              busy || pending != null || ackConsent != row['id']
-                              ? null
-                              : () => work(() async {
-                                  pending = _RiderCommand(text(row['id']), {
-                                    'expectedVersion': integer(row['version']),
-                                    'amountPiasters': integer(
-                                      row['amountPiasters'],
-                                    ),
-                                    'acknowledge': true,
-                                  }, acknowledge: true);
-                                  await execute();
-                                }),
-                          child: Text(tr('استلمت من العميل')),
-                        ),
-                      ],
-                      if (row['canWithdraw'] == true &&
-                          [
-                            'SUBMITTED',
-                            'VERIFICATION_PENDING',
-                          ].contains(row['state']))
-                        TextButton(
-                          onPressed: busy || pending != null
-                              ? null
-                              : () => work(() async {
-                                  pending = _RiderCommand(text(row['id']), {
-                                    'expectedVersion': integer(row['version']),
-                                  }, withdraw: true);
-                                  await execute();
-                                }),
-                          child: Text(tr('سجّلتها غلط، اسحبها')),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            if (claimBefore != null)
-              OutlinedButton(
-                onPressed: busy || pending != null
-                    ? null
-                    : () => work(() => open(selected!, older: true)),
-                child: Text(tr('أقدم')),
-              ),
-          ],
         ],
-      ),
+      ],
     ),
   );
+
+  Widget claim(Json row, bool locked) => Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 4,
+          children: [
+            Text(
+              egp(integer(row['amountPiasters'])),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            StatusChip(
+              states[row['state']] ?? tr('حدّث الحالة'),
+              tone: tone(row['state']),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          serverMoment(row['createdAt'], text(row['createdAtCairo'])),
+          style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+        ),
+        if (row['acknowledgedByPayee'] == true)
+          Hint(
+            tr('اللي استلم أكّد. فاضل المراجعة المالية.'),
+            icon: Icons.check_circle_outline,
+            tone: Tone.success,
+          ),
+        if (row['canAcknowledge'] == true &&
+            row['flow'] == 'CUSTOMER_TO_RIDER' &&
+            ['SUBMITTED', 'VERIFICATION_PENDING'].contains(row['state'])) ...[
+          ConsentRow(
+            value: ackConsent == row['id'],
+            text: tr('استلمت تمن البضاعة ده من العميل. رسوم التوصيل مش منه.'),
+            onChanged: locked
+                ? null
+                : (v) =>
+                      setState(() => ackConsent = v ? text(row['id']) : null),
+          ),
+          FilledButton(
+            onPressed: locked || ackConsent != row['id']
+                ? null
+                : () => work(() async {
+                    pending = _RiderCommand(text(row['id']), {
+                      'expectedVersion': integer(row['version']),
+                      'amountPiasters': integer(row['amountPiasters']),
+                      'acknowledge': true,
+                    }, acknowledge: true);
+                    await execute();
+                  }),
+            child: Text(tr('استلمت من العميل')),
+          ),
+        ],
+        if (row['canWithdraw'] == true &&
+            ['SUBMITTED', 'VERIFICATION_PENDING'].contains(row['state']))
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: locked
+                  ? null
+                  : () => work(() async {
+                      pending = _RiderCommand(text(row['id']), {
+                        'expectedVersion': integer(row['version']),
+                      }, withdraw: true);
+                      await execute();
+                    }),
+              child: Text(tr('سجّلتها غلط، اسحبها')),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  /// What the Rider does for the open shop: write the amount, or read that nothing is left to do.
+  List<Widget> payment(Json shop, bool locked) => [
+    SectionTitle(text(shop['merchantName'])),
+    if (!['RIDER_COD', 'PLATFORM_RIDER'].contains(shop['mode']))
+      Hint(tr('مش مطلوب منك تدفع للمحل ده.'))
+    else if (recordedPiasters >= integer(shop['expectedPiasters']))
+      Hint(
+        tr('دفعك للمحل اتسجل. لو فيه غلط اسحب التسجيل وسجّل من جديد.'),
+        icon: Icons.check_circle_outline,
+        tone: Tone.success,
+      )
+    else ...[
+      TextField(
+        controller: amount,
+        enabled: !locked,
+        maxLength: 12,
+        buildCounter: lateCounter,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: [latinDigits],
+        decoration: InputDecoration(
+          labelText: tr('المبلغ اللي دفعته بالجنيه'),
+          prefixIcon: const Icon(Icons.payments_outlined),
+        ),
+      ),
+      const SizedBox(height: 10),
+      bigButton(tr('دفعت للمحل'), onPressed: locked ? null : submit),
+    ],
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final locked = busy || pending != null;
+    return Directionality(
+      textDirection: appTextDirection,
+      child: Scaffold(
+        appBar: riderBar(
+          context,
+          tr('فلوس بضاعة طلباتك'),
+          actions: [
+            RoundAction(
+              icon: Icons.refresh,
+              tooltip: tr('تحديث'),
+              size: 48,
+              onPressed: locked ? null : () => work(() => load()),
+            ),
+          ],
+        ),
+        body: KitPage(
+          children: [
+            if (busy)
+              LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
+            Hint(
+              tr(
+                'سجّل اللي دفعته للمحل، وأكّد اللي استلمته من العميل. ده تمن البضاعة بس، وأجرتك في «حسابي مع طيارك».',
+              ),
+            ),
+            if (error != null) Notice(error!),
+            if (notice != null) Notice(notice!, tone: Tone.success),
+            if (pending != null && !busy)
+              Notice(
+                tr('الرد ماوصلش. أكّد نفس الخطوة تاني ومش هتتكرر.'),
+                tone: Tone.warning,
+                action: TextButton(
+                  onPressed: () => work(execute),
+                  child: Text(tr('أكّد نفس الخطوة تاني')),
+                ),
+              ),
+            if (rows.isEmpty && !busy && error == null && pending == null)
+              QuietState(
+                icon: Icons.payments_outlined,
+                title: tr('مفيش حاجة تدفعها'),
+                message: tr('مفيش طلبات معاك محتاجة دفع بضاعة.'),
+              ),
+            for (final row in rows) ...[
+              shop(row, locked),
+              if (selected?['id'] == row['id']) ...[
+                ...payment(row, locked),
+                for (final row in claims) claim(row, locked),
+                if (claimBefore != null)
+                  plainButton(
+                    tr('أقدم'),
+                    onPressed: locked
+                        ? null
+                        : () => work(() => open(selected!, older: true)),
+                  ),
+                const KitBand(),
+              ],
+            ],
+            if (before != null)
+              plainButton(
+                tr('أقدم'),
+                onPressed: locked ? null : () => work(() => load(older: true)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -179,88 +179,76 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
       appBar: riderBar(
         context,
         widget.historyOnly ? tr('استلامات سابقة') : tr('استلام البضاعة'),
+        actions: [
+          if (active)
+            RoundAction(
+              icon: Icons.refresh,
+              tooltip: tr('تحديث'),
+              size: 48,
+              onPressed: busy ? null : () => load(),
+            ),
+        ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              Text(
-                tr('كل محل لوحده'),
-                style: TextStyle(
-                  color: tayarakDeepRed,
-                  fontWeight: FontWeight.bold,
-                ),
+      body: KitPage(
+        children: [
+          if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
+          if (!active)
+            Notice(tr('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.'))
+          else ...[
+            Hint(
+              widget.historyOnly
+                  ? tr('البضاعة اللي استلمتها من المحلات قبل كده.')
+                  : tr('المحل بيسجّل إنه سلّمك، وإنت بتأكد إنك استلمت.'),
+            ),
+            if (error != null) Notice(error!),
+            if (!busy && error == null && !enabled)
+              Notice(
+                tr('تسجيل الاستلام مش متاح لحسابك دلوقتي.'),
+                tone: Tone.warning,
               ),
-              const SizedBox(height: 8),
-              Text(
-                widget.historyOnly
-                    ? tr('البضاعة اللي استلمتها من المحلات قبل كده.')
-                    : tr('المحل بيسجّل إنه سلّمك، وإنت بتأكد إنك استلمت.'),
-                style: const TextStyle(height: 1.7),
+            if (!busy && enabled && rows.isEmpty)
+              QuietState(
+                icon: Icons.storefront_outlined,
+                title: widget.historyOnly
+                    ? tr('السجل فاضي')
+                    : tr('مفيش استلام دلوقتي'),
+                message: widget.historyOnly
+                    ? tr('لسه مفيش استلامات سابقة.')
+                    : tr('مفيش محلات مستنية استلام دلوقتي.'),
               ),
-              if (busy) const LinearProgressIndicator(),
-              if (!active)
-                Text(tr('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.'))
-              else ...[
-                if (error != null)
-                  Text(
-                    error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                OutlinedButton.icon(
-                  onPressed: busy ? null : () => load(),
-                  icon: const Icon(Icons.refresh),
-                  label: Text(tr('تحديث')),
-                ),
-                if (!busy && error == null && !enabled)
-                  Text(tr('تسجيل الاستلام مش متاح لحسابك دلوقتي.')),
-                if (!busy && enabled && rows.isEmpty)
-                  Text(
-                    widget.historyOnly
-                        ? tr('لسه مفيش استلامات سابقة.')
-                        : tr('مفيش محلات مستنية استلام دلوقتي.'),
-                  ),
-                if (preferredVendor != null &&
-                    enabled &&
-                    !rows.any((item) => item.vendor == preferredVendor))
-                  Text(tr('المحل الجاي مش ظاهر هنا. حمّل باقي المحلات.')),
+            if (preferredVendor != null &&
+                enabled &&
+                !rows.any((item) => item.vendor == preferredVendor))
+              Hint(tr('المحل الجاي مش ظاهر هنا. حمّل باقي المحلات.')),
+            KitList(
+              children: [
                 for (final item in rows)
-                  Card(
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.all(16),
-                      leading: const Icon(
-                        Icons.storefront_outlined,
-                        color: tayarakRed,
-                      ),
-                      title: Text(item.merchant),
-                      subtitle:
-                          item.branchDescription != null ||
-                              item.vendor == preferredVendor
-                          ? Text(
-                              [
-                                ?item.branchDescription,
-                                if (item.vendor == preferredVendor)
-                                  tr('ده المحل الجاي'),
-                              ].join(' • '),
-                            )
-                          : null,
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: busy ? null : () => openDetail(item),
-                    ),
-                  ),
-                if (before != null)
-                  OutlinedButton(
-                    onPressed: busy ? null : () => load(more: true),
-                    child: Text(tr('محلات أكتر')),
+                  KitRow(
+                    icon: Icons.storefront_outlined,
+                    iconColor: item.vendor == preferredVendor
+                        ? tayarakDeepRed
+                        : tayarakInk,
+                    iconBackground: item.vendor == preferredVendor
+                        ? tayarakRedSoft
+                        : tayarakCanvas,
+                    title: item.merchant,
+                    subtitle: [
+                      ?item.branchDescription,
+                      if (item.vendor == preferredVendor) tr('ده المحل الجاي'),
+                    ].join(' • '),
+                    onTap: busy ? null : () => openDetail(item),
                   ),
               ],
+            ),
+            if (before != null) ...[
+              const SizedBox(height: 12),
+              plainButton(
+                tr('محلات أكتر'),
+                onPressed: busy ? null : () => load(more: true),
+              ),
             ],
-          ),
-        ),
+          ],
+        ],
       ),
     ),
   );
@@ -370,154 +358,152 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
     super.dispose();
   }
 
+  /// The two steps of a hand-over, shop then Rider, with the time of each one that is recorded.
+  Widget steps(CustodyHistory history) => KitList(
+    children: [
+      for (final event in history.events)
+        KitRow(
+          icon: event.version == 1
+              ? Icons.storefront_outlined
+              : Icons.fact_check_outlined,
+          iconColor: successInk,
+          iconBackground: successSoft,
+          title: event.version == 1
+              ? tr('المحل سجّل إنه سلّم')
+              : tr('المندوب أكّد الاستلام'),
+          subtitle: event.occurredAtCairo,
+        ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final current = book, active = !replaced && current?.active == true;
     final history = active ? current!.history : null;
+    final ready = active && !current!.hasPending && current.canConfirm && !busy;
     return Directionality(
       textDirection: appTextDirection,
       child: Scaffold(
-        appBar: riderBar(context, tr('استلام البضاعة من المحل')),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                if (!active)
-                  Text(tr('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.'))
-                else ...[
-                  Text(
-                    widget.label,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
+        appBar: riderBar(
+          context,
+          tr('استلام البضاعة من المحل'),
+          actions: [
+            if (active && !current!.hasPending)
+              RoundAction(
+                icon: Icons.refresh,
+                tooltip: tr('تحديث'),
+                size: 48,
+                onPressed: busy ? null : () => work(current.load),
+              ),
+          ],
+        ),
+        body: KitPage(
+          bottom: active && !current!.hasPending && current.canConfirm
+              ? bigButton(
+                  tr('استلمت البضاعة من المحل'),
+                  icon: Icons.fact_check_outlined,
+                  onPressed: ready && consent
+                      ? () => work(() async {
+                          await current.confirm(true);
+                        })
+                      : null,
+                )
+              : null,
+          children: [
+            if (busy)
+              LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
+            if (!active)
+              Notice(tr('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.'))
+            else ...[
+              SandboxStrip(tr('نسخة تجريبية: الخطوات بتتسجل بس.')),
+              SectionTitle(widget.label),
+              Text(
+                tr(
+                  'المحل بيسجّل الأول إنه سلّمك، وبعده إنت بتعدّ البضاعة وتأكد.',
+                ),
+                style: const TextStyle(color: tayarakMuted, height: 1.6),
+              ),
+              if (error != null) Notice(error!),
+              if (current!.hold != null)
+                Notice(current.hold!, tone: Tone.warning),
+              if (history != null) ...[
+                const SizedBox(height: 10),
+                Hint(
+                  switch (history.phase) {
+                    'EMPTY' => tr('المحل لسه ماسجّلش إنه سلّمك'),
+                    'DECLARED' => tr(
+                      'المحل سجّل إنه سلّمك. عدّ البضاعة وأكّد.',
                     ),
+                    _ => tr('استلامك اتسجّل'),
+                  },
+                  icon: switch (history.phase) {
+                    'EMPTY' => Icons.hourglass_empty,
+                    'DECLARED' => Icons.inventory_2_outlined,
+                    _ => Icons.check_circle_outline,
+                  },
+                  tone: switch (history.phase) {
+                    'EMPTY' => Tone.neutral,
+                    'DECLARED' => Tone.info,
+                    _ => Tone.success,
+                  },
+                ),
+                if (history.wholeCancellationRequested || history.routeFrozen)
+                  Notice(
+                    tr('العميل طلب الإلغاء أو المسار متوقف. استنى الإدارة.'),
+                    tone: Tone.warning,
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    tr('نسخة تجريبية: الخطوات بتتسجل بس.'),
-                    style: TextStyle(
-                      color: tayarakDeepRed,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    tr(
-                      'المحل بيسجّل الأول إنه سلّمك، وبعده إنت بتعدّ البضاعة وتأكد.',
-                    ),
-                    style: TextStyle(height: 1.8),
-                  ),
-                  if (busy) const LinearProgressIndicator(),
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Text(
-                        error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  if (current!.hold != null) Text(current.hold!),
-                  if (history != null) ...[
-                    const SizedBox(height: 16),
-                    Text(switch (history.phase) {
-                      'EMPTY' => tr('المحل لسه ماسجّلش إنه سلّمك'),
-                      'DECLARED' => tr(
-                        'المحل سجّل إنه سلّمك. عدّ البضاعة وأكّد.',
-                      ),
-                      _ => tr('استلامك اتسجّل'),
-                    }, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    Text(
-                      tr('آخر تحديث {time}', {'time': history.snapshotAtCairo}),
-                    ),
-                    if (history.wholeCancellationRequested ||
-                        history.routeFrozen)
-                      Text(
-                        tr(
-                          'العميل طلب الإلغاء أو المسار متوقف. استنى الإدارة.',
-                        ),
-                      ),
-                    for (final event in history.events)
-                      Card(
-                        child: ListTile(
-                          leading: Icon(
-                            event.version == 1
-                                ? Icons.storefront_outlined
-                                : Icons.fact_check_outlined,
-                          ),
-                          title: Text(
-                            event.version == 1
-                                ? tr('المحل سجّل إنه سلّم')
-                                : tr('المندوب أكّد الاستلام'),
-                          ),
-                          subtitle: Text(event.occurredAtCairo),
-                        ),
-                      ),
-                  ],
-                  if (current.receipt != null)
-                    Text(
-                      tr('اتأكد في {time}', {
-                        'time': current.receipt!.occurredAtCairo,
-                      }),
-                    ),
-                  if (current.hasPending) ...[
-                    Text(tr('الرد ماوصلش. أكّد نفس الخطوة تاني ومش هتتكرر.')),
-                    FilledButton(
-                      onPressed: busy
-                          ? null
-                          : () => work(() async {
-                              await current.retry();
-                            }),
-                      child: Text(tr('أكّد نفس الخطوة تاني')),
-                    ),
-                    OutlinedButton(
-                      onPressed: busy
-                          ? null
-                          : () => work(current.refreshHistory),
-                      child: Text(tr('مراجعة من غير تأكيد جديد')),
-                    ),
-                  ] else ...[
-                    OutlinedButton.icon(
-                      onPressed: busy ? null : () => work(current.load),
-                      icon: const Icon(Icons.refresh),
-                      label: Text(tr('تحديث')),
-                    ),
-                    if (current.canConfirm) ...[
-                      CheckboxListTile(
-                        value: consent,
-                        onChanged: busy
-                            ? null
-                            : (v) => setState(() {
-                                consent = v == true;
-                              }),
-                        title: Text(tr('عدّيت البضاعة واستلمتها من المحل ده.')),
-                      ),
-                      FilledButton.icon(
-                        onPressed: busy || !consent
-                            ? null
-                            : () => work(() async {
-                                await current.confirm(true);
-                              }),
-                        icon: const Icon(Icons.fact_check_outlined),
-                        label: Text(tr('استلمت البضاعة من المحل')),
-                      ),
-                    ] else if (!busy &&
-                        !widget.historyOnly &&
-                        history?.phase == 'DECLARED')
-                      Text(
-                        tr(
-                          'لسه مش وقت التأكيد. المحل لازم يجهّز ويسجّل إنه سلّمك، وتمن البضاعة يتأكد.',
-                        ),
-                      ),
-                    if (!busy && current.capabilities?.historyEnabled == false)
-                      Text(tr('التسجيل مش متاح دلوقتي.')),
-                  ],
-                ],
+                steps(history),
+                Text(
+                  tr('آخر تحديث {time}', {'time': history.snapshotAtCairo}),
+                  style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+                ),
               ],
-            ),
-          ),
+              if (current.receipt != null)
+                Hint(
+                  tr('اتأكد في {time}', {
+                    'time': current.receipt!.occurredAtCairo,
+                  }),
+                  icon: Icons.check_circle_outline,
+                  tone: Tone.success,
+                ),
+              if (current.hasPending) ...[
+                Notice(
+                  tr('الرد ماوصلش. أكّد نفس الخطوة تاني ومش هتتكرر.'),
+                  tone: Tone.warning,
+                ),
+                bigButton(
+                  tr('أكّد نفس الخطوة تاني'),
+                  onPressed: busy
+                      ? null
+                      : () => work(() async {
+                          await current.retry();
+                        }),
+                ),
+                const SizedBox(height: 10),
+                plainButton(
+                  tr('مراجعة من غير تأكيد جديد'),
+                  onPressed: busy ? null : () => work(current.refreshHistory),
+                ),
+              ] else ...[
+                if (current.canConfirm)
+                  ConsentRow(
+                    value: consent,
+                    text: tr('عدّيت البضاعة واستلمتها من المحل ده.'),
+                    onChanged: busy ? null : (v) => setState(() => consent = v),
+                  )
+                else if (!busy &&
+                    !widget.historyOnly &&
+                    history?.phase == 'DECLARED')
+                  Hint(
+                    tr(
+                      'لسه مش وقت التأكيد. المحل لازم يجهّز ويسجّل إنه سلّمك، وتمن البضاعة يتأكد.',
+                    ),
+                  ),
+                if (!busy && current.capabilities?.historyEnabled == false)
+                  Hint(tr('التسجيل مش متاح دلوقتي.')),
+              ],
+            ],
+          ],
         ),
       ),
     );

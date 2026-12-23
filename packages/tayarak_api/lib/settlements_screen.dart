@@ -599,6 +599,7 @@ class _DisputeSheetState extends State<_DisputeSheet> {
       minLines: 3,
       maxLines: 6,
       maxLength: 500,
+      buildCounter: lateCounter,
       onChanged: (value) => setState(() => note = value.trim()),
       decoration: InputDecoration(
         labelText: tr('إيه الغلط؟'),

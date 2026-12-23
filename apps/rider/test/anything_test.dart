@@ -218,7 +218,7 @@ void main() {
       expect(upload.bodyBytes, [0xFF, 0xD8, 1, 2, 3]);
       expect(find.text('صورة الفاتورة اتبعتت.'), findsOneWidget);
 
-      await t.tap(find.byType(Checkbox).last);
+      await t.tap(find.widgetWithText(ChoicePill, 'مش موجود').last);
       await t.pump();
       await t.tap(bought);
       await t.pumpAndSettle();

@@ -888,6 +888,7 @@ class _RidePointPickerState extends State<RidePointPicker> with ApiWork {
             TextFormField(
               controller: words,
               maxLength: 200,
+              buildCounter: lateCounter,
               minLines: 1,
               maxLines: 3,
               decoration: InputDecoration(

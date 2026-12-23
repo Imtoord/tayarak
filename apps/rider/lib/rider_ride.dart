@@ -554,6 +554,7 @@ class _ReasonDialogState extends State<_ReasonDialog> {
         TextField(
           controller: reason,
           maxLength: 300,
+          buildCounter: lateCounter,
           decoration: InputDecoration(
             labelText: tr('السبب'),
             hintText: tr('مثلاً: عطل في الموتوسيكل'),

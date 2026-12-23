@@ -7,7 +7,9 @@ import 'package:http/http.dart' as http;
 
 import 'basemap.dart' show configuredApiBase;
 import 'l10n.dart';
-import 'ui.dart' show cairoClock, serverMoment, Tone;
+import 'ui.dart' show cairoClock, serverDay, serverMoment, Tone;
+
+export 'counts.dart';
 
 part 'accounts.dart';
 part 'customer_quote.dart';

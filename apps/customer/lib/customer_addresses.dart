@@ -264,9 +264,15 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
     );
     if (p.isMocked) throw ApiException(0, tr('الموقع ده مش حقيقي.'));
     if (!mounted) return;
-    setState(() => real = LatLng(p.latitude, p.longitude));
+    setState(() {
+      real = LatLng(p.latitude, p.longitude);
+      rough = p.accuracy > 60 ? p.accuracy.round() : null;
+    });
     showPoint(real!);
   });
+
+  /// How many metres off the phone's own position may be, when it is too far off to be the door.
+  int? rough;
   String? key, sent;
   @override
   void dispose() {
@@ -316,21 +322,20 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
       key: form,
       child: PageBody(
         children: [
-          Text(
-            tr('المكان على الخريطة'),
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-          ),
-          if (gpsSupported)
-            OutlinedButton.icon(
+          GroupTitle(tr('المكان على الخريطة')),
+          if (gpsSupported) ...[
+            FilledButton.icon(
               onPressed: busy ? null : here,
               icon: const Icon(Icons.my_location),
               label: Text(tr('استخدم مكاني دلوقتي')),
             ),
-          if (gpsSupported)
+            const SizedBox(height: 6),
             Text(
               tr('بناخد موقعك مرة واحدة بس لما تدوس، ومش بنتابعه بعد كده.'),
-              style: TextStyle(color: tayarakMuted),
+              style: const TextStyle(color: tayarakMuted, fontSize: 13),
             ),
+            const SizedBox(height: 10),
+          ],
           if (basemapEnabled)
             SizedBox(
               height: 260,
@@ -350,6 +355,7 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
                         ? null
                         : (_, p) => setState(() {
                             real = p;
+                            rough = null;
                             error = null;
                           }),
                   ),
@@ -375,19 +381,27 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
                 ),
               ),
             ),
-          if (real != null)
+          if (real != null && rough != null)
             Notice(
-              tr('المكان متحدد بإحداثيات حقيقية.'),
-              tone: Tone.success,
-              action: TextButton(
-                onPressed: busy ? null : () => setState(() => real = null),
-                child: Text(tr('امسح')),
+              tr(
+                'المكان تقريبي (ممكن يفرق {n} متر). دوس على الخريطة على باب البيت بالظبط.',
+                {'n': rough},
               ),
-            ),
-          if (real == null && !widget.samplePoints && basemapEnabled)
-            Text(
-              tr('دوس على الخريطة في المكان بالظبط.'),
-              style: TextStyle(color: tayarakMuted),
+              tone: Tone.warning,
+            )
+          else if (real != null)
+            Hint(
+              tr('المكان متحدد. لو مش مظبوط، دوس على الخريطة في المكان الصح.'),
+              icon: Icons.check_circle_outline,
+              tone: Tone.success,
+            )
+          else if (!widget.samplePoints && basemapEnabled)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                tr('دوس على الخريطة في المكان بالظبط.'),
+                style: const TextStyle(color: tayarakMuted, fontSize: 13),
+              ),
             ),
           if (real == null && widget.samplePoints) ...[
             Text(
@@ -401,31 +415,50 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
               spacing: 8,
               children: [
                 for (final place in SyntheticQuoteDestination.values)
-                  ChoiceChip(
-                    label: Text(place.label),
+                  ChoicePill(
+                    label: place.label,
                     selected: point == place,
-                    onSelected: busy
-                        ? null
-                        : (_) => setState(() => point = place),
+                    onTap: busy ? null : () => setState(() => point = place),
                   ),
               ],
             ),
           ],
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: label,
-            maxLength: 40,
-            textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: tr('اسم العنوان'),
-              hintText: tr('البيت، الشغل…'),
-            ),
-            validator: required,
+          const Band(),
+          GroupTitle(tr('اسم العنوان')),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (name, icon) in [
+                (tr('البيت'), Icons.home_outlined),
+                (tr('الشغل'), Icons.work_outline),
+                (tr('بيت العيلة'), Icons.people_outline),
+              ])
+                ChoicePill(
+                  label: name,
+                  icon: icon,
+                  selected: label.text.trim() == name,
+                  onTap: busy ? null : () => setState(() => label.text = name),
+                ),
+            ],
           ),
           const SizedBox(height: 8),
           TextFormField(
+            controller: label,
+            onChanged: (_) => setState(() {}),
+            maxLength: 40,
+            buildCounter: lateCounter,
+            textInputAction: TextInputAction.next,
+            decoration: InputDecoration(
+              labelText: tr('اسم العنوان'),
+              hintText: tr('أو اكتب اسم تاني'),
+            ),
+            validator: required,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
             controller: details,
             maxLength: 400,
+            buildCounter: lateCounter,
             minLines: 3,
             maxLines: 6,
             decoration: InputDecoration(

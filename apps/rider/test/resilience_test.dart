@@ -535,7 +535,7 @@ void main() {
           'rider/availability {"online":true,"locationConsent":true}',
           'rider/location {"latitude":27.0,"longitude":31.0}',
         ]);
-        expect(find.text('طلب من 2 محلات'), findsOneWidget);
+        expect(find.text('طلب من محلين'), findsOneWidget);
         expect(find.textContaining('24.00'), findsOneWidget);
         expect(find.textContaining('150.50'), findsOneWidget);
         expect(find.text('2.5 كم'), findsOneWidget);

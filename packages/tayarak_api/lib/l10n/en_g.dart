@@ -2,7 +2,7 @@
 // Keys are the exact Arabic strings passed to tr(); values keep the same {placeholders}.
 const enG = <String, String>{
   // The customer's orders, the cart and its confirmation (live_screen.dart).
-  'طلب من {count} محلات': 'An order from {count} shops',
+  'طلب من {shops}': 'An order from {shops}',
   'طلبات قبل كده': 'Earlier orders',
   '{done} من {total} خطوات خلصت': '{done} of {total} steps done',
   'المنتجات': 'Products',

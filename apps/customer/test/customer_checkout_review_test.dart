@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tayarak_api/select.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_customer/customer_checkout_review.dart';
 
 String utc() => DateTime.fromMillisecondsSinceEpoch(
@@ -354,7 +354,9 @@ void main() {
       expect(find.byKey(const ValueKey('promotion-discount')), findsOneWidget);
       expect(find.textContaining('خصم الكود SAVE-5'), findsOneWidget);
       expect(
-        find.text('التوصيل: ${egp(1100)}'),
+        find.byWidgetPredicate(
+          (w) => w is KvRow && w.label == 'التوصيل' && w.value == egp(1100),
+        ),
         findsOneWidget,
         reason: 'the fee line itself is unchanged',
       );
@@ -449,9 +451,7 @@ void main() {
       expect(find.text('محل مصطنع 1'), findsNothing);
       expect(
         t
-            .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'تحديث'),
-            )
+            .widget<DiscButton>(find.widgetWithIcon(DiscButton, Icons.refresh))
             .onPressed,
         isNull,
       );
@@ -496,9 +496,7 @@ void main() {
       expect(find.textContaining('14.02'), findsNothing);
       expect(
         t
-            .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'تحديث'),
-            )
+            .widget<DiscButton>(find.widgetWithIcon(DiscButton, Icons.refresh))
             .onPressed,
         isNotNull,
       );

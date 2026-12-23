@@ -192,11 +192,11 @@ class SubstitutionCard extends StatelessWidget {
             Text(tr('مش موجود: {qty}', {'qty': c.missingQty}), style: quiet),
           Text(difference, style: quiet),
           const DashedLine(space: 6),
-          Text(
+          TotalLine(
             tr('الإجمالي الجديد عند الاستلام {amount}', {
               'amount': egp(newTotalPiasters),
             }),
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            amount: egp(newTotalPiasters),
           ),
           if (!replace)
             Text(
@@ -206,9 +206,7 @@ class SubstitutionCard extends StatelessWidget {
               style: quiet,
             ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          ButtonRow(
             children: [
               FilledButton(
                 onPressed: busy ? null : () => onAnswer(true),

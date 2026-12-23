@@ -690,8 +690,8 @@ class _RiderDeliveryHistoryScreenState
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          tr('طلب من {n} محل', {
-                            'n': _deliveryNumber(item.vendorCount),
+                          tr('طلب من {shops}', {
+                            'shops': shopsText(item.vendorCount),
                           }),
                           style: const TextStyle(
                             fontSize: 15,

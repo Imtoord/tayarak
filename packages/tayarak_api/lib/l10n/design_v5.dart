@@ -3,5 +3,6 @@ import 'en_d.dart';
 import 'en_e.dart';
 import 'en_f.dart';
 import 'en_g.dart';
+import 'en_i.dart';
 
-final Map<String, String> enV5 = {...enD, ...enE, ...enF, ...enG};
+final Map<String, String> enV5 = {...enD, ...enE, ...enF, ...enG, ...enI};

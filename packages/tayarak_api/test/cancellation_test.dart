@@ -10,6 +10,8 @@ import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'total_line.dart';
+
 http.Response json(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
   status,
@@ -186,7 +188,7 @@ void main() {
         await showTall(tester, CustomerLiveOrdersScreen(api: api));
         return [
           for (final row in tester.widgetList<KvRow>(find.byType(KvRow)))
-            '${row.label}: ${row.value}',
+            if (!row.total) '${row.label}: ${row.value}',
         ];
       }
 
@@ -202,7 +204,7 @@ void main() {
         ]),
         ['${isolate('محل v1 • فرع')}: ${egp(1000)}', 'التوصيل: ${egp(500)}'],
       );
-      expect(find.text('هتدفع عند الاستلام ${egp(1500)}'), findsOneWidget);
+      expect(totalLine('هتدفع عند الاستلام', egp(1500)), findsOneWidget);
       expect(find.text('اتلغى'), findsOneWidget, reason: 'the shop is marked');
       // A wholly cancelled order keeps what was ordered, and says that nothing is paid.
       expect(

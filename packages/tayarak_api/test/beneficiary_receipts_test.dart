@@ -267,8 +267,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('محل المستحقات • الفرع'), findsOneWidget);
       revoked = true;
-      await tester.ensureVisible(find.text('تحديث سجل الاستلام'));
-      await tester.tap(find.text('تحديث سجل الاستلام'));
+
+      await tester.tap(find.byTooltip('تحديث سجل الاستلام'));
       await tester.pumpAndSettle();
       expect(find.text('محل المستحقات • الفرع'), findsNothing);
       expect(find.text(egp(1250)), findsNothing);
@@ -346,8 +346,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('محل أقدم'), findsOneWidget);
       expect(find.byType(CheckboxListTile), findsNothing);
-      await tester.ensureVisible(find.text('تحديث سجل الاستلام'));
-      await tester.tap(find.text('تحديث سجل الاستلام'));
+
+      await tester.tap(find.byTooltip('تحديث سجل الاستلام'));
       await tester.pumpAndSettle();
       duplicate = true;
       await tester.ensureVisible(find.text('سجلات استلام أقدم'));
