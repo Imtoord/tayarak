@@ -19,7 +19,7 @@ Prices, delivery times and Rider offers use road distances and durations from a 
 | Distance check against real trips | `apps/api/scripts/verify-routes.mjs` |
 
 **Settings:**
-- `ROUTES_PROVIDER=osrm`.
+- `ROUTES_PROVIDER=osrm`. On the server, `deploy/routing/compose.routing.yml` sets this and `OSRM_ENDPOINTS`, for the API and the dispatch worker. Leave it out of `deploy/.env.prod`.
 - `OSRM_ENDPOINTS`: JSON mapping each vehicle to its server. A vehicle that is not listed cannot be quoted.
   - A plain URL means a graph built for that vehicle's own profile.
   - A vehicle that uses another vehicle's graph says so: `{"MOTORCYCLE":{"url":"http://osrm-car:5000","graph":"CAR"}}`.
@@ -42,7 +42,7 @@ The API refuses to start with a malformed value.
    $C run --rm osrm-source    # Debian image: download, Geofabrik checksum, optional area cut (osmium-tool)
    $C run --rm osrm-prepare   # OSRM image, no network: build the car and bicycle graphs from that checked input
    ```
-2. Start the stack with both files. The API waits until both OSRM servers are healthy.
+2. Start the stack with both files: `$compose up -d`, with `$compose` from [runbooks/README.md](runbooks/README.md), which names them and the dispatch worker. The API waits until both OSRM servers are healthy.
 3. Refresh the map monthly by running step 1 again. A failed build keeps the old graphs.
 
 ## A smaller area

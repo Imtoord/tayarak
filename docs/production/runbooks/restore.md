@@ -39,12 +39,12 @@ CI makes a change **after** the base backup, then checks that the restored copy 
 
 ## Real restore (after data loss)
 
-1. Stop writers: `$compose stop api worker`. Keep `backup` running unless the disk is failing.
+1. Stop writers: `$compose stop api worker retention`. Keep `backup` running unless the disk is failing.
 2. Copy the `backups` volume somewhere safe before touching anything.
 3. Run the drill steps by hand into a **new** volume. To stop before a bad change, add `recovery_target_time = '<UTC time>'` to `postgresql.auto.conf` before starting.
 4. Check the copy:
    - `check-migrations` says OK;
    - the counts look right;
    - the portal works against it read-only.
-5. Point `postgres` at the new volume, then start `api`.
+5. Point `postgres` at the new volume, then `$compose up -d`: the API, the worker and the daily purge start again. The backup finds no slot in this database, so it makes one and takes a base backup at once.
 6. Write down what was lost: the time between the last WAL received and the failure.

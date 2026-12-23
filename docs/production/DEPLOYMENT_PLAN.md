@@ -97,7 +97,7 @@ Keep `api` at **one replica** until the dispatch leader lock (SEC-19) is done. T
 5. `api` as `tayarak_app`, `NODE_ENV=production`, `TRUST_PROXY=1`. Production refuses to start with any other kind of login.
 6. `portal`, then `caddy`: the only service that publishes ports (80, 443). `/api/*` on both sites goes straight to the API; HTTP redirects to HTTPS.
 
-The application containers are read-only, drop all Linux capabilities and cannot gain new privileges. Docker rotates the logs (5 × 10 MB per container). The dispatch `worker` is behind the `worker` profile and does not start until phase F3 is accepted. Starting the stack again is safe: roles, migrations and grants run again and change nothing.
+The application containers are read-only, drop all Linux capabilities and cannot gain new privileges. Docker rotates the logs (5 × 10 MB per container). The dispatch `worker` is behind the `worker` profile and does not start until phase F3 is accepted. A server that takes orders runs it together with the routing file: `$compose` in [runbooks/README.md](runbooks/README.md) names both, for every command. Starting the stack again is safe: roles, migrations and grants run again and change nothing.
 
 Local rehearsal (any machine with Docker; CI does exactly this in `.github/workflows/images.yml`):
 
@@ -151,7 +151,7 @@ Secrets:
 8. Watch errors and latency for 30 minutes.
 
 **Rolling back:**
-- Application: start the previous image tag.
+- Application: start the previous image tag, without the one-shot steps: the previous `migrate` refuses the newer history ([rollback.md](runbooks/rollback.md)).
 - Database: migrations are forward-only and there are no down migrations (`docs/DATABASE.md:51`). A bad migration is undone by restoring the pre-deploy backup into a **new** database and switching the connection, after review.
 - So every migration in a release must be compatible with the previous application version (expand → migrate → contract).
 

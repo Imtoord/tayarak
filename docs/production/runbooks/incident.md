@@ -3,7 +3,7 @@
 1. **Contain.** Use the smallest switch that stops the harm:
    - [disable a region](disable-region.md);
    - [revoke sessions](revoke-sessions.md);
-   - stop the API with `$compose stop api`;
+   - stop the API and the dispatch worker with `$compose stop api worker`;
    - or [roll back](rollback.md).
 2. **Preserve evidence.** Do not delete logs, volumes or rows:
    - `$compose logs --no-color > incident-<date>.log`;

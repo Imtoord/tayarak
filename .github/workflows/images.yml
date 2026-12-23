@@ -166,6 +166,26 @@ jobs:
           test "$($psql -c "SELECT active FROM pg_replication_slots WHERE slot_name = 'tayarak_backup'")" = t
           DRILL_EXPECT_SQL="SELECT EXISTS (SELECT 1 FROM drill.marker WHERE v = 'while no backup listened')" \
             $compose --profile drill run --rm restore-drill | grep restore_drill.expectation_met
+      - name: Roll back to a version that has no file for the newest migration (runbooks/rollback.md)
+        run: |
+          # The runbooks' own command: routing file and dispatch worker included. OSRM needs a map, so it is not started.
+          compose=$(sed -n 's/^compose="\(.*\)"$/\1/p' docs/production/runbooks/README.md)
+          for service in worker osrm-car osrm-bicycle; do $compose config --services | grep -qx "$service"; done
+          $compose exec -T postgres psql -U tayarak_admin -d tayarak -X -v ON_ERROR_STOP=1 -c \
+            "INSERT INTO _prisma_migrations (id, checksum, migration_name, started_at, finished_at, applied_steps_count) VALUES ('rehearsal', 'rehearsal', '99990101000000_newer_release', now(), now(), 1)"
+          $compose run --rm --no-deps migrate 2>&1 | tee migrate.log
+          grep -q 'STOP: ' migrate.log || { echo "migrate accepted a history it does not know"; exit 1; }
+          docker tag tayarak-api:ci tayarak-api:previous
+          docker tag tayarak-portal:ci tayarak-portal:previous
+          export TAYARAK_VERSION=previous
+          rollback=$(sed -n 's/^\$compose up -d --no-deps //p' docs/production/runbooks/rollback.md)
+          test -n "$rollback"
+          $compose up -d --no-deps $rollback
+          for i in $(seq 1 30); do curl -fsS --cacert ca.crt --resolve api.example.test:443:127.0.0.1 https://api.example.test/api/ready && break; sleep 2; done
+          curl -fsS --cacert ca.crt --resolve api.example.test:443:127.0.0.1 https://api.example.test/api/ready
+          test "$(docker ps --filter label=com.docker.compose.project=tayarak --filter status=running --format '{{.Image}}' | grep -c ':previous$')" = 4
+          $compose exec -T worker node -p 'process.env.ROUTES_PROVIDER' | grep -qx osrm
+          echo "Rollback rehearsal passed"
       - name: Stack logs
         if: always()
         run: |
