@@ -1,4 +1,5 @@
 export type Actor = { id: string; displayName: string; role: string; mustEnroll?: boolean };
+export const serviceOff: string;
 export class ApiError extends Error { status: number; explained: boolean; constructor(status: number, message: string, explained?: boolean); }
 export class WebSession {
   constructor(fetcher?: typeof fetch);
