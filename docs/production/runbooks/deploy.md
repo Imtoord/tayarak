@@ -15,9 +15,12 @@ Only after the owner approves this specific release, and with CI green on `main`
 3. Start the new version. `migrate` runs `check-migrations` first and **stops on any changed history**. If it prints `STOP`, do not continue: keep the old version running and review.
    ```sh
    $compose up -d
+   $compose restart backup
    $compose logs migrate db-grants
    $compose ps
    ```
+   `backup` reads `deploy/backup/backup.sh` only when it starts, and `up -d` does not start it again for a changed file. It misses no WAL: the slot keeps it. When the release changed `deploy/Caddyfile`, run `$compose restart caddy` too (a few seconds without HTTPS).
+
    `$compose ps` must show the new tag on `api`, `worker`, `retention` and `portal`. Then write `TAYARAK_VERSION=<sha>` in `deploy/.env.prod`, so that a later command, such as a password rotation, starts this release again.
 4. Smoke checks:
    - `curl -fsS https://<api domain>/api/ready` returns `ready`;

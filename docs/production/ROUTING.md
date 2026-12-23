@@ -43,7 +43,7 @@ The API refuses to start with a malformed value.
    $C run --rm osrm-prepare   # OSRM image, no network: build the car and bicycle graphs from that checked input
    ```
 2. Start the stack with both files: `$compose up -d`, with `$compose` from [runbooks/README.md](runbooks/README.md), which names them and the dispatch worker. The API waits until both OSRM servers are healthy.
-3. Refresh the map monthly by running step 1 again. A failed build keeps the old graphs.
+3. Refresh the map monthly by running step 1 again, then `$compose restart osrm-car osrm-bicycle`: each server loads its graph into memory when it starts, and keeps the old one until then. Prices answer 503 until both are healthy again. A failed build keeps the old graphs.
 
 ## A smaller area
 

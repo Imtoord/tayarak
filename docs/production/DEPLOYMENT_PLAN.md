@@ -146,7 +146,7 @@ Secrets:
 3. **Backup:** trigger a base backup and confirm it finished.
 4. Run `node apps/api/scripts/check-migrations.mjs` against production, read-only. If it says **STOP**, stop.
 5. Apply migrations as the **migration role**: `prisma migrate deploy`.
-6. Start the new `api`, `worker` and `portal` containers.
+6. Start the new `api`, `worker`, `retention` and `portal` containers, and restart `backup` ([deploy.md](runbooks/deploy.md)).
 7. Smoke checks: `/api/ready` returns 200; staff sign-in with two-step works; one read in each role works. For COD flows, use a test account in a test region; there is no synthetic data in production.
 8. Watch errors and latency for 30 minutes.
 

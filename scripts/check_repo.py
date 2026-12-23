@@ -103,6 +103,8 @@ for name, text in runbooks.items():
         if name == 'rollback.md' and verb == 'up' and ('--no-deps' not in rest or not released <= named): wrong.append(f'{name}: "{command}" must use --no-deps and name {", ".join(sorted(released))}')
     # A restart keeps the settings a container was made with: only `up -d` gives it a new secret.
     if name == 'rotate-secret.md' and re.search(r'restart `', text): wrong.append(f'{name}: a restart does not read deploy/.env.prod again; use $compose up -d')
+# These two run from a file of the checkout: `up -d` sees no change in their settings and leaves them on the old file.
+wrong += [f'deploy.md: {s} is not restarted, so it keeps the previous release\'s {f}' for s, f in (('backup', 'backup.sh'), ('caddy', 'Caddyfile')) if f'$compose restart {s}' not in runbooks['deploy.md']]
 passwords = set(re.findall(r'\$\{([A-Z_]+_PASSWORD):\?', (root / 'deploy/compose.prod.yml').read_text(encoding='utf-8')))
 wrong += [f'rotate-secret.md: no steps for {p}' for p in sorted(passwords) if f'`{p}`' not in runbooks['rotate-secret.md']]
 if wrong:
