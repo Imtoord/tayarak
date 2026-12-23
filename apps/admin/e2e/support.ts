@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { deflateSync, crc32 } from 'node:zlib';
 import { expect, type Locator, type Page, test as base, type TestInfo } from '@playwright/test';
@@ -57,11 +58,19 @@ export async function expectAccessible(page: Page, testInfo: TestInfo, label: st
   expect(summary, `axe violations on ${label}`).toEqual([]);
 }
 
+/** The service takes ten sign-ins a minute from one address, and the journeys share it: the tenth in a minute waits here. */
+async function paceSignIns() {
+  const file = resolve(dirname(fixtureFile), 'sign-ins.json'), recent = () => { try { return (JSON.parse(readFileSync(file, 'utf8')) as number[]).filter(at => Date.now() - at < 61_000); } catch { return []; } };
+  const times = recent(), wait = times.length < 9 ? 0 : 61_000 - (Date.now() - times[times.length - 9]);
+  if (wait > 0) { const info = test.info(); info.setTimeout(info.timeout + wait); await new Promise(done => setTimeout(done, wait)); }
+  writeFileSync(file, JSON.stringify([...recent(), Date.now()]));
+}
 export async function signIn(page: Page, phone: string, password: string) {
   const form = page.locator('form.login-card');
   await expect(form.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
   await form.getByLabel('رقم الموبايل').fill(phone);
   await form.getByLabel('كلمة المرور').fill(password);
+  await paceSignIns();
   await form.getByRole('button', { name: 'تسجيل الدخول' }).click();
 }
 

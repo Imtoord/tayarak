@@ -3,7 +3,7 @@
 // guards). Staff two-step sign-in is switched off for these runs only, as development mode allows.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
@@ -93,6 +93,7 @@ export default async function globalSetup() {
     await waitFor(`${portalOrigin}/api/health`, portalChild, 'portal');
   } catch (problem) { await stop(); throw problem; }
   mkdirSync(dirname(fixtureFile), { recursive: true });
+  rmSync(resolve(dirname(fixtureFile), 'sign-ins.json'), { force: true }); // the seed cleared the service's own counters
   writeFileSync(fixtureFile, JSON.stringify({ ...JSON.parse(seed), baseUrl: portalOrigin }));
   return stop;
 }
