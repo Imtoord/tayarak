@@ -100,8 +100,18 @@ After the English/dark-mode portal (#194) was merged, two more real problems sho
 
 ## Last local run
 
-2026-12-23, the same computer: `corepack pnpm e2e` **16 passed, 0 failed** (the six tests of `roles.spec.ts` are skipped in the
-mobile project).
+2026-12-23, the same computer, after the design pass of every screen: `corepack pnpm e2e` **21 passed, 0 failed, 7 skipped**
+(the six tests of `roles.spec.ts` and the one of a shop with open orders run in the desktop project only), 3.6 minutes with the
+portal build. `corepack pnpm test` 390/390, lint, build, `node test/l10n-scan.mjs` and `python scripts/check_repo.py` passed.
+
+The runs before it found three things, fixed in the same change:
+
+- A main button that had just become ready faded from grey to red, and for a moment its words could not be read (axe
+  `color-contrast`). It now shows its red at once; only the pointer fades it.
+- With more than 99 things waiting the bell showed «99+» but was read out with the full number (axe
+  `label-content-name-mismatch`, WCAG 2.5.3). Both now say the same.
+- The menu's money link opens the real money page once the portal knows that real cash is on, so the walk through every
+  screen first waits for the badge that says it.
 
 Earlier: 2026-12-12, Windows 11, Node 24.16.0, Microsoft Edge, PostgreSQL on loopback (worktree development database), on
 the branch after merging main (English + dark mode):
