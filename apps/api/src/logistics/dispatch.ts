@@ -479,12 +479,12 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   }
   async riders(user: Principal, regionId: string, after?: string) {
     await regionAdmin(this.db,user,regionId);
-    const rows = await this.db.rider.findMany({ where: { regionId, ...(after ? { id: { gt: after } } : {}) }, orderBy: { id: 'asc' }, take: 100, include: { user: { select: { displayName: true } }, photos: { where: { status: { in: ['APPROVED', 'PENDING'] } }, select: { id: true, status: true }, take: 2 }, dispatchRoute: { select: { isFrozen: true, _count: { select: { assignments: { where: { active: true } } } } } } } });
+    const rows = await this.db.rider.findMany({ where: { regionId, ...(after ? { id: { gt: after } } : {}) }, orderBy: { id: 'asc' }, take: 100, include: { user: { select: { displayName: true } }, photos: { where: { status: { in: ['APPROVED', 'PENDING'] } }, select: { id: true, status: true }, take: 2 }, anythingOrders: { where: { status: { in: ['ACCEPTED', 'PURCHASED'] } }, select: { id: true }, take: 1 }, dispatchRoute: { select: { isFrozen: true, _count: { select: { assignments: { where: { active: true } } } } } } } });
     const policies = await this.db.vehiclePolicy.findMany({ where: { regionId } });
-    return rows.map(({ user: identity, photos, ...r }) => {
+    return rows.map(({ user: identity, photos, anythingOrders, ...r }) => {
       const age = policies.find(p => p.vehicleType === r.vehicleType)?.locationMaxAgeSeconds ?? 0;
       const locationFresh = !!r.locationConsentAt && !!r.locationAt && Date.now()-r.locationAt.valueOf() <= age*1000;
-      return { ...r, displayName: identity.displayName, hasPhoto: photos.some(p => p.status === 'APPROVED'), waitingPhotoId: photos.find(p => p.status === 'PENDING')?.id ?? null, locationFresh, latitude: locationFresh ? r.latitude : null, longitude: locationFresh ? r.longitude : null, activeMasterOrderCount: r.dispatchRoute?._count.assignments ?? 0 };
+      return { ...r, displayName: identity.displayName, hasPhoto: photos.some(p => p.status === 'APPROVED'), waitingPhotoId: photos.find(p => p.status === 'PENDING')?.id ?? null, locationFresh, latitude: locationFresh ? r.latitude : null, longitude: locationFresh ? r.longitude : null, activeMasterOrderCount: r.dispatchRoute?._count.assignments ?? 0, holdsAnything: anythingOrders.length > 0 };
     });
   }
   async tick(user: Principal, regionId: string) { await regionAdmin(this.db,user,regionId); await this.tickSystem(regionId); return { processed: true }; }

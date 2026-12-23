@@ -162,6 +162,41 @@ describe('Ratings and reviews', () => {
     assert.equal((await L.api(L.merchantOf(shopB), `/reviews/${b.id}/appeal`, 'POST', { note: 'x' })).status, 409);
   });
 
+  it('lists what waits for a decision, open appeals first, and keeps decided reviews apart, page by page', async () => {
+    const region = await L.db.region.create({ data: { slug: `busy-${randomUUID()}`, name: 'Synthetic busy region' } }), staff = await L.user('SUPPORT', 'busy support');
+    await L.db.regionMembership.create({ data: { userId: staff.id, regionId: region.id } });
+    const branch = await L.db.vendorBranch.create({ data: { vendorId: L.branches[0].vendorId, regionId: region.id, label: 'Synthetic busy branch', addressText: 'Synthetic', latitude: 27, longitude: 31 } });
+    const shop = await L.user('MERCHANT', 'busy shop'), author = await L.user('CUSTOMER'), reporter = await L.user('CUSTOMER'), start = Date.now() - 40 * 86_400_000;
+    await L.db.branchMembership.create({ data: { userId: shop.id, branchId: branch.id } });
+    const make = async i => {
+      const order = await L.db.order.create({ data: { customerId: author.id, regionId: region.id, isSandbox: true, idempotencyKey: randomUUID(), destinationText: 'Synthetic', destinationLat: 27, destinationLng: 31, productsTotalPiasters: 0 } });
+      return L.db.review.create({ data: { orderId: order.id, regionId: region.id, kind: 'SHOP', subjectId: branch.id, authorId: author.id, rating: 1, createdAt: new Date(start + i * 60_000) } });
+    };
+    const flag = review => L.db.reviewReport.create({ data: { reviewId: review.id, reporterId: reporter.id, reasonCode: 'SPAM' } });
+    const q = (extra = '') => `/moderation/reviews?regionId=${region.id}${extra}`;
+    const all = async extra => { const ids = []; for (let after = ''; after !== null;) { const page = await L.ok(staff, q(`${extra}${after && `&after=${after}`}`)); assert.ok(page.items.length <= 50); ids.push(...page.items.map(i => i.id)); after = page.nextAfter; } return ids; };
+    const decided = [];
+    for (let i = 0; i < 51; i++) { const review = await make(i); await flag(review); await L.db.reviewModerationEvent.create({ data: { reviewId: review.id, actorId: staff.id, action: 'HIDE', reason: 'Synthetic', createdAt: new Date(Date.now() + 1000) } }); decided.push(review.id); }
+    assert.deepEqual(await L.ok(staff, q()), { items: [], nextAfter: null });
+    // A new report and, on a younger review, a shop's appeal: both are listed, the appeal first.
+    const reported = await make(60), appealed = await make(70);
+    await flag(reported); await L.ok(shop, `/reviews/${appealed.id}/appeal`, 'POST', { note: 'العميل ده مش من عندنا' });
+    assert.deepEqual(await all(''), [appealed.id, reported.id]);
+    assert.deepEqual(await all('&state=HANDLED'), decided.reverse(), 'the newest first, each once');
+    // Deciding moves a review from one list to the other; a later report brings it back.
+    await L.ok(staff, `/reviews/${reported.id}/moderation`, 'POST', { action: 'HIDE', reason: 'Synthetic', expectedVersion: 0 });
+    await L.ok(staff, `/reviews/${appealed.id}/appeal/decision`, 'POST', { outcome: 'KEEP', reason: 'Synthetic', expectedVersion: 0 });
+    assert.deepEqual(await all(''), []); assert.deepEqual((await all('&state=HANDLED')).slice(0, 2), [appealed.id, reported.id]);
+    await new Promise(resolve => setTimeout(resolve, 5)); await flag(appealed);
+    assert.deepEqual(await all(''), [appealed.id]);
+    // More than one page of waiting reports.
+    const waiting = [];
+    for (let i = 0; i < 55; i++) { const review = await make(100 + i); await flag(review); waiting.push(review.id); }
+    assert.deepEqual(await all(''), [appealed.id, ...waiting], 'oldest first, each once');
+    for (const bad of ['&state=ALL', '&after=x', '&after=2-abc']) assert.equal((await L.api(staff, q(bad))).status, 400, bad);
+    assert.equal((await L.api(staff, q('&after=1-nobody'))).status, 404);
+  });
+
   it('shows riders their own rating and staff theirs, never to others', async () => {
     const mine = await row(done, 'RIDER', rider.profileId), other = await L.rider();
     assert.deepEqual(await L.ok(rider, '/rider/rating'), { average: null, count: 0 }, 'a synthetic order never counts');

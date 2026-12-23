@@ -149,7 +149,8 @@ export async function sendPendingPushes(db: PrismaService, sender = pushSender()
       if (told) await db.chatNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
     });
     // Order-anything notices (src/anything/anything-orders.ts), the same way: in-app list stays, push tried for 15 minutes.
-    const anything = await db.anythingOrderNotice.findMany({ where: { pushedAt: null, createdAt: { gt: since } }, orderBy: { createdAt: 'asc' }, take: 200, select: { id: true, anythingOrderId: true, kind: true, recipientId: true } });
+    // One already read in the app, such as a message read on the open chat screen, does not ring.
+    const anything = await db.anythingOrderNotice.findMany({ where: { pushedAt: null, readAt: null, createdAt: { gt: since } }, orderBy: { createdAt: 'asc' }, take: 200, select: { id: true, anythingOrderId: true, kind: true, recipientId: true } });
     await each(anything, async row => {
       const told = await tell(row.recipientId, { title: anythingNoticeTitles[row.kind] ?? 'في تحديث على طلبك', data: { anythingOrderId: row.anythingOrderId, kind: row.kind, noticeId: row.id } });
       if (told) await db.anythingOrderNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });

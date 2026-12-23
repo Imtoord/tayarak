@@ -384,7 +384,7 @@ export class LiveCodService {
       receivedConfirmedAt: answerOf(o.id)?.action === 'LIVE_RECEIPT_CONFIRMED' ? answerOf(o.id)!.createdAt : null,
       // B9: «cancel the whole order» only before delivery; after it, returns are the path.
       // A pickup order: cancelled alone only before the shop accepts; returns go through the shop, not the app (no Rider).
-      canCancel: canRequestCancellation(o.status) && customerMayCancelPickup(o), canRequestCancellation: canRequestCancellation(o.status) && customerMayCancelPickup(o), returnsOpen: returns && o.fulfilment !== 'PICKUP' && ['DELIVERED', 'DISPUTED'].includes(o.status), riderAssigned: !!dispatchAssignment?.active, chatAvailable: chat && !chatOff.has(o.regionId) && !['DELIVERED', 'CANCELLED'].includes(o.status), scheduledLocal: cairoLocal(o.scheduledFor), substitutions: o.substitutions.map(row => shownProposal(row, now)), toPayPiasters: livePayable(o.status, o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)), o.deliveryFeePiasters) }));
+      canCancel: canRequestCancellation(o.status) && customerMayCancelPickup(o), canRequestCancellation: canRequestCancellation(o.status) && customerMayCancelPickup(o), returnsOpen: returns && o.fulfilment !== 'PICKUP' && ['DELIVERED', 'DISPUTED'].includes(o.status), riderAssigned: !!dispatchAssignment?.active, chatAvailable: chat && !chatOff.has(o.regionId) && !['DELIVERED', 'CANCELLED', 'DISPUTED'].includes(o.status), scheduledLocal: cairoLocal(o.scheduledFor), substitutions: o.substitutions.map(row => shownProposal(row, now)), toPayPiasters: livePayable(o.status, o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)), o.deliveryFeePiasters) }));
   }
 
 

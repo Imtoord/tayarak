@@ -251,10 +251,10 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
 
   // ---- Searching for a Rider -----------------------------------------------------------------------------------
 
-  /** A Rider who may be offered a ride now: active, online, a fresh position, the right vehicle, and carrying nothing. */
+  /** A Rider who may be offered a ride now: active, online, a fresh position, the right vehicle, and carrying nothing: no order, no order-anything request, no other ride. */
   private async eligible(db: Tx, riderId: string, regionId: string, kind: VehicleType, locationMaxAgeSeconds: number) {
     const rider = await db.rider.findFirst({ where: { id: riderId, regionId, vehicleType: kind, status: 'ACTIVE', online: true, locationConsentAt: { not: null }, locationAt: { gte: new Date(Date.now() - locationMaxAgeSeconds * 1000) }, latitude: { not: null }, longitude: { not: null },
-      user: { isActive: true, role: 'RIDER' }, rides: { none: { stage: { in: inHand } } }, OR: [{ dispatchRoute: null }, { dispatchRoute: { isFrozen: false, assignments: { none: { active: true } } } }] } });
+      user: { isActive: true, role: 'RIDER' }, rides: { none: { stage: { in: inHand } } }, anythingOrders: { none: { status: { in: ['ACCEPTED', 'PURCHASED'] } } }, OR: [{ dispatchRoute: null }, { dispatchRoute: { isFrozen: false, assignments: { none: { active: true } } } }] } });
     if (!rider) return null;
     if ((await db.$queryRaw<{ cases: number }[]>`SELECT cases FROM sandbox_rider_held_returns(${riderId})`)[0].cases > 0) return null;
     if ((await commissionDue(db, riderId)).overdue) return null;
@@ -438,7 +438,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       await rideEvent(tx, orderId, 'RIDER_ACCEPTED', user.id, { offerId: id, riderId: rider.id, routeId: route.id });
       await rideNotice(tx, orderId, 'RIDE_ACCEPTED', `ride-accepted:${id}`, { customerId: order.customerId });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'RIDE_ACCEPTED', entityKind: 'Order', entityId: orderId, detailJson: { offerId: id, riderId: rider.id } } });
-      return { rideId: orderId, stage: 'ASSIGNED' };
+      return accepted;
     });
   }
 

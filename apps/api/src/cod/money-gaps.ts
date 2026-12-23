@@ -3,6 +3,7 @@ import { CashLedgerAnswer, Prisma, UserRole } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
+import { refusedGoods } from '../anything/anything-config';
 import { Mutations } from '../management/mutations';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { integer, object, text } from '../validation';
@@ -241,7 +242,7 @@ export class MoneyGapService {
       if (await tx.cashLedgerEntry.count({ where: { kind: 'ANYTHING_GOODS_COLLECTION', anythingOrderId: id, ...live } })) throw new ConflictException('The customer paid for these goods');
       const refusal = await tx.anythingRefusal.create({ data: { anythingOrderId: id, supportTicketId, receiptPiasters: row.receiptPiasters, note, decidedById: user.id, decidedRole: user.role } });
       if (row.status === 'PURCHASED') {
-        await tx.anythingOrder.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: `Customer refused the bought goods: ${note}`.slice(0, 500), cancelledBy: 'STAFF', requestedGoodsPiasters: null, requestedNote: null, version: { increment: 1 } } });
+        await tx.anythingOrder.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: refusedGoods, cancelledBy: 'STAFF', requestedGoodsPiasters: null, requestedNote: null, version: { increment: 1 } } });
         const ids = [row.customerId, (await tx.rider.findUniqueOrThrow({ where: { id: row.riderId }, select: { userId: true } })).userId];
         await tx.anythingOrderNotice.createMany({ data: ids.map(recipientId => ({ anythingOrderId: id, recipientId, kind: 'ANYTHING_CANCELLED', messageId: `refusal:${id}:${recipientId}` })), skipDuplicates: true });
       }
