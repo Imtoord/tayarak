@@ -30,3 +30,8 @@ export function offerPercent(was, now) {
   if (!Number.isSafeInteger(was) || !Number.isSafeInteger(now) || was <= 0 || now < 0 || now >= was) return 0;
   return Math.round(((was - now) * 100) / was);
 }
+/**
+ * The quick form's idempotency keys after one of its fields changed. A new picture is a new request for the same product;
+ * any other change is the next product, also when the last one was saved and only its picture did not arrive.
+ */
+export const keysAfterChange = (keys, field, newKey) => keys && field === 'picture' ? { ...keys, picture: newKey() } : null;

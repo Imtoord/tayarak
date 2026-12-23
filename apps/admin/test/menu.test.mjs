@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { availabilityChange, availabilityWord, inSection, matching, menuSections, offerPercent } from '../src/app/menu.mjs';
+import { availabilityChange, availabilityWord, inSection, keysAfterChange, matching, menuSections, offerPercent } from '../src/app/menu.mjs';
 
 const rows = [{ name: 'كشري كبير', section: 'كشري' }, { name: 'Pepsi', section: 'مشروبات' }, { name: 'كشري وسط', section: ' كشري ' }, { name: 'سلطة', section: null }];
 test('sections keep the order they first appear in, with their counts; no section is its own group', () => {
@@ -24,4 +24,11 @@ test('the switch sends only the availability, the version read and a reason', ()
 test('the offer badge says how much is taken off, rounded', () => {
   assert.equal(offerPercent(8500, 7000), 18); assert.equal(offerPercent(7500, 6000), 20); assert.equal(offerPercent(2000, 1500), 25);
   for (const [was, now] of [[0, 0], [100, 100], [100, 120], [1.5, 1]]) assert.equal(offerPercent(was, now), 0);
+});
+test('quick add: after a saved product only its picture may use its keys; anything else typed is the next product', () => {
+  const newKey = () => 'k9', saved = { product: 'k1', picture: 'k2', id: 'p1' }, sent = { product: 'k1', picture: 'k2' };
+  for (const field of ['name', 'price', 'description', 'section', 'stock', 'size']) for (const keys of [saved, sent, null]) assert.equal(keysAfterChange(keys, field, newKey), null, field);
+  assert.deepEqual(keysAfterChange(saved, 'picture', newKey), { product: 'k1', picture: 'k9', id: 'p1' }, 'another picture is another request for the same product');
+  assert.deepEqual(keysAfterChange(sent, 'picture', newKey), { product: 'k1', picture: 'k9' }, 'the product may be saved without an answer: never a second one');
+  assert.equal(keysAfterChange(null, 'picture', newKey), null);
 });
