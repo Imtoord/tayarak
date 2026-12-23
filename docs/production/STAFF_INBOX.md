@@ -12,7 +12,7 @@ A bell at the top of every portal screen, for `ADMIN` (their regions) and `SUPER
 | Rider photos | `RiderPhoto.status = PENDING` | `/riders` |
 | Shop pictures | `ShopImage.status = PENDING` | `/vendors` |
 | Products and product photos | product not approved, or its photo `PENDING` | `/catalog` |
-| Orders for manual dispatch | dispatch job `ADMIN` or `FROZEN`, order still open | `/operations` |
+| Orders for manual dispatch | dispatch job `ADMIN` or `FROZEN`, or offered to the Riders for 10 minutes and nobody took it; order still open | `/operations` |
 | Cancellations | `REQUESTED`, `PROCESSING` or `DISPUTED` | `/recovery` |
 | Returns after delivery | `LiveReturnCase.state = REQUESTED` | `/recovery` |
 | Help requests | `SupportTicket.status = OPEN` | `/support` |
@@ -30,7 +30,7 @@ The portal asks `GET /api/admin/inbox` every 30 seconds and plays a short sound 
 The bell has «فعّل الإشعارات». Once the admin allows it, the browser is registered like a shop's (`POST /api/devices`, see [PUSH.md](PUSH.md)), and the worker sends one alert for each new item:
 
 - Only items that started waiting in the last 15 minutes. Anything older, or anything that arrived while the worker was down, stays in the bell without an alert.
-- Each item alerts once: a row in `StaffAlert` (kind and id only) is written before the alert goes out. A help request alerts again each time the customer writes while it waits.
+- Each item alerts once: a row in `StaffAlert` (kind and id only) is written before the alert goes out. A picture of a shop with branches in several regions tells the admins of all of them. A help request alerts again each time the customer writes while it waits.
 - The alert says only the kind ("مندوب جديد عايز ينضم لطيارك"). Never a name, a phone, an amount or a message. Alerts of one kind replace each other on the screen.
 - Touching it brings the portal's tab forward on that screen. The sign-in lives in the tab, so the tab is asked to move there itself and is never reloaded.
 - `StaffAlert` rows older than 30 days are deleted.

@@ -78,6 +78,12 @@ describe('Staff inbox', { concurrency: false }, () => {
     await join(other.id, 'SHOP'); resetStaffAlertClock(); got.length = 0;
     assert.equal(await sendStaffAlerts(db, web), 1); assert.equal(got[0].path, theirs.path);
     assert.equal(theirs.open(got[0].body).title, 'محل جديد عايز ينضم لطيارك');
+    // One picture of a shop with branches in two regions: either admin may decide it, so both are told, once.
+    const vendor = await db.vendor.create({ data: { name: 'Synthetic chain', category: 'GROCERY', branches: { create: [L.region.id, other.id].map(regionId => ({ regionId, label: 'Synthetic branch', addressText: 'Synthetic', latitude: 27, longitude: 31 })) } } });
+    await db.shopImage.create({ data: { vendorId: vendor.id, kind: 'LOGO', status: 'PENDING', uploadedById: L.admin.id, sha256: 'b'.repeat(64), bytes: Buffer.alloc(200, 1), width: 300, height: 300 } });
+    resetStaffAlertClock(); got.length = 0;
+    assert.equal(await sendStaffAlerts(db, web), 2); assert.deepEqual(got.map(g => g.path).sort(), [mine.path, theirs.path].sort());
+    resetStaffAlertClock(); assert.equal(await sendStaffAlerts(db, web), 0, 'once'); await db.shopImage.deleteMany({ where: { vendorId: vendor.id } });
     resetStaffAlertClock(); assert.equal(await sendStaffAlerts(db, null), 0, 'off without browser push');
   });
 

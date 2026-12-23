@@ -29,8 +29,9 @@ export const inboxPages: Record<InboxKind, string> = {
   cancellations: '/recovery', liveReturns: '/recovery', supportOpen: '/support', chatReports: '/support/reports', reviewAppeals: '/support/reviews',
 };
 
-type Waiting = { kind: InboxKind; id: string; regionId: string; at: Date | null; title: string };
-/** Every waiting item with its region and the moment it started waiting. `id` changes when the same record waits again. */
+type Waiting = { kind: InboxKind; id: string; regionIds: string[]; at: Date; title: string };
+/** Every waiting item with its region (a shop picture has a row for each region of its branches) and the moment it
+ * started waiting. `id` changes when the same record waits again. */
 const waiting = Prisma.sql`WITH waiting(kind, id, "regionId", at, title) AS (
     SELECT 'joinRequests', j.id, j."regionId", j."createdAt", j.kind FROM "JoinRequest" j WHERE j.status='NEW'
     UNION ALL SELECT 'riderPhotos', p.id, r."regionId", p."takenAt", 'riderPhotos' FROM "RiderPhoto" p JOIN "Rider" r ON r.id=p."riderId" WHERE p.status='PENDING'
@@ -81,12 +82,12 @@ export async function sendStaffAlerts(db: PrismaService, web: WebPushSender | nu
   lastRound = now;
   let sent = 0;
   try {
-    const fresh = await db.$queryRaw<Waiting[]>`${waiting} SELECT w.kind, w.id, w."regionId", w.at, w.title FROM waiting w
-      WHERE w.at > now() - interval '15 minutes' AND NOT EXISTS (SELECT 1 FROM "StaffAlert" s WHERE s.kind=w.kind AND s."entityId"=w.id) ORDER BY w.at LIMIT 100`;
+    const fresh = await db.$queryRaw<Waiting[]>`${waiting} SELECT w.kind, w.id, array_agg(w."regionId") AS "regionIds", w.at, w.title FROM waiting w
+      WHERE w.at > now() - interval '15 minutes' AND NOT EXISTS (SELECT 1 FROM "StaffAlert" s WHERE s.kind=w.kind AND s."entityId"=w.id) GROUP BY w.kind, w.id, w.at, w.title ORDER BY w.at LIMIT 100`;
     for (const item of fresh) {
       const claimed = await db.$executeRaw`INSERT INTO "StaffAlert" (kind, "entityId") VALUES (${item.kind}, ${item.id}) ON CONFLICT DO NOTHING`;
       if (!claimed) continue;
-      const devices = await db.deviceToken.findMany({ where: { platform: 'WEB', user: { isActive: true, OR: [{ role: 'SUPER_ADMIN' }, { role: 'ADMIN', regions: { some: { regionId: item.regionId } } }] } }, select: { id: true, token: true } });
+      const devices = await db.deviceToken.findMany({ where: { platform: 'WEB', user: { isActive: true, OR: [{ role: 'SUPER_ADMIN' }, { role: 'ADMIN', regions: { some: { regionId: { in: item.regionIds } } } }] } }, select: { id: true, token: true } });
       for (const d of devices) {
         try {
           // One alert per kind on the screen: the newest replaces the one before.

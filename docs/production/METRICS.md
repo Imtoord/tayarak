@@ -95,7 +95,7 @@ Migration `20261208008000_insight_indexes` adds `AuditLog (action, createdAt, id
 
 - 50 rows per page, newest first, keyset cursor `before` (`<createdAt ms>_<id>`); `nextBefore` is null on the last page.
 - `action` must be one of the returned `actions` allowlist; `entity` one of `entities`; anything else is 400.
-- SUPER_ADMIN sees every allowlisted row, optionally for one region. ADMIN sees only rows about records of the regions they belong to (vendors, branches, products, riders, tariffs, staff accounts, the region, and its orders and shop orders), the same way the overview change log does; `regionId` must be one of theirs (otherwise 404).
+- SUPER_ADMIN sees every allowlisted row, optionally for one region. ADMIN sees only rows about records of the regions they belong to (vendors, branches, products, banners, riders, tariffs, staff accounts, the region, and its orders and shop orders), the same way the overview change log does; `regionId` must be one of theirs (otherwise 404).
 - Each row has `id, action, entityKind, entityId, actorId, actorName, actorRole, reason, createdAt` and nothing else. `detailJson` is never returned. `reason` is returned only for staff and merchant setting actions, where staff typed it; for every other action, including customer cancellations, it is `null` because it is customer text. Phone numbers and other personal fields in `detailJson` are therefore never exposed.
 - Every successful read writes an `AUDIT_LOG_VIEWED` row (actor, filters used, and whether it was an older page). A read limited to one region is attached to that region, so its admins can see it.
 
