@@ -67,7 +67,7 @@ export default async function globalSetup() {
   if (process.env.E2E_REUSE_BUILD !== '1' || builtApiOrigin() !== apiOrigin) {
     process.stderr.write(`[e2e] building the portal for ${apiOrigin}…\n`);
     execFileSync(process.execPath, [resolve(admin, 'scripts/prepare-map.mjs')], { cwd: admin, stdio: 'ignore' });
-    execFileSync(process.execPath, [next, 'build'], { cwd: admin, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, NODE_ENV: 'production', TAYARAK_API_ORIGIN: apiOrigin } });
+    execFileSync(process.execPath, [next, 'build'], { cwd: admin, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, NODE_ENV: 'production', TAYARAK_API_ORIGIN: apiOrigin, NEXT_PUBLIC_MAP_PROVIDER: 'protomaps' } });
   }
 
   const seed = execFileSync(process.execPath, [resolve(admin, 'e2e/seed.mjs')], { cwd: admin, encoding: 'utf8', env: { ...process.env, E2E_DATABASE_URL: database } });
@@ -76,6 +76,8 @@ export default async function globalSetup() {
     NODE_ENV: 'development', API_HOST: '127.0.0.1', API_PORT: String(apiPort), CLIENT_ORIGINS: portalOrigin, ADMIN_ORIGIN: portalOrigin,
     IDENTITY_STAFF_MFA_REQUIRED: 'false', ROUTES_PROVIDER: 'disabled', DISPATCH_WORKER_ENABLED: 'false', LOGISTICS_DISPATCH_ENABLED: 'false',
     DATABASE_URL: database, SUPPORT_DESK_ENABLED: 'true', IDENTITY_MFA_KEY: randomBytes(32).toString('hex'),
+    // The street map is on in the build; support.ts answers its tiles, so no run asks the map company for anything.
+    PROTOMAPS_API_KEY: '',
     // Real orders only in the seed's second region, with made-up limits.
     LIVE_COD_REGIONS: (JSON.parse(seed) as { live: { regionId: string } }).live.regionId,
     LIVE_COD_MAX_ORDER_PIASTERS: '100000', LIVE_COD_MAX_OPEN_ORDERS: '2', LIVE_COD_SHOP_ACCEPT_MINUTES: '10', LIVE_COD_WEEK_START: '6',

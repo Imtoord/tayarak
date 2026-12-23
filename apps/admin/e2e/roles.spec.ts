@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
-import { expect, type Page, test } from '@playwright/test';
-import { fixture, signIn, signOut, watchConsole } from './support';
+import { expect, type Page } from '@playwright/test';
+import { fixture, signIn, signOut, test, tooWide, watchConsole } from './support';
 
 // What the first file leaves out: staff of one role, two-step sign-in, narrow screens and large text, and the keyboard
 // alone. The sizes are set here, so one browser project runs them.
@@ -87,13 +87,6 @@ test('two-step sign-in: set up, then an app code or an emergency code opens the 
   console.assertClean();
 });
 
-/** Nothing is wider than the screen, and no button of the page lies outside it (a table or a row of tabs may scroll by itself). */
-const tooWide = (page: Page) => page.evaluate(() => {
-  const width = document.documentElement.clientWidth, over = document.documentElement.scrollWidth - width, out: string[] = over > 1 ? [`page is ${over} px too wide`] : [];
-  const scrolls = (element: Element | null): boolean => !!element && element !== document.body && (['auto', 'scroll'].includes(getComputedStyle(element).overflowX) || scrolls(element.parentElement));
-  for (const button of document.querySelectorAll('.portal button, .portal a, .portal input')) { const box = button.getBoundingClientRect(); if (box.width > 1 && box.height > 1 && getComputedStyle(button).visibility !== 'hidden' && (box.left < -1 || box.right > width + 1) && !button.matches('.skip-link') && !scrolls(button.parentElement)) out.push(`outside: ${(button.textContent || button.getAttribute('aria-label') || button.getAttribute('name') || '').trim().slice(0, 40)}`); }
-  return out.slice(0, 4);
-});
 for (const [who, first, least] of [['superAdmin', '/overview', 30], ['merchant', '/merchant', 8]] as const) test(`${who}: every screen fits 320 px in both languages, and text at 200%`, async ({ page }) => {
   test.setTimeout(240_000);
   const world = fixture(), console = watchConsole(page), problems: string[] = [];

@@ -39,7 +39,7 @@ A case with an automated test is covered at the level that test runs at: an API 
 | 15 | P1 | portal | Chat and support inbox: older pages stay on screen after the next automatic refresh, without repeated messages | `apps/admin/test/chat.test.mjs` |
 | 16 | P1 | API | Catalogue import of 500 rows with Arabic names, sections and descriptions passes preview and import; 501 rows and a 413 give a clear Arabic text | `apps/api/test/catalog-import.test.mjs`, `apps/admin/test/catalog-csv.test.mjs` |
 | 17 | P1 | portal | CSV reading: quotes, BOM, Arabic and English headers, prices with Arabic digits, and export then import round trip | `apps/admin/test/catalog-csv.test.mjs` |
-| 18 | P1 | portal | Quick add: the picture fails, then a different product is typed and saved; both products exist and the message names the right one | `apps/admin/test/menu.test.mjs` (the rule, not the form) |
+| 18 | P1 | portal | Quick add: the picture fails, then a different product is typed and saved; both products exist and the message names the right one | `apps/admin/test/menu.test.mjs`, `apps/admin/test/quick-save.test.mjs` |
 | 19 | P1 | portal | Product row open with unsaved price: saving sizes keeps the typed price, and saving the product keeps unsaved sizes or warns | `apps/admin/test/menu.test.mjs` (the rule, not the form) |
 | 20 | P1 | portal | Activation, recovery and password change with an easy password or one containing the phone number name the password as the problem, not the code | `apps/admin/test/web-session.test.mjs`, `apps/api/test/accounts.test.mjs` |
 | 21 | P1 | end to end | Two-step sign-in in the browser: enrol, sign in with an app code, sign in with an emergency code, wrong code limit | `apps/admin/e2e/roles.spec.ts`, `apps/api/test/accounts.test.mjs` |
@@ -57,6 +57,9 @@ A case with an automated test is covered at the level that test runs at: an API 
 | 33 | P1 | portal | Shop statement: a refund to a customer has its own tile and row label and never asks the shop to confirm | `apps/admin/test/live-shop-totals.test.mjs` |
 | 34 | P2 | portal | Search boxes accept apostrophes, brackets and Arabic digits (global, support, accounts, web account deletion), and results show Arabic statuses | `apps/admin/test/web-session.test.mjs`, `apps/admin/test/accounts.test.mjs`, `apps/api/test/global-search.test.mjs`, `apps/api/test/support.test.mjs` |
 | 35 | P2 | portal | Menu with more than 50 products: a switch keeps the loaded pages, search finds any product, and ended offers are not shown as running | `apps/admin/test/web-session.test.mjs`, `apps/admin/test/menu.test.mjs` |
+| 36 | P1 | API | A shop sets its own place: inside the region only, not while orders are open, only its own branch, and the change is in the audit log | `apps/api/test/branch-place.test.mjs` |
+| 37 | P1 | end to end | A new shop or branch takes its place from one press (refused permission, a rough reading and a place outside the region are explained), from the arrow keys on the pin, or from a pasted Google Maps link; no form asks for a number | `apps/admin/e2e/shops.spec.ts`, `apps/admin/test/place.test.mjs` |
+| 38 | P1 | end to end | A new shop adds its first product from a picture, then three at once; an incomplete row is pointed out and nothing is saved twice | `apps/admin/e2e/shops.spec.ts`, `apps/admin/test/quick-save.test.mjs` |
 
 ## Operations and staff tools
 

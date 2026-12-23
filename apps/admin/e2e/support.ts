@@ -1,14 +1,32 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { deflateSync, crc32 } from 'node:zlib';
+import { expect, type Locator, type Page, test as base, type TestInfo } from '@playwright/test';
 import { fixtureFile } from './global-setup';
 
 export type Fixture = {
   baseUrl: string; run: string; password: string; region: { id: string; name: string }; vendor: string; branch: string; product: string;
   superAdmin: { phone: string; name: string }; staff: Record<'support' | 'finance' | 'twoStep', { phone: string; name: string }>; merchant: { phone: string; name: string }; orders: Record<'desktop' | 'mobile', { id: string; code: string }>;
   live: { regionId: string; merchant: { phone: string; name: string }; open: Record<'desktop' | 'mobile', { id: string; code: string }>; stuck: Record<'desktop' | 'mobile', { id: string; code: string }> };
+  /** A region with a boundary (28.0–28.2 north, 30.65–30.85 east), and a new shop without products for each browser. */
+  shops: { region: { id: string; name: string } } & Record<'desktop' | 'mobile', { phone: string; name: string; vendor: string; branch: string }>;
 };
 export const fixture = (): Fixture => JSON.parse(readFileSync(fixtureFile, 'utf8')) as Fixture;
+
+/** A picture of one colour, as a camera would hand it over. */
+export function picture(name: string, [r, g, b]: [number, number, number], width = 400, height = 300) {
+  const chunk = (type: string, data: Buffer) => { const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(data.length); body.copy(out, 4); out.writeUInt32BE(crc32(body) >>> 0, body.length + 4); return out; };
+  const head = Buffer.alloc(13); head.writeUInt32BE(width); head.writeUInt32BE(height, 4); head.set([8, 2, 0, 0, 0], 8);
+  const line = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, () => [r, g, b]).flat())]);
+  const buffer = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(Array(height).fill(line)))), chunk('IEND', Buffer.alloc(0))]);
+  return { name: `${name}.png`, mimeType: 'image/png', buffer };
+}
+/** The street map with empty streets: tiles, labels and icons are answered here, so the map runs and nothing leaves the machine. */
+export const test = base.extend<{ map: void }>({ map: [async ({ context }, use) => {
+  await context.route('**/api/map/**', route => { const path = new URL(route.request().url()).pathname;
+    return path.endsWith('.json') ? route.fulfill({ json: {} }) : path.endsWith('.png') ? route.fulfill({ contentType: 'image/png', body: picture('icons', [0, 0, 0], 1, 1).buffer }) : route.fulfill({ contentType: 'application/x-protobuf', body: '' }); });
+  await use();
+}, { auto: true }] });
 
 /** The browser asks for /api/* and the API answers some of them with an expected refusal (a switched-off sandbox
  * feature is 404/503, a wrong password is 401). Chrome logs each as "Failed to load resource"; those are not
@@ -21,6 +39,14 @@ export function watchConsole(page: Page, also?: number) {
   page.on('pageerror', error => problems.push(`page error: ${error.message}`));
   return { assertClean: () => expect(problems, 'browser console errors').toEqual([]) };
 }
+
+/** Nothing is wider than the screen, and no button of the page lies outside it (a table or a row of tabs may scroll by itself). */
+export const tooWide = (page: Page) => page.evaluate(() => {
+  const width = document.documentElement.clientWidth, over = document.documentElement.scrollWidth - width, out: string[] = over > 1 ? [`page is ${over} px too wide`] : [];
+  const scrolls = (element: Element | null): boolean => !!element && element !== document.body && (['auto', 'scroll'].includes(getComputedStyle(element).overflowX) || scrolls(element.parentElement));
+  for (const button of document.querySelectorAll('.portal button, .portal a, .portal input')) { const box = button.getBoundingClientRect(); if (box.width > 1 && box.height > 1 && getComputedStyle(button).visibility !== 'hidden' && (box.left < -1 || box.right > width + 1) && !button.matches('.skip-link') && !scrolls(button.parentElement)) out.push(`outside: ${(button.textContent || button.getAttribute('aria-label') || button.getAttribute('name') || '').trim().slice(0, 40)}`); }
+  return out.slice(0, 4);
+});
 
 /** WCAG 2.x A/AA checks by axe-core on what is on screen now, and nothing wider than the screen. */
 export async function expectAccessible(page: Page, testInfo: TestInfo, label: string) {
