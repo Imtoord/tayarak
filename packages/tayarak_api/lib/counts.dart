@@ -31,6 +31,21 @@ String? branchNote(String shop, String? label) {
       : note;
 }
 
+/// The shop as people say it: its name, and its branch when that says something more. The service writes it the same way
+/// (apps/api/src/commerce/shop-place.ts).
+String shopPlace(String shop, String? label) => [
+  shop.trim(),
+  branchNote(shop, label) ?? '',
+].where((part) => part.isNotEmpty).join(' • ');
+
+/// The shops of an order in one line, each name once («كشري أبو علي + فرن الأمل»).
+String shopNames(Iterable<String> names) => names
+    .map((name) => name.trim())
+    .where((name) => name.isNotEmpty)
+    .toSet()
+    .map(isolate)
+    .join(' + ');
+
 String ordersText(int n) => counted(
   n,
   one: tr('طلب واحد'),

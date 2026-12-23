@@ -358,12 +358,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.text(
-        '${isolate('Skimmed milk')} instead of ${isolate('Full cream milk')} • Applied',
+        '${isolate('Skimmed milk')} instead of ${isolate('Full cream milk')} • Order updated',
       ),
       findsOneWidget,
     );
     expect(
-      find.text('${isolate('Bread')}: 2 missing • Applied'),
+      find.text('${isolate('Bread')}: 2 missing • Order updated'),
       findsOneWidget,
     );
     expectEnglishOnly(tester);

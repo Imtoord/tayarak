@@ -291,6 +291,14 @@ String cairoDay(DateTime instant) {
   return '${local.day} ${months[local.month - 1]} ${local.year}';
 }
 
+/// A day in a list: the year is written only when it is not this one («23 ديسمبر», «23 ديسمبر 2025»).
+String cairoListDay(DateTime instant, {DateTime? now}) {
+  final year = cairoClock(instant).year, day = cairoDay(instant);
+  return year == cairoClock(now ?? DateTime.now()).year
+      ? day.replaceFirst(' $year', '')
+      : day;
+}
+
 /// From one day to another in one short line: the month and the year are written once when they are the same
 /// («5 – 11 ديسمبر 2026»).
 String cairoDays(DateTime first, DateTime last) {

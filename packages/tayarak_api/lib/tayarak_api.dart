@@ -616,6 +616,14 @@ class OrderSummary {
       kind = value['kind'] == 'PARCEL' ? 'PARCEL' : 'STORE',
       productsPiasters = integer(value['productsTotalPiasters']),
       vendors = integer(value['vendorOrderCount']),
+      // The shops by name; empty from an older service, which only counts them.
+      shops = value['shops'] is List
+          ? shopNames([
+              for (final shop in value['shops'] as List)
+                if (shop is Map && shop['name'] is String)
+                  shop['name'] as String,
+            ])
+          : '',
       createdAt = DateTime.parse(text(value['createdAt'])),
       cancellation = value['latestCancellation'] == null
           ? null
@@ -641,6 +649,9 @@ class OrderSummary {
   /// Enough to tell two similar orders apart on the phone or with support.
   String get code => orderCode(id);
   final int productsPiasters, vendors;
+
+  /// Whose order it is, as the customer knows it («كشري أبو علي + فرن الأمل»).
+  final String shops;
   final String? cancellation;
 }
 

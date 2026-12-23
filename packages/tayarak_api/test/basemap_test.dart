@@ -103,9 +103,7 @@ void main() {
           ),
         ),
       );
-      final layer = tester.widget<StreetLayer>(
-        find.byType(StreetLayer),
-      );
+      final layer = tester.widget<StreetLayer>(find.byType(StreetLayer));
       expect(layer.key, ValueKey('protomaps-${language.name}'));
       expect(find.text(protomapsAttribution), findsOneWidget);
       await tester.pumpWidget(const SizedBox());

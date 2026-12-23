@@ -134,7 +134,6 @@ const customerEnglish = <String, String>{
   'طلباتي': "My orders",
   'تحديث الطلبات': "Refresh orders",
   'لسه مفيش طلبات في حسابك.': "There are no orders in your account yet.",
-  '{day} • طلب رقم {code}': "{day} • Order no. {code}",
   'منتجات {amount}': "Products {amount}",
   ' • تجريبي': " • test",
   'طلب الإلغاء: {status} • مش تأكيد استرداد':

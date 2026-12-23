@@ -256,9 +256,8 @@ class LiveShop {
       discountPiasters = v['shopDiscountPiasters'] == null
           ? 0
           : _piasters(v['shopDiscountPiasters']),
-      name = v['branch'] is Map
-          ? '${((v['branch'] as Map)['vendor'] as Map?)?['name'] ?? ''} • ${(v['branch'] as Map)['label'] ?? ''}'
-          : '',
+      shopName = _shopOf(v),
+      name = shopPlace(_shopOf(v), _branchOf(v)),
       address = v['branch'] is Map
           ? ((v['branch'] as Map)['addressText'] as String? ?? '')
           : '',
@@ -266,7 +265,18 @@ class LiveShop {
           ? const []
           : objects(v['items']).map(OrderLine.fromJson).toList(),
       canRemoveItems = v['canRemoveItems'] == true;
-  final String id, status, name, address;
+  static String _shopOf(Json v) => switch (v['branch']) {
+    {'vendor': {'name': final String name}} => name,
+    _ => '',
+  };
+  static String? _branchOf(Json v) => switch (v['branch']) {
+    {'label': final String label} => label,
+    _ => null,
+  };
+  final String id, status, address;
+
+  /// The shop's own name, and the same with its branch when that says something more.
+  final String shopName, name;
   final int version, goodsPiasters;
 
   /// The shop's own discount on this part (already taken off [goodsPiasters]); 0 when none.
@@ -347,10 +357,7 @@ class LivePickup {
   final DateTime? readyBy, readyAt;
 
   /// The shop as people say it: its name, and the branch when it is not the same.
-  String get place => switch (branchNote(shopName, branchLabel)) {
-    final note? => '$shopName • $note',
-    null => shopName,
-  };
+  String get place => shopPlace(shopName, branchLabel);
 
   /// A map search for the shop's point, opened by the phone's maps app or the browser.
   Uri? get mapUri => latitude == null || longitude == null
@@ -474,6 +481,16 @@ class LiveCustomerOrder {
           !const ['CANCELLED', 'RETURNED'].contains(s.status))
         s,
   ];
+
+  /// The shops whose goods are coming, by name; all of them when none is left («كشري أبو علي + فرن الأمل»).
+  String get shopsLine =>
+      shopNames((billed.isEmpty ? shops : billed).map((s) => s.shopName));
+
+  /// Where [shop]'s part stands, as the customer reads it: what the Rider picked up is with the Rider, and an order
+  /// collected at the shop is in the customer's hands.
+  String shopState(LiveShop shop) => shop.status == 'PICKED_UP' && !isPickup
+      ? tr('مع المندوب')
+      : liveShopStatusLabels[shop.status] ?? shop.status;
 
   /// Scheduled orders (F10.7): the slot in Cairo time, or null for an order delivered now.
   final String? scheduledDay, scheduledTime, scheduleIssue;

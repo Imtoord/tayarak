@@ -110,14 +110,6 @@ int? stepsReached(LiveCustomerOrder order) {
   };
 }
 
-/// The shops of an order by name, without their branch («كشري أبو علي + فرن الأمل»).
-String orderShops(LiveCustomerOrder order) => order.shops
-    .map((s) => s.name.split(' • ').first.trim())
-    .where((n) => n.isNotEmpty)
-    .toSet()
-    .map(isolate)
-    .join(' + ');
-
 class CustomerOrderTracking extends StatefulWidget {
   const CustomerOrderTracking({
     super.key,
@@ -489,7 +481,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      orderShops(value),
+                      value.shopsLine,
                       style: const TextStyle(
                         fontSize: 15.5,
                         height: 1.5,
@@ -571,9 +563,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
               label: Text(
                 shops.length == 1
                     ? tr('كلّم المحل')
-                    : tr('كلّم {shop}', {
-                        'shop': isolate(shop.name.split(' • ').first),
-                      }),
+                    : tr('كلّم {shop}', {'shop': isolate(shop.shopName)}),
               ),
             ),
         ],

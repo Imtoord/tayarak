@@ -483,7 +483,7 @@ const enB = <String, String>{
   'المحل يقدر يحط بديل بنفس السعر أو أرخص على طول. لو أغلى هيسألك.': 'The shop can put a substitute at the same price or cheaper right away. If it costs more, it will ask you.',
   'الناقص يتشال وتدفع أقل. أي بديل هيستنى موافقتك.': 'Missing items are removed and you pay less. Any substitute will wait for your approval.',
   'مستني ردك': 'Waiting for your answer',
-  'اتطبق': 'Applied',
+  'تم التعديل': 'Order updated',
   'رفضت البديل': 'You declined the substitute',
   'الوقت خلص': 'Time ran out',
   'اتقفل مع الطلب': 'Closed with the order',

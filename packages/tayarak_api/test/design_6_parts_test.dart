@@ -72,6 +72,9 @@ void main() {
     expect(branchNote(shop, null), isNull);
     expect(branchNote('', 'فرع المحطة'), 'فرع المحطة');
     expect(branchNote('أبو علي', 'أبو عليوة'), 'أبو عليوة');
+    expect(shopPlace(shop, '$shop - الفرع الرئيسي'), '$shop • الفرع الرئيسي');
+    expect(shopPlace(shop, shop), shop);
+    expect(shopPlace('', 'فرع المحطة'), 'فرع المحطة');
   });
   group('a line of money', () {
     testWidgets(

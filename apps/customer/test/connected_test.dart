@@ -118,7 +118,7 @@ void main() {
             {
               'id': 'order-1',
               'status': status,
-              'createdAt': '2026-12-01T10:00:00.000Z',
+              'createdAt': '2025-12-01T10:00:00.000Z',
               'isSandbox': true,
               'productsTotalPiasters': 101,
               'vendorOrderCount': 30,
@@ -132,7 +132,7 @@ void main() {
       await tester.pumpWidget(app(CustomerOrders(api: api)));
       await tester.pumpAndSettle();
       expect(find.text('تم التسليم'), findsOneWidget);
-      expect(find.text('1 ديسمبر 2026 • طلب رقم RDER-1'), findsOneWidget);
+      expect(find.text('1 ديسمبر 2025 • رقم RDER-1'), findsOneWidget);
       expect(find.text('طلب إلغاء الطلب بالكامل'), findsNothing);
       status = 'CONFIRMED';
       await tester.pumpWidget(const SizedBox());

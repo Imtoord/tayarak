@@ -157,7 +157,7 @@ class _HomeLiveBarState extends State<HomeLiveBar> {
   Widget build(BuildContext context) {
     final order = active;
     if (order == null) return const SizedBox.shrink();
-    final shops = orderShops(order);
+    final shops = order.shopsLine;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: LiveBar(

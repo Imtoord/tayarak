@@ -3370,6 +3370,57 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     child: Icon(icon, color: tayarakMuted, size: 24),
   );
 
+  /// The top of a card in the lists: what the order is over the card's whole width, then its state beside its day
+  /// and number.
+  Widget cardHead(
+    IconData icon,
+    String title,
+    Widget state, {
+    required DateTime? at,
+    required String code,
+  }) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      badge(icon),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15.5,
+                height: 1.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                state,
+                Text(
+                  at == null
+                      ? tr('رقم {code}', {'code': code})
+                      : tr('{day} • رقم {code}', {
+                          'day': cairoListDay(at),
+                          'code': code,
+                        }),
+                  style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+
   /// The order on its way: its shops, what is paid, its progress and «تابع الطلب».
   Widget movingCard(LiveCustomerOrder order) {
     // Beside large words the state would leave the shop's name no room, so it goes under it.
@@ -3390,9 +3441,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      orderShops(order).isEmpty
-                          ? tr('طلبك')
-                          : orderShops(order),
+                      order.shopsLine.isEmpty ? tr('طلبك') : order.shopsLine,
                       style: const TextStyle(
                         fontSize: 16,
                         height: 1.4,
@@ -3460,41 +3509,12 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              badge(Icons.shopping_basket_outlined),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr('اطلب أي حاجة'),
-                      style: const TextStyle(
-                        fontSize: 15.5,
-                        height: 1.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Text(
-                      [
-                        if (request.createdAt != null)
-                          cairoDay(request.createdAt!),
-                        tr('طلب رقم {code}', {'code': request.code}),
-                      ].join(' • '),
-                      style: const TextStyle(color: tayarakMuted, fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: StatusChip(
-                  request.statusLabel,
-                  tone: anythingTone(request.status),
-                ),
-              ),
-            ],
+          cardHead(
+            Icons.shopping_basket_outlined,
+            tr('اطلب أي حاجة'),
+            StatusChip(request.statusLabel, tone: anythingTone(request.status)),
+            at: request.createdAt,
+            code: request.code,
           ),
           if (first.isNotEmpty)
             Padding(
@@ -3591,40 +3611,17 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              badge(orderStatusIcon(order.status)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr('طلب من {shops}', {'shops': shopsText(order.vendors)}),
-                      style: const TextStyle(
-                        fontSize: 15.5,
-                        height: 1.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Text(
-                      tr('{day} • طلب رقم {code}', {
-                        'day': cairoDay(order.createdAt),
-                        'code': order.code,
-                      }),
-                      style: const TextStyle(color: tayarakMuted, fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: StatusChip(
-                  statusLabel(order.status),
-                  tone: statusTone(order.status),
-                ),
-              ),
-            ],
+          cardHead(
+            orderStatusIcon(order.status),
+            order.shops.isEmpty
+                ? tr('طلب من {shops}', {'shops': shopsText(order.vendors)})
+                : order.shops,
+            StatusChip(
+              statusLabel(order.status),
+              tone: statusTone(order.status),
+            ),
+            at: order.createdAt,
+            code: order.code,
           ),
           if (order.cancellation != null)
             Padding(
@@ -3702,43 +3699,19 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   /// A parcel: it opens on its own page.
   Widget parcelCard(OrderSummary order) => frame(
     onTap: () => openParcel(context, widget.api, order.id),
-    child: Row(
-      children: [
-        badge(Icons.local_shipping_outlined),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                tr('طرد'),
-                style: const TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              Text(
-                tr('{day} • رقم {code}', {
-                  'day': cairoDay(order.createdAt),
-                  'code': order.code,
-                }),
-                style: const TextStyle(color: tayarakMuted, fontSize: 13),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: StatusChip(
-            parcelOrderStatusLabel(order.status),
-            tone: switch (order.status) {
-              'DELIVERED' => Tone.success,
-              'CANCELLED' => Tone.neutral,
-              _ => Tone.info,
-            },
-          ),
-        ),
-      ],
+    child: cardHead(
+      Icons.local_shipping_outlined,
+      tr('طرد'),
+      StatusChip(
+        parcelOrderStatusLabel(order.status),
+        tone: switch (order.status) {
+          'DELIVERED' => Tone.success,
+          'CANCELLED' => Tone.neutral,
+          _ => Tone.info,
+        },
+      ),
+      at: order.createdAt,
+      code: order.code,
     ),
   );
 
@@ -4234,9 +4207,13 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  child['branchLabel'] is String
-                      ? child['branchLabel'] as String
-                      : tr('محل'),
+                  switch (shopPlace(
+                    child['vendorName'] as String? ?? '',
+                    child['branchLabel'] as String?,
+                  )) {
+                    '' => tr('محل'),
+                    final place => place,
+                  },
                   style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w800,

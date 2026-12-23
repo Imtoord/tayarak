@@ -840,9 +840,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
     final bars = stages(o);
     final onSoft = !alone && !_ended.contains(o.status);
     final single = o.shops.length == 1 ? o.shops.single : null;
-    final part = single == null
-        ? null
-        : liveShopStatusLabels[single.status] ?? single.status;
+    final part = single == null ? null : o.shopState(single);
     final status = liveStatusLabel(o.status, o.shops.length);
     return [
       Row(
@@ -1018,7 +1016,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                 ),
               ),
               const SizedBox(width: 8),
-              capped(StatusChip(liveShopStatusLabels[s.status] ?? s.status)),
+              capped(StatusChip(o.shopState(s))),
             ],
           ),
         ),

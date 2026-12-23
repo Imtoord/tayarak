@@ -211,7 +211,7 @@ export class ManagementService {
     // B9: the app hides «cancel the whole order» from this flag; the request itself is refused after delivery too.
     // «استلام من المحل»: where and when to collect it; the customer cancels alone only before the shop accepts.
     return { ...view, pickup: pickupView(order, order.vendorOrders[0]), canRequestCancellation: canRequestCancellation(order.status, order.cancellations.some(c => ['REQUESTED', 'PROCESSING', 'DISPUTED'].includes(c.status))) && customerMayCancelPickup(order), deliveryFeePiasters: quoteId ? deliveryFeePiasters : null,
-      vendorOrders: order.vendorOrders.map(({ branch, expectedReadyAt, readyAt, ...child }) => ({ ...child, branchLabel: branch.label, ...(order.fulfilment === 'PICKUP' ? { expectedReadyAt, readyAt } : {}) })), deliveryQuote: null, finalCheckoutAvailable: false };
+      vendorOrders: order.vendorOrders.map(({ branch, expectedReadyAt, readyAt, ...child }) => ({ ...child, vendorName: branch.vendor.name, branchLabel: branch.label, ...(order.fulfilment === 'PICKUP' ? { expectedReadyAt, readyAt } : {}) })), deliveryQuote: null, finalCheckoutAvailable: false };
   }
   async vendorOrder(user: Principal, id: string) {
     const scope = this.branchWhere(user);
