@@ -68,6 +68,12 @@ it('links every waiting count to a screen and refuses unknown or missing overvie
   for (const bad of [{ action: 'UNKNOWN' }, { createdAt: 'x' }, { subject: 1 }]) assert.throws(() => parseActivity({ items: [{ ...row, ...bad }] }), ApiError);
 });
 
+it('the overview lists every kind the bell counts, under the same words and on the same screen', async () => {
+  const { readFileSync } = await import('node:fs'), { inboxLabels } = await import('../src/app/inbox.mjs');
+  const api = readFileSync(new URL('../../api/src/management/inbox.ts', import.meta.url), 'utf8');
+  const kinds = JSON.parse(api.match(/inboxKinds = (\[[^\]]+\])/)[1].replace(/'/g, '"')), pages = Object.fromEntries([...api.match(/inboxPages[^{]+\{([\s\S]+?)\};/)[1].matchAll(/(\w+): '([^']+)'/g)].map(m => [m[1], m[2]]));
+  assert.deepEqual(kinds.map(kind => { const row = attention.find(a => a.key === kind); return [kind, row?.label, row?.href]; }), kinds.map(kind => [kind, inboxLabels[kind], pages[kind]]));
+});
 it('a search result names its kind, says its state in Arabic and opens the page of that kind', () => {
   const found = { id: 'o/1', code: 'ABC123', status: 'PICKING_UP', customerName: 'منى', createdAt: '2026-12-19T10:00:00.000Z', isSandbox: false };
   assert.deepEqual(['STORE', 'PARCEL', 'RIDE'].map(kind => foundOrder({ ...found, kind })).map(o => [o.kind, o.href]), [['طلب', '/orders?id=o%2F1'], ['طرد', '/parcels'], ['مشوار', '/rides']]);

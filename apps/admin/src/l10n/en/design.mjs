@@ -97,6 +97,10 @@ export default {
   'رد على العملاء': 'Answer customers',
   'افتح البلاغات': 'Open the reports',
   'راجع المنتجات': 'Review products',
+  'راجع طلبات الانضمام': 'Review join requests',
+  'راجع صور المندوبين': 'Review Rider photos',
+  'راجع صور المحلات': 'Review shop pictures',
+  'راجع الاعتراضات': 'Review appeals',
   'افتح': 'Open',
   // The staff orders table
   'الدفع': 'Payment',

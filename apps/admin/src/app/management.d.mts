@@ -1,4 +1,5 @@
 import type { Tone } from './recovery.mjs';
+import type { InboxKind } from './inbox.mjs';
 export type Product = { id: string; branchId: string; name: string; section?: string | null; description?: string | null; pricePiasters: number; wasPricePiasters?: number | null; offerEndsAt?: string | null; stockQuantity: number; isAvailable: boolean; isApproved: boolean; version: number; weightGrams: number | null; volumeCm3: number | null; cargoClass: string | null; imageId?: string | null; imageUrl?: string | null; thumbUrl?: string | null; pendingImageId?: string | null; imageRefusedBecause?: string | null; optionGroups?: import('./product-options.mjs').OptionGroup[] };
 export type WaitingProduct = Product & { vendorName: string; branchLabel: string };
 export function parseWaiting(page: unknown): { items: WaitingProduct[]; nextAfter: string | null };
@@ -13,7 +14,7 @@ export type StoredTariff = Tariff & { id: string; vehicleType: string; version: 
 export type Policy = { vehicleType: string; version: number; cargoClasses: string[]; incompatibleCargoPairs: string[] } & Record<string, unknown>;
 export type ShopRef = { branchId: string; name: string; rating?: { average: number | null; count: number } | null };
 export type MasterOrder = { shops?: ShopRef[]; regionId?: string; isSandbox?: boolean; id: string; kind?: 'STORE' | 'PARCEL'; fulfilment?: 'DELIVERY' | 'PICKUP'; status: string; createdAt: string; productsTotalPiasters: number; paymentMethod: string; chosenVehicleType: string | null; vendorOrderCount: number; latestCancellation: { status: string } | null };
-export type Overview = Record<'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'needsDispatch' | 'ridersOnline' | 'ridersActive' | 'cancellations' | 'returnCases' | 'chatReports' | 'supportOpen' | 'productsToReview' | 'branchesClosed', number> & { branchesActive?: number; branchesOpenNow?: number };
+export type Overview = Record<InboxKind | 'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'ridersOnline' | 'ridersActive' | 'branchesClosed', number> & { branchesActive?: number; branchesOpenNow?: number };
 export type Activity = { id: string; action: string; subject: string; reason: string | null; actorName: string | null; actorRole: string | null; createdAt: string };
 export const activityLabels: Record<string, string>;
 export const attention: { key: keyof Overview; label: string; href: string }[];

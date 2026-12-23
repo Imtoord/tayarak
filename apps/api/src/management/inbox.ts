@@ -48,9 +48,14 @@ const waiting = Prisma.sql`WITH waiting(kind, id, "regionId", at, title) AS (
     UNION ALL SELECT 'cancellations', c.id, o."regionId", c."createdAt", 'cancellations' FROM "CancellationRequest" c JOIN "Order" o ON o.id=c."orderId" WHERE c.status IN ('REQUESTED','PROCESSING','DISPUTED')
     UNION ALL SELECT 'liveReturns', r.id, r."regionId", r."createdAt", 'liveReturns' FROM "LiveReturnCase" r WHERE r.state='REQUESTED'
     UNION ALL SELECT 'supportOpen', t.id || ':' || (extract(epoch FROM t."lastMessageAt") * 1000)::bigint, t."regionId", t."lastMessageAt", 'supportOpen' FROM "SupportTicket" t WHERE t.status='OPEN'
-    UNION ALL SELECT 'chatReports', r.id, o."regionId", r."createdAt", 'chatReports' FROM "ChatReport" r JOIN "Order" o ON o.id=r."orderId" WHERE r.status='OPEN' AND o."createdAt">now()-interval '24 hours'
+    -- While /support/reports can still open it (chat.ts reports): a real order until a day after it ended, a sandbox one for a day.
+    UNION ALL SELECT 'chatReports', r.id, o."regionId", r."createdAt", 'chatReports' FROM "ChatReport" r JOIN "Order" o ON o.id=r."orderId"
+      WHERE r.status='OPEN' AND CASE WHEN o."isSandbox" THEN o."createdAt">now()-interval '24 hours' ELSE o.status NOT IN ('DELIVERED','CANCELLED','DISPUTED') OR o."updatedAt">now()-interval '24 hours' END
     UNION ALL SELECT 'reviewAppeals', a.id, v."regionId", a."createdAt", 'reviewAppeals' FROM "ReviewAppeal" a JOIN "Review" v ON v.id=a."reviewId" WHERE a.status='OPEN'
   )`;
+/** One count per kind: the bell and the overview's «محتاج تدخل منك» both read this, so they cannot disagree. */
+export const countWaiting = (db: PrismaService, where = Prisma.empty) =>
+  db.$queryRaw<{ kind: InboxKind; count: number; latest: Date | null }[]>`${waiting} SELECT w.kind, count(DISTINCT w.id)::int AS count, max(w.at) AS latest FROM waiting w ${where} GROUP BY w.kind`;
 
 @Injectable()
 export class InboxService {
@@ -59,7 +64,7 @@ export class InboxService {
   async list(user: Principal) {
     if (!['ADMIN', 'SUPER_ADMIN'].includes(user.role)) throw new ForbiddenException();
     const mine = user.role === 'SUPER_ADMIN' ? Prisma.empty : Prisma.sql`WHERE w."regionId" IN (SELECT m."regionId" FROM "RegionMembership" m WHERE m."userId"=${user.id})`;
-    const rows = await this.db.$queryRaw<{ kind: InboxKind; count: number; latest: Date | null }[]>`${waiting} SELECT w.kind, count(*)::int AS count, max(w.at) AS latest FROM waiting w ${mine} GROUP BY w.kind`;
+    const rows = await countWaiting(this.db, mine);
     const items = inboxKinds.flatMap(kind => { const row = rows.find(r => r.kind === kind); return row ? [{ key: kind, count: row.count, href: inboxPages[kind], latest: row.latest }] : []; });
     return { items, total: items.reduce((sum, row) => sum + row.count, 0) };
   }
