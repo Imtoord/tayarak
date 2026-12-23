@@ -157,7 +157,7 @@ class _HomeLiveBarState extends State<HomeLiveBar> {
   Widget build(BuildContext context) {
     final order = active;
     if (order == null) return const SizedBox.shrink();
-    final shops = orderShops(order);
+    final shops = order.shopsLine;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: LiveBar(
@@ -165,7 +165,7 @@ class _HomeLiveBarState extends State<HomeLiveBar> {
         title: shops.isEmpty
             ? tr('طلبك')
             : tr('طلبك من {shop}', {'shop': shops}),
-        subtitle: liveStatusLabel(order.status, order.shops.length),
+        subtitle: customerOrderState(order),
         onTap: () async {
           await openOrderTracking(context, widget.api, order.id);
           if (mounted) unawaited(load());

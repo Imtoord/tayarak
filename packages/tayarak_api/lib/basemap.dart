@@ -14,11 +14,11 @@ import 'dart:convert';
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:vector_map_tiles/vector_map_tiles.dart';
 import 'package:vector_tile_renderer/vector_tile_renderer.dart' as vtr;
 
 import 'l10n.dart';
 import 'map/protomaps_style.g.dart';
+import 'map/streets.dart';
 
 const mapProvider = String.fromEnvironment('MAP_PROVIDER');
 const mapTileUrl = String.fromEnvironment('MAP_TILE_URL');
@@ -63,6 +63,10 @@ final _themes = <AppLanguage, vtr.Theme>{};
 /// The Protomaps light style with labels in [language], read once per language.
 vtr.Theme protomapsTheme(AppLanguage language, {vtr.Logger? logger}) {
   vtr.Theme read() => vtr.ThemeReader(logger: logger).read({
+    // Drawn tiles are kept on the phone under this name, so each language has its own; raise the version with the
+    // style (map/protomaps_style.g.dart) or phones keep showing the old one.
+    'id': 'tayarak-${language.name}',
+    'metadata': {'version': 1},
     'version': 8,
     'sources': {
       'protomaps': {'type': 'vector'},
@@ -81,15 +85,12 @@ List<Widget> basemap({
   String apiBase = configuredApiBase,
 }) => switch (basemapKind(provider: provider, rasterUrl: rasterUrl)) {
   BasemapKind.protomaps => [
-    VectorTileLayer(
+    StreetLayer(
       key: ValueKey('protomaps-${appLanguage.value.name}'),
       theme: protomapsTheme(appLanguage.value),
-      tileProviders: TileProviders({
-        'protomaps': NetworkVectorTileProvider(
-          urlTemplate: protomapsTileUrl(apiBase),
-          maximumZoom: protomapsMaxZoom,
-        ),
-      }),
+      source: 'protomaps',
+      urlTemplate: protomapsTileUrl(apiBase),
+      maximumZoom: protomapsMaxZoom,
     ),
     const MapAttribution(protomapsAttribution),
   ],

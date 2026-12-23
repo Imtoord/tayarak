@@ -43,6 +43,10 @@ class RiderApp extends StatelessWidget {
       supportedLocales: supportedAppLocales,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: tayarakTheme(),
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: tayarakSystemBars,
+        child: child!,
+      ),
       home: TayarakSplash(
         colors: SplashColors.rider,
         tagline: tr('كل مشوار، في أمان'),

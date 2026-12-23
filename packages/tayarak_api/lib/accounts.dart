@@ -24,6 +24,10 @@ String? phoneNumber(String input) {
   return RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(value) ? value : null;
 }
 
+/// A phone number as people say it and type it: 010… for an Egyptian mobile, any other as it is.
+String shownPhone(String phone) =>
+    RegExp(r'^\+201\d{9}$').hasMatch(phone) ? '0${phone.substring(3)}' : phone;
+
 class PhoneCode {
   PhoneCode.fromJson(Json value)
     : id = text(value['challengeId']),

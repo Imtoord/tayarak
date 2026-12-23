@@ -3,6 +3,7 @@ import { Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { object, text } from '../validation';
+import { shopPlace } from './shop-place';
 
 /**
  * Sales by branch, day, product category and product (V4 phase 5, F11.6, docs/production/MERCHANT_REPORTS.md).
@@ -125,7 +126,7 @@ export class SalesReports {
       WHERE e.kind = 'MERCHANT_GOODS_REFUND' AND ${scope} AND e."occurredAt" >= ${range.start} AND e."occurredAt" < ${range.end}
         AND NOT EXISTS (SELECT 1 FROM "CashLedgerEntry" x WHERE x."reversalOfId" = e.id)`;
     const n = (value: bigint) => Number(value);
-    const branchRows = branches.map(b => { const row = byBranch.find(r => r.branchId === b.id); return { branchId: b.id, branch: b.vendor.name === b.label ? b.label : `${b.vendor.name} • ${b.label}`, orders: row?.orders ?? 0, units: n(row?.units ?? 0n), goodsPiasters: n(row?.goods ?? 0n) }; });
+    const branchRows = branches.map(b => { const row = byBranch.find(r => r.branchId === b.id); return { branchId: b.id, branch: shopPlace(b), orders: row?.orders ?? 0, units: n(row?.units ?? 0n), goodsPiasters: n(row?.goods ?? 0n) }; });
     const state = (name: string) => { const r = returnRows.find(x => x.state === name); return { cases: r?.cases ?? 0, goodsPiasters: n(r?.goods ?? 0n) }; };
     return {
       range,

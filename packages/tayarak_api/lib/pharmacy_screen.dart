@@ -70,9 +70,10 @@ class _PharmacyListScreenState extends State<PharmacyListScreen> {
             api: widget.api,
             orderId: id,
             channel: pharmacyChatChannel,
-            title: branch.label.isEmpty
-                ? branch.name
-                : '${branch.name} • ${branch.label}',
+            title: switch (branchNote(branch.name, branch.label)) {
+              final note? => '${branch.name} • $note',
+              null => branch.name,
+            },
           ),
         ),
       );
@@ -151,9 +152,10 @@ class _PharmacyListScreenState extends State<PharmacyListScreen> {
                             ],
                           ],
                         ),
-                        if (branch.label.isNotEmpty)
+                        if (branchNote(branch.name, branch.label)
+                            case final note?)
                           Text(
-                            isolate(branch.label),
+                            isolate(note),
                             style: const TextStyle(fontSize: 13.5),
                           ),
                         if (branch.address.isNotEmpty)

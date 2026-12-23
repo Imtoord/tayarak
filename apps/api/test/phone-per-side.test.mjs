@@ -187,6 +187,34 @@ describe('One phone number holds a customer and a Rider account', { concurrency:
     assert.equal((await call('auth/email/recovery', { ticket, password: next, role: 'RIDER', signIn: true })).status, 400, 'one ticket, once');
   });
 
+  it('a person whose number is not the one they remember signs in with the email that received the code', async () => {
+    const p = await both(), next = secret(), byEmail = (email, password, role) => call('auth/login', { email, password, role });
+    const ticket = await ticketFor(p.email, 'auth/email/recovery/code', { role: 'CUSTOMER' }), before = fakeInbox.filter(m => m.to === p.email).length;
+    assert.equal((await call('auth/email/recovery', { ticket, password: next, role: 'CUSTOMER' })).status, 204);
+    // The mail names the account and the number, for the apps that do not show it.
+    const note = (await inbox(p.email, before + 1)).at(-1);
+    assert.match(note.subject, /كلمة المرور اتغيرت/); assert.match(note.text, /حساب العميل/); assert.ok(note.text.includes(p.phone.replace('+2', ''))); assert.ok(!note.text.includes(next));
+    assert.equal((await login(`+2${newPhone()}`, next, 'CUSTOMER')).status, 401, 'another number');
+    assert.equal(await roleOf((await byEmail(p.email.toUpperCase(), next, 'CUSTOMER')).body.accessToken), 'CUSTOMER');
+    // The email holds both accounts: each keeps its own password, and the app says which one it means.
+    assert.equal((await byEmail(p.email, next, 'RIDER')).body.message, 'This password opens your account in the other app');
+    assert.equal(await roleOf((await byEmail(p.email, p.rider, 'RIDER')).body.accessToken), 'RIDER');
+    assert.equal((await byEmail(p.email, p.customer, 'CUSTOMER')).body.message, 'Invalid credentials', 'the old password is gone');
+    assert.equal((await byEmail(newEmail(), next, 'CUSTOMER')).body.message, 'Invalid credentials', 'nothing tells whether an email has an account');
+    assert.equal((await call('auth/login', { email: p.email, password: next })).status, 400, 'an email needs the app to say its side');
+    assert.equal((await call('auth/login', { email: p.email, phone: p.phone, password: next, role: 'CUSTOMER' })).status, 400);
+  });
+
+  it('a shop or staff email never signs in, and guesses on an email are limited like guesses on a number', async () => {
+    for (const role of ['MERCHANT', 'SUPPORT']) {
+      const email = newEmail(), own = secret() + 'long-enough'; await L.db.user.create({ data: { phone: `+2${newPhone()}`, email, displayName: 'x', role, passwordHash: await hashPassword(own) } });
+      for (const side of ['RIDER', 'CUSTOMER']) assert.equal((await call('auth/login', { email, password: own, role: side })).body.message, 'Invalid credentials', role);
+    }
+    const p = await both(); const answers = [];
+    for (let i = 0; i < 12; i++) answers.push((await call('auth/login', { email: p.email, password: 'wrong wrong 7', role: 'CUSTOMER' })).status);
+    assert.equal(answers[0], 401); assert.equal(answers.at(-1), 429);
+  });
+
   it('deleting on the web asks which account when one password opens both, and removes only that one', async () => {
     const p = await both(), same = secret(), hash = await hashPassword(same), local = p.phone.replace('+2', '');
     await L.db.user.updateMany({ where: { phone: p.phone }, data: { passwordHash: hash } });

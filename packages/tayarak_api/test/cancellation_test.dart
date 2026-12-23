@@ -219,6 +219,22 @@ void main() {
     },
   );
 
+  test('an accepted order says what its shops are doing now', () {
+    String state(String status, List<String> shops) => customerOrderState(
+      LiveCustomerOrder.fromJson(
+        customerOrder(status, [
+          for (final (index, now) in shops.indexed) shop('v$index', now),
+        ]),
+      ),
+    );
+    expect(state('PENDING_CONFIRMATION', ['PENDING']), 'مستني المحل');
+    expect(state('CONFIRMED', ['ACCEPTED']), 'المحل قبل');
+    expect(state('CONFIRMED', ['PREPARING']), 'طلبك بيتجهز');
+    expect(state('CONFIRMED', ['ACCEPTED', 'READY']), 'طلبك بيتجهز');
+    expect(state('CONFIRMED', ['READY', 'CANCELLED']), 'طلبك جاهز');
+    expect(state('OUT_FOR_DELIVERY', ['PICKED_UP']), 'في الطريق ليك');
+  });
+
   test('an order that ended in a dispute has no open conversation', () {
     bool open(String status) => LiveCustomerOrder.fromJson({
       ...customerOrder(status, [shop('v1', 'PICKED_UP')]),

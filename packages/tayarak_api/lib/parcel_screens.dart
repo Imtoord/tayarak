@@ -1149,7 +1149,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
           const DashedLine(),
           _fact(
             tr('المستلم'),
-            '${name.text.trim()} • ${phoneNumber(phone.text) ?? ''}',
+            '${name.text.trim()} • ${isolate(shownPhone(phoneNumber(phone.text) ?? ''))}',
           ),
           _fact(tr('الطرد'), '${parcelSizeLabels[size]} • ${what.text.trim()}'),
           if (vehicle != null)
@@ -1603,7 +1603,10 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
           '${parcelSizeLabels[p.size] ?? p.size} • ${p.description}',
         ),
         if (p.pickup.note != null) _fact(tr('ملاحظتك'), p.pickup.note!),
-        _fact(tr('رقم الطرد'), '${p.shortCode} • ${cairoDay(p.createdAt)}'),
+        _fact(
+          tr('رقم الطرد'),
+          '${isolate(p.shortCode)} • ${cairoDay(p.createdAt)}',
+        ),
         const DashedLine(),
         if (p.stage == 'RETURNING' || p.stage == 'RETURNED')
           KvRow(tr('رسوم الرجوع'), egp(p.returnFeePiasters)),

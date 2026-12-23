@@ -15,6 +15,15 @@ import 'package:tayarak_api/ui.dart';
 import 'rider_design.dart';
 import 'rider_earnings.dart' show riderDay;
 
+/// The pill on the trip's map: how many offers wait on «الطلبات».
+String waitingOffersText(int n) => counted(
+  n,
+  one: tr('عرض جديد مستنيك'),
+  two: tr('عرضين جداد مستنيينك'),
+  few: tr('{n} عروض جديدة مستنياك', {'n': n}),
+  many: tr('{n} عرض جديد مستنيك', {'n': n}),
+);
+
 /// Offline (design v5 ٢): the dark card with the one green button.
 class OfflineHero extends StatelessWidget {
   const OfflineHero({super.key, required this.label, required this.onStart});

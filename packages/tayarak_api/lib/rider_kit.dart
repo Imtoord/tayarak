@@ -198,13 +198,17 @@ class StatTile extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        OneLine(
-          value,
-          style: TextStyle(
-            color: good ? successInk : tayarakInk,
-            fontSize: 19,
-            fontWeight: FontWeight.w800,
-            height: 1.35,
+        // A long amount shrinks to fit; its line stays as tall as the tiles beside it, so the labels stay level.
+        SizedBox(
+          height: MediaQuery.textScalerOf(context).scale(19) * 1.35,
+          child: OneLine(
+            value,
+            style: TextStyle(
+              color: good ? successInk : tayarakInk,
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              height: 1.35,
+            ),
           ),
         ),
         Text(
@@ -458,7 +462,7 @@ class CashRow extends StatelessWidget {
   );
 }
 
-/// «١ استلم من المحل › ٢ وصّل للعميل • باقي N»: where the Rider is in the trip. [onStops] opens every stop.
+/// «1 استلم من المحل › 2 وصّل للعميل • باقي N»: where the Rider is in the trip. [onStops] opens every stop.
 class StepChips extends StatelessWidget {
   const StepChips({
     super.key,
@@ -481,21 +485,21 @@ class StepChips extends StatelessWidget {
     final (first, firstNow, second, spoken) = parcel
         ? (
             tr('استلم الطرد'),
-            tr('١ استلم الطرد'),
-            returning ? tr('٢ رجّع الطرد للراسل') : tr('٢ سلّم الطرد'),
+            tr('1 استلم الطرد'),
+            returning ? tr('2 رجّع الطرد للراسل') : tr('2 سلّم الطرد'),
             pickup
-                ? tr('الخطوة ١ من ٢: استلم الطرد')
+                ? tr('الخطوة 1 من 2: استلم الطرد')
                 : returning
-                ? tr('الخطوة ٢ من ٢: رجّع الطرد للراسل')
-                : tr('الخطوة ٢ من ٢: سلّم الطرد'),
+                ? tr('الخطوة 2 من 2: رجّع الطرد للراسل')
+                : tr('الخطوة 2 من 2: سلّم الطرد'),
           )
         : (
             tr('استلم من المحل'),
-            tr('١ استلم من المحل'),
-            tr('٢ وصّل للعميل'),
+            tr('1 استلم من المحل'),
+            tr('2 وصّل للعميل'),
             pickup
-                ? tr('الخطوة ١ من ٢: استلم من المحل')
-                : tr('الخطوة ٢ من ٢: وصّل للعميل'),
+                ? tr('الخطوة 1 من 2: استلم من المحل')
+                : tr('الخطوة 2 من 2: وصّل للعميل'),
           );
     Widget chip(String text, {bool now = false, bool done = false}) =>
         Container(

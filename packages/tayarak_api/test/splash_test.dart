@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/splash.dart';
+import 'package:tayarak_api/ui.dart';
 
 Widget host(Widget child, {bool still = false}) => MaterialApp(
   home: MediaQuery(
@@ -54,4 +56,38 @@ void main() {
     expect(find.bySemanticsLabel('طيارك'), findsNothing);
     expect(find.text('trip'), findsOneWidget);
   });
+
+  for (final (name, page) in <(String, Widget)>[
+    ('no app bar', const Scaffold(body: Text('home'))),
+    ('an app bar', Scaffold(appBar: AppBar(), body: const Text('home'))),
+  ]) {
+    testWidgets('$name: the phone\'s bars are the brand\'s, then the app\'s', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: tayarakTheme(),
+          builder: (_, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+            value: tayarakSystemBars,
+            child: child!,
+          ),
+          home: TayarakSplash(
+            colors: SplashColors.customer,
+            tagline: 'طلباتك، بكل عناية',
+            child: page,
+          ),
+        ),
+      );
+      await tester.pump();
+      final brand = SystemChrome.latestStyle!;
+      expect(brand.systemNavigationBarColor, tayarakRed);
+      expect(brand.statusBarIconBrightness, Brightness.light);
+      await tester.pumpAndSettle();
+      final app = SystemChrome.latestStyle!;
+      expect(app.statusBarColor, const Color(0x00000000));
+      expect(app.statusBarIconBrightness, Brightness.dark);
+      expect(app.systemNavigationBarColor, tayarakSurface);
+      expect(app.systemNavigationBarIconBrightness, Brightness.dark);
+    });
+  }
 }

@@ -23,4 +23,12 @@ const enI = <String, String>{
   // rider_custody_screen.dart
   'السجل فاضي': 'The record is empty',
   'مفيش استلام دلوقتي': 'Nothing to pick up now',
+  // The order between the shop's yes and the Rider (live.dart)
+  'طلبك بيتجهز': 'Your order is being prepared',
+  'طلبك جاهز': 'Your order is ready',
+  // Signing in with the email (account_screens.dart)
+  'الدخول بالإيميل': 'Sign in with email',
+  'الدخول برقم الموبايل': 'Sign in with mobile number',
+  'الإيميل أو كلمة المرور غلط.': 'Wrong email or password.',
+  'رقم الموبايل أو كلمة المرور غلط. لو مش متأكد من الرقم اللي على حسابك، اختار «الدخول بالإيميل».': 'Wrong mobile number or password. If you are not sure which number is on your account, choose “Sign in with email”.',
 };

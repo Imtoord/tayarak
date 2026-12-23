@@ -413,9 +413,12 @@ void main() {
       await tester.pump();
       // Same map element (tiles and camera kept), and the marker is on its way, not jumped.
       expect(tester.element(find.byType(FlutterMap)), same(map));
-      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 700));
       expect(riderLng(), greaterThan(31.2357));
       expect(riderLng(), lessThan(31.2457));
+      // There long before the next reading, so a Rider who stopped is not seen moving on.
+      await tester.pump(const Duration(seconds: 1));
+      expect(riderLng(), closeTo(31.2457, 1e-9));
       await tester.pump(const Duration(seconds: 12));
       expect(riderLng(), closeTo(31.2457, 1e-9));
       await close(tester);

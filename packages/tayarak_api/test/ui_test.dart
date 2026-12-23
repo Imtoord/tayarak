@@ -181,7 +181,7 @@ void main() {
               besideTitle: const RatingBeside(average: '4.7', count: 12345),
             ),
             bottomNavigationBar: BottomBar(
-              note: 'المحل هيأكد الطلب الأول، وبعدها المندوب يتحرك.',
+              note: 'المحل هيأكّد الطلب الأول، وبعدها المندوب يتحرك.',
               child: FilledButton(onPressed: () {}, child: const Text('أكّد')),
             ),
             body: PageBody(

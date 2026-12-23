@@ -259,7 +259,7 @@ void main() {
       await tester.tap(find.byTooltip('حذف ملح'));
       await tester.pumpAndSettle();
       expect(find.text('تراجع'), findsOneWidget);
-      await tester.tap(find.textContaining('أكّد الطلب').last);
+      await tester.tap(find.text('أكّد الطلب'));
       await tester.pumpAndSettle();
       expect(service.orders, hasLength(1));
       expect(find.byType(CustomerOrderTracking), findsOneWidget);

@@ -67,8 +67,10 @@ class _TayarakCustomerState extends State<TayarakCustomer> {
       debugShowCheckedModeBanner: false,
       title: tr('طيارك'),
       navigatorObservers: [cart],
-      builder: (context, child) =>
-          FloatingCartLayer(controller: cart, child: child!),
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: tayarakSystemBars,
+        child: FloatingCartLayer(controller: cart, child: child!),
+      ),
       locale: appLocale,
       supportedLocales: supportedAppLocales,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -477,74 +479,71 @@ class _CustomerHomeState extends State<CustomerHome> {
     FloatingCartScope.maybeOf(context)
         ?.attach(api.authenticated ? api : null, onRegionSelected: setRegion);
     return Scaffold(
-      body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.dark,
-        child: SafeArea(
-          bottom: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: switch (tab) {
-                _ when api.sessionWaiting => SessionStart(
-                  api: api,
-                  role: 'CUSTOMER',
-                  onDone: sessionStarted,
-                ),
-                offersTab => Column(
-                  children: [
-                    TabHeader(
-                      tr('العروض'),
-                      actions: [
-                        RoundIconButton(
-                          icon: Icons.search_rounded,
-                          tooltip: tr('البحث'),
-                          onPressed: openSearch,
-                        ),
-                        const SizedBox(width: 4),
-                      ],
-                    ),
-                    Expanded(
-                      child: CustomerOffersPage(
-                        api: api,
-                        region: region,
-                        onSignIn: () => setState(() => tab = accountTab),
-                        onBrowseShops: () => openShops(tr('المحلات'), 'ALL'),
+      body: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: switch (tab) {
+              _ when api.sessionWaiting => SessionStart(
+                api: api,
+                role: 'CUSTOMER',
+                onDone: sessionStarted,
+              ),
+              offersTab => Column(
+                children: [
+                  TabHeader(
+                    tr('العروض'),
+                    actions: [
+                      RoundIconButton(
+                        icon: Icons.search_rounded,
+                        tooltip: tr('البحث'),
+                        onPressed: openSearch,
                       ),
+                      const SizedBox(width: 4),
+                    ],
+                  ),
+                  Expanded(
+                    child: CustomerOffersPage(
+                      api: api,
+                      region: region,
+                      onSignIn: () => setState(() => tab = accountTab),
+                      onBrowseShops: () => openShops(tr('المحلات'), 'ALL'),
                     ),
-                  ],
-                ),
-                ordersTab when api.authenticated => CustomerOrders(
-                  api: api,
-                  onSignIn: () => setState(() => tab = accountTab),
-                ),
-                ordersTab => ListView(
-                  children: [
-                    TabHeader(tr('طلباتي')),
-                    EmptyState(
-                      icon: Icons.receipt_long_outlined,
-                      title: tr('لسه مفيش طلبات'),
-                      message: tr('سجّل دخولك علشان تتابع طلباتك خطوة بخطوة.'),
-                      action: FilledButton(
-                        onPressed: () => setState(() => tab = accountTab),
-                        child: Text(tr('تسجيل الدخول')),
-                      ),
+                  ),
+                ],
+              ),
+              ordersTab when api.authenticated => CustomerOrders(
+                api: api,
+                onSignIn: () => setState(() => tab = accountTab),
+              ),
+              ordersTab => ListView(
+                children: [
+                  TabHeader(tr('طلباتي')),
+                  EmptyState(
+                    icon: Icons.receipt_long_outlined,
+                    title: tr('لسه مفيش طلبات'),
+                    message: tr('سجّل دخولك علشان تتابع طلباتك خطوة بخطوة.'),
+                    action: FilledButton(
+                      onPressed: () => setState(() => tab = accountTab),
+                      child: Text(tr('تسجيل الدخول')),
                     ),
-                  ],
-                ),
-                accountTab => CustomerAccount(
-                  api: api,
-                  onSignedIn: () => setState(() {}),
-                  onRegionSelected: setRegion,
-                  onSignedOut: () {
-                    // What the customer opened stays on the phone only, and never outlives the account (F10.1).
-                    unawaited(RecentlyViewed.of(api).clear());
-                    unawaited(SavedArea.of(api).forget());
-                    setRegion(null);
-                  },
-                ),
-                _ => home(context),
-              },
-            ),
+                  ),
+                ],
+              ),
+              accountTab => CustomerAccount(
+                api: api,
+                onSignedIn: () => setState(() {}),
+                onRegionSelected: setRegion,
+                onSignedOut: () {
+                  // What the customer opened stays on the phone only, and never outlives the account (F10.1).
+                  unawaited(RecentlyViewed.of(api).clear());
+                  unawaited(SavedArea.of(api).forget());
+                  setRegion(null);
+                },
+              ),
+              _ => home(context),
+            },
           ),
         ),
       ),

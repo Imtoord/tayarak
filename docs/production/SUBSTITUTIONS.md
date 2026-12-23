@@ -91,6 +91,7 @@ All of these come from the same rows, so no two participants can see different t
 | Rider | `GET /api/live/rider/orders`: each shop's lines with `removedQty` | `itemTotalPiasters`, the exact amount `…/payment` accepts |
 | Shop | `GET /api/live/vendor-orders/:id`, the order list | `goodsPiasters` = `itemTotalPiasters` |
 | Customer | `GET /api/live/customer/orders`: lines, struck units, replacements, proposals | `toPayPiasters` = open shops' goods + fee |
+| Order lists, order details and support | `GET /api/orders`, `GET /api/orders/:id`, `GET /api/support/orders/:id` | `goodsPiasters` = goods of the shops still in the order; a shop that refused has `billed: false` |
 | Delivery | `POST /api/live/rider/orders/:id/delivery` | goods = Σ open shops' `itemTotalPiasters`, as before |
 
 ## Rules PostgreSQL enforces

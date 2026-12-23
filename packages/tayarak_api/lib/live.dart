@@ -92,6 +92,25 @@ String liveStatusLabel(String status, int shops) => shops == 1
       }
     : liveStatusLabels[status] ?? status;
 
+/// What comes before a Rider: the order's shops answer it, however many they are.
+String shopsAnswerFirst(int shops) => shops > 1
+    ? tr('المحلات هتأكّد الطلب الأول، وبعدها المندوب يتحرك.')
+    : tr('المحل هيأكّد الطلب الأول، وبعدها المندوب يتحرك.');
+
+/// The order as its customer reads it: once the shops accepted, what they are doing now, the same as the step under it.
+String customerOrderState(LiveCustomerOrder order) {
+  final shops = order.shops.where((shop) => shop.status != 'CANCELLED');
+  if (order.status == 'CONFIRMED' && shops.isNotEmpty) {
+    if (shops.every((shop) => shop.status == 'READY')) return tr('طلبك جاهز');
+    if (shops.any(
+      (shop) => const ['PREPARING', 'READY'].contains(shop.status),
+    )) {
+      return tr('طلبك بيتجهز');
+    }
+  }
+  return liveStatusLabel(order.status, order.shops.length);
+}
+
 /// The same order as its Rider reads it: the goods are on the way to the customer, not to them.
 String riderLiveStatusLabel(String status, int shops) => switch (status) {
   'PICKING_UP' => tr('بتستلم الطلب'),
@@ -182,27 +201,62 @@ String _clock(DateTime at) {
   return '${l.year}-${two(l.month)}-${two(l.day)} ${two(l.hour)}:${two(l.minute)}';
 }
 
-/// The statement's lines, in the order the screen and the file show them.
-List<(String, String)> liveStatementLines(LiveStatement s) {
+/// One line of the statement. [overall]: it counts every period, not this one alone. [empty]: a movement most Riders
+/// never have, and this one has not either; the screen leaves it out, the file keeps it.
+typedef StatementLine = ({
+  String label,
+  String value,
+  bool overall,
+  bool empty,
+});
+
+/// The statement's lines, in the order the file shows them.
+List<StatementLine> liveStatementLines(LiveStatement s) {
   final m = s.summary!;
+  StatementLine money(
+    String label,
+    int piasters, {
+    bool overall = false,
+    bool rare = false,
+  }) => (
+    label: label,
+    value: plainPounds(piasters),
+    overall: overall,
+    empty: rare && piasters == 0,
+  );
   return [
-    (tr('عدد المشاوير'), '${m.trips}'),
-    (tr('كاش البضاعة من العملاء'), plainPounds(m.goodsCollected)),
-    (tr('رسوم التوصيل من العملاء'), plainPounds(m.feesCollected)),
-    (tr('إجمالي الكاش اللي اتحصّل'), plainPounds(m.cashCollected)),
-    (tr('دفعته للمحلات'), plainPounds(m.paidToShops)),
-    (tr('المحلات رجّعته'), plainPounds(m.refundedByShops)),
-    (tr('عمولة اتحسبت عليك'), plainPounds(m.commissionAccrued)),
-    (tr('عمولة دفعتها'), plainPounds(m.commissionPaid)),
-    (tr('صافي الكاش معاك (كل الفترات)'), plainPounds(s.netCash)),
-    (tr('عمولة لسه عليك (كل الفترات)'), plainPounds(s.commissionOutstanding)),
     (
-      tr('المنصة رجّعتلك مشتريات العميل رفضها'),
-      plainPounds(m.refusalsReimbursed),
+      label: tr('عدد المشاوير'),
+      value: '${m.trips}',
+      overall: false,
+      empty: false,
     ),
-    (tr('غرامات خطأ اتحسبت عليك'), plainPounds(m.faultCharges)),
-    (tr('غرامات دفعتها'), plainPounds(m.chargesPaid)),
-    (tr('غرامات لسه عليك (كل الفترات)'), plainPounds(s.chargesOutstanding)),
+    money(tr('كاش البضاعة من العملاء'), m.goodsCollected),
+    money(tr('رسوم التوصيل من العملاء'), m.feesCollected),
+    money(tr('إجمالي الكاش اللي اتحصّل'), m.cashCollected),
+    money(tr('دفعته للمحلات'), m.paidToShops),
+    money(tr('المحلات رجّعته'), m.refundedByShops, rare: true),
+    money(tr('عمولة اتحسبت عليك'), m.commissionAccrued),
+    money(tr('عمولة دفعتها'), m.commissionPaid, rare: true),
+    money(tr('صافي الكاش معاك (كل الفترات)'), s.netCash, overall: true),
+    money(
+      tr('عمولة لسه عليك (كل الفترات)'),
+      s.commissionOutstanding,
+      overall: true,
+    ),
+    money(
+      tr('المنصة رجّعتلك مشتريات العميل رفضها'),
+      m.refusalsReimbursed,
+      rare: true,
+    ),
+    money(tr('غرامات خطأ اتحسبت عليك'), m.faultCharges, rare: true),
+    money(tr('غرامات دفعتها'), m.chargesPaid, rare: true),
+    money(
+      tr('غرامات لسه عليك (كل الفترات)'),
+      s.chargesOutstanding,
+      overall: true,
+      rare: true,
+    ),
   ];
 }
 
@@ -219,7 +273,7 @@ String liveStatementCsv(LiveStatement s) {
     ]),
     line([tr('المبالغ بالجنيه. البضاعة والتوصيل والعمولة منفصلين. القيود الملغية مش محسوبة في الملخص.')]),
     '',
-    for (final (label, value) in liveStatementLines(s)) line([label, value]),
+    for (final l in liveStatementLines(s)) line([l.label, l.value]),
     '',
     line([tr('الوقت'), tr('النوع'), tr('المبلغ (ج.م)'), tr('الطلب'), tr('المرجع'), tr('ملغي')]),
     for (final r in s.rows) line([r.recordedAt == null ? '' : _clock(r.recordedAt!), liveKindLabels[r.kind] ?? r.kind, plainPounds(r.amountPiasters), r.orderId ?? '', r.evidence, r.reversed ? tr('نعم') : '']),
@@ -242,9 +296,8 @@ class LiveShop {
       discountPiasters = v['shopDiscountPiasters'] == null
           ? 0
           : _piasters(v['shopDiscountPiasters']),
-      name = v['branch'] is Map
-          ? '${((v['branch'] as Map)['vendor'] as Map?)?['name'] ?? ''} • ${(v['branch'] as Map)['label'] ?? ''}'
-          : '',
+      shopName = _shopOf(v),
+      name = shopPlace(_shopOf(v), _branchOf(v)),
       address = v['branch'] is Map
           ? ((v['branch'] as Map)['addressText'] as String? ?? '')
           : '',
@@ -252,7 +305,18 @@ class LiveShop {
           ? const []
           : objects(v['items']).map(OrderLine.fromJson).toList(),
       canRemoveItems = v['canRemoveItems'] == true;
-  final String id, status, name, address;
+  static String _shopOf(Json v) => switch (v['branch']) {
+    {'vendor': {'name': final String name}} => name,
+    _ => '',
+  };
+  static String? _branchOf(Json v) => switch (v['branch']) {
+    {'label': final String label} => label,
+    _ => null,
+  };
+  final String id, status, address;
+
+  /// The shop's own name, and the same with its branch when that says something more.
+  final String shopName, name;
   final int version, goodsPiasters;
 
   /// The shop's own discount on this part (already taken off [goodsPiasters]); 0 when none.
@@ -333,9 +397,7 @@ class LivePickup {
   final DateTime? readyBy, readyAt;
 
   /// The shop as people say it: its name, and the branch when it is not the same.
-  String get place => branchLabel.isEmpty || branchLabel == shopName
-      ? shopName
-      : '$shopName • $branchLabel';
+  String get place => shopPlace(shopName, branchLabel);
 
   /// A map search for the shop's point, opened by the phone's maps app or the browser.
   Uri? get mapUri => latitude == null || longitude == null
@@ -459,6 +521,16 @@ class LiveCustomerOrder {
           !const ['CANCELLED', 'RETURNED'].contains(s.status))
         s,
   ];
+
+  /// The shops whose goods are coming, by name; all of them when none is left («كشري أبو علي + فرن الأمل»).
+  String get shopsLine =>
+      shopNames((billed.isEmpty ? shops : billed).map((s) => s.shopName));
+
+  /// Where [shop]'s part stands, as the customer reads it: what the Rider picked up is with the Rider, and an order
+  /// collected at the shop is in the customer's hands.
+  String shopState(LiveShop shop) => shop.status == 'PICKED_UP' && !isPickup
+      ? tr('مع المندوب')
+      : liveShopStatusLabels[shop.status] ?? shop.status;
 
   /// Scheduled orders (F10.7): the slot in Cairo time, or null for an order delivered now.
   final String? scheduledDay, scheduledTime, scheduleIssue;

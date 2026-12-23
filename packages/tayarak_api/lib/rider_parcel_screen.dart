@@ -293,7 +293,7 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
     child: ListTile(
       leading: const Icon(Icons.person_outline, color: tayarakMuted),
       title: Text(name, style: const TextStyle(fontWeight: FontWeight.w800)),
-      subtitle: Text('$role • ${isolate(phone)}'),
+      subtitle: Text('$role • ${isolate(shownPhone(phone))}'),
       trailing: widget.call == null
           ? null
           : IconButton.filledTonal(

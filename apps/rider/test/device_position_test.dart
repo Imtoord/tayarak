@@ -115,6 +115,54 @@ void main() {
   });
 
   test(
+    'on the move a position goes out every 10 seconds, standing still every 30',
+    () async {
+      source.first = at(30.0444, 31.2357);
+      final device = make();
+      await device.start();
+      Future<void> fix(int seconds, double lat) async {
+        now = now.add(Duration(seconds: seconds));
+        source.fixes.add(at(lat, 31.2357));
+        await pumpEventQueue();
+      }
+
+      await fix(5, 30.0454);
+      expect(sent, hasLength(1), reason: '110 metres on, but too soon');
+      await fix(5, 30.0464);
+      expect(sent.last, '30.0464,31.2357');
+      // Stopped: the last place the customer sees is where the Rider stands, and it is only repeated to stay fresh.
+      await fix(10, 30.0465);
+      await fix(10, 30.0464);
+      expect(sent, hasLength(2));
+      await fix(10, 30.0465);
+      expect(sent, hasLength(3), reason: '30 seconds since the last one');
+      await device.stop();
+    },
+  );
+
+  test("the Rider's own map knows the newest reading, sent or not", () async {
+    source.first = at(30.0444, 31.2357);
+    final device = make();
+    expect(device.here, isNull);
+    await device.start();
+    now = now.add(const Duration(seconds: 3));
+    source.fixes.add(at(30.0447, 31.2357));
+    await pumpEventQueue();
+    expect([device.here?.latitude, sent.length], [30.0447, 1]);
+    source.first = at(30.0449, 31.2357);
+    await device.refresh();
+    expect([device.here?.latitude, sent.length], [30.0449, 1]);
+    source.fixes.add(at(31, 31, mocked: true));
+    await pumpEventQueue();
+    expect(device.here?.latitude, 30.0449, reason: 'a faked place is no place');
+    now = now.add(const Duration(seconds: 61));
+    expect(device.here, isNull, reason: 'an old reading says nothing');
+    await device.stop();
+    await device.refresh();
+    expect(device.here, isNull);
+  });
+
+  test(
     'stops and says so when the GPS is switched off while sharing',
     () async {
       final device = make();

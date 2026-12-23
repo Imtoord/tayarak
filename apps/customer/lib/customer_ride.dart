@@ -20,6 +20,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/map/moving_marker.dart';
+import 'package:tayarak_api/map/place_pin.dart';
 import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
@@ -199,12 +201,10 @@ class RideMap extends StatefulWidget {
     required this.pickup,
     required this.destination,
     this.rider,
-    this.glide = Duration.zero,
     this.height = 220,
   });
   final RidePoint pickup, destination;
   final Coordinate? rider;
-  final Duration glide;
   final double height;
   @override
   State<RideMap> createState() => _RideMapState();
@@ -293,34 +293,25 @@ class _RideMapState extends State<RideMap> {
             MarkerLayer(
               markers: [
                 _pin(from, Icons.trip_origin, _pickupGreen, tr('نقطة الركوب')),
-                _pin(to, Icons.location_on, _destinationRed, tr('الوجهة')),
+                placePin(to, label: tr('الوجهة'), color: _destinationRed),
               ],
             ),
             if (now != null)
-              TweenAnimationBuilder<LatLng>(
-                tween: _Glide(begin: now, end: now),
-                duration: widget.glide,
-                builder: (context, at, _) => MarkerLayer(
-                  markers: [
-                    _pin(at, Icons.two_wheeler, tayarakInk, tr('المندوب')),
-                  ],
-                ),
+              MovingMarker(
+                at: now,
+                size: 40,
+                child: _pin(
+                  now,
+                  Icons.two_wheeler,
+                  tayarakInk,
+                  tr('المندوب'),
+                ).child,
               ),
           ],
         ),
       ),
     );
   }
-}
-
-class _Glide extends Tween<LatLng> {
-  _Glide({required LatLng begin, required LatLng end})
-    : super(begin: begin, end: end);
-  @override
-  LatLng lerp(double t) => LatLng(
-    begin!.latitude + (end!.latitude - begin!.latitude) * t,
-    begin!.longitude + (end!.longitude - begin!.longitude) * t,
-  );
 }
 
 // ---- Asking for a ride --------------------------------------------------------------------------------------
@@ -844,19 +835,7 @@ class _RidePointPickerState extends State<RidePointPicker> with ApiWork {
                       if (point != null)
                         MarkerLayer(
                           markers: [
-                            Marker(
-                              point: point!,
-                              width: 44,
-                              height: 44,
-                              child: Icon(
-                                widget.isPickup
-                                    ? Icons.trip_origin
-                                    : Icons.location_on,
-                                size: 40,
-                                color: color,
-                                semanticLabel: name,
-                              ),
-                            ),
+                            placePin(point!, label: name, color: color),
                           ],
                         ),
                     ],
@@ -1134,9 +1113,6 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                 pickup: value.pickup,
                 destination: value.destination,
                 rider: value.riderPosition,
-                glide: MediaQuery.maybeDisableAnimationsOf(context) ?? false
-                    ? Duration.zero
-                    : value.pollAfter * 0.85,
               ),
             ],
             const SizedBox(height: 8),

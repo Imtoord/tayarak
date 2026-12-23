@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
@@ -110,21 +111,33 @@ class _TayarakSplashState extends State<TayarakSplash>
               ignoring: exit.value > 0,
               child: Opacity(
                 opacity: 1 - fade,
-                child: Semantics(
-                  label: tr('طيارك'),
-                  liveRegion: true,
-                  child: ColoredBox(
-                    color: widget.colors.background,
-                    child: CustomPaint(
-                      painter: _SplashPainter(
-                        t: intro.value,
-                        exit: fade,
-                        colors: widget.colors,
-                        name: tr('طيارك'),
-                        tagline: widget.tagline,
-                        direction: Directionality.of(context),
+                child: AnnotatedRegion<SystemUiOverlayStyle>(
+                  // The phone's bars belong to the brand's colour, and to the app as soon as it shows through.
+                  value: exit.value > 0
+                      ? tayarakSystemBars
+                      : SystemUiOverlayStyle(
+                          statusBarColor: Colors.transparent,
+                          statusBarIconBrightness: Brightness.light,
+                          statusBarBrightness: Brightness.dark,
+                          systemNavigationBarColor: widget.colors.background,
+                          systemNavigationBarIconBrightness: Brightness.light,
+                        ),
+                  child: Semantics(
+                    label: tr('طيارك'),
+                    liveRegion: true,
+                    child: ColoredBox(
+                      color: widget.colors.background,
+                      child: CustomPaint(
+                        painter: _SplashPainter(
+                          t: intro.value,
+                          exit: fade,
+                          colors: widget.colors,
+                          name: tr('طيارك'),
+                          tagline: widget.tagline,
+                          direction: Directionality.of(context),
+                        ),
+                        child: const SizedBox.expand(),
                       ),
-                      child: const SizedBox.expand(),
                     ),
                   ),
                 ),

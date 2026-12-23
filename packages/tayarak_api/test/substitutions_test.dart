@@ -308,7 +308,7 @@ void main() {
       expect(decisions.single, contains('"expectedVersion":0'));
       expect(find.text('المحل بيقترح بديل'), findsNothing);
       expect(totalLine('هتدفع عند الاستلام', egp(4500)), findsOneWidget);
-      expect(find.textContaining('اتطبق'), findsOneWidget);
+      expect(find.textContaining('تم التعديل'), findsOneWidget);
     },
   );
 

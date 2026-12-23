@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_customer/connected_customer.dart';
 import 'package:tayarak_customer/order_tracking.dart';
@@ -118,7 +119,7 @@ void main() {
             {
               'id': 'order-1',
               'status': status,
-              'createdAt': '2026-12-01T10:00:00.000Z',
+              'createdAt': '2025-12-01T10:00:00.000Z',
               'isSandbox': true,
               'productsTotalPiasters': 101,
               'vendorOrderCount': 30,
@@ -132,7 +133,7 @@ void main() {
       await tester.pumpWidget(app(CustomerOrders(api: api)));
       await tester.pumpAndSettle();
       expect(find.text('تم التسليم'), findsOneWidget);
-      expect(find.text('1 ديسمبر 2026 • طلب رقم RDER-1'), findsOneWidget);
+      expect(find.text('1 ديسمبر 2025 • رقم RDER-1'), findsOneWidget);
       expect(find.text('طلب إلغاء الطلب بالكامل'), findsNothing);
       status = 'CONFIRMED';
       await tester.pumpWidget(const SizedBox());
@@ -215,6 +216,79 @@ void main() {
       }
     },
   );
+  testWidgets(
+    'a shop that refused its part is not in what the order comes to',
+    (tester) async {
+      tester.view.physicalSize = const Size(411, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Json shop(String id, String name, String status, int goods) => {
+        'id': id,
+        'vendorName': name,
+        'branchLabel': name,
+        'status': status,
+        'billed': status != 'CANCELLED',
+        'itemTotalPiasters': goods,
+        'items': <Object>[],
+      };
+      final order = {
+        'id': 'order-1',
+        'status': 'DELIVERED',
+        'version': 3,
+        'isSandbox': false,
+        'createdAt': '2026-12-22T10:00:00.000Z',
+        'productsTotalPiasters': 61200,
+        'goodsPiasters': 5000,
+        'deliveryFeePiasters': 2900,
+        'canRequestCancellation': false,
+        'cancellations': <Object>[],
+        'vendorOrders': [
+          shop('vo1', 'سوبر ماركت الهدى', 'CANCELLED', 56200),
+          shop('vo2', 'مخبز النور', 'DELIVERED', 5000),
+        ],
+      };
+      final api = await logged((request) async {
+        final path = request.url.path;
+        if (path.endsWith('orders/order-1')) return response(order);
+        if (path.endsWith('/orders')) {
+          return response({
+            'items': [
+              {
+                ...order,
+                'vendorOrderCount': 2,
+                'shops': [
+                  {'name': 'سوبر ماركت الهدى', 'billed': false},
+                  {'name': 'مخبز النور', 'billed': true},
+                ],
+              },
+            ],
+            'pageInfo': {'nextCursor': null},
+          });
+        }
+        return response({'message': 'none'}, 404);
+      });
+      addTearDown(api.close);
+      await tester.pumpWidget(app(CustomerOrders(api: api)));
+      await tester.pumpAndSettle();
+      expect(find.text(isolate('مخبز النور')), findsOneWidget);
+      expect(find.textContaining('منتجات ${egp(5000)}'), findsOneWidget);
+      expect(find.textContaining('سوبر ماركت الهدى'), findsNothing);
+
+      await tester.tap(find.text('تفاصيل الطلب'));
+      await tester.pumpAndSettle();
+      // Both parts are there: the one that came first, then the refused one with its amount struck out.
+      expect(
+        tester.getTopLeft(find.text('مخبز النور')).dy,
+        lessThan(tester.getTopLeft(find.text('سوبر ماركت الهدى')).dy),
+      );
+      TextDecoration? line(int goods) =>
+          tester.widget<Text>(find.text(egp(goods))).style?.decoration;
+      expect(line(56200), TextDecoration.lineThrough);
+      expect(line(5000), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets(
     'after a real delivery, «طلباتي» and the details lead to the receipt, a problem and a return',
     (tester) async {

@@ -12,6 +12,7 @@ import { liveReturnWindowHours } from './live-return-config';
 import { requestOrigin } from '../request-context';
 import { orderPhotoFacts, orderPhotoSelect } from './order-photos';
 import { shopCash } from '../commerce/substitution-rules';
+import { shopPlace } from '../commerce/shop-place';
 export { liveReturnWindowHours } from './live-return-config';
 
 /**
@@ -63,7 +64,7 @@ function shown(row: CaseRow) {
   const fault = riderFaultCases[0] ? { id: riderFaultCases[0].id, feePiasters: riderFaultCases[0].feePiasters, state: !riderFaultCases[0].decidedAt ? 'REQUESTED' : riderFaultCases[0].approved ? 'APPROVED' : 'REFUSED' } : null;
   // D4: the shop refunds the goods principal; the delivery fee is kept unless the Rider was at fault (`fault`).
   // refundEntryId: the ledger row staff ask to reverse when the customer says the refund never came (live-cod.ts).
-  return { ...rest, photos: orderPhotoFacts(photos), shop: `${vendorOrder.branch.vendor.name} • ${vendorOrder.branch.label}`, branchId: vendorOrder.branchId, lines,
+  return { ...rest, photos: orderPhotoFacts(photos), shop: shopPlace(vendorOrder.branch), branchId: vendorOrder.branchId, lines,
     refundPolicy: 'SHOP_REFUNDS_GOODS_FEE_KEPT', refundState: refundState(row.state, refund), refundEntryId: refund?.entryId ?? null, refund, riderFault: fault };
 }
 
@@ -104,7 +105,7 @@ export class LiveReturnService {
         const open = await tx.liveReturnCase.count({ where: { vendorOrderId: v.id, state: { in: ['REQUESTED', 'APPROVED'] } } });
         const hold = !window ? 'RETURNS_CLOSED' : !['DELIVERED', 'DISPUTED'].includes(order.status) || v.status !== 'DELIVERED' || !at ? 'NOT_DELIVERED'
           : v.branch.vendor.category === 'PHARMACY' ? 'NOT_RETURNABLE' : now > until!.valueOf() ? 'WINDOW_CLOSED' : open ? 'RETURN_OPEN' : [...left.values()].every(n => n === 0) ? 'NOTHING_LEFT' : null;
-        shops.push({ vendorOrderId: v.id, shop: `${v.branch.vendor.name} • ${v.branch.label}`, hold, openUntil: until,
+        shops.push({ vendorOrderId: v.id, shop: shopPlace(v.branch), hold, openUntil: until,
           items: v.items.map(item => ({ orderItemId: item.id, name: item.productNameSnapshot, unitPricePiasters: item.unitPricePiasters, returnableQty: left.get(item.id) ?? 0 })) });
       }
       const cases = await tx.liveReturnCase.findMany({ where: { orderId }, orderBy: { createdAt: 'desc' }, select: caseView });

@@ -840,9 +840,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
     final bars = stages(o);
     final onSoft = !alone && !_ended.contains(o.status);
     final single = o.shops.length == 1 ? o.shops.single : null;
-    final part = single == null
-        ? null
-        : liveShopStatusLabels[single.status] ?? single.status;
+    final part = single == null ? null : o.shopState(single);
     final status = liveStatusLabel(o.status, o.shops.length);
     return [
       Row(
@@ -1018,7 +1016,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                 ),
               ),
               const SizedBox(width: 8),
-              capped(StatusChip(liveShopStatusLabels[s.status] ?? s.status)),
+              capped(StatusChip(o.shopState(s))),
             ],
           ),
         ),
@@ -1338,8 +1336,8 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   PromotionPreview? promotion;
 
   /// Pickup is only for a cart from one shop branch.
-  bool get oneShop =>
-      widget.cart.lines.map((l) => l.branchId).toSet().length == 1;
+  int get shopCount => widget.cart.lines.map((l) => l.branchId).toSet().length;
+  bool get oneShop => shopCount == 1;
   bool get canPickup => widget.pickupAvailable && oneShop;
 
   /// The customer collects this order at the shop.
@@ -2010,7 +2008,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
       );
     }
     return _bar(
-      note: tr('المحل هيأكد الطلب الأول، وبعدها المندوب يتحرك.'),
+      note: shopsAnswerFirst(shopCount),
       child: FilledButton(
         onPressed: busy || widget.settling || (later && slot == null)
             ? null

@@ -272,6 +272,14 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
       try{await spent();}finally{for(const key of held)cache.delete(key);}
     }finally{directions.provider=original;if(flag===undefined)delete process.env.ROUTE_GEOMETRY_ENABLED;else process.env.ROUTE_GEOMETRY_ENABLED=flag;}
   });
+  it('keeps the road line for a Rider on the move when the lines come from our own OSRM server',async()=>{
+    const assigned=await rider(),o=await order();assert.equal((await accept(assigned,await match(o))).status,201);
+    const directions=app.get(DirectionsRouting),original=directions.provider,flags=[process.env.ROUTE_GEOMETRY_ENABLED,process.env.ROUTES_PROVIDER];let calls=0;
+    process.env.ROUTE_GEOMETRY_ENABLED='true';process.env.ROUTES_PROVIDER='osrm';
+    directions.provider={directions:async(points,vehicle)=>{calls++;return {coordinates:points.map(p=>[p.lng,p.lat]),snappedWaypoints:points.map(p=>[p.lng,p.lat]),meters:1000,seconds:100,provider:'SYNTHETIC_DIRECTIONS_TEST_ONLY',profile:`test-${vehicle}`,obtainedAt:Date.now(),isMock:true};}};
+    try{for(let i=1;i<=12;i++){await db.rider.update({where:{id:assigned.id},data:{operationVersion:{increment:1}}});const result=await api(assigned.user,'/rider/route');assert.equal(result.status,200);assert.equal(result.body.geometryState,'AVAILABLE',`reading ${i}`);assert.equal(calls,i);}}
+    finally{directions.provider=original;for(const [i,name] of ['ROUTE_GEOMETRY_ENABLED','ROUTES_PROVIDER'].entries())if(flags[i]===undefined)delete process.env[name];else process.env[name]=flags[i];}
+  });
   it('does not expose past destinations through legacy rider self after assignments close',async()=>{
     const assigned=await rider(),o=await order();assert.equal((await accept(assigned,await match(o))).status,201);
     assert.ok((await api(assigned.user,'/rider/self')).body.route.plan.stops.length);

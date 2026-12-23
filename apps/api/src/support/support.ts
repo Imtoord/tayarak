@@ -7,6 +7,8 @@ import { deliveryPhotos, orderPhotoFacts } from '../cod/order-photos';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, latinDigits, object, searchedPhone, text } from '../validation';
 import { requestOrigin } from '../request-context';
+import { shopPlace } from '../commerce/shop-place';
+import { billedView } from '../commerce/substitution-rules';
 
 type Db = Prisma.TransactionClient;
 const pageSize = 20, staffRoles = ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'], openerRoles = ['CUSTOMER', 'MERCHANT', 'RIDER'];
@@ -160,9 +162,10 @@ export class SupportService {
     const taken = row.ride ?? (row.dispatchAssignment && { rider: row.dispatchAssignment.route.rider, acceptedAt: row.dispatchAssignment.acceptedAt });
     // A line keeps its first quantity as history; what the customer still gets is what was not taken off (item-removal.ts).
     const lines = (items: typeof row.vendorOrders[number]['items'], left: (item: typeof items[number]) => number) => items.filter(item => left(item) > 0).map(item => `${item.productNameSnapshot} × ${left(item)}`);
-    return { id, code: code(id), kind: kindOf(row), fulfilment: row.fulfilment, status: row.status, canCancelLive, createdAt: row.createdAt, deliveryBy: row.deliveryBy, deliveredAt: row.deliveryCompletion?.occurredAt ?? null, vehicleType: row.chosenVehicleType, productsTotalPiasters: row.productsTotalPiasters, deliveryFeePiasters: row.deliveryFeePiasters, customerName: row.customer.displayName,
+    const { goodsPiasters, isBilled } = billedView(row.status, row.vendorOrders);
+    return { id, code: code(id), kind: kindOf(row), goodsPiasters, fulfilment: row.fulfilment, status: row.status, canCancelLive, createdAt: row.createdAt, deliveryBy: row.deliveryBy, deliveredAt: row.deliveryCompletion?.occurredAt ?? null, vehicleType: row.chosenVehicleType, productsTotalPiasters: row.productsTotalPiasters, deliveryFeePiasters: row.deliveryFeePiasters, customerName: row.customer.displayName,
       riderName: taken?.rider?.user.displayName ?? null, acceptedAt: taken?.acceptedAt ?? null, dispatchState: row.dispatchJob?.state ?? null, cancellation: row.cancellations[0] ?? null, deliveryPhotos: orderPhotoFacts(row.photos), tickets: row.supportTickets.map(ticket => ({ ...ticket, code: code(ticket.id) })),
-      shops: row.vendorOrders.map(shop => ({ id: shop.id, name: shop.branch.vendor.name === shop.branch.label ? shop.branch.label : `${shop.branch.vendor.name} • ${shop.branch.label}`, status: shop.status, itemTotalPiasters: shop.itemTotalPiasters, readyAt: shop.expectedReadyAt, items: lines(shop.items, item => item.qty - item.removedQty), removed: lines(shop.items, item => item.removedQty) })) };
+      shops: row.vendorOrders.map(shop => ({ id: shop.id, name: shopPlace(shop.branch), status: shop.status, billed: isBilled(shop), itemTotalPiasters: shop.itemTotalPiasters, readyAt: shop.expectedReadyAt, items: lines(shop.items, item => item.qty - item.removedQty), removed: lines(shop.items, item => item.removedQty) })) };
   }
 }
 

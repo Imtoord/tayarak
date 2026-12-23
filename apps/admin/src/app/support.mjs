@@ -40,7 +40,8 @@ export function parseOrderFacts(row) {
   id(row.id); words(row.customerName); count(row.productsTotalPiasters); count(row.deliveryFeePiasters); day(row.createdAt);
   known(row.kind, ['STORE', 'PARCEL', 'RIDE']); known(row.fulfilment, ['DELIVERY', 'PICKUP']);
   for (const shop of row.shops) { id(shop.id); words(shop.name); count(shop.itemTotalPiasters); if (!Array.isArray(shop.items) || (shop.removed !== undefined && !Array.isArray(shop.removed))) bad(); }
-  return row;
+  // A shop that refused its part is not in the goods; an older service only sends the whole order's total.
+  return { ...row, goodsPiasters: count(row.goodsPiasters ?? row.productsTotalPiasters) };
 }
 /** The same state reads differently for the team and for the person who asked. */
 export function ticketState(row, desk) {

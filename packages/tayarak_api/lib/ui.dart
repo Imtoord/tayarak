@@ -50,6 +50,17 @@ const infoInk = Color(0xFF264A7D),
 const errorInk = Color(0xFF8F000C), errorBorder = Color(0xFFEFB9BD);
 const tayarakFocus = Color(0xFFA66B00);
 
+/// The phone's own bars around both apps: its clock line over the page with nothing behind it, and a white strip with
+/// dark buttons under the page. Without it Android up to 14 lays a grey strip over every page that has no app bar and
+/// leaves the lower one black. From 15 on Android draws both over the page and reads only which signs are dark.
+const tayarakSystemBars = SystemUiOverlayStyle(
+  statusBarColor: Colors.transparent,
+  statusBarIconBrightness: Brightness.dark,
+  statusBarBrightness: Brightness.light,
+  systemNavigationBarColor: tayarakSurface,
+  systemNavigationBarIconBrightness: Brightness.dark,
+);
+
 ThemeData tayarakTheme() {
   final scheme = ColorScheme.fromSeed(
     seedColor: tayarakRed,
@@ -200,6 +211,19 @@ ThemeData tayarakTheme() {
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      titleTextStyle: const TextStyle(
+        fontFamily: 'Cairo',
+        color: tayarakInk,
+        fontSize: 19,
+        height: 1.4,
+        fontWeight: FontWeight.w800,
+      ),
+      contentTextStyle: const TextStyle(
+        fontFamily: 'Cairo',
+        color: tayarakInk,
+        fontSize: 15,
+        height: 1.6,
+      ),
     ),
     dividerTheme: const DividerThemeData(color: tayarakLine, space: 24),
     snackBarTheme: SnackBarThemeData(
@@ -276,6 +300,14 @@ String cairoDay(DateTime instant) {
     tr('ديسمبر'),
   ];
   return '${local.day} ${months[local.month - 1]} ${local.year}';
+}
+
+/// A day in a list: the year is written only when it is not this one («23 ديسمبر», «23 ديسمبر 2025»).
+String cairoListDay(DateTime instant, {DateTime? now}) {
+  final year = cairoClock(instant).year, day = cairoDay(instant);
+  return year == cairoClock(now ?? DateTime.now()).year
+      ? day.replaceFirst(' $year', '')
+      : day;
 }
 
 /// From one day to another in one short line: the month and the year are written once when they are the same

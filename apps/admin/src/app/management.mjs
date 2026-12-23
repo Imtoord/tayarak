@@ -56,7 +56,7 @@ export function parseLogistics(value) {
 }
 export function parseOrders(page) {
   if (!page?.pageInfo) bad();
-  return { items: list(page.items, row => { id(row.id); known(row.status, orderStates); count(row.vendorOrderCount); count(row.productsTotalPiasters); return row; }), nextCursor: page.pageInfo.nextCursor ?? null };
+  return { items: list(page.items, row => { id(row.id); known(row.status, orderStates); count(row.vendorOrderCount); count(row.productsTotalPiasters); return { ...row, goodsPiasters: count(row.goodsPiasters ?? row.productsTotalPiasters) }; }), nextCursor: page.pageInfo.nextCursor ?? null };
 }
 
 /** One order in the search results: what it is, its state in words, and the page that shows its kind. A parcel and a ride have no /orders panel. */

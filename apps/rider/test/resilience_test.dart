@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,7 @@ import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_rider/connected_rider.dart';
+import 'package:tayarak_rider/device_position.dart' show PositionSource;
 import 'package:tayarak_rider/rider_home.dart' show DeliveredScreen;
 import 'package:material_ui/material_ui.dart';
 
@@ -47,11 +49,24 @@ class RiderService {
   /// The route has no stop for the unpaid shop, as after staff undid its payment.
   bool shopStopGone = false;
 
+  /// How many products the shop's part has.
+  int products = 0;
+
   /// «اطلب أي حاجة» is open in the region.
   bool anything = false;
   int boardReads = 0;
   int accept = 201, reject = 201, selfStatus = 200;
-  int routeStatus = 200, figuresReads = 0;
+  int routeStatus = 200, figuresReads = 0, routeReads = 0;
+
+  /// The phone has no network: no request leaves it.
+  bool noNetwork = false;
+
+  /// The road line as the service answers it: its state, and its points (longitude, latitude).
+  String roadState = 'DISABLED';
+  List<List<double>>? road;
+
+  /// Runs when the service takes a position.
+  void Function()? onPosition;
   String acceptMessage = '';
   final keys = <String, List<String>>{};
 
@@ -59,6 +74,7 @@ class RiderService {
     base: Uri.parse('https://synthetic.example/api/'),
     transport: MockClient((r) async {
       final path = r.url.path.replaceFirst('/api/', '');
+      if (noNetwork) throw http.ClientException('no network');
       http.Response refuse(int status, [String message = '']) =>
           http.Response('{"message":"$message"}', status);
       if (r.method == 'POST') {
@@ -111,7 +127,11 @@ class RiderService {
                 },
             ],
           });
+        case 'rider/location':
+          onPosition?.call();
+          return response({'accepted': true});
         case 'rider/route':
+          routeReads++;
           if (routeStatus != 200) return refuse(routeStatus);
           final stops = [
             if (inHand && !delivered) ...[
@@ -156,7 +176,7 @@ class RiderService {
             return response({'route': null, 'geometryState': 'NO_ROUTE'});
           }
           return response({
-            'geometryState': 'DISABLED',
+            'geometryState': roadState,
             'route': {
               'id': 'route-1',
               'version': 1,
@@ -165,7 +185,14 @@ class RiderService {
               'activeMasterOrderCount': 1,
               'maxOrders': 3,
               'riderLocation': null,
-              'geometry': null,
+              'geometry': road == null
+                  ? null
+                  : {
+                      'coordinates': road,
+                      'meters': 3600,
+                      'seconds': 540,
+                      'isMock': false,
+                    },
               'stops': stops,
             },
           });
@@ -184,6 +211,17 @@ class RiderService {
                   'status': paid ? 'PICKED_UP' : 'READY',
                   'version': 1,
                   'itemTotalPiasters': 10000,
+                  'items': [
+                    for (var i = 0; i < products; i++)
+                      {
+                        'id': 'line-$i',
+                        'productNameSnapshot': 'كشري',
+                        'qty': 1,
+                        'removedQty': 0,
+                        'unitPricePiasters': 2500,
+                        'totalPiasters': 2500,
+                      },
+                  ],
                   'branch': {
                     'label': 'ديروط',
                     'addressText': 'شارع المحطة',
@@ -230,9 +268,24 @@ class RiderService {
   );
 
   /// Signs in and shows the page after its first read, on «الطلبات» unless [map].
-  Future<void> show(WidgetTester tester, {bool map = false}) async {
+  Future<void> show(
+    WidgetTester tester, {
+    bool map = false,
+    PositionSource gps = const PositionSource(),
+    bool directions = false,
+    DateTime Function() clock = DateTime.now,
+  }) async {
     await api.login('+10000000000', 'test password 1', requiredRole: 'RIDER');
-    await tester.pumpWidget(app(ConnectedRider(client: api)));
+    await tester.pumpWidget(
+      app(
+        ConnectedRider(
+          client: api,
+          positionSource: gps,
+          directions: directions,
+          clock: clock,
+        ),
+      ),
+    );
     await refresh(tester);
     if (map && find.byType(FlutterMap).evaluate().isEmpty) {
       await tester.ensureVisible(find.text('افتح الخريطة'));
@@ -793,6 +846,11 @@ void main() {
       await s.refresh(tester);
       expect(find.text('اقبل الطلب'), findsOneWidget);
       expect(find.byType(FlutterMap), findsNothing);
+      // The work in hand is above the offer that waits.
+      expect(
+        tester.getTopLeft(find.text('الرحلة الشغالة')).dy,
+        lessThan(tester.getTopLeft(find.text('عرض جديد')).dy),
+      );
       await s.close(tester);
     },
   );
@@ -911,6 +969,29 @@ void main() {
       Navigator.of(tester.element(find.byType(ChoicePill).first)).pop();
       await tester.pumpAndSettle();
     }
+    await s.close(tester);
+  });
+
+  testWidgets('the order\'s code is read before the number of its products', (
+    tester,
+  ) async {
+    tallPhone(tester);
+    final s = RiderService()..products = 4;
+    await s.show(tester);
+    final line = tester.renderObject<RenderParagraph>(
+      find.textContaining('4 منتجات'),
+    );
+    double left(String part) {
+      final at = line.text.toPlainText().indexOf(part);
+      return line
+          .getBoxesForSelection(
+            TextSelection(baseOffset: at, extentOffset: at + part.length),
+          )
+          .first
+          .left;
+    }
+
+    expect(left('RDER'), greaterThan(left('4')));
     await s.close(tester);
   });
 

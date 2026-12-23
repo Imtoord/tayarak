@@ -16,6 +16,7 @@ test('reads help requests strictly', () => {
   for (const bad of [ticket(), { ...ticket(), messages: [message({ body: null })] }, { ...ticket(), messages: [message({ fromStaff: 1 })] }]) assert.throws(() => parseThread(bad), ApiError);
   assert.equal(parseFound({ items: [{ id: 'o1', code: 'A', status: 'DELIVERED', createdAt: at, customerName: 'م', shopCount: 2 }] }).length, 1); assert.throws(() => parseFound({ items: [{ id: 'o1', status: 'NOPE' }] }), ApiError);
   assert.equal(parseOrderFacts(facts()).id, 'o1'); assert.throws(() => parseOrderFacts(facts({ productsTotalPiasters: 1.5 })), ApiError);
+  assert.equal(parseOrderFacts(facts({ goodsPiasters: 7 })).goodsPiasters, 7); assert.equal(parseOrderFacts(facts()).goodsPiasters, facts().productsTotalPiasters); assert.throws(() => parseOrderFacts(facts({ goodsPiasters: 1.5 })), ApiError);
 });
 test('a refused help request says what to do next, in the words of the service', async () => {
   const service = readFileSync(new URL('../../api/src/support/support.ts', import.meta.url), 'utf8');

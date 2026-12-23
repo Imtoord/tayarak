@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -105,7 +106,7 @@ void main() {
     expect(s.summary!.trips, 2);
     expect(s.rows[1].reversed, isTrue);
     final lines = Map.fromEntries(
-      liveStatementLines(s).map((l) => MapEntry(l.$1, l.$2)),
+      liveStatementLines(s).map((l) => MapEntry(l.label, l.value)),
     );
     expect(lines['إجمالي الكاش اللي اتحصّل'], '510.00');
     expect(lines['عمولة لسه عليك (كل الفترات)'], '12.00');
@@ -158,6 +159,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(asked.last, {'weekOf': '2026-12-09'});
     expect(find.text('عدد المشاوير'), findsOneWidget);
+    // Read from the right: the order's code, then the day.
+    final line = tester.renderObject<RenderParagraph>(
+      find.textContaining('5 ديسمبر'),
+    );
+    double left(String part) {
+      final at = line.text.toPlainText().indexOf(part);
+      return line
+          .getBoxesForSelection(
+            TextSelection(baseOffset: at, extentOffset: at + part.length),
+          )
+          .single
+          .left;
+    }
+
+    expect(left('O1'), greaterThan(left('5')));
+    // What stands over all periods is a panel of its own.
+    double panelOf(String label) => tester
+        .getTopLeft(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byType(RiderPanel),
+          ),
+        )
+        .dy;
+    expect(panelOf('دفعته للمحلات'), panelOf('عدد المشاوير'));
+    expect(
+      panelOf('عمولة لسه عليك (كل الفترات)'),
+      greaterThan(panelOf('عدد المشاوير')),
+    );
+    expect(find.text('غرامات دفعتها'), findsNothing, reason: 'never had one');
     await tester.tap(find.byTooltip('الفترة اللي قبلها'));
     await tester.pumpAndSettle();
     expect(asked.last, {'weekOf': '2026-12-02'});
@@ -168,6 +199,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(copied, startsWith('\uFEFF'));
     expect(copied, contains('510.00'));
+    expect(copied, contains('"غرامات دفعتها","0.00"'));
     final button = tester.getSize(find.byTooltip('الفترة اللي بعدها'));
     expect(button.height >= 48 && button.width >= 48, isTrue);
   });

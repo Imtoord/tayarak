@@ -5,6 +5,7 @@ import { Prisma, User, UserRole } from '@prisma/client';
 import { writeConflict } from '../database/conflicts';
 import { PrismaService } from '../database/prisma.service';
 import { hashPassword, hashToken, verifyPassword } from './password';
+import { accountsAt, emailAddress } from './mailbox';
 import { ticket } from './secrets';
 import { staffMfaRequired } from '../config';
 import { boolean, object, password, phone } from '../validation';
@@ -128,17 +129,21 @@ export class IdentityService {
 
   async login(body: unknown, ip: string) {
     await this.addresses.hit(this.db, ip);
-    const input = object(body, ['phone', 'password', 'keepSignedIn', 'role']), keepSignedIn = staysSignedIn(input.keepSignedIn);
-    const number = phone(input.phone), side = sideOf(input.role);
-    await guessOnPhone(this.db, number);
+    const input = object(body, ['phone', 'email', 'password', 'keepSignedIn', 'role']), keepSignedIn = staysSignedIn(input.keepSignedIn), side = sideOf(input.role);
+    // The apps take the email too: a code proved it, while nobody ever checked the number, and a person who mistyped it
+    // at sign-up set new passwords that never opened anything. The app has to say which account on the email is meant.
+    const email = input.email === undefined ? null : emailAddress(input.email);
+    if (email && (!side || input.phone !== undefined)) throw new BadRequestException('Sign in with a phone, or with an email and the role');
+    const name = email ?? phone(input.phone);
+    await guessOnPhone(this.db, name);
     const secret = password(input.password);
     // Expired sessions of every account are removed here, so none outlive their end even without the dispatch worker.
     await this.db.authSession.deleteMany({ where: endedSession(new Date()) });
-    const all = await this.matching(number, secret, null), [user] = side ? all.filter(row => inSide(row, side)) : all;
+    const rows = email ? await this.onMailbox(email) : await this.onNumber(name, null), all = await this.opened(rows, secret), [user] = side ? all.filter(row => inSide(row, side)) : all;
     // The right password in the wrong app: said only to somebody who knows the password. Without it, a person who reset
     // the password of one account read "wrong password" in the other app, with one account on the number or with two.
     // Still a 401: the apps before 23 December 2026 then say "wrong number or password", and newer ones read the words.
-    if (!user && side && all.length) throw new UnauthorizedException(await this.db.user.count({ where: { phone: number, ...onSide(side) } }) ? 'This password opens your account in the other app' : 'This account belongs to the other app');
+    if (!user && side && all.length) throw new UnauthorizedException(rows.some(row => inSide(row, side)) ? 'This password opens your account in the other app' : 'This account belongs to the other app');
     if (!user) throw new UnauthorizedException('Invalid credentials');
     return this.transaction(async tx => {
       // Recheck after the expensive password verification so a concurrent disable/reset wins.
@@ -156,8 +161,14 @@ export class IdentityService {
    * customer's first. Two hashes are always checked, so the time taken does not tell whether the number holds one
    * account, two or none.
    */
-  async matching(number: string, secret: string, side: Side | null): Promise<User[]> {
-    const rows = await this.db.user.findMany({ where: { phone: number, ...(side ? onSide(side) : {}) }, orderBy: { id: 'asc' }, take: 2 });
+  async matching(number: string, secret: string, side: Side | null): Promise<User[]> { return this.opened(await this.onNumber(number, side), secret); }
+  private onNumber(number: string, side: Side | null) { return this.db.user.findMany({ where: { phone: number, ...(side ? onSide(side) : {}) }, orderBy: { id: 'asc' }, take: 2 }); }
+  /** The customer's and the Rider's account on this mailbox. A shop's or staff member's email never signs in. */
+  private async onMailbox(email: string) {
+    const found = await Promise.all([UserRole.CUSTOMER, UserRole.RIDER].map(role => accountsAt(this.db, email, { role })));
+    return this.db.user.findMany({ where: { id: { in: found.flat().map(row => row.id) } }, orderBy: { id: 'asc' }, take: 2 });
+  }
+  private async opened(rows: User[], secret: string): Promise<User[]> {
     const dummy = await this.dummyHash;
     const valid = await Promise.all([0, 1].map(index => verifyPassword(secret, rows[index]?.passwordHash ?? dummy)));
     return workerFirst(rows.filter((row, index) => valid[index] && row.isActive));

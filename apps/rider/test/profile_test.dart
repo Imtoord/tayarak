@@ -105,7 +105,7 @@ void main() {
   ) async {
     await show(t);
     expect(find.text('حساب شغّال'), findsOneWidget);
-    expect(find.text('+201001234567'), findsOneWidget);
+    expect(find.text('01001234567'), findsOneWidget);
     expect(find.text('موتوسيكل'), findsOneWidget);
     expect(find.text('كشف حسابي'), findsOneWidget);
     expect(find.text('الإدارة موقفة حسابك عن العروض'), findsNothing);

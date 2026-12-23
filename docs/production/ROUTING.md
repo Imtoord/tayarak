@@ -33,7 +33,7 @@ Prices, delivery times and Rider offers use road distances and durations from a 
   - An approved vehicle is labelled with the graph it really used, for example `osrm-car-graph-for-motorcycle`, in quotes and route snapshots.
   - Listing a vehicle is an owner decision (D2), made after the real-trip check below has passed for it.
 - `OSRM_MATRIX_BLOCK`: 2–100, default 50.
-- `ROUTE_GEOMETRY_ENABLED=true` for map lines. One person's screens ask the provider for at most 6 lines a minute. Past that, as when the provider fails, `/rider/route` still answers with every stop, `geometry: null` and `geometryState: "UNAVAILABLE"`.
+- `ROUTE_GEOMETRY_ENABLED=true` for map lines. One person's screens ask a paid provider for at most 6 lines a minute, and our own OSRM server for at most 40, so a Rider on the move keeps the line. Past that, as when the provider fails, `/rider/route` still answers with every stop, `geometry: null` and `geometryState: "UNAVAILABLE"`.
 
 The API refuses to start with a malformed value.
 

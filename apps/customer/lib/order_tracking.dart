@@ -13,6 +13,7 @@ import 'package:tayarak_api/basemap.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_screen.dart';
+import 'package:tayarak_api/map/moving_marker.dart';
 import 'package:tayarak_api/pickup_card.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
@@ -109,14 +110,6 @@ int? stepsReached(LiveCustomerOrder order) {
   };
 }
 
-/// The shops of an order by name, without their branch («كشري أبو علي + فرن الأمل»).
-String orderShops(LiveCustomerOrder order) => order.shops
-    .map((s) => s.name.split(' • ').first.trim())
-    .where((n) => n.isNotEmpty)
-    .toSet()
-    .map(isolate)
-    .join(' + ');
-
 class CustomerOrderTracking extends StatefulWidget {
   const CustomerOrderTracking({
     super.key,
@@ -145,8 +138,19 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
-    keepFresh(quiet);
+    // The service says how often to ask while the Rider is on the way.
+    keepFresh(
+      quiet,
+      every: () => tracking == null || tracking!.ended
+          ? const Duration(seconds: 15)
+          : tracking!.pollAfter,
+    );
   }
+
+  /// How long the last map stays while its next answer does not come: a weak signal does not blink it away, and an
+  /// old place is not shown as if it were still true.
+  static const keepMapFor = Duration(minutes: 2);
+  DateTime? _trackedAt;
 
   Future<void> read() async {
     final rows = await widget.api.liveCustomerOrders();
@@ -157,8 +161,18 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
         where = OrderTrackingView.fromJson(
           await widget.api.orderTracking(widget.orderId),
         );
-      } catch (_) {
+        _trackedAt = widget.clock();
+      } catch (e) {
         // The map and the estimate are a help; the order's state still shows.
+        final refused =
+            e is ApiException && const [401, 403, 404].contains(e.status);
+        final at = _trackedAt;
+        if (!refused &&
+            found.status == order?.status &&
+            at != null &&
+            widget.clock().difference(at) < keepMapFor) {
+          where = tracking;
+        }
       }
     }
     if (mounted) {
@@ -222,7 +236,10 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
               child: Stack(
                 children: [
                   if (map)
-                    SizedBox(height: 320, child: _TrackingMap(view: view!))
+                    SizedBox(
+                      height: 300 + MediaQuery.paddingOf(context).top,
+                      child: _TrackingMap(view: view!),
+                    )
                   else
                     _MapPlaceholder(height: 200, order: value),
                   PositionedDirectional(
@@ -300,7 +317,10 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
             done: done,
           ),
         ],
-        ...prompts(value),
+        if (prompts(value) case final asked when asked.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          ...asked,
+        ],
         if (value.pickup case final pickup?)
           PickupCard(
             pickup: pickup,
@@ -343,13 +363,11 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
     } else if (moving && view?.state == 'LOCATION_STALE') {
       line = tr('مكان المندوب مش متحدّث دلوقتي. الطلب لسه معاه.');
     } else if (value.status == 'PENDING_CONFIRMATION') {
-      // The shop answers first: no Rider is sought before it accepts.
-      line = tr('المحل هيأكّد الطلب الأول، وبعدها المندوب يتحرك.');
+      line = shopsAnswerFirst(value.shops.length);
     } else if (view?.state == 'WAITING_FOR_RIDER' && !value.isPickup) {
       line = tr('لسه بندوّر على مندوب لطلبك.');
     }
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
           child: Column(
@@ -359,7 +377,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
                 header: true,
                 liveRegion: true,
                 child: Text(
-                  liveStatusLabel(value.status, value.shops.length),
+                  customerOrderState(value),
                   style: const TextStyle(
                     fontSize: 22,
                     height: 1.35,
@@ -486,7 +504,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      orderShops(value),
+                      value.shopsLine,
                       style: const TextStyle(
                         fontSize: 15.5,
                         height: 1.5,
@@ -511,7 +529,8 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
               ),
             ],
           ),
-          const Divider(height: 18),
+          // The link's own padding is inside the card's edge: the line ends where the words do.
+          const Divider(height: 18, endIndent: 8),
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 8),
             // The amount moves under the words when the text is large.
@@ -567,9 +586,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
               label: Text(
                 shops.length == 1
                     ? tr('كلّم المحل')
-                    : tr('كلّم {shop}', {
-                        'shop': isolate(shop.name.split(' • ').first),
-                      }),
+                    : tr('كلّم {shop}', {'shop': isolate(shop.shopName)}),
               ),
             ),
         ],
@@ -619,9 +636,15 @@ class _TrackingMapState extends State<_TrackingMap> {
     widget.view.destination!.latLng,
   ];
 
+  /// Every pin stays clear of the status bar and the back button above, and of the sheet's round edge below.
   CameraFit fit(List<LatLng> at) => CameraFit.bounds(
     bounds: LatLngBounds.fromPoints(at),
-    padding: const EdgeInsets.fromLTRB(50, 80, 50, 60),
+    padding: EdgeInsets.fromLTRB(
+      50,
+      MediaQuery.paddingOf(context).top + 84,
+      50,
+      60,
+    ),
     maxZoom: 16,
   );
 
@@ -708,15 +731,19 @@ class _TrackingMapState extends State<_TrackingMap> {
               successInk,
               tr('عنوانك'),
             ),
-            if (value.rider != null)
-              pin(
-                value.rider!.latLng,
-                Icons.delivery_dining,
-                tayarakRed,
-                tr('المندوب'),
-              ),
           ],
         ),
+        if (value.rider != null)
+          MovingMarker(
+            at: value.rider!.latLng,
+            size: 44,
+            child: pin(
+              value.rider!.latLng,
+              Icons.delivery_dining,
+              tayarakRed,
+              tr('المندوب'),
+            ).child,
+          ),
       ],
     );
   }

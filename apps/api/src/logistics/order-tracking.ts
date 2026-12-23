@@ -4,6 +4,7 @@ import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { text } from '../validation';
 import { Plan, RoadRouting, Stop } from './routing';
+import { shopPlace } from '../commerce/shop-place';
 
 /// What the customer's app polls to follow the Rider carrying their order (TRACK-01, docs/production/TRACKING.md).
 ///
@@ -101,7 +102,7 @@ export class OrderTracking {
     const age = rider.locationAt ? now - rider.locationAt.valueOf() : Infinity;
     const fresh = !!policy && rider.online && rider.status === 'ACTIVE' && !!rider.locationConsentAt && rider.latitude !== null && rider.longitude !== null && age >= 0 && age <= policy.locationMaxAgeSeconds * 1000;
     const titles = new Map<string, string>();
-    for (const v of order.vendorOrders) { const title = v.branch.vendor.name === v.branch.label ? v.branch.label : `${v.branch.vendor.name} • ${v.branch.label}`; titles.set(v.id, title); titles.set(v.branchId, title); }
+    for (const v of order.vendorOrders) { const title = shopPlace(v.branch); titles.set(v.id, title); titles.set(v.branchId, title); }
     const pickups = plan.stops.filter(s => s.orderId === order.id && s.kind === 'PICKUP').map(s => ({ lat: s.lat, lng: s.lng, title: order.kind === 'PARCEL' ? 'مكان استلام الطرد' : titles.get(s.vendorOrderId ?? s.key) ?? null }));
     const arrival = plan.arrivals?.[plan.stops[dropoff].key];
     const planned = Number.isSafeInteger(arrival) && arrival > now && Number.isSafeInteger(plan.road?.obtainedAt) ? { arrivesAt: new Date(arrival).toISOString(), basis: 'ROUTE_PLAN' as const, plannedAt: new Date(plan.road.obtainedAt).toISOString() } : null;

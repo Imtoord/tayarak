@@ -249,7 +249,10 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
       children: [
         KitRow(
           icon: Icons.storefront_outlined,
-          title: '${text(row['merchantName'])} • ${text(row['branchLabel'])}',
+          title: [
+            text(row['merchantName']),
+            ?branchNote(text(row['merchantName']), text(row['branchLabel'])),
+          ].join(' • '),
           subtitle: modes[row['mode']] ?? tr('خطة محتاجة مراجعة'),
         ),
         KvRow(

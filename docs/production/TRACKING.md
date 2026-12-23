@@ -6,7 +6,7 @@ The customer follows the Rider carrying their order on the order screen ("تاب
 
 1. **Rider position**
    - The Rider's phone sends its position with `POST /api/rider/location`.
-   - It sends only while the Rider is online and has given location consent (`apps/rider/lib/device_position.dart`, throttled to 30 s or 25 m; unchanged).
+   - It sends only while the Rider is online and has given location consent (`apps/rider/lib/device_position.dart`): at most every 10 s on the move, and every 30 s while standing still (under 25 m).
    - The server keeps only the newest position on the Rider row: no history, no stored receipts.
 2. **Customer request**
    - The customer's app asks `GET /api/orders/:id/tracking` (`apps/api/src/logistics/order-tracking.ts`).
@@ -21,7 +21,10 @@ The customer follows the Rider carrying their order on the order screen ("تاب
   - Sharing then stops and the screen says at once that no position is being sent, with "ابعت موقعي" to start again.
   - Before this, the error was swallowed, and the app still showed the Rider as online and receiving offers.
 - **Stale warning:** if no position has reached the service for two minutes while sharing runs (or none at all since it started), the screen warns the Rider before dispatch stops offering. A mocked position is said at once.
-- **Unchanged:** the 30 s / 25 m throttle and the refusal of mocked positions.
+- **How often it sends:** at most every 10 s when the Rider moved 25 m or more since the last one sent, and every 30 s while they stand still, so the customer sees a move and a stop soon after it happens. Android gives a reading about every 15 s; while the trip's map is on screen the app asks for one every 5 s.
+- **The Rider's own map:** the blue arrow is this phone's newest reading (`DevicePosition.here`), turned the way the phone is going. It stays on the phone and needs no answer from the service; without a reading in the last minute the map uses the last place the service has. Mocked positions are refused, as before.
+- **The road on that map** (`packages/tayarak_api/lib/map/road_ahead.dart`): it starts at the arrow, and the part already driven goes away as the Rider moves. When the phone is more than 60 m from the drawn road, the app asks for a new one as soon as the service has the new place. A read without a road (the place is old, or the road server is away) keeps the last one drawn while its stops are the same; a frozen trip shows none.
+- **The sheet under it** closes with its handle for a bigger map, and opens by itself within 120 m of the next stop, once for each stop.
 - **Tests:** a stand-in position source (`PositionSource`, used only in tests; the app uses Android's GPS) checks start refusals, the throttle, mocked positions, GPS switched off, stream failure, and a stop by the Rider not being reported as a loss.
 
 ### In the background (QA 1.0.0 B3)
@@ -33,8 +36,8 @@ The customer follows the Rider carrying their order on the order screen ("تاب
 
 ## Transport: polling, not realtime
 
-- **Interval:** the app polls every `pollAfterSeconds`, which the server sets to 10 s (6 a minute, under the 30-a-minute limit). The app never polls faster than every 10 s or slower than every 60 s. Between two readings the Rider's marker glides to the newest position (straight, over most of the interval; it jumps with the system's reduced-motion setting), and the map keeps its camera: it fits the points once and moves only if the Rider leaves the view.
-- **Why polling:** the Rider only sends a position every 30 s or 25 m. A socket would not make the map any fresher, and it would add a connection to authorize again on every reconnect.
+- **Interval:** the app polls every `pollAfterSeconds`, which the server sets to 10 s (6 a minute, under the 30-a-minute limit). The app never polls faster than every 10 s or slower than every 60 s. The Rider's marker reaches a new position in 1.5 s and then stands still until the next one (`packages/tayarak_api/lib/map/moving_marker.dart`; it jumps with the system's reduced-motion setting). A change under 20 m is not shown as a move: a phone standing still reads a few metres here and there, and the answer is rounded to about 11 m. The map keeps its camera: it fits the points once and moves only if the Rider leaves the view. When one answer does not come, the customer's page keeps the last map for two minutes; a refusal (401, 403, 404) removes it at once.
+- **Why polling:** the Rider sends a position every 10 to 30 s. A socket would not make the map any fresher, and it would add a connection to authorize again on every reconnect.
 - **When polling stops:**
   - the order ends;
   - the session changes;

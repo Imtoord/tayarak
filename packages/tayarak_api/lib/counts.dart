@@ -15,6 +15,37 @@ String counted(
   _ => many,
 };
 
+/// What the branch adds to the shop's own name: null when it is the same name, and only «الفرع الرئيسي» when the
+/// label starts with the shop's name («مطعم أبو علي - الفرع الرئيسي»). The shop's name is already on the line above.
+String? branchNote(String shop, String? label) {
+  final name = shop.trim(), branch = (label ?? '').trim();
+  if (branch.isEmpty || branch == name) return null;
+  if (name.isEmpty || !branch.startsWith(name)) return branch;
+  final rest = branch.substring(name.length);
+  final note = rest.replaceFirst(RegExp(r'^\s*[-–—•|\u060c,:]\s*'), '').trim();
+  // «أبو علي» is a part of «أبو عليوة»: without a sign or a space between them it is another name.
+  return note.isEmpty
+      ? null
+      : note == rest
+      ? branch
+      : note;
+}
+
+/// The shop as people say it: its name, and its branch when that says something more. The service writes it the same way
+/// (apps/api/src/commerce/shop-place.ts).
+String shopPlace(String shop, String? label) => [
+  shop.trim(),
+  branchNote(shop, label) ?? '',
+].where((part) => part.isNotEmpty).join(' • ');
+
+/// The shops of an order in one line, each name once («كشري أبو علي + فرن الأمل»).
+String shopNames(Iterable<String> names) => names
+    .map((name) => name.trim())
+    .where((name) => name.isNotEmpty)
+    .toSet()
+    .map(isolate)
+    .join(' + ');
+
 String ordersText(int n) => counted(
   n,
   one: tr('طلب واحد'),
