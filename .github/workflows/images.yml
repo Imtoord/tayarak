@@ -11,6 +11,9 @@ on:
       - 'pnpm-workspace.yaml'
       - '.dockerignore'
       - 'deploy/**'
+      # Their commands are rehearsed below.
+      - 'docs/production/runbooks/README.md'
+      - 'docs/production/runbooks/rollback.md'
       - '.github/workflows/images.yml'
   push:
     branches: [main]
@@ -22,6 +25,8 @@ on:
       - 'pnpm-workspace.yaml'
       - '.dockerignore'
       - 'deploy/**'
+      - 'docs/production/runbooks/README.md'
+      - 'docs/production/runbooks/rollback.md'
       - '.github/workflows/images.yml'
   workflow_dispatch:
 permissions:
@@ -189,9 +194,11 @@ jobs:
       - name: Stack logs
         if: always()
         run: |
-          docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod ps -a || true
-          docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod logs --no-color --tail 40 || true
-          docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod down -v || true
+          # The rollback rehearsal also started the worker.
+          compose="docker compose -f deploy/compose.prod.yml -f deploy/routing/compose.routing.yml --env-file deploy/.env.prod --profile worker"
+          $compose ps -a || true
+          $compose logs --no-color --tail 40 || true
+          $compose down -v || true
           rm -f deploy/.env.prod
       - name: Install Trivy (pinned release, checksum verified)
         run: |

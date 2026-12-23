@@ -8,7 +8,7 @@ compose="docker compose -f deploy/compose.prod.yml -f deploy/routing/compose.rou
 
 It names everything the server runs, so do not shorten it:
 - Without the routing file the API restarts with no road distances: every delivery price answers 503 and nobody can order. Build the map before the first start ([ROUTING.md](../ROUTING.md)).
-- Without `--profile worker` the dispatch worker is left as it was: on the old version after a release, on the old password after a rotation.
+- Without `--profile worker` the dispatch worker is left as it was: on the old version after a release, on the old password after a rotation. Naming it opens nothing: real orders are offered to Riders only while `LOGISTICS_DISPATCH_ENABLED=true`.
 
 A server with its own map tiles adds `-f deploy/maps/compose.maps.yml` ([MAPS.md](../MAPS.md)). `$compose config --services` lists what the command covers.
 
@@ -25,4 +25,4 @@ A server with its own map tiles adds `-f deploy/maps/compose.maps.yml` ([MAPS.md
 | [media.md](media.md) | Turn on the R2 picture bucket, check it, move pictures, rotate its key |
 | [incident.md](incident.md) | Anything that affects customers, money or personal data |
 
-**Status:** written for phase F7. The restore drill, the stack start-up and the rollback command run in CI on every change to `deploy/` (`.github/workflows/images.yml`). The other procedures have not been rehearsed on a real server, because there is none yet.
+**Status:** written for phase F7. The restore drill, the stack start-up and the rollback command run in CI (`.github/workflows/images.yml`) on every change to `deploy/`, to this page and to `rollback.md`. The other procedures have not been rehearsed on a real server, because there is none yet.
