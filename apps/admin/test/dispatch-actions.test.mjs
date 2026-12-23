@@ -121,3 +121,12 @@ it('a refresh of the Rider map moves the markers and leaves the view the person 
   await next([seen('one', { activeOrders: 1 })]); assert.deepEqual(made.pins.filter(pin => !pin.gone).map(pin => pin.options.color), ['#e60012'], 'a Rider who took an order gets the busy colour');
   screen.close();
 });
+
+it('the late shops come back after the service was closed for a moment', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let closed = true; const late = { id: 'v1', orderId: 'order1', order: { createdAt: '2026-12-20T10:00:00.000Z' }, branch: { label: 'Synthetic branch', vendor: { name: 'Synthetic shop' } } };
+  const screen = await open('app/operations/live-overdue.tsx', { session: service(() => closed ? refuse(503) : [late]), props: { regionId: 'r1' } });
+  assert.equal(screen.words(), ''); closed = false; t.mock.timers.tick(60000); await screen.settle();
+  assert.match(screen.words(), /Synthetic shop/);
+  screen.close();
+});
