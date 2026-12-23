@@ -629,9 +629,23 @@ const enB = <String, String>{
   'الطلب فيه حاجة مش بنشتريها، زي الأدوية أو السجاير أو الكحوليات. عدّل الطلب وجرّب تاني.': "Your request includes something we don't buy, such as medicine, cigarettes or alcohol. Edit it and try again.",
   'راجع البيانات: كل سطر محتاج كلام، والمحل لازم يتحدد على الخريطة.': "Check your request: every line needs text, and the shop must be pinned on the map.",
   'حد المشتريات مع التوصيل أكبر من المسموح للطلب الواحد. قلّل الحد.': "The spending limit plus delivery is above what one order may cost. Lower the limit.",
-  'السعر ده خلص وقته. احسب السعر تاني.':
-      "This price has expired. Get the price again.",
-  'السعر اتغيّر أو عندك طلبات مفتوحة كتير. احسب السعر تاني.': "The price changed or you have too many open requests. Get the price again.",
+  'الطلبات الجديدة موقوفة على حسابك. كلّم خدمة العملاء.':
+      'New orders are paused on your account. Contact customer service.',
+  'مفيش حاجة مستنية ردّك دلوقتي. حدّث الصفحة.':
+      'Nothing is waiting for your answer now. Refresh the page.',
+  'مندوب تاني سبقك، أو الطلب اتغيّر. حدّث الصفحة.':
+      'Another Rider was first, or the request changed. Refresh the page.',
+  'اتصل الأول علشان تقدر تاخد طلبات.': 'Go online first to take requests.',
+  'الطلب ده لمنطقة أو مركبة تانية.':
+      'This request is for another area or vehicle.',
+  'معاك طلب «اطلب أي حاجة» شغال. خلّصه الأول.':
+      'You already hold an "Order anything" request. Finish it first.',
+  'معاك مشوار شغال. خلّصه الأول.': 'You are on a ride. Finish it first.',
+  'عليك عمولة متأخرة. سددها علشان تقدر تاخد طلبات.':
+      'You have overdue commission. Pay it to take requests.',
+  'الطلب ده محتاج كاش أكتر من المسموح ليك دلوقتي.':
+      'This request needs more cash than you may carry right now.',
+  'الطلب ده اتلغى. لو كنت اشتريت حاجة، كلّم الدعم.': 'This request was cancelled. If you already bought something, contact support.',
   'المبلغ ده أكبر من المسموح. ارفض واطلب من المندوب يشيل حاجات.': "That amount is above the limit. Decline and ask the Rider to leave some items out.",
   'مش هينفع تاخده: مندوب تاني سبقك، أو معاك طلب تاني، أو الكاش اللي معاك وصل للحد.': "You can't take it: another Rider was first, you already hold a request, or your cash reached its limit.",
   'المبلغ لازم يكون أكبر من الحد الحالي وفي حدود المسموح.':

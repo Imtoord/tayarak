@@ -222,19 +222,20 @@ extension AnythingCalls on TayarakApi {
     },
   );
 
-  Future<AnythingOrder> anythingConfirm(AnythingOrder quote, String key) =>
-      _explain(
-        _request(
-          'POST',
-          'anything/orders/${Uri.encodeComponent(quote.id)}/confirm',
-          key: key,
-          body: {'expectedVersion': quote.version, 'restrictedConsent': true},
-        ).then((v) => AnythingOrder.fromJson(jsonObject(v))),
-        {
-          404: tr('السعر ده خلص وقته. احسب السعر تاني.'),
-          409: tr('السعر اتغيّر أو عندك طلبات مفتوحة كتير. احسب السعر تاني.'),
-        },
-      );
+  /// A price that ran out answers 404 and one that changed 409, without a known reason: the screen asks for a new one.
+  Future<AnythingOrder> anythingConfirm(
+    AnythingOrder quote,
+    String key,
+  ) async => AnythingOrder.fromJson(
+    jsonObject(
+      await _request(
+        'POST',
+        'anything/orders/${Uri.encodeComponent(quote.id)}/confirm',
+        key: key,
+        body: {'expectedVersion': quote.version, 'restrictedConsent': true},
+      ),
+    ),
+  );
 
   Future<List<AnythingOrder>> anythingOrders() async =>
       objects(await _request('GET', 'anything/orders'))
@@ -382,10 +383,7 @@ extension AnythingCalls on TayarakApi {
         'unavailableItems': unavailable,
       },
     ).then((v) => AnythingOrder.fromJson(jsonObject(v))),
-    {
-      400: tr('لو ملقتش أي حاجة، سيب الطلب بدل ما تسجّل شراء.'),
-      409: tr('الفاتورة أكبر من حد العميل. اطلب منه يزوّد الحد الأول.'),
-    },
+    {400: tr('لو ملقتش أي حاجة، سيب الطلب بدل ما تسجّل شراء.')},
   );
 
   Future<void> anythingDeliver(AnythingOrder order, String key) => _request(

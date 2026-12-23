@@ -106,6 +106,38 @@ String? _knownRefusal(http.Response response) {
       'Another Rider already took this order' => tr(
         'الطلب ده اتقبل من مندوب تاني.',
       ),
+      // A customer paused after a refused purchase (owner decision D19).
+      'New orders are paused on this account; contact support' => tr(
+        'الطلبات الجديدة موقوفة على حسابك. كلّم خدمة العملاء.',
+      ),
+      'The sending rules changed; read them again' => tr(
+        'شروط الإرسال اتغيّرت. اقفل الصفحة وافتحها تاني علشان تقراها.',
+      ),
+      // «اطلب أي حاجة» (anything-orders.ts): each refusal says its own reason.
+      'Nothing to answer' => tr('مفيش حاجة مستنية ردّك دلوقتي. حدّث الصفحة.'),
+      'Another Rider took this request, or it changed' => tr(
+        'مندوب تاني سبقك، أو الطلب اتغيّر. حدّث الصفحة.',
+      ),
+      'Go online to take requests' => tr('اتصل الأول علشان تقدر تاخد طلبات.'),
+      'This request needs another region or vehicle' => tr(
+        'الطلب ده لمنطقة أو مركبة تانية.',
+      ),
+      'Finish your current order-anything request first' => tr(
+        'معاك طلب «اطلب أي حاجة» شغال. خلّصه الأول.',
+      ),
+      'Finish the ride you are on first' => tr('معاك مشوار شغال. خلّصه الأول.'),
+      'Commission overdue' => tr(
+        'عليك عمولة متأخرة. سددها علشان تقدر تاخد طلبات.',
+      ),
+      'Cash exposure limit' => tr(
+        'الطلب ده محتاج كاش أكتر من المسموح ليك دلوقتي.',
+      ),
+      "The receipt is above the customer's limit; ask the customer first" => tr(
+        'الفاتورة أكبر من حد العميل. اطلب منه يزوّد الحد الأول.',
+      ),
+      'This request is cancelled' => tr(
+        'الطلب ده اتلغى. لو كنت اشتريت حاجة، كلّم الدعم.',
+      ),
       _ => null,
     };
   } catch (_) {
@@ -114,9 +146,12 @@ String? _knownRefusal(http.Response response) {
 }
 
 class ApiException implements Exception {
-  const ApiException(this.status, this.message);
+  const ApiException(this.status, this.message, {this.known = false});
   final int status;
   final String message;
+
+  /// The service gave a reason this app has words for, and [message] already says it: a screen shows it as it is.
+  final bool known;
   @override
   String toString() => message; // Never include URL, token or raw response.
 }
@@ -1043,7 +1078,9 @@ class TayarakApi {
     }
     if (response.statusCode >= 400) {
       final known = _knownRefusal(response);
-      if (known != null) throw ApiException(response.statusCode, known);
+      if (known != null) {
+        throw ApiException(response.statusCode, known, known: true);
+      }
       final message = switch (response.statusCode) {
         403 => tr('الحساب ده مش مسموح له بالخطوة دي.'),
         404 => tr('البيانات مش موجودة أو مش متاحة للحساب.'),
