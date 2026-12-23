@@ -376,20 +376,22 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
   it('keeps the Rider\'s conversations of a delivered order readable and reportable for a day, for that Rider only', async () => {
     open();
     await withChat(async () => {
-      const { o, r, vs: [v] } = await underway(), shop = L.merchantOf(v.branchId), other = await L.rider(), chat = `/orders/${o.id}/chat/rider`, shopChat = `/vendor-orders/${v.id}/chat/rider`;
+      const { o, r, vs: [v, quiet] } = await underway(2), shop = L.merchantOf(v.branchId), other = await L.rider(), chat = `/orders/${o.id}/chat/rider`, shopChat = `/vendor-orders/${v.id}/chat/rider`;
       const words = await say(r, o, 'rider', 'رسالة قبل التسليم');
       await say(r, o, `rs-${v.id}`, 'أنا قدام المحل');
-      await payAndHand(o, r, v);
+      const listed = async actor => (await L.ok(actor, '/chats')).items.filter(i => i.orderId === o.id).map(i => i.channel);
+      assert.deepEqual([(await listed(r)).sort(), (await listed(L.merchantOf(quiet.branchId))).sort()], [['rider', `rs-${v.id}`, `rs-${quiet.id}`].sort(), [quiet.id, `rs-${quiet.id}`].sort()], 'every conversation while the order is open');
+      await payAndHand(o, r, v); await payAndHand(o, r, quiet);
       const order = await L.db.order.findUniqueOrThrow({ where: { id: o.id } });
-      await L.ok(r, `/live/rider/orders/${o.id}/delivery`, 'POST', { goodsPiasters: v.itemTotalPiasters, feePiasters: order.deliveryFeePiasters });
+      await L.ok(r, `/live/rider/orders/${o.id}/delivery`, 'POST', { goodsPiasters: v.itemTotalPiasters + quiet.itemTotalPiasters, feePiasters: order.deliveryFeePiasters });
       assert.equal((await L.db.dispatchAssignment.findUniqueOrThrow({ where: { orderId: o.id } })).active, false, 'the delivery ended the assignment');
       for (const [actor, path] of [[o.customer, chat], [r, chat], [shop, shopChat], [r, shopChat]]) {
         const page = await L.ok(actor, path);
         assert.deepEqual([page.closed, page.items.length], [true, 1], `${actor.role} ${path}`);
         assert.equal((await L.api(actor, path, 'POST', { text: 'متأخر' })).status, 409, 'read only');
       }
-      const listed = async actor => (await L.ok(actor, '/chats')).items.filter(i => i.orderId === o.id).map(i => i.channel);
       assert.ok((await listed(o.customer)).includes('rider')); assert.deepEqual((await listed(r)).sort(), ['rider', `rs-${v.id}`].sort()); assert.ok((await listed(shop)).includes(`rs-${v.id}`));
+      assert.deepEqual(await listed(L.merchantOf(quiet.branchId)), [quiet.id], 'nobody wrote between the Rider and this shop: nothing to read back');
       assert.equal((await L.ok(o.customer, `${chat}/reports`, 'POST', { messageId: words.id, reason: 'Synthetic: rude words' })).status, 'OPEN');
       assert.ok((await L.ok(o.customer, '/notifications')).items.some(n => n.kind === 'CHAT_MESSAGE' && n.orderId === o.id), 'its notice still opens it');
       assert.equal((await L.api(other, chat)).status, 404);

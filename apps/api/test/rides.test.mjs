@@ -443,27 +443,38 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     for (const actor of [customer, rider]) { assert.equal((await L.api(actor, chat)).status, 404); assert.ok(!(await L.ok(actor, '/chats')).items.some(i => i.orderId === id)); }
   });
 
-  it('never gives one Rider a ride and an order-anything request together', async () => {
+  /** An open order-anything request, and a Rider taking it. */
+  const errand = async () => {
     Object.assign(process.env, { ANYTHING_ORDERS_REGIONS: L.region.id, ANYTHING_MAX_GOODS_PIASTERS: '200000' });
-    const errand = async () => {
-      const customer = await L.user('CUSTOMER'), priced = await L.ok(customer, '/anything/quotes', 'POST', { regionId: L.region.id, items: [{ text: 'عيش بلدي', qty: 10 }], storeName: 'بقالة', storeLat: 27.002, storeLng: 31.002, destinationText: 'Synthetic', destinationLat: 27.009, destinationLng: 31.009, vehicleType: 'MOTORCYCLE', maxGoodsPiasters: 5000, locationConsent: true });
-      return L.ok(customer, `/anything/orders/${priced.id}/confirm`, 'POST', { expectedVersion: priced.version, restrictedConsent: true });
-    };
-    const take = (rider, request) => L.api(rider, `/anything/rider/orders/${request.id}/accept`, 'POST', { expectedVersion: request.version });
+    const customer = await L.user('CUSTOMER'), priced = await L.ok(customer, '/anything/quotes', 'POST', { regionId: L.region.id, items: [{ text: 'عيش بلدي', qty: 10 }], storeName: 'بقالة', storeLat: 27.002, storeLng: 31.002, destinationText: 'Synthetic', destinationLat: 27.009, destinationLng: 31.009, vehicleType: 'MOTORCYCLE', maxGoodsPiasters: 5000, locationConsent: true });
+    return L.ok(customer, `/anything/orders/${priced.id}/confirm`, 'POST', { expectedVersion: priced.version, restrictedConsent: true });
+  };
+  const take = (rider, request) => L.api(rider, `/anything/rider/orders/${request.id}/accept`, 'POST', { expectedVersion: request.version });
+  it('offers and gives no ride to a Rider holding an order-anything request', async () => {
     const holds = async rider => (await L.ok(L.admin, `/admin/riders?regionId=${L.region.id}`)).find(r => r.id === rider.profileId).holdsAnything;
     // Offered a ride first, then busy with a request: the offer is refused and no new one comes.
     const busy = await riderAt(27.001, 31.001), first = await request(), [offer] = (await home(busy)).offers;
     assert.equal(await holds(busy), false);
     assert.equal((await take(busy, await errand())).status, 201);
     assert.equal(await holds(busy), true, 'the portal leaves this Rider out of «offer to a Rider»');
-    assert.equal((await L.api(busy, `/live/rides/offers/${offer.id}/accept`, 'POST', {})).status, 409);
+    const late = await L.api(busy, `/live/rides/offers/${offer.id}/accept`, 'POST', {});
+    assert.deepEqual([late.status, late.body.message], [409, 'You cannot take a ride now']);
     assert.equal((await L.api(L.admin, `/admin/rides/${first.id}/offers`, 'POST', { riderId: busy.profileId, reason: 'Synthetic' })).status, 409);
     const second = await request(); await tick();
     assert.equal(await L.db.rideOffer.count({ where: { rideId: second.id } }), 0);
-    // The other way round: a Rider on a ride takes no request, and staff cannot assign one.
+  });
+
+  it('gives no order-anything request to a Rider on a ride, by accepting or from staff', async () => {
     const { rider } = await assigned(), waiting = await errand(), refused = await take(rider, waiting);
     assert.deepEqual([refused.status, refused.body.message], [409, 'Finish the ride you are on first']);
     assert.equal((await L.api(L.admin, `/anything/orders/${waiting.id}/assign`, 'POST', { riderId: rider.profileId, reason: 'Synthetic', expectedVersion: waiting.version })).status, 409);
+  });
+
+  it('gives a Rider who accepts a ride and an order-anything request at the same moment only one of them', async () => {
+    const rider = await riderAt(27.001, 31.001), { id } = await request(), [offer] = (await home(rider)).offers, waiting = await errand();
+    const answers = await Promise.all([L.api(rider, `/live/rides/offers/${offer.id}/accept`, 'POST', {}), take(rider, waiting)]);
+    assert.deepEqual(answers.map(a => a.status).sort(), [201, 409], JSON.stringify(answers.map(a => a.body)));
+    assert.equal([(await row(id)).riderId, (await L.db.anythingOrder.findUniqueOrThrow({ where: { id: waiting.id } })).riderId].filter(held => held === rider.profileId).length, 1);
   });
 
   it('lets a Rider close a no-show only when the owner set a waiting time, and only after it passed', async () => {

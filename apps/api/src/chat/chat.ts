@@ -247,12 +247,14 @@ export class ChatService {
     return this.db.$transaction(async tx => {
       const day = new Date(Date.now() - 24 * 3600000);
       const recent: Prisma.OrderWhereInput = { ...(orderId ? { id: orderId } : {}), OR: [{ status: { notIn: finished } }, { updatedAt: { gt: day } }] };
-      const pairs: { orderId: string; channel: string; shop?: string }[] = [];
+      const pairs: { orderId: string; channel: string; shop?: string; over?: boolean }[] = [];
+      // A finished order's conversations with its Rider are listed only when somebody wrote in them.
+      const over = (order: { status: OrderStatus }) => finished.includes(order.status);
       const shopsOf = async (ids: string[]) => new Map((await tx.vendorOrder.findMany({ where: { orderId: { in: ids } }, select: { id: true, orderId: true, branch: { select: { label: true, vendor: { select: { name: true, category: true } } } } } })).map(v => [v.id, v]));
       if (actor.role === 'CUSTOMER') {
         const orders = await tx.order.findMany({ where: { customerId: actor.id, ...recent }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, ...riderSelect, vendorOrders: { select: { id: true, branch: { select: { vendor: { select: { name: true, category: true } } } } } } } });
         for (const o of orders) {
-          if (riderOf(o)) pairs.push({ orderId: o.id, channel: 'rider' });
+          if (riderOf(o)) pairs.push({ orderId: o.id, channel: 'rider', over: over(o) });
           for (const v of o.vendorOrders) if (v.branch.vendor.category !== 'PHARMACY') pairs.push({ orderId: o.id, channel: v.id, shop: v.branch.vendor.name });
         }
       } else if (actor.role === 'RIDER') {
@@ -260,14 +262,14 @@ export class ChatService {
         const rows = (await tx.dispatchAssignment.findMany({ where: { route: { rider: { userId: actor.id } }, order: recent, OR: [{ active: true }, { order: { status: { in: finished }, chatMessages: { some: {} } } }] }, orderBy: [{ active: 'desc' }, { acceptedAt: 'desc' }], take: 20, select: { orderId: true, order: { select: riderSelect } } })).filter(r => riderOf(r.order));
         const shops = await shopsOf(rows.map(r => r.orderId));
         for (const r of rows) {
-          pairs.push({ orderId: r.orderId, channel: 'rider' });
-          for (const v of shops.values()) if (v.orderId === r.orderId && v.branch.vendor.category !== 'PHARMACY') pairs.push({ orderId: r.orderId, channel: riderShopChannel(v.id), shop: v.branch.vendor.name });
+          pairs.push({ orderId: r.orderId, channel: 'rider', over: over(r.order) });
+          for (const v of shops.values()) if (v.orderId === r.orderId && v.branch.vendor.category !== 'PHARMACY') pairs.push({ orderId: r.orderId, channel: riderShopChannel(v.id), shop: v.branch.vendor.name, over: over(r.order) });
         }
       } else if (actor.role === 'MERCHANT') {
         const rows = await tx.vendorOrder.findMany({ where: { branch: { members: { some: { userId: actor.id } }, vendor: { category: { not: 'PHARMACY' } } }, order: recent }, orderBy: { order: { createdAt: 'desc' } }, take: 20, select: { id: true, orderId: true, order: { select: riderSelect } } });
         for (const v of rows) {
           pairs.push({ orderId: v.orderId, channel: v.id });
-          if (riderOf(v.order)) pairs.push({ orderId: v.orderId, channel: riderShopChannel(v.id) });
+          if (riderOf(v.order)) pairs.push({ orderId: v.orderId, channel: riderShopChannel(v.id), over: over(v.order) });
         }
       }
       const items: { orderId: string; channel: string; kind: string; shopName: string | null; closed: boolean; isSandbox: boolean; unread: number; last: ReturnType<typeof shown> | null }[] = [];
@@ -275,6 +277,7 @@ export class ChatService {
         let state;
         try { state = await this.access(tx, actor, pair.orderId, pair.channel); } catch (e) { if (e instanceof NotFoundException || e instanceof ServiceUnavailableException) continue; throw e; }
         const last = await tx.chatMessage.findFirst({ where: { orderId: pair.orderId, channel: pair.channel }, orderBy: { sequence: 'desc' }, select: rowSelect });
+        if (!last && pair.over) continue;
         const own = await tx.chatRead.findUnique({ where: { orderId_channel_actorId: { orderId: pair.orderId, channel: pair.channel, actorId: actor.id } } });
         const unread = await tx.chatMessage.count({ where: { orderId: pair.orderId, channel: pair.channel, senderId: { not: actor.id }, sequence: { gt: own?.lastSequence ?? 0 } } });
         items.push({ orderId: pair.orderId, channel: pair.channel, kind: state.kind, shopName: pair.shop ?? null, closed: state.closed, isSandbox: state.isSandbox, unread, last: last ? { ...shown(last, actor.id), body: preview(last.body) } : null });
