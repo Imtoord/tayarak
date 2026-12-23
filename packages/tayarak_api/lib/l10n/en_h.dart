@@ -3,7 +3,8 @@
 const enH = <String, String>{
   'أو': 'or',
   'كمّل بحساب Google': 'Continue with Google',
-  'جوجل ما فتحش. جرّب تاني، أو ادخل برقم موبايلك أو بالإيميل.': 'Google did not open. Try again, or use your mobile number or email.',
+  'جوجل ما فتحش. جرّب تاني، أو ادخل برقم موبايلك أو بالإيميل.':
+      'Google did not open. Try again, or use your mobile number or email.',
   'الدخول بجوجل واقف دلوقتي. من شاشة الدخول اختار «نسيت كلمة المرور» علشان تعمل كلمة مرور، وبعدها كمّل بيها.': 'Google sign-in is off right now. On the sign-in screen choose "Forgot password" to make a password, then carry on with it.',
   'لازم تأكد بحساب جوجل علشان نكمّل. جرّب تاني.':
       'Confirm with your Google account to go on. Try again.',
