@@ -71,11 +71,17 @@ it('the pause button posts the change, then reads the services again in the same
     new Function('require', 'module', 'exports', ts.transpileModule(readFileSync(file, 'utf8'), { compilerOptions: { module: 'commonjs', target: 'es2022', jsx: 'react-jsx' } }).outputText)(name => name === 'react' ? react : name === 'react/jsx-runtime' ? { jsx: element, jsxs: element }
       : name.endsWith('provider') ? { useT: () => text => text } : name.endsWith('ui') ? { Badge: 'badge' } : name.endsWith('portal-task') ? load('portal-task.ts') : createRequire(file)(name), module, module.exports);
     return module.exports; };
+  const show = (region, extra) => load('regions/live-pause.tsx').default({ session: null, expired: () => {}, region, reload: async () => {}, ...extra }), parts = screen => [screen.props.children].flat(3);
+  // The badge says whether anything new comes in, not only whether the region is paused.
+  const says = change => { const b = body(); for (const [name, extra] of Object.entries(change)) b.regions[0].services[serviceOrder.indexOf(name)] = service(name, extra); return parts(show(parseRollout(b).regions[0])).find(node => node?.type === 'badge').props.children; };
+  const off = { closedBy: 'STAFF_SWITCH', serverOpen: true, switch: { enabled: false, reason: 'x', version: 1, updatedAt: null, updatedBy: null } }, on = { open: true, closedBy: null, serverOpen: true };
+  assert.deepEqual([says({ SHOP_ORDERS: off, CHAT: on }), says({ SHOP_ORDERS: off, PARCELS: on }), says({ SHOP_ORDERS: on })], ['مقفولة', 'شغالة', 'شغالة']);
   const b = body(); b.regions[0].paused = true;
   const calls = [], had = globalThis.window; globalThis.window = { prompt: () => ' خلصنا ' }; t.after(() => { if (had) globalThis.window = had; else delete globalThis.window; });
   const session = { request: async (path, { method, body: sent }) => { calls.push([method, path, sent]); } };
-  const screen = load('regions/live-pause.tsx').default({ session, expired: () => assert.fail(), region: parseRollout(b).regions[0], reload: async () => { calls.push('reload'); } });
-  const button = [screen.props.children].flat(3).find(node => node?.type === 'button'); assert.equal(button.props.children, 'رجّع الطلبات الجديدة');
+  const screen = show(parseRollout(b).regions[0], { session, expired: () => assert.fail(), reload: async () => { calls.push('reload'); } });
+  assert.equal(parts(screen).find(node => node?.type === 'badge').props.children, 'موقوفة');
+  const button = parts(screen).find(node => node?.type === 'button'); assert.equal(button.props.children, 'رجّع الطلبات الجديدة');
   button.props.onClick(); await new Promise(done => setImmediate(done));
   assert.deepEqual(calls, [['POST', 'live/regions/r1/pause', { paused: false, reason: 'خلصنا' }], 'reload']);
 });

@@ -1,7 +1,7 @@
 'use client';
 import { useT } from '../../l10n/provider';
 import { usePortalTask } from '../portal-task';
-import { canPause, type RolloutRegion } from '../rollout.mjs';
+import { canPause, type RolloutRegion, takesOrders } from '../rollout.mjs';
 import { Badge } from '../ui';
 import type { WebSession } from '../web-session.mjs';
 
@@ -15,5 +15,5 @@ export default function LivePause({ session, expired, region, reload }: { sessio
   const t = useT(), { busy, error, run } = usePortalTask(expired), { paused } = region;
   if (!canPause(region)) return <p className="hint">{t('الطلبات الحقيقية مش مفتوحة في المنطقة دي من إعدادات السيرفر، فمفيش حاجة تتوقف.')}</p>;
   const toggle = () => { const reason = window.prompt(paused ? t('ليه هترجّع الطلبات الجديدة؟') : t('ليه هتوقف الطلبات الجديدة؟ الطلبات المفتوحة هتكمل عادي.')); if (reason?.trim()) void run(async () => { await session.request(`live/regions/${encodeURIComponent(region.id)}/pause`, { method: 'POST', body: { paused: !paused, reason: reason.trim() } }); await reload(); }); };
-  return <p>{t('الطلبات الحقيقية الجديدة:')} {paused ? <Badge tone="danger">{t('موقوفة')}</Badge> : <Badge tone="success">{t('شغالة')}</Badge>} <button disabled={busy} onClick={toggle}>{paused ? t('رجّع الطلبات الجديدة') : t('وقّف الطلبات الجديدة')}</button>{error && <span role="alert" className="portal-error"> {t(error)}</span>}</p>;
+  return <p>{t('الطلبات الحقيقية الجديدة:')} {paused ? <Badge tone="danger">{t('موقوفة')}</Badge> : takesOrders(region) ? <Badge tone="success">{t('شغالة')}</Badge> : <Badge>{t('مقفولة')}</Badge>} <button disabled={busy} onClick={toggle}>{paused ? t('رجّع الطلبات الجديدة') : t('وقّف الطلبات الجديدة')}</button>{error && <span role="alert" className="portal-error"> {t(error)}</span>}</p>;
 }

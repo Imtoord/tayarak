@@ -10,4 +10,5 @@ export function parseRollout(body: unknown): Rollout;
 export function switchAction(row: ServiceRow): { enabled: boolean; label: string; prompt: string };
 export function closedText(row: ServiceRow): string;
 export function canPause(region: Pick<RolloutRegion, 'paused' | 'services'>): boolean;
+export function takesOrders(region: Pick<RolloutRegion, 'services'>): boolean;
 export function stateLabel(row: ServiceRow): { text: string; tone: 'success' | 'warning' | 'danger' | 'neutral' };

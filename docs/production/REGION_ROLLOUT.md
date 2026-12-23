@@ -34,7 +34,7 @@ It stops **new** business in that region, exactly as removing the region from th
 
 The page also explains other reasons a service is closed: the region is not in the setting (`NOT_IN_SERVER_SETTINGS`), it is but a money rule is missing (`SERVER_RULES_MISSING`), the region itself is inactive (`REGION_INACTIVE`), its own switch here is off (`STAFF_SWITCH`), the service it works inside is switched off (`PARENT_CLOSED`: shop orders for `SHOP_PICKUP`, `CHAT` for `PHARMACY_CHAT` and `SHOP_CHAT`), or new orders are paused from `/regions` (`REGION_PAUSED`, all services except chat). When more than one is true, the page names the first in this order, which is the one to deal with first.
 
-The pause button on `/regions` reads the same answer (`GET admin/rollout`). It is offered while the server settings open any service that a pause stops, and always when the region is paused, so a pause can be lifted while shop orders are switched off.
+The pause button on `/regions` reads the same answer (`GET admin/rollout`). It is offered while the server settings open any service that a pause stops, and always when the region is paused, so a pause can be lifted while shop orders are switched off. Its badge says «شغالة» only while at least one of those services really takes new orders.
 
 ## Without a restart
 

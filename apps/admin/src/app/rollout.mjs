@@ -35,6 +35,8 @@ const parentClosed = {
 const pausable = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'SHOP_PICKUP'];
 /** Whether to offer the pause: to lift one, or to stop anything the server settings let run here, whichever services staff switched off. */
 export const canPause = region => region.paused || region.services.some(row => row.serverOpen && pausable.includes(row.service));
+/** Whether anything new really comes in here now: staff may have switched every one of them off without a pause. */
+export const takesOrders = region => region.services.some(row => row.open && pausable.includes(row.service));
 const text = value => typeof value === 'string' ? value : bad();
 const maybe = value => value === null ? null : text(value);
 export function parseRollout(body) {
