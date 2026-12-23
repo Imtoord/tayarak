@@ -2,7 +2,7 @@
 import { msg } from '../../../l10n/text.mjs';
 import { useI18n, useT } from '../../../l10n/provider';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { type ChatHistory, conversationState, type InboxRow, kinds, orderCode, orderStates, parseHistory, parseInbox, roleNames, splitCairo, staffPath, states } from '../../chat.mjs';
+import { type ChatHistory, conversationState, type InboxRow, kinds, orderCode, orderStates, parseHistory, parseInbox, refreshHistory, roleNames, splitCairo, staffPath, states } from '../../chat.mjs';
 import { ChatComposer, ChatMessages } from '../../chat-thread';
 import RegionScope from '../../region-scope';
 import SessionGate from '../../session-gate';
@@ -21,19 +21,23 @@ function Conversation({ session, expired, row, changed }: { session: WebSession;
   const { t, date } = useI18n();
   const path = staffPath(row.orderId, row.channel);
   const [page, setPage] = useState<ChatHistory | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [draft, setDraft] = useState(''), [reason, setReason] = useState(''), [done, setDone] = useState('');
-  const alive = useRef(true), active = useRef(false), pending = useRef<{ text: string; key: string } | null>(null);
+  const alive = useRef(true), active = useRef(false), refreshing = useRef<Promise<void> | null>(null), pending = useRef<{ text: string; key: string } | null>(null), expiredRef = useRef(expired);
+  expiredRef.current = expired;
+  /** One request at a time. What the person presses waits for the background refresh that is running; it is never dropped for it. */
   const work = useCallback(async (action: () => Promise<void>, quiet = false) => {
-    if (active.current) return;
-    active.current = true; if (!quiet) { setBusy(true); setError(''); setDone(''); }
+    if (active.current || (quiet && refreshing.current)) return;
+    let refreshed = () => {};
+    if (quiet) refreshing.current = new Promise<void>(free => { refreshed = free; });
+    else { active.current = true; setBusy(true); await refreshing.current; setError(''); setDone(''); }
     try { await action(); } catch (e) {
       if (!alive.current) return;
-      setError(message(e)); if (e instanceof ApiError && e.status === 401) expired();
+      setError(message(e)); if (e instanceof ApiError && e.status === 401) expiredRef.current();
       if (e instanceof ApiError && [401, 403, 404, 503].includes(e.status)) setPage(null);
-    } finally { active.current = false; if (alive.current && !quiet) setBusy(false); }
-  }, [expired]);
+    } finally { if (quiet) { refreshing.current = null; refreshed(); } else { active.current = false; if (alive.current) setBusy(false); } }
+  }, []);
   const load = useCallback(async (older?: number) => {
     const next = parseHistory(await session.request(`${path}${older ? `?before=${older}` : ''}`));
-    if (alive.current) setPage(old => older && old ? { ...next, items: [...next.items, ...old.items] } : next);
+    if (alive.current) setPage(old => older && old ? { ...next, items: [...next.items, ...old.items] } : refreshHistory(old, next));
   }, [session, path]);
   useEffect(() => { alive.current = true; void work(() => load()); const timer = setInterval(() => { if (document.visibilityState === 'visible') void work(() => load(), true); }, 5000); return () => { alive.current = false; clearInterval(timer); }; }, [work, load]);
   const send = (text: string) => void work(async () => {
@@ -66,17 +70,24 @@ function Inbox({ session, expired, region }: { session: WebSession; expired: () 
   const { t, date, locale } = useI18n();
   const [kind, setKind] = useState<Kind>(''), [state, setState] = useState(''), [q, setQ] = useState(''), [search, setSearch] = useState('');
   const [rows, setRows] = useState<InboxRow[] | null>(null), [before, setBefore] = useState<number | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [open, setOpen] = useState<InboxRow | null>(null);
-  const active = useRef(false);
+  // Every reading has a number: a new filter or a press starts at once, and the answer of an earlier reading is not shown under it.
+  const turn = useRef(0), reading = useRef(false), pages = useRef(1), expiredRef = useRef(expired);
+  expiredRef.current = expired;
   const list = useCallback(async (older?: number | null, quiet = false) => {
-    if (active.current) return; active.current = true; if (!quiet) setBusy(true);
+    if (quiet && reading.current) return;
+    const mine = ++turn.current; reading.current = true; if (!quiet) setBusy(true);
     try {
-      const params = new URLSearchParams({ regionId: region, ...(kind ? { kind } : {}), ...(state ? { state } : {}), ...(search ? { q: search } : {}), ...(older ? { before: String(older) } : {}) });
-      const page = parseInbox(await session.request(`staff/chats?${params}`));
-      setRows(old => older && old ? [...old, ...page.items] : page.items); setBefore(page.nextBefore); setError('');
-    } catch (e) { setError(message(e)); if (e instanceof ApiError && e.status === 401) expired(); if (!quiet) setRows([]); }
-    finally { active.current = false; setBusy(false); }
-  }, [session, expired, region, kind, state, search]);
-  useEffect(() => { void list(); const timer = setInterval(() => { if (document.visibilityState === 'visible') void list(null, true); }, 20000); return () => clearInterval(timer); }, [list]);
+      const read = async (from?: number | null) => parseInbox(await session.request(`staff/chats?${new URLSearchParams({ regionId: region, ...(kind ? { kind } : {}), ...(state ? { state } : {}), ...(search ? { q: search } : {}), ...(from ? { before: String(from) } : {}) })}`));
+      let page = await read(older); const items = [...page.items];
+      // A background refresh reads again every page the person opened, so the older rows stay and are right.
+      for (let more = quiet ? pages.current - 1 : 0; more > 0 && page.nextBefore && mine === turn.current; more--) { page = await read(page.nextBefore); items.push(...page.items); }
+      if (mine !== turn.current) return;
+      if (!quiet) pages.current = older ? pages.current + 1 : 1;
+      setRows(old => older && old ? [...old, ...items] : items); setBefore(page.nextBefore); setError('');
+    } catch (e) { if (mine !== turn.current) return; setError(message(e)); if (e instanceof ApiError && e.status === 401) expiredRef.current(); if (!quiet && !older) setRows([]); }
+    finally { if (mine === turn.current) { reading.current = false; setBusy(false); } }
+  }, [session, region, kind, state, search]);
+  useEffect(() => { setRows(null); setBefore(null); pages.current = 1; void list(); const timer = setInterval(() => { if (document.visibilityState === 'visible') void list(null, true); }, 20000); return () => clearInterval(timer); }, [list]);
   const find = (event: FormEvent) => { event.preventDefault(); const code = q.trim().toUpperCase(); if (code && !/^[A-Z0-9]{3,12}$/.test(code)) { setError(t('اكتب كود الطلب (حروف وأرقام بس).')); return; } setOpen(null); setSearch(code); };
   return <>
     <div className="chat-filters">

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { canUnlock, filterParcels, needsAttention, parcelPhotoStages, parcelSummary, parseParcel, parseParcels, staffCanCancel } from '../src/app/parcels.mjs';
+import { open, service } from './screen.mjs';
 
 const row = (change = {}) => ({ id: 'cparcel000000000000001', stage: 'PICKED_UP', status: 'OUT_FOR_DELIVERY', createdAt: '2026-12-10T10:00:00.000Z', sender: 'Synthetic sender', pickupText: 'A', dropoffText: 'B', size: 'SMALL', feePayer: 'SENDER', deliveryFeePiasters: 2500, commissionPiasters: 500, feeCollected: true, riderName: 'Rider', codeLocked: false, codeAttempts: 0, returnReason: null, refusedReason: null, collectedPiasters: 2500, commissionAccruedPiasters: 0, returnFeePiasters: 2500, ...change });
 
@@ -65,4 +66,14 @@ test('parcel photos are listed with when they were taken; a row without them has
   assert.deepEqual(p.photos.map(f => f.deletedAt), [null, null]);
   const gone = parseParcel(row({ photos: [{ id: 'a', stage: 'PICKUP', uploadedAt: '2026-09-01T12:00:00.000Z', deletedAt: '2026-12-01T03:00:00.000Z' }] }));
   assert.equal(gone.photos[0].deletedAt, '2026-12-01T03:00:00.000Z', 'a photo cleared by the retention job is listed as deleted, not loaded');
+});
+
+test('a cancelled parcel leaves the running ones: the list is read again after the action', async () => {
+  let stage = 'AWAITING_RIDER'; globalThis.window = { prompt: () => 'the sender asked' };
+  const session = service((path, { method }) => { if (method === 'POST') { stage = 'CANCELLED'; return {}; } return [row({ id: 'parcel-one', stage, feeCollected: false, collectedPiasters: 0 })]; }, 'ADMIN');
+  const screen = await open('app/parcels/page.tsx', { session });
+  await screen.press('افتح'); await screen.press('إلغاء الطرد');
+  assert.deepEqual(session.calls.map(c => [c.method, c.path]), [['GET', 'parcels/staff?regionId=r1'], ['POST', 'parcels/parcel-one/cancel'], ['GET', 'parcels/staff?regionId=r1']]);
+  assert.match(screen.words(), /مفيش طرود هنا/); assert.equal(screen.button('إلغاء الطرد'), undefined);
+  screen.close(); delete globalThis.window;
 });

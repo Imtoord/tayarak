@@ -1,6 +1,9 @@
 // What staff may do with a dispatch job on /operations (1.0.0 QA B1). Real and sandbox orders follow the same rules:
 // the API checks the region grant, the job version, the Rider's eligibility and records the reason and the actor.
 
+/** When an offer runs out, or null for an automatic one: it waits for an answer, and its end is years away (docs/DISPATCH_NOTIFICATIONS.md). */
+export const offerEnds = (offer, now = Date.now()) => Date.parse(offer.expiresAt) - now < 86400000 ? offer.expiresAt : null;
+
 const closed = ['ASSIGNED', 'FROZEN', 'COMPLETED'];
 /**
  * @param {{ state: string, offers: { state: string, expiresAt: string }[], order: { isSandbox: boolean } }} job

@@ -11,7 +11,7 @@ export default function LiveOverdue({ session, expired, regionId }: { session: W
   const { busy, error, run } = usePortalTask(expired);
   const [rows, setRows] = useState<Late[] | null>(null), [off, setOff] = useState(false);
   const load = useCallback(async () => {
-    try { setRows(await session.request<Late[]>(`live/regions/${encodeURIComponent(regionId)}/overdue`)); }
+    try { setRows(await session.request<Late[]>(`live/regions/${encodeURIComponent(regionId)}/overdue`)); setOff(false); }
     catch (e) { if (e instanceof ApiError && e.status === 503) { setOff(true); return; } throw e; }
   }, [session, regionId]);
   useEffect(() => { setOff(false); setRows(null); void run(load); const timer = setInterval(() => { if (document.visibilityState === 'visible') void run(load); }, 60000); return () => clearInterval(timer); }, [run, load]);

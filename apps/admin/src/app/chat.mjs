@@ -48,6 +48,12 @@ export function parseHistory(page) {
   };
 }
 
+/** A refresh brings the newest page. The older messages a person opened stay above it, unless so much arrived that the two no longer meet. */
+export function refreshHistory(old, next) {
+  const from = next.items[0]?.sequence, kept = old?.items.filter(row => row.sequence < from) ?? [];
+  return kept.length && old.items[old.items.length - 1].sequence >= from ? { ...next, items: [...kept, ...next.items], nextBefore: old.nextBefore } : next;
+}
+
 /** The staff inbox list. */
 export function parseInbox(page) {
   if (!page || !Array.isArray(page.items)) throw new TypeError('inbox');

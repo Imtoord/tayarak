@@ -20,7 +20,7 @@ export default function PickupDesk({ session, vendorOrderId, revision, expired, 
   // Asked on the page under the card, like every other step that ends something (inline-ask.tsx).
   const asking = useAsk();
   const load = useCallback(async () => {
-    try { setView(await session.request<View>(`live/vendor-orders/${encodeURIComponent(vendorOrderId)}`)); }
+    try { setView(await session.request<View>(`live/vendor-orders/${encodeURIComponent(vendorOrderId)}`)); setOff(false); }
     catch (e) { if (e instanceof ApiError && [404, 503].includes(e.status)) { setOff(true); return; } throw e; }
   }, [session, vendorOrderId]);
   useEffect(() => { void run(load); }, [run, load, revision]);
