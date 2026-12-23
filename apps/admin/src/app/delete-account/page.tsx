@@ -3,6 +3,7 @@ import Preferences from '../../l10n/preferences';
 import { useT } from '../../l10n/provider';
 import { useState } from 'react';
 import { Select } from '../select';
+import { ApiError, phoneNumber } from '../web-session.mjs';
 
 /**
  * Account deletion on the web (roadmap F5e). Google Play asks for a web link as well as the in-app button. Customers and
@@ -13,8 +14,9 @@ export default function DeleteAccount() {
   const t = useT();
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle'), [error, setError] = useState('');
   async function submit(form: HTMLFormElement) {
-    const data = new FormData(form), digits = String(data.get('phone') ?? '').replace(/\D/g, '');
-    const phone = digits.startsWith('20') ? `+${digits}` : digits.startsWith('0') ? `+2${digits}` : `+${digits}`;
+    const data = new FormData(form);
+    let phone: string;
+    try { phone = phoneNumber(data.get('phone')); } catch (problem) { setError(problem instanceof ApiError ? problem.message : t('حصلت مشكلة. جرّب تاني.')); return; }
     if (data.get('confirm') !== 'on') { setError(t('أكّد إنك عايز تمسح الحساب.')); return; }
     setState('busy'); setError('');
     try {

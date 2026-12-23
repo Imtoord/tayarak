@@ -9,7 +9,7 @@ const row = (change = {}) => ({ id: 'u1', phone: '+201012345678', displayName: '
 const json = (data, status = 200) => Response.json(data, { status }), later = () => new Date(Date.now() + 3600000).toISOString();
 
 test('accepts Egyptian numbers the way people write them', () => {
-  for (const value of ['01012345678', '٠١٠١٢٣٤٥٦٧٨', '010 1234-5678', '+20 10 1234 5678', '00201012345678']) assert.equal(phoneNumber(value), '+201012345678');
+  for (const value of ['201012345678', '٢٠١٠١٢٣٤٥٦٧٨', '\u202a+20 10 1234 5678\u202c', '01012345678', '٠١٠١٢٣٤٥٦٧٨', '010 1234-5678', '+20 10 1234 5678', '00201012345678']) assert.equal(phoneNumber(value), '+201012345678');
   for (const value of ['', '0101234567', '1012345678', 'abc', '+0123456789']) assert.throws(() => phoneNumber(value), ApiError);
 });
 test('the second step uses its own ticket and opens nothing before the code', async () => {
