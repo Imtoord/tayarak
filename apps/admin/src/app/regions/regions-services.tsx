@@ -45,7 +45,7 @@ export default function RegionsAndServices({ session, expired }: { session: WebS
     {rows && rows.length > 1 && region && <div className="filter-row"><Segments label={t('المناطق')} value={region.id} options={rows.map(row => ({ value: row.id, label: row.name }))} onChange={id => { setPicked(id); asking.close(); }} /></div>}
     {region && <div className="region-layout">
       <article className="case-card region-card" key={region.id}><header><div><h3>{region.name}</h3><p><bdi dir="ltr">{region.slug}</bdi></p></div><Badge tone={region.isActive ? 'success' : 'neutral'}>{region.isActive ? t('شغالة') : t('مقفولة')}</Badge></header>
-        <LivePause session={session} expired={expired} regionId={region.id} />
+        {plan && <LivePause session={session} expired={expired} region={plan} reload={loadServices} />}
         <RegionBoundaryEditor session={session} expired={expired} regionId={region.id} /></article>
       <section className="case-card" aria-labelledby="region-services"><header><div><h3 id="region-services">{t('الخدمات في {name}', { name: region.name })}</h3></div></header>
         <RecoveryStatus {...services} />
@@ -60,6 +60,6 @@ export default function RegionsAndServices({ session, expired }: { session: WebS
             <AskForm asking={asking} id={`${plan.id}:${row.service}`} busy={services.busy || services.uncertain} /></li>; })}</ul>}
         {rollout && !rollout.canSwitch && <p className="hint">{t('إنت شايف مناطقك بس. القفل والفتح للمدير العام.')}</p>}
         {rollout && <p className="small-note">{t('كل خدمة بتتفتح الأول من إعدادات السيرفر بقرار المالك، ومحدش يقدر يفتحها من هنا. جوه ده، المدير العام يقدر يقفل خدمة في منطقة (ويرجّعها) من غير ما السيرفر يتعاد تشغيله. الطلبات المفتوحة بتكمل عادي.')}</p>}
-        {rollout && <p className="small-note">{t('«استلام من المحل» بس مقفولة من الأول، والمدير العام بيفتحها من هنا لكل منطقة لوحدها.')}</p>}
+        {rollout && <p className="small-note">{t('«استلام من المحل» و«محادثة الصيدليات» و«محادثة المحلات قبل الطلب» مقفولين من الأول، والمدير العام بيفتحهم من هنا لكل منطقة لوحدها.')}</p>}
         {rollout && <p className="small-note note-line"><Icon name="shield" />{t('التغيير بيوصل لكل نسخ السيرفر في خلال {seconds} ثواني، وبيتسجل في سجل المراجعة بالسبب.', { seconds: rollout.cacheSeconds })}</p>}</section></div>}</>;
 }

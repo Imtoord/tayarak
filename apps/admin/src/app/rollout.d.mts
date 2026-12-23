@@ -1,5 +1,5 @@
-export type RegionService = 'SHOP_ORDERS' | 'ANYTHING_ORDERS' | 'PARCELS' | 'RIDES' | 'CHAT' | 'SHOP_PICKUP';
-export type ClosedReason = 'NOT_IN_SERVER_SETTINGS' | 'SERVER_RULES_MISSING' | 'REGION_INACTIVE' | 'STAFF_SWITCH' | 'REGION_PAUSED';
+export type RegionService = 'SHOP_ORDERS' | 'ANYTHING_ORDERS' | 'PARCELS' | 'RIDES' | 'CHAT' | 'SHOP_PICKUP' | 'PHARMACY_CHAT' | 'SHOP_CHAT';
+export type ClosedReason = 'NOT_IN_SERVER_SETTINGS' | 'SERVER_RULES_MISSING' | 'REGION_INACTIVE' | 'STAFF_SWITCH' | 'PARENT_CLOSED' | 'REGION_PAUSED';
 export type ServiceRow = { service: RegionService; open: boolean; closedBy: ClosedReason | null; serverOpen: boolean; closedByDefault: boolean; switch: { enabled: boolean; reason: string | null; version: number; updatedAt: string | null; updatedBy: string | null } };
 export type RolloutRegion = { id: string; name: string; slug: string; isActive: boolean; paused: boolean; services: ServiceRow[] };
 export type Rollout = { canSwitch: boolean; cacheSeconds: number; regions: RolloutRegion[] };
@@ -9,4 +9,5 @@ export const closedReasons: Record<ClosedReason, string>;
 export function parseRollout(body: unknown): Rollout;
 export function switchAction(row: ServiceRow): { enabled: boolean; label: string; prompt: string };
 export function closedText(row: ServiceRow): string;
+export function canPause(region: Pick<RolloutRegion, 'paused' | 'services'>): boolean;
 export function stateLabel(row: ServiceRow): { text: string; tone: 'success' | 'warning' | 'danger' | 'neutral' };

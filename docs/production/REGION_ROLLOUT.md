@@ -15,9 +15,10 @@
    | `CHAT` | `LIVE_CHAT_ENABLED` (one switch for all regions) | المحادثة في الطلبات الحقيقية |
    | `SHOP_PICKUP` | `LIVE_COD_REGIONS` with its money rules (+ `SHOP_ORDERS` on) | استلام من المحل |
    | `PHARMACY_CHAT` | `LIVE_CHAT_ENABLED` (+ `CHAT` not switched off) | محادثة الصيدليات من غير طلب (PHARMACY_CHAT.md); closed until a super admin opens it, like `SHOP_PICKUP` |
+   | `SHOP_CHAT` | `LIVE_CHAT_ENABLED` (+ `CHAT` not switched off) | محادثة المحلات قبل الطلب (SHOP_CHAT.md); closed until a super admin opens it, like `SHOP_PICKUP` |
 
    Nothing in the portal can open a service its setting keeps closed. With `LIVE_RIDE_REGIONS` empty, rides stay closed in every region whatever the portal says.
-2. **Staff switch (inner gate).** Inside that, a **super admin** can switch one service off in one region, and back on, from `/rollout`, with a reason. Admins see their own regions read-only. The switch is a `RegionServiceSwitch` row (`enabled`, `reason`, `version`, who and when); no row means "not switched off" — except `SHOP_PICKUP` (SHOP_PICKUP.md), which is **closed until a super admin switches it on** for a region (capability flags default off). Each change must name the version it replaces (a stale screen gets 409) and writes a `REGION_SERVICE_SET` audit row with the reason, shown in the audit explorer and the overview change log.
+2. **Staff switch (inner gate).** Inside that, a **super admin** can switch one service off in one region, and back on, from `/rollout`, with a reason. Admins see their own regions read-only. The switch is a `RegionServiceSwitch` row (`enabled`, `reason`, `version`, who and when); no row means "not switched off" — except `SHOP_PICKUP` (SHOP_PICKUP.md), `PHARMACY_CHAT` and `SHOP_CHAT`, which are **closed until a super admin switches them on** for a region (capability flags default off). Each change must name the version it replaces (a stale screen gets 409) and writes a `REGION_SERVICE_SET` audit row with the reason, shown in the audit explorer and the overview change log.
 
 ## What switching off does
 
@@ -31,7 +32,9 @@ It stops **new** business in that region, exactly as removing the region from th
 | Rides | status `personalRide: false`, fare quotes, new rides | Rides already asked for or under way |
 | Chat | sending and reading chat on real orders of the region (503 "Chat is not enabled"); `chatAvailable: false` in the order, parcel and ride views | Staff inbox and chat reports, so moderation goes on |
 
-The page also explains other reasons a service is closed: the region is not in the setting (`NOT_IN_SERVER_SETTINGS`), it is but a money rule is missing (`SERVER_RULES_MISSING`), the region itself is inactive (`REGION_INACTIVE`), or new orders are paused from `/regions` (`REGION_PAUSED`, all services except chat).
+The page also explains other reasons a service is closed: the region is not in the setting (`NOT_IN_SERVER_SETTINGS`), it is but a money rule is missing (`SERVER_RULES_MISSING`), the region itself is inactive (`REGION_INACTIVE`), its own switch here is off (`STAFF_SWITCH`), the service it works inside is switched off (`PARENT_CLOSED`: shop orders for `SHOP_PICKUP`, `CHAT` for `PHARMACY_CHAT` and `SHOP_CHAT`), or new orders are paused from `/regions` (`REGION_PAUSED`, all services except chat). When more than one is true, the page names the first in this order, which is the one to deal with first.
+
+The pause button on `/regions` reads the same answer (`GET admin/rollout`). It is offered while the server settings open any service that a pause stops, and always when the region is paused, so a pause can be lifted while shop orders are switched off.
 
 ## Without a restart
 

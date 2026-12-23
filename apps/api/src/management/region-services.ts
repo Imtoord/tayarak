@@ -89,7 +89,9 @@ export function serverGate(service: RegionService, regionId: string): ServerGate
 }
 
 /** Why a service is closed, in the order the portal explains it. */
-export type ClosedReason = 'NOT_IN_SERVER_SETTINGS' | 'SERVER_RULES_MISSING' | 'REGION_INACTIVE' | 'STAFF_SWITCH' | 'REGION_PAUSED';
+export type ClosedReason = 'NOT_IN_SERVER_SETTINGS' | 'SERVER_RULES_MISSING' | 'REGION_INACTIVE' | 'STAFF_SWITCH' | 'PARENT_CLOSED' | 'REGION_PAUSED';
+/** A service that works only inside another one: switched off there, it is closed too (live-cod.ts regionStatus, pharmacy-chat.ts). */
+const insideOf: Partial<Record<RegionService, RegionService>> = { SHOP_PICKUP: 'SHOP_ORDERS', PHARMACY_CHAT: 'CHAT', SHOP_CHAT: 'CHAT' };
 const pausable: RegionService[] = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'SHOP_PICKUP'];
 
 @Injectable()
@@ -106,9 +108,9 @@ export class RegionRolloutService {
       canSwitch: user.role === 'SUPER_ADMIN', cacheSeconds: cacheMs / 1000,
       regions: regions.map(region => ({ id: region.id, name: region.name, slug: region.slug, isActive: region.isActive, paused: !!region.livePausedAt,
         services: regionServices.map(service => {
-          const server = serverGate(service, region.id), row = region.serviceSwitches.find(s => s.service === service);
+          const server = serverGate(service, region.id), switchOf = (name: RegionService) => region.serviceSwitches.find(s => s.service === name), row = switchOf(service), parent = insideOf[service];
           const byDefault = closedByDefault.includes(service), enabled = row ? row.enabled : !byDefault;
-          const closedBy: ClosedReason | null = !server.open ? server.reason : !region.isActive ? 'REGION_INACTIVE' : !enabled ? 'STAFF_SWITCH' : region.livePausedAt && pausable.includes(service) ? 'REGION_PAUSED' : null;
+          const closedBy: ClosedReason | null = !server.open ? server.reason : !region.isActive ? 'REGION_INACTIVE' : !enabled ? 'STAFF_SWITCH' : parent && switchOf(parent)?.enabled === false ? 'PARENT_CLOSED' : region.livePausedAt && pausable.includes(service) ? 'REGION_PAUSED' : null;
           return { service, open: closedBy === null, closedBy, serverOpen: server.open,
             switch: row ? { enabled: row.enabled, reason: row.reason, version: row.version, updatedAt: row.updatedAt, updatedBy: people.get(row.updatedById) ?? null } : { enabled, reason: null, version: 0, updatedAt: null, updatedBy: null }, closedByDefault: byDefault };
         }) })),
