@@ -161,8 +161,9 @@ button, .button, .file-button {
 }
 :is(button, .button, .file-button):hover:not(:disabled, [aria-disabled=true]) { background: var(--tint-strong); }
 button:disabled, .file-button[aria-disabled=true] { opacity: .5; cursor: not-allowed; }
-:is(button, .button).primary { color: var(--on-brand); background: var(--brand); }
-:is(button, .button).primary:hover:not(:disabled) { background: var(--brand-strong); }
+:is(button, .button).primary { color: var(--on-brand); background: var(--brand); transition: none; }
+/* Only the pointer fades its red: a main step that has just become ready is readable at once. */
+:is(button, .button).primary:hover:not(:disabled) { background: var(--brand-strong); transition: background-color .15s; }
 /* A main step that is not ready yet is quiet grey, not a washed-out red. */
 button.primary:disabled { color: var(--muted); background: var(--tint-strong); opacity: 1; }
 :is(button, .button).outline { color: var(--red); background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--red); }
