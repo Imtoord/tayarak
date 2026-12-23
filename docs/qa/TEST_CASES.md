@@ -18,6 +18,8 @@ The 350 cases of [TEST_PLAN.md](TEST_PLAN.md), 35 for each area. The last column
 
 A case with an automated test is covered at the level that test runs at: an API test proves the service, not the screen.
 
+The table counts the cases of the plan. The portal's cases after number 35 were added with later changes; all of them have an automated test.
+
 ## Portal
 
 | # | Priority | Level | Case | Test |
@@ -60,6 +62,12 @@ A case with an automated test is covered at the level that test runs at: an API 
 | 36 | P1 | API | A shop sets its own place: inside the region only, not while orders are open, only its own branch, and the change is in the audit log | `apps/api/test/branch-place.test.mjs` |
 | 37 | P1 | end to end | A new shop or branch takes its place from one press (refused permission, a rough reading and a place outside the region are explained), from the arrow keys on the pin, or from a pasted Google Maps link; no form asks for a number | `apps/admin/e2e/shops.spec.ts`, `apps/admin/test/place.test.mjs` |
 | 38 | P1 | end to end | A new shop adds its first product from a picture, then three at once; an incomplete row is pointed out and nothing is saved twice | `apps/admin/e2e/shops.spec.ts`, `apps/admin/test/quick-save.test.mjs` |
+| 39 | P1 | portal | The region is chosen once: the next screen opens on it, another account on the same tab starts again, and a region taken away from the account is not opened | `apps/admin/test/work-region.test.mjs` |
+| 40 | P1 | portal | A shop with one branch is named once, never «محل - محل - الفرع الرئيسي», in orders, support, returns, statements and reports | `apps/admin/test/names.test.mjs` |
+| 41 | P1 | portal | Real money page: nothing waiting is one calm line; each waiting kind has its own part; the Rider is chosen by name; week and month open with their dates | `apps/admin/test/money-gaps.test.mjs` |
+| 42 | P1 | portal | On a server without the demo money, the demo pages lead to the real money page instead of an error, and any other failure is still shown as one | `apps/admin/test/settlements.test.mjs` |
+| 43 | P1 | portal | Opening hours: one day is repeated on the whole week, and a temporary closure starts filled in with now and tomorrow in Cairo time | `apps/admin/test/branch-hours.test.mjs` |
+| 44 | P2 | portal | Operating limits are read in minutes and kilometres when the saved number is a whole one, and never rounded | `apps/admin/test/management.test.mjs` |
 
 ## Operations and staff tools
 
