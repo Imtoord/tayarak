@@ -20,6 +20,7 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:url_launcher/url_launcher.dart';
 
@@ -478,14 +479,24 @@ class _ConnectedRiderState extends State<ConnectedRider>
     if (points.toSet().length == 1) {
       map.move(points.first, 16);
     } else if (points.isNotEmpty) {
+      final size = map.camera.nonRotatedSize;
+      if (size == MapCamera.kImpossibleSize) return; // Not laid out yet.
       map.fitCamera(
         CameraFit.bounds(
           bounds: LatLngBounds.fromPoints(points),
-          padding: const EdgeInsets.fromLTRB(45, 110, 45, 45),
+          padding: fitPadding(size),
           maxZoom: 17,
         ),
       );
     }
+  }
+
+  /// Room around the stops for the pins and the card on top. On a map only a strip high (a phone held sideways) it is
+  /// a share of the map: a fixed room larger than the map itself showed the whole world.
+  EdgeInsets fitPadding(Size size) {
+    final side = min(45.0, size.width * 0.2),
+        end = min(45.0, size.height * 0.2);
+    return EdgeInsets.fromLTRB(side, min(130.0, size.height * 0.35), side, end);
   }
 
   String routeState(String state) => switch (state) {
@@ -649,29 +660,40 @@ class _ConnectedRiderState extends State<ConnectedRider>
         ],
       ),
     };
-    return Scaffold(
-      bottomNavigationBar: RiderNavBar(
-        selected: tab,
-        onSelected: (value) => setState(() {
-          // «الطلبات» again while its map shows: back to the offers.
-          if (value == 0 && showTrip) tripOpen = false;
-          tab = value;
-        }),
-        items: [
-          NavItem(
-            Icons.delivery_dining_outlined,
-            Icons.delivery_dining,
-            tr('الطلبات'),
-          ),
-          NavItem(
-            Icons.account_balance_wallet_outlined,
-            Icons.account_balance_wallet,
-            tr('فلوسي'),
-          ),
-          NavItem(Icons.person_outline, Icons.person, tr('حسابي')),
-        ],
+    // The phone's back button: from another tab to «الطلبات», from the map to the offers, and only then out.
+    return PopScope(
+      canPop: tab == 0 && !showTrip,
+      onPopInvokedWithResult: (left, _) {
+        if (left) return;
+        setState(() {
+          if (showTrip) tripOpen = false;
+          tab = 0;
+        });
+      },
+      child: Scaffold(
+        bottomNavigationBar: RiderNavBar(
+          selected: tab,
+          onSelected: (value) => setState(() {
+            // «الطلبات» again while its map shows: back to the offers.
+            if (value == 0 && showTrip) tripOpen = false;
+            tab = value;
+          }),
+          items: [
+            NavItem(
+              Icons.delivery_dining_outlined,
+              Icons.delivery_dining,
+              tr('الطلبات'),
+            ),
+            NavItem(
+              Icons.account_balance_wallet_outlined,
+              Icons.account_balance_wallet,
+              tr('فلوسي'),
+            ),
+            NavItem(Icons.person_outline, Icons.person, tr('حسابي')),
+          ],
+        ),
+        body: body,
       ),
-      body: body,
     );
   }
 
@@ -1217,7 +1239,18 @@ class _ConnectedRiderState extends State<ConnectedRider>
       first: first,
       onRoute: (context, id) async {
         await perform(read);
-        if (context.mounted) Navigator.pop(context);
+        if (!mounted) return;
+        // An order already in the trip opens its map; an offer opens the list it is in.
+        setState(() {
+          if (inTrip(id)) {
+            openTrip();
+          } else {
+            tab = 0;
+            tripOpen = false;
+          }
+        });
+        // A push may have come over another screen: that one would hide what it is about.
+        if (context.mounted) Navigator.popUntil(context, (r) => r.isFirst);
       },
       onRide: (context, id) async {
         setState(() {
@@ -1225,7 +1258,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
           tripOpen = false;
         });
         await perform(read);
-        if (context.mounted) Navigator.pop(context);
+        if (context.mounted) Navigator.popUntil(context, (r) => r.isFirst);
       },
     ),
   );
@@ -1558,9 +1591,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
         builder: (sheet) => ProblemSheet(
           code: orderCode(orderId),
           place: place,
-          onTopic: () {
+          onTopic: (topic) {
             Navigator.pop(sheet);
-            open(() => SupportRequestScreen(api: api, orderId: orderId));
+            open(
+              () => SupportRequestScreen(
+                api: api,
+                orderId: orderId,
+                initialTopic: topic,
+              ),
+            );
           },
           onSupport: () {
             Navigator.pop(sheet);
@@ -2162,6 +2201,16 @@ class _ConnectedRiderState extends State<ConnectedRider>
       ),
       child: Icon(icon, color: Colors.white, size: size * 0.45),
     );
+    return LayoutBuilder(
+      builder: (context, box) => tripMap(stops, pin, box.biggest),
+    );
+  }
+
+  Widget tripMap(
+    List<RouteStop> stops,
+    Widget Function(Color color, IconData icon, double size) pin,
+    Size size,
+  ) {
     return FlutterMap(
       mapController: map,
       options: MapOptions(
@@ -2177,7 +2226,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   ...stops.map((s) => point(s.point)),
                   if (route!.location != null) point(route!.location!),
                 ]),
-                padding: const EdgeInsets.fromLTRB(45, 130, 45, 45),
+                padding: fitPadding(size),
                 maxZoom: 17,
               ),
       ),

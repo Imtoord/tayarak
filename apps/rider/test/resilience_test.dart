@@ -678,4 +678,104 @@ void main() {
     expect(s.figuresReads, before + 1, reason: 'only when a job ended');
     await s.close(tester);
   });
+
+  testWidgets(
+    'an offer notice opens the offers and a notice about the trip opens its map, from any tab',
+    (tester) async {
+      tallPhone(tester);
+      final s = RiderService();
+      await s.show(tester);
+      for (final (title, map) in [
+        ('عرض توصيل جديد', false),
+        ('المحل جهّز الطلب', true),
+      ]) {
+        await press(tester, find.text('حسابي').last);
+        await press(tester, find.text('الإشعارات').first);
+        await press(tester, find.text(title));
+        expect(find.text('بيانات حسابي'), findsNothing);
+        expect(
+          find.text('اقبل الطلب'),
+          map ? findsNothing : findsOneWidget,
+          reason: title,
+        );
+        expect(
+          find.byType(FlutterMap),
+          map ? findsOneWidget : findsNothing,
+          reason: title,
+        );
+      }
+      await s.close(tester);
+    },
+  );
+
+  testWidgets(
+    'the back button closes the map, then goes to the first tab, then leaves',
+    (tester) async {
+      tallPhone(tester);
+      var left = 0;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'SystemNavigator.pop') left++;
+          return null;
+        },
+      );
+      final s = RiderService();
+      await s.show(tester, map: true);
+      Future<void> back() async {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+
+      await back();
+      expect(find.byType(FlutterMap), findsNothing);
+      expect(find.text('اقبل الطلب'), findsOneWidget);
+      await press(tester, find.text('فلوسي'));
+      expect(find.text('اقبل الطلب'), findsNothing);
+      await back();
+      expect(find.text('اقبل الطلب'), findsOneWidget);
+      expect(left, 0);
+      await back();
+      expect(left, 1);
+      await s.close(tester);
+    },
+  );
+
+  testWidgets('a problem opens on the kind the Rider tapped', (tester) async {
+    tallPhone(tester);
+    final s = RiderService();
+    await s.show(tester);
+    for (final topic in ['PAYMENT', 'SHOP']) {
+      await press(tester, find.text('فيه مشكلة في الطلب؟'));
+      await press(tester, find.text(supportTopics[topic]!));
+      expect(
+        tester
+            .widgetList<ChoicePill>(find.byType(ChoicePill))
+            .where((pill) => pill.selected)
+            .map((pill) => pill.label),
+        [supportTopics[topic]],
+      );
+      Navigator.of(tester.element(find.byType(ChoicePill).first)).pop();
+      await tester.pumpAndSettle();
+    }
+    await s.close(tester);
+  });
+
+  testWidgets('a phone held sideways still shows the stops, not the world', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(780, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final s = RiderService()..offerOpen = false;
+    await s.show(tester);
+    MapCamera camera() =>
+        MapCamera.of(tester.element(find.byType(MarkerLayer).first));
+    expect(camera().zoom, greaterThan(8));
+    await tester.tap(find.byTooltip('كل محطات المسار'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(camera().zoom, greaterThan(8));
+    expect(tester.takeException(), isNull);
+    await s.close(tester);
+  });
 }
