@@ -59,9 +59,9 @@ test('the finance desk opens with every waiting row, not only the ones of the pa
 });
 
 test('finance finds a refund the customer says never came, and asks to cancel it', async () => {
-  const queue = { reversals: [], unconfirmedCommissionPayments: [], disputedRefunds: [{ refundEntryId: 'e9', kind: 'SHOP_CUSTOMER_REFUND', amountPiasters: 1500, orderId: 'order1', liveReturnCaseId: 'case1', recordedAt: '2026-12-20T10:00:00.000Z' }] };
+  const queue = { reversals: [], unconfirmedCommissionPayments: [], disputedRefunds: [{ refundEntryId: 'e9', kind: 'SHOP_CUSTOMER_REFUND', amountPiasters: 1500, orderId: 'cxyzabc123456', liveReturnCaseId: 'case1', recordedAt: '2026-12-20T10:00:00.000Z' }] };
   const { session, screen } = await desk({ queue });
-  assert.match(screen.words(), /العميل بيقول الفلوس مرجعتش/); assert.match(screen.words(), /المحل رجّع فلوس بضاعة مرتجعة للعميل • 15\.00/);
+  assert.match(screen.words(), /فلوس العميل بيقول إنها مرجعتلوش/); assert.match(screen.words(), /المحل رجّع فلوس بضاعة مرتجعة للعميل • 15\.00 ج\.م • طلب 123456/, 'finance has to find out about this order');
   await screen.press('اطلب إلغاء القيد'); await screen.type('ليه قيد رجوع الفلوس ده غلط', 'the shop had not paid'); await screen.press('إرسال طلب الإلغاء');
   assert.deepEqual(session.sent('').map(c => [c.path, c.body]), [['live/ledger/e9/reversal-requests', { reason: 'the shop had not paid' }]]);
   screen.close();
@@ -136,10 +136,17 @@ test('asking to cancel a row of an order says it cannot be recorded again here a
   screen.close();
 });
 
+test('a queue that could not be read is not an empty one', async () => {
+  const { screen } = await desk({ read: path => { if (path.includes('finance-queue')) throw new ApiError(0, 'no connection'); if (path.includes('money-queue')) throw new ApiError(0, 'no connection'); } });
+  assert.match(screen.words(), /no connection/); assert.doesNotMatch(screen.words(), /مفيش\./);
+  screen.close();
+});
+
 test('the finance desk comes back after the service was closed for a moment', async () => {
-  let closed = true;
-  const { screen } = await desk({ read: path => { if (closed && path.includes('finance-queue')) throw new ApiError(503, 'closed'); } });
+  let closed = true, lost = false;
+  const { screen } = await desk({ read: path => { if (lost) throw new ApiError(0, 'no connection'); if (closed && path.includes('finance-queue')) throw new ApiError(503, 'closed'); } });
   assert.match(screen.words(), /الطلبات الحقيقية مش مفتوحة في المنطقة دي/);
+  lost = true; await screen.press('تحديث'); assert.match(screen.words(), /no connection/, 'a press that did not get through says so'); lost = false;
   closed = false; await screen.press('تحديث');
   assert.match(screen.words(), /دفعات عمولة مستنية تأكيد تاني/);
   screen.close();

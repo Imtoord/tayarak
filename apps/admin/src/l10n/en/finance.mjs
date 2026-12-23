@@ -77,6 +77,7 @@ export default {
   'اطلب إلغاء القيد': 'Request reversal of the entry',
   'ليه قيد رجوع الفلوس ده غلط؟ موظف تاني لازم يوافق على إلغائه، وبعدها يتسجّل من جديد لما الفلوس توصل للعميل.': 'Why is this refund entry wrong? Someone else must approve its reversal. After that, it is recorded again once the customer has the money.',
   'إرسال طلب الإلغاء': 'Send reversal request',
+  'فلوس العميل بيقول إنها مرجعتلوش': 'Refunds the customer says never came',
   'طلب الإلغاء اتسجل. موظف تاني يوافق عليه من صفحة «عمولات الطلبات الحقيقية».': 'Reversal requested. Another staff member approves it on the "Real-order commissions" page.',
   'تسجيل قيد ملغي من جديد': 'Record a reversed entry again',
   'موافق على التسجيل من جديد': 'Approve recording it again',

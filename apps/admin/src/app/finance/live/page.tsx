@@ -13,7 +13,8 @@ import { parseRiderStatement, riderStatementCsv, riderStatementFileName, riderSt
 import { saveFile } from '../../sales-view';
 import MoneyGapsPanel from '../../money-gaps-panel';
 import { hardToRecordAgain, poundsToPiasters } from '../../money-gaps.mjs';
-import { liveReturnRefundState, refundReversal } from '../../live-return-rules.mjs';
+import { refundReversal } from '../../live-return-rules.mjs';
+import { orderCode } from '../../payments.mjs';
 
 /**
  * Real cash-on-delivery commission (roadmap F3h, F3i). Every row is in the append-only cash ledger. A payment one staff
@@ -22,7 +23,7 @@ import { liveReturnRefundState, refundReversal } from '../../live-return-rules.m
 type Payment = { id: string; riderId: string; amountPiasters: number; evidenceReference: string | null; actorId: string; recordedAt: string };
 /** RECORD_AGAIN: the row is already cancelled, and approving writes it once more. An older API sends no action, only cancellations. */
 type Reversal = { id: string; action?: 'REVERSE' | 'RECORD_AGAIN'; reason: string; requestedById: string; createdAt: string; entry: { id: string; kind: string; amountPiasters: number; riderId: string; orderId: string | null } };
-type Disputed = { refundEntryId: string; kind: string; amountPiasters: number; recordedAt: string };
+type Disputed = { refundEntryId: string; kind: string; amountPiasters: number; orderId?: string | null; anythingOrderId?: string | null; recordedAt: string };
 type Queue = { reversals: Reversal[]; unconfirmedCommissionPayments: Payment[]; disputedRefunds?: Disputed[] };
 type Row = { id: string; kind: string; amountPiasters: number; orderId: string | null; reversalOfId: string | null; evidenceReference: string | null; recordedAt: string; acknowledgement: { answer: string } | null; reversedBy?: { id: string } | null };
 type Statement = { riderId: string; period?: 'WEEK' | 'MONTH'; periodStart: string; periodEnd: string; rows: Row[]; totals?: Record<string, number>; week?: Record<string, number>; position: Record<string, number> };
@@ -89,12 +90,12 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
   });
   const wrong = (text: string) => !!text.trim() && poundsToPiasters(text) === null && <p className="hint" role="status">{t('اكتب مبلغ موجب بالجنيه لحد رقمين قروش.')}</p>;
   const file = (() => { try { return statement ? parseRiderStatement(statement) : null; } catch { return null; } })();
-  if (off) return <><Empty title={t('الطلبات الحقيقية مش مفتوحة في المنطقة دي')}>{t('المنطقة لازم تكون في LIVE_COD_REGIONS، وقواعد الفلوس كلها متحددة.')}</Empty>
+  if (off) return <>{own.error && <p role="alert" className="portal-error">{t(own.error)}</p>}<Empty title={t('الطلبات الحقيقية مش مفتوحة في المنطقة دي')}>{t('المنطقة لازم تكون في LIVE_COD_REGIONS، وقواعد الفلوس كلها متحددة.')}</Empty>
     <div className="button-row"><button disabled={busy} onClick={() => void run(load)}>{t('تحديث')}</button></div></>;
   return <>
     {own.error && <p role="alert" className="portal-error">{t(own.error)}</p>}{gaps.error && gaps.error !== own.error && <p role="alert" className="portal-error">{t(gaps.error)}</p>}
     <section className="stops-card"><h2>{t('دفعات عمولة مستنية تأكيد تاني')}</h2>
-      {!queue?.unconfirmedCommissionPayments.length && <p>{t('مفيش.')}</p>}
+      {queue && !queue.unconfirmedCommissionPayments.length && <p>{t('مفيش.')}</p>}
       {queue?.unconfirmedCommissionPayments.map(p => <article key={p.id} className="finance-journal"><p>{t('مندوب')} <code>{p.riderId}</code> • <bdi>{money(p.amountPiasters)}</bdi> • {p.evidenceReference} • {cairo(p.recordedAt)}</p>
         <div className="actions"><button className="primary" disabled={busy} onClick={() => void post(`ledger/${p.id}/answer`, { answer: 'CONFIRMED' })}>{t('الفلوس وصلت فعلًا')}</button>
         <button disabled={busy} onClick={() => asking.open({ id: `commission-${p.id}`, field: 'note', danger: true, label: t('إيه المشكلة؟'), submit: t('تسجيل الاعتراض'), send: note => void post(`ledger/${p.id}/answer`, { answer: 'DISPUTED', note }) })}>{t('مش مظبوط')}</button></div>
@@ -102,16 +103,16 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
         <p className="hint">{t('اللي سجّل الدفعة مينفعش يأكدها.')}</p></article>)}
     </section>
     <section className="stops-card"><h2>{t('طلبات إلغاء قيود')}</h2>
-      {!queue?.reversals.length && <p>{t('مفيش.')}</p>}
+      {queue && !queue.reversals.length && <p>{t('مفيش.')}</p>}
       {queue?.reversals.map(r => { const again = r.action === 'RECORD_AGAIN'; return <article key={r.id} className="finance-journal"><p>{again && <><Badge tone="warning">{t('تسجيل قيد ملغي من جديد')}</Badge> </>}{t(kinds[r.entry.kind] ?? r.entry.kind)} • <bdi>{money(r.entry.amountPiasters)}</bdi> • {t('السبب: {reason}', { reason: r.reason })}</p>
         <div className="actions"><button className="primary" disabled={busy} onClick={() => void post(`reversal-requests/${r.id}/decision`, { approve: true })}>{again ? t('موافق على التسجيل من جديد') : t('موافق على الإلغاء')}</button>
         <button disabled={busy} onClick={() => void post(`reversal-requests/${r.id}/decision`, { approve: false })}>{t('رفض')}</button></div>
         <p className="hint">{t('شخص تاني غير اللي طلب هو اللي يقرر.')}</p>{!again && hardToRecordAgain(r.entry.kind) && <p className="hint">{t(lastWord)}</p>}</article>; })}
     </section>
-    {!!queue?.disputedRefunds?.length && <section className="stops-card"><h2>{t(liveReturnRefundState('DISPUTED'))}</h2>
-      {queue.disputedRefunds.map(r => <article key={r.refundEntryId} className="finance-journal"><p>{t(kinds[r.kind] ?? r.kind)} • <bdi>{money(r.amountPiasters)}</bdi> • {cairo(r.recordedAt)}</p>
+    {!!queue?.disputedRefunds?.length && <section className="stops-card"><h2>{t('فلوس العميل بيقول إنها مرجعتلوش')}</h2>
+      {queue.disputedRefunds.map(r => { const order = r.orderId ?? r.anythingOrderId; return <article key={r.refundEntryId} className="finance-journal"><p>{t(kinds[r.kind] ?? r.kind)} • <bdi>{money(r.amountPiasters)}</bdi>{order && <> • {t('طلب')} <bdi dir="ltr">{orderCode(order)}</bdi></>} • {cairo(r.recordedAt)}</p>
         <div className="actions"><button disabled={busy} onClick={() => asking.open({ id: `refund-${r.refundEntryId}`, field: 'note', danger: true, label: t(refundReversal.question), submit: t(refundReversal.submit), send: reason => void post(`ledger/${r.refundEntryId}/reversal-requests`, { reason }) })}>{t('اطلب إلغاء القيد')}</button></div>
-        <AskForm asking={asking} id={`refund-${r.refundEntryId}`} busy={busy} /></article>)}
+        <AskForm asking={asking} id={`refund-${r.refundEntryId}`} busy={busy} /></article>; })}
     </section>}
     <MoneyGapsPanel session={session} run={gaps.run} busy={busy} regionId={regionId} />
     <PeriodReport session={session} run={run} busy={busy} regionId={regionId} />
