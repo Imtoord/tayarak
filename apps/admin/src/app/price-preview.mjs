@@ -4,15 +4,19 @@ import { keepArabic } from '../l10n/text.mjs';
 
 // fee = max(minimum, base + started km × per km + (shops − 1) × per extra pickup); commission = fee × bps / 10000 down.
 
+/** A typed number with its Arabic or Persian digits as Latin ones. */
+const latin = text => String(text ?? '').trim().replace(/[٠-٩]/g, d => String(keepArabic('٠١٢٣٤٥٦٧٨٩').indexOf(d))).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0));
 /** The distance typed in km ("3", "2.5", "٣") as whole metres, or null when it is not a distance. */
 export function tripMeters(text) {
-  const value = String(text ?? '').trim().replace(/[٠-٩]/g, d => String(keepArabic('٠١٢٣٤٥٦٧٨٩').indexOf(d))).replace(/[,،٫]/g, '.');
+  const value = latin(text).replace(/[,،٫]/g, '.');
   if (!/^\d{1,3}(\.\d{1,3})?$/.test(value)) return null;
   const meters = Math.round(Number(value) * 1000);
   return meters <= 200_000 ? meters : null;
 }
 /** How many shops the Rider collects from: 1 to 30. */
-export const tripShops = text => { const value = Number(String(text ?? '').trim()); return Number.isInteger(value) && value >= 1 && value <= 30 ? value : null; };
+export const tripShops = text => { const value = Number(latin(text)); return Number.isInteger(value) && value >= 1 && value <= 30 ? value : null; };
+/** What a comparison with past orders was made for: the vehicle and the five numbers. When the draft changes, the old result is not shown under the new numbers. */
+export const comparisonKey = (path, { basePiasters, perStartedKmPiasters, extraPickupPiasters, minPiasters, commissionBps }) => [path, basePiasters, perStartedKmPiasters, extraPickupPiasters, minPiasters, commissionBps].join('|');
 /** Every line of the price, in piasters, for a tariff and a trip; null when the trip or the tariff is not whole. */
 export function priceBreakdown(tariff, meters, shops) {
   const keys = ['basePiasters', 'perStartedKmPiasters', 'extraPickupPiasters', 'minPiasters'];
