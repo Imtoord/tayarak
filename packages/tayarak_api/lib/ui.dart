@@ -50,6 +50,17 @@ const infoInk = Color(0xFF264A7D),
 const errorInk = Color(0xFF8F000C), errorBorder = Color(0xFFEFB9BD);
 const tayarakFocus = Color(0xFFA66B00);
 
+/// The phone's own bars around both apps: its clock line over the page with nothing behind it, and a white strip with
+/// dark buttons under the page. Without it Android up to 14 lays a grey strip over every page that has no app bar and
+/// leaves the lower one black. From 15 on Android draws both over the page and reads only which signs are dark.
+const tayarakSystemBars = SystemUiOverlayStyle(
+  statusBarColor: Colors.transparent,
+  statusBarIconBrightness: Brightness.dark,
+  statusBarBrightness: Brightness.light,
+  systemNavigationBarColor: tayarakSurface,
+  systemNavigationBarIconBrightness: Brightness.dark,
+);
+
 ThemeData tayarakTheme() {
   final scheme = ColorScheme.fromSeed(
     seedColor: tayarakRed,
