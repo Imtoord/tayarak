@@ -930,13 +930,9 @@ class KitRow extends StatelessWidget {
               const SizedBox(width: 8),
               Flexible(child: trailing!),
             ],
+            // Flutter mirrors a chevron in Arabic by itself.
             if (onTap != null && trailing == null)
-              Icon(
-                Directionality.of(context) == TextDirection.rtl
-                    ? Icons.chevron_left
-                    : Icons.chevron_right,
-                color: tayarakMuted,
-              ),
+              const Icon(Icons.chevron_right, color: tayarakMuted),
           ],
         ),
       ),
