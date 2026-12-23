@@ -831,10 +831,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       ],
       if (offers.isNotEmpty) ...[
         if (offers.length > 1)
-          SectionTitle(
-            tr('العروض المتاحة'),
-            note: tr('{count} عروض', {'count': offers.length}),
-          )
+          SectionTitle(tr('العروض المتاحة'), note: offersText(offers.length))
         else
           const SizedBox(height: 16),
         ...offers.map(offerCard),
@@ -897,9 +894,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
         ),
       ],
       if (active) ...[
-        SectionTitle(tr('شغل تاني قريب منك')),
+        // With the rides' row under it the title always has something; alone, the tile brings it when it shows.
+        if (rides != null) SectionTitle(tr('شغل تاني قريب منك')),
         RiderAnythingTile(
           api: api,
+          title: rides == null ? tr('شغل تاني قريب منك') : null,
           refreshToken: lastRead?.microsecondsSinceEpoch ?? 0,
           onBack: () {
             if (mounted) setState(() => figuresEpoch++);
@@ -1422,7 +1421,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
                             parcelSizeLabels[offer.parcelSize] ?? tr('جديد'),
                       })
                     : offer.shopCount > 1
-                    ? tr('طلب من {count} محلات', {'count': offer.shopCount})
+                    ? tr('طلب من {shops}', {
+                        'shops': shopsText(offer.shopCount),
+                      })
                     : tr('عرض جديد'),
               ),
               if (offer.untilAnswered)
@@ -1450,8 +1451,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
               Padding(
                 padding: const EdgeInsetsDirectional.only(start: 28, bottom: 8),
                 child: Text(
-                  tr('و{count} محلات تانية', {
-                    'count': offer.shopCount - offer.shops.length,
+                  tr('ولسه {shops}', {
+                    'shops': shopsText(offer.shopCount - offer.shops.length),
                   }),
                   style: const TextStyle(color: tayarakMuted),
                 ),
@@ -1766,43 +1767,49 @@ class _ConnectedRiderState extends State<ConnectedRider>
                     ),
                     if (waiting > 0) ...[
                       const SizedBox(height: 8),
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Material(
-                          color: tayarakRed,
-                          borderRadius: BorderRadius.circular(24),
-                          elevation: 3,
-                          child: InkWell(
+                      Padding(
+                        // The round buttons at the end side keep their place on a short map.
+                        padding: const EdgeInsetsDirectional.only(end: 68),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Material(
+                            color: tayarakRed,
                             borderRadius: BorderRadius.circular(24),
-                            onTap: () => setState(() => tripOpen = false),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 48),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 8,
+                            elevation: 3,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(24),
+                              onTap: () => setState(() => tripOpen = false),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.notifications_active_outlined,
-                                      color: Colors.white,
-                                      size: 20,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Flexible(
-                                      child: Text(
-                                        tr('{count} عرض جديد مستنيك', {
-                                          'count': waiting,
-                                        }),
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w800,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 8,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.notifications_active_outlined,
+                                        color: Colors.white,
+                                        size: 20,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          tr('{count} عرض جديد مستنيك', {
+                                            'count': waiting,
+                                          }),
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w800,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -2167,8 +2174,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 [
                   if (next.address?.isNotEmpty == true) next.address!,
                   tr('طلب {code}', {'code': orderCode(next.orderId)}),
-                  if (lines != null && lines > 0)
-                    tr('{count} أصناف', {'count': lines}),
+                  if (lines != null && lines > 0) productsText(lines),
                 ].join(' • '),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,

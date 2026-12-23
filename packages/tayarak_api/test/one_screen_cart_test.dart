@@ -10,6 +10,8 @@ import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'total_line.dart';
+
 http.Response json(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
   status,
@@ -249,8 +251,7 @@ Future<void> tapPill(WidgetTester tester, String pill) async {
   await tester.pumpAndSettle();
 }
 
-Finder pays(String amount) =>
-    find.textContaining(RegExp('هتدفع عند الاستلام.*$amount'));
+Finder pays(String amount) => totalLine('هتدفع عند الاستلام', amount);
 
 /// The checkout on a phone tall enough for all of it, or on a small one.
 Future<(HostState, List<String>)> open(
@@ -336,10 +337,7 @@ void main() {
         findsNothing,
         reason: 'no second, read-only list',
       );
-      expect(
-        find.textContaining(RegExp('هتدفع عند الاستلام.*61.00')),
-        findsOneWidget,
-      );
+      expect(totalLine('هتدفع عند الاستلام', '61.00'), findsOneWidget);
       expect(quotes.single['cartVersion'], 4);
 
       // A quantity is being saved: no order until it is, and no price for the old cart.
@@ -360,10 +358,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('سطور السلة 2'), findsOneWidget);
       expect(quotes.last['cartVersion'], 5);
-      expect(
-        find.textContaining(RegExp('هتدفع عند الاستلام.*106.00')),
-        findsOneWidget,
-      );
+      expect(totalLine('هتدفع عند الاستلام', '106.00'), findsOneWidget);
 
       await tester.tap(find.widgetWithText(FilledButton, 'أكّد الطلب'));
       await tester.pumpAndSettle();

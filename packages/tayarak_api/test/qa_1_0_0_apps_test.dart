@@ -9,6 +9,8 @@ import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'total_line.dart';
+
 http.Response json(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
   status,
@@ -155,7 +157,7 @@ void main() {
       });
       await tester.pumpWidget(app(CustomerLiveOrdersScreen(api: api)));
       await tester.pumpAndSettle();
-      expect(find.text('دفعت عند الاستلام ${egp(15400)}'), findsOneWidget);
+      expect(totalLine('دفعت عند الاستلام', egp(15400)), findsOneWidget);
       await tester.tap(find.text('استلمت طلبي كله'));
       await tester.pumpAndSettle();
       expect(receipts, hasLength(1));

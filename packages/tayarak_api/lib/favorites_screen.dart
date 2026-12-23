@@ -71,10 +71,14 @@ class FavoriteHeart extends StatelessWidget {
     required this.product,
     required this.id,
     required this.name,
+    this.onPicture = false,
   });
   final FavoriteSet set;
   final bool product;
   final String id, name;
+
+  /// Over a photo: a white disc of the same size as the round buttons beside it.
+  final bool onPicture;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: set,
@@ -85,6 +89,18 @@ class FavoriteHeart extends StatelessWidget {
             ? tr('شيل {name} من المفضلة', {'name': name})
             : tr('ضيف {name} للمفضلة', {'name': name}),
         isSelected: on,
+        style: onPicture
+            ? IconButton.styleFrom(
+                fixedSize: const Size.square(40),
+                minimumSize: const Size.square(40),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.padded,
+                backgroundColor: Colors.white,
+                disabledBackgroundColor: Colors.white,
+                elevation: 2,
+                shadowColor: const Color(0x33000000),
+              )
+            : null,
         onPressed: set.loaded && !set.busy
             ? () async {
                 await set.toggle(product, id);
@@ -427,8 +443,11 @@ class _ReorderScreenState extends State<ReorderScreen> {
         ),
         content: Text(
           tr(
-            'هنضيف {count} منتج للسلة بالأسعار الحالية ({amount}). ده مش طلب؛ التوصيل بيتحسب وانت بتكمّل الطلب.',
-            {'count': lines.length, 'amount': egp(p.totalPiasters)},
+            'هنضيف {products} للسلة بالأسعار الحالية ({amount}). ده مش طلب؛ التوصيل بيتحسب وانت بتكمّل الطلب.',
+            {
+              'products': productsText(lines.length),
+              'amount': egp(p.totalPiasters),
+            },
           ),
         ),
         actions: [

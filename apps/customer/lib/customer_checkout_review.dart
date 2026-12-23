@@ -180,314 +180,218 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
     final locked = busy || pending != null || receipt != null;
     final expired = widget.quote.expired;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('الدفع وتأكيد الطلب'))),
-      body: !current
-          ? Center(child: Text(tr('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.')))
-          : Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
-                child: ListView(
-                  padding: const EdgeInsets.all(20),
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: tayarakRed,
-                        borderRadius: BorderRadius.circular(24),
-                      ),
+      appBar: tayarakBar(
+        context,
+        title: tr('الدفع وتأكيد الطلب'),
+        actions: [
+          if (current && receipt == null)
+            DiscButton(
+              icon: Icons.refresh,
+              tooltip: tr('تحديث'),
+              onPressed: busy || pending != null ? null : refresh,
+            ),
+        ],
+      ),
+      body: PageBody(
+        children: !current
+            ? [Notice(tr('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.'))]
+            : [
+                if (busy)
+                  LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
+                if (receipt == null)
+                  StepHeading(
+                    tr('راجع وأكّد'),
+                    message: tr(
+                      'طلب تجريبي: المحلات والمندوب بيشوفوه في النظام، ومفيش فلوس أو بضاعة حقيقية.',
+                    ),
+                  ),
+                if (busy && pending != null)
+                  Hint(tr('بنسجّل طلبك…'), icon: Icons.hourglass_empty),
+                if (error != null) Notice(error!),
+                if (pending != null && !busy)
+                  Notice(
+                    tr(
+                      'الرد ماوصلش، وممكن الطلب اتسجّل. أكّد نفس الطلب تاني ومش هيتكرر. لو خرجت، بص على طلباتك الأول.',
+                    ),
+                    tone: Tone.warning,
+                    action: TextButton(
+                      onPressed: execute,
+                      child: Text(tr('أكّد نفس الطلب تاني')),
+                    ),
+                  ),
+                if (receipt case final done?) ...[
+                  EmptyState(
+                    icon: Icons.check_circle_outline,
+                    title: done.vendorCount == 1
+                        ? tr('طلبك وصل للمحل')
+                        : tr('طلبك وصل للمحلات'),
+                    message: done.vendorCount == 1
+                        ? tr(
+                            'المحل هيبدأ يجهّز، وإحنا بندوّر على مندوب. طلب تجريبي من غير فلوس حقيقية.',
+                          )
+                        : tr(
+                            'المحلات هتبدأ تجهّز، وإحنا بندوّر على مندوب. طلب تجريبي من غير فلوس حقيقية.',
+                          ),
+                  ),
+                  KvRow(
+                    shopsText(done.vendorCount),
+                    egp(done.totalPiasters),
+                    total: true,
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton(
+                    onPressed: () => Navigator.of(context).pop(done),
+                    child: Text(tr('تابع طلبك')),
+                  ),
+                ],
+                if (review case final view?) ...[
+                  KvRow(tr('التوصيل إلى'), view.destination),
+                  KvRow(tr('وسيلة التوصيل'), view.quote.vehicle.label),
+                  const Band(space: 10),
+                  GroupTitle(tr('هتدفع لكل محل إزاي؟')),
+                  Text(
+                    tr(
+                      'الأسهل: المندوب يدفع للمحل، وإنت تدفع له كاش لما توصلك البضاعة. رسوم التوصيل لوحدها.',
+                    ),
+                    style: const TextStyle(color: tayarakMuted, fontSize: 13.5),
+                  ),
+                  for (final branch in view.branches)
+                    Panel(
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            tr('راجع وأكّد'),
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 23,
-                              fontWeight: FontWeight.bold,
+                            branch.label,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
                             ),
                           ),
-                          SizedBox(height: 8),
-                          Text(
-                            tr(
-                              'طلب تجريبي: المحلات والمندوب بيشوفوه في النظام، ومفيش فلوس أو بضاعة حقيقية.',
+                          if (branch.vendorName != branch.label)
+                            Text(
+                              branch.vendorName,
+                              style: const TextStyle(color: tayarakMuted),
                             ),
-                            style: TextStyle(color: Colors.white),
+                          KvRow(tr('منتجات المحل'), egp(branch.goodsPiasters)),
+                          const SizedBox(height: 8),
+                          TayarakSelect<CheckoutFundingMode>(
+                            key: ValueKey('${view.quote.id}-${branch.id}'),
+                            initialValue: choices[branch.id],
+                            decoration: InputDecoration(
+                              labelText: tr('طريقة الدفع'),
+                            ),
+                            options: [
+                              for (final mode in view.modes)
+                                SelectOption(
+                                  mode,
+                                  mode.label,
+                                  short: mode.shortLabel,
+                                ),
+                            ],
+                            onChanged: locked
+                                ? null
+                                : (value) {
+                                    if (value != null) {
+                                      setState(() {
+                                        choices[branch.id] = value;
+                                        agreed = false;
+                                      });
+                                    }
+                                  },
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            choices[branch.id]!.label,
+                            style: const TextStyle(
+                              color: tayarakMuted,
+                              fontSize: 13,
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    if (busy) const LinearProgressIndicator(),
-                    if (busy && pending != null) Text(tr('بنسجّل طلبك…')),
-                    if (error != null)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(
-                          error!,
-                          semanticsLabel: error,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
-                        ),
-                      ),
-                    if (pending != null && !busy) ...[
-                      Text(
-                        tr(
-                          'الرد ماوصلش، وممكن الطلب اتسجّل. أكّد نفس الطلب تاني ومش هيتكرر. لو خرجت، بص على طلباتك الأول.',
-                        ),
-                      ),
-                      FilledButton(
-                        onPressed: execute,
-                        child: Text(tr('أكّد نفس الطلب تاني')),
-                      ),
-                    ],
-                    if (receipt case final done?) ...[
-                      Card(
-                        color: tayarakGoldSoft,
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              const Icon(
-                                Icons.check_circle_outline,
-                                color: tayarakRed,
-                                size: 44,
-                              ),
-                              Text(
-                                done.vendorCount == 1
-                                    ? tr('طلبك وصل للمحل')
-                                    : tr('طلبك وصل للمحلات'),
-                                style: TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Text(
-                                tr('{count} محل • {amount}', {
-                                  'count': done.vendorCount,
-                                  'amount': egp(done.totalPiasters),
-                                }),
-                              ),
-                              Text(
-                                done.vendorCount == 1
-                                    ? tr(
-                                        'المحل هيبدأ يجهّز، وإحنا بندوّر على مندوب. طلب تجريبي من غير فلوس حقيقية.',
-                                      )
-                                    : tr(
-                                        'المحلات هتبدأ تجهّز، وإحنا بندوّر على مندوب. طلب تجريبي من غير فلوس حقيقية.',
-                                      ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      FilledButton(
-                        onPressed: () => Navigator.of(context).pop(done),
-                        child: Text(tr('تابع طلبك')),
-                      ),
-                    ],
-                    if (review case final view?) ...[
-                      Text(
-                        tr('التوصيل إلى: {destination}', {
-                          'destination': view.destination,
-                        }),
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      Text(
-                        tr('وسيلة التوصيل: {vehicle}', {
-                          'vehicle': view.quote.vehicle.label,
-                        }),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        tr('هتدفع لكل محل إزاي؟'),
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        tr(
-                          'الأسهل: المندوب يدفع للمحل، وإنت تدفع له كاش لما توصلك البضاعة. رسوم التوصيل لوحدها.',
-                        ),
-                      ),
-                      for (final branch in view.branches)
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  branch.label,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 19,
-                                  ),
-                                ),
-                                if (branch.vendorName != branch.label)
-                                  Text(branch.vendorName),
-                                Text(
-                                  tr('منتجات المحل: {amount}', {
-                                    'amount': egp(branch.goodsPiasters),
-                                  }),
-                                ),
-                                const SizedBox(height: 12),
-                                TayarakSelect<CheckoutFundingMode>(
-                                  key: ValueKey(
-                                    '${view.quote.id}-${branch.id}',
-                                  ),
-                                  initialValue: choices[branch.id],
-                                  decoration: InputDecoration(
-                                    labelText: tr('طريقة الدفع'),
-                                  ),
-                                  options: [
-                                    for (final mode in view.modes)
-                                      SelectOption(
-                                        mode,
-                                        mode.label,
-                                        short: mode.shortLabel,
-                                      ),
-                                  ],
-                                  onChanged: locked
-                                      ? null
-                                      : (value) {
-                                          if (value != null) {
-                                            setState(() {
-                                              choices[branch.id] = value;
-                                              agreed = false;
-                                            });
-                                          }
-                                        },
-                                ),
-                                const SizedBox(height: 8),
-                                Text(choices[branch.id]!.label),
-                              ],
-                            ),
-                          ),
-                        ),
-                      PromotionCodeField(
-                        key: ValueKey('promotion-${widget.quote.id}'),
-                        enabled: !locked && !expired,
-                        // A code chosen on «عروض» is written and checked at once (docs/production/OFFERS.md).
-                        initialCode: ChosenPromotion.of(widget.api),
-                        onRemoved: () => ChosenPromotion.forget(widget.api),
-                        preview: (code) => widget.api.promotionPreview(
-                          code,
-                          quoteId: widget.quote.id,
-                        ),
-                        onChanged: (value) => setState(() {
-                          promotion = value;
-                          agreed = false;
-                        }),
-                      ),
-                      const SizedBox(height: 12),
-                      Card(
-                        color: tayarakGoldSoft,
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                tr('المنتجات: {amount}', {
-                                  'amount': egp(view.quote.goodsPiasters),
-                                }),
-                              ),
-                              Text(
-                                tr('التوصيل: {amount}', {
-                                  'amount': egp(view.quote.deliveryPiasters),
-                                }),
-                              ),
-                              if (promotion case final p?)
-                                Text(
-                                  tr('خصم الكود {code}: − {amount}', {
-                                    'code': p.code,
-                                    'amount': egp(p.discountPiasters),
-                                  }),
-                                  key: const ValueKey('promotion-discount'),
-                                  style: const TextStyle(
-                                    color: successInk,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              const Divider(),
-                              Text(
-                                tr('الإجمالي: {amount}', {
-                                  'amount': egp(
-                                    view.quote.totalPiasters -
-                                        (promotion?.discountPiasters ?? 0),
-                                  ),
-                                }),
-                                style: const TextStyle(
-                                  fontSize: 23,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Text(
-                                tr(
-                                  'رسوم التوصيل للمندوب، وتمن المنتجات للمحلات.',
-                                ),
-                              ),
-                              Text(
-                                expired
-                                    ? tr(
-                                        'انتهت صلاحية السعر. ارجع واحسب التوصيل تاني.',
-                                      )
-                                    : tr(
-                                        'هنراجع السعر والكميات تاني وقت التأكيد.',
-                                      ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      SubstitutionPreferencePicker(
-                        value: preference,
-                        enabled: !locked,
-                        onChanged: (value) => setState(() {
-                          preference = value;
-                          agreed = false;
-                        }),
-                      ),
-                      CheckboxListTile(
-                        value: agreed,
-                        contentPadding: EdgeInsets.zero,
-                        onChanged: locked || expired
-                            ? null
-                            : (value) => setState(() {
-                                agreed = value == true;
-                              }),
-                        title: Text(
-                          tr(
-                            'راجعت المبالغ وطريقة الدفع لكل محل، وعارف إن ده طلب تجريبي.',
-                          ),
-                        ),
-                      ),
-                      FilledButton.icon(
-                        onPressed: locked || expired || !agreed
-                            ? null
-                            : execute,
-                        icon: const Icon(Icons.science_outlined),
-                        label: Text(tr('تأكيد الطلب التجريبي')),
-                      ),
-                    ],
-                    if (receipt == null)
-                      OutlinedButton(
-                        onPressed: busy || pending != null ? null : refresh,
-                        child: Text(tr('تحديث')),
-                      ),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: null,
-                      child: Text(tr('الطلب والدفع الحقيقي لسه مقفولين')),
+                  PromotionCodeField(
+                    key: ValueKey('promotion-${widget.quote.id}'),
+                    enabled: !locked && !expired,
+                    // A code chosen on «عروض» is written and checked at once (docs/production/OFFERS.md).
+                    initialCode: ChosenPromotion.of(widget.api),
+                    onRemoved: () => ChosenPromotion.forget(widget.api),
+                    preview: (code) => widget.api.promotionPreview(
+                      code,
+                      quoteId: widget.quote.id,
                     ),
-                    const SizedBox(height: 24),
-                  ],
+                    onChanged: (value) => setState(() {
+                      promotion = value;
+                      agreed = false;
+                    }),
+                  ),
+                  const Band(space: 12),
+                  KvRow(tr('المنتجات'), egp(view.quote.goodsPiasters)),
+                  KvRow(tr('التوصيل'), egp(view.quote.deliveryPiasters)),
+                  if (promotion case final p?)
+                    KvRow(
+                      tr('خصم الكود {code}', {'code': p.code}),
+                      '− ${egp(p.discountPiasters)}',
+                      key: const ValueKey('promotion-discount'),
+                      color: successInk,
+                    ),
+                  const DashedLine(),
+                  KvRow(
+                    tr('الإجمالي'),
+                    egp(
+                      view.quote.totalPiasters -
+                          (promotion?.discountPiasters ?? 0),
+                    ),
+                    total: true,
+                  ),
+                  Text(
+                    tr('رسوم التوصيل للمندوب، وتمن المنتجات للمحلات.'),
+                    style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                  ),
+                  if (expired)
+                    Notice(
+                      tr('انتهت صلاحية السعر. ارجع واحسب التوصيل تاني.'),
+                      tone: Tone.warning,
+                    )
+                  else
+                    Hint(tr('هنراجع السعر والكميات تاني وقت التأكيد.')),
+                  SubstitutionPreferencePicker(
+                    value: preference,
+                    enabled: !locked,
+                    onChanged: (value) => setState(() {
+                      preference = value;
+                      agreed = false;
+                    }),
+                  ),
+                  CheckboxListTile(
+                    value: agreed,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    onChanged: locked || expired
+                        ? null
+                        : (value) => setState(() {
+                            agreed = value == true;
+                          }),
+                    title: Text(
+                      tr(
+                        'راجعت المبالغ وطريقة الدفع لكل محل، وعارف إن ده طلب تجريبي.',
+                      ),
+                      style: const TextStyle(fontSize: 14, height: 1.5),
+                    ),
+                  ),
+                  FilledButton.icon(
+                    onPressed: locked || expired || !agreed ? null : execute,
+                    icon: const Icon(Icons.science_outlined),
+                    label: Text(tr('تأكيد الطلب التجريبي')),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: null,
+                  child: Text(tr('الطلب والدفع الحقيقي لسه مقفولين')),
                 ),
-              ),
-            ),
+              ],
+      ),
     );
   }
 }

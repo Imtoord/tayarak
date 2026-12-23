@@ -471,7 +471,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
         ? (paid ? tr('دفعت للمحل') : tr('هتدفع للمحل'))
         : (paid ? tr('دفعت كاش') : tr('هتدفع كاش للمندوب'));
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 6, 6, 12),
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 6, 12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: tayarakLine),
@@ -495,7 +495,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
                     ),
                     Text(
                       [
-                        if (items > 0) tr('{n} أصناف', {'n': items}),
+                        if (items > 0) productsText(items),
                         tr('طلب {code}', {'code': orderCode(value.id)}),
                       ].join(' • '),
                       style: const TextStyle(color: tayarakMuted, fontSize: 13),

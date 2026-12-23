@@ -167,6 +167,7 @@ Future<String?> _ask(
         controller: field,
         autofocus: true,
         maxLength: number ? 9 : 300,
+        buildCounter: lateCounter,
         keyboardType: number
             ? const TextInputType.numberWithOptions(decimal: true)
             : TextInputType.text,
@@ -614,33 +615,40 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
   }
 
   List<Widget> buying() => [
-    SectionTitle(tr('اللي العميل طالبه'), note: tr('علّم لو مش موجود')),
+    SectionTitle(tr('اللي العميل طالبه')),
     Column(
       children: [
         for (var i = 0; i < order.lines.length; i++) ...[
           if (i > 0) const Divider(height: 1, color: tayarakDivider),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            activeColor: successInk,
-            value: missing.contains(i),
-            onChanged: busy
-                ? null
-                : (v) => setState(() {
-                    if (v == true) {
-                      missing.add(i);
-                    } else {
-                      missing.remove(i);
-                    }
-                  }),
-            title: Text(
-              '${order.lines[i].text}  ×${order.lines[i].qty}',
-              style: TextStyle(
-                decoration: missing.contains(i)
-                    ? TextDecoration.lineThrough
-                    : null,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${order.lines[i].text}  ×${order.lines[i].qty}',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: missing.contains(i) ? tayarakMuted : tayarakInk,
+                    decoration: missing.contains(i)
+                        ? TextDecoration.lineThrough
+                        : null,
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 10),
+              ChoicePill(
+                key: ValueKey('missing-$i'),
+                label: tr('مش موجود'),
+                selected: missing.contains(i),
+                onTap: busy
+                    ? null
+                    : () => setState(
+                        () => missing.contains(i)
+                            ? missing.remove(i)
+                            : missing.add(i),
+                      ),
+              ),
+            ],
           ),
         ],
       ],
@@ -853,9 +861,13 @@ class RiderAnythingTile extends StatefulWidget {
     this.photo = cameraPhoto,
     this.refreshToken = 0,
     this.onBack,
+    this.title,
   });
   final TayarakApi api;
   final PhotoSource photo;
+
+  /// The section's title, shown only together with the tile.
+  final String? title;
 
   /// Changes with each read of the home page (its timer, a pull, back in front): the tile reads the board again then,
   /// because no notice says that a new request is open.
@@ -914,7 +926,7 @@ class _RiderAnythingTileState extends State<RiderAnythingTile> {
       await load();
     }
 
-    return RiderPanel(
+    final tile = RiderPanel(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: KitRow(
         icon: Icons.shopping_basket_outlined,
@@ -942,5 +954,11 @@ class _RiderAnythingTileState extends State<RiderAnythingTile> {
         ),
       ),
     );
+    return widget.title == null
+        ? tile
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [SectionTitle(widget.title!), tile],
+          );
   }
 }

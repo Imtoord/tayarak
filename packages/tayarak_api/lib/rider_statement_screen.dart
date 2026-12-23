@@ -154,12 +154,10 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
                 child: Text(
                   s == null
                       ? ''
-                      : tr('من {from} لـ {to}', {
-                          'from': cairoDay(s.periodStart),
-                          'to': cairoDay(
-                            s.periodEnd.subtract(const Duration(seconds: 1)),
-                          ),
-                        }),
+                      : cairoDays(
+                          s.periodStart,
+                          s.periodEnd.subtract(const Duration(seconds: 1)),
+                        ),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 16,
@@ -270,9 +268,7 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
             ))
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                child: ButtonRow(
                   children: [
                     FilledButton(
                       onPressed: busy ? null : () => received(r.id, true),

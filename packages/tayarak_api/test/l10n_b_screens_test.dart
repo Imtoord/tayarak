@@ -307,7 +307,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('decided substitutions read in English, arrow in reading order', (
+  testWidgets('decided substitutions read in English, the new item first', (
     tester,
   ) async {
     tall(tester);
@@ -358,7 +358,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.text(
-        '${isolate('Full cream milk')} → ${isolate('Skimmed milk')} • Applied',
+        '${isolate('Skimmed milk')} instead of ${isolate('Full cream milk')} • Applied',
       ),
       findsOneWidget,
     );

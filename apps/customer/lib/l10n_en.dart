@@ -134,8 +134,6 @@ const customerEnglish = <String, String>{
   'طلباتي': "My orders",
   'تحديث الطلبات': "Refresh orders",
   'لسه مفيش طلبات في حسابك.': "There are no orders in your account yet.",
-  'طلب من محل واحد': "Order from one shop",
-  'طلب من {count} محلات': "Order from {count} shops",
   '{day} • طلب رقم {code}': "{day} • Order no. {code}",
   'منتجات {amount}': "Products {amount}",
   ' • تجريبي': " • test",
@@ -197,7 +195,6 @@ const customerEnglish = <String, String>{
   'عنوان جديد': "New address",
   'تعديل العنوان': "Edit address",
   'اسم العنوان': "Address name",
-  'البيت، الشغل…': "Home, work…",
   'الشارع والعمارة والدور والشقة': "Street, building, floor and flat",
   'المندوب بيشوفه بعد ما يقبل الطلب بس.':
       "The Rider sees it only after accepting the order.",
@@ -206,8 +203,13 @@ const customerEnglish = <String, String>{
   'استخدم مكاني دلوقتي': "Use my location now",
   'بناخد موقعك مرة واحدة بس لما تدوس، ومش بنتابعه بعد كده.': "We take your location once, only when you tap, and don't track it after that.",
   'مكان العنوان': "Address location",
-  'المكان متحدد بإحداثيات حقيقية.': "The place is set with real coordinates.",
-  'امسح': "Clear",
+  'المكان متحدد. لو مش مظبوط، دوس على الخريطة في المكان الصح.':
+      "The place is set. If it is not right, tap the right place on the map.",
+  'المكان تقريبي (ممكن يفرق {n} متر). دوس على الخريطة على باب البيت بالظبط.': "The place is approximate (it may be {n} m off). Tap the map exactly on your door.",
+  'البيت': 'Home',
+  'الشغل': 'Work',
+  'بيت العيلة': "Family home",
+  'أو اكتب اسم تاني': "Or write another name",
   'لو مفيش GPS أو خريطة: نقط تجريبية للمعاينة بس، مش لطلب حقيقي.':
       "No GPS or map: test points for preview only, not for a real order.",
   'حفظ العنوان': "Save address",
@@ -266,7 +268,6 @@ const customerEnglish = <String, String>{
   'احسب سعر التوصيل': "Calculate delivery fee",
   'السعر خلص وقته': "The price expired",
   'سعر طلبك': "Your order price",
-  '{count} محل • {vehicle}': "Shops: {count} • {vehicle}",
   'احسب التوصيل تاني علشان تاخد سعر جديد.':
       "Calculate delivery again to get a new price.",
   'متبقي تقريبًا {minutes} دقيقة. السعر ثابت لحد ما الوقت يخلص.':
@@ -361,9 +362,11 @@ const customerEnglish = <String, String>{
   'شلنا {name} من السلة': "Removed {name} from the cart",
   'تراجع': "Undo",
   'تصفح المحلات': "Browse shops",
-  '{count} منتجات من محل واحد': "{count} items from one shop",
-  '{count} منتجات من {shops} محلات، في طلب واحد ومندوب واحد':
-      "{count} items from {shops} shops, one order and one Rider",
+  '{products} من محل واحد': '{products} from one shop',
+  '{products} من {shops}، في طلب واحد ومندوب واحد':
+      '{products} from {shops}, one order and one Rider',
+  '{shops} بتوصيل لحد عندك': '{shops} deliver to you',
+  'طلب من {shops}': 'Order from {shops}',
   'الطلب الحقيقي لسه مش متاح في منطقتك. تقدر تشوف سعر التوصيل بس.': "Real orders are not open in your area yet. You can only see the delivery price.",
   'كمّل الطلب • {amount}': "Continue • {amount}",
   '{price} × {qty}': "{price} × {qty}",
@@ -698,8 +701,6 @@ const customerEnglish = <String, String>{
   '+ ضيف أصناف': "+ Add items",
   '4.5 وأعلى': "4.5 and up",
   '{amount} كاش': "{amount} cash",
-  '{n} محل بيوصّل لحد عندك': "{n} shops deliver to you",
-  '{n} مطعم بيوصّل لحد عندك': "{n} restaurants deliver to you",
   '~{n} د': "~{n} min",
   'اختار وضيف {name}': "Choose and add {name}",
   'الخطوة {n} من {all}: {step}': "Step {n} of {all}: {step}",
@@ -763,7 +764,6 @@ const customerEnglish = <String, String>{
   'هتدفع كاش للمندوب': "Pay the Rider in cash",
   'منها توصيل {amount}': "Including delivery {amount}",
   'التفاصيل': "Details",
-  '{n} أصناف': "{n} items",
   'طلب {code}': "Order {code}",
   'المحل عايز يغيّر حاجة في طلبك ومستني ردك.': "The shop wants to change something in your order and is waiting for your answer.",
   'رد عليه': "Answer",
@@ -787,4 +787,7 @@ const customerEnglish = <String, String>{
   'جديد': "New",
   '{n} رسالة جديدة': "{n} new messages",
   'المشاوير': "Rides",
+  'التوصيل إلى': "Deliver to",
+  'الإجمالي': "Total",
+  'خصم الكود {code}': "Promo code {code}",
 };

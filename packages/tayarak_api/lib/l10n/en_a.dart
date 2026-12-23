@@ -217,7 +217,6 @@ const enA = <String, String>{
       'Go back and sign in with the Rider account.',
   'لسه مفيش توصيلات سابقة.': 'No past deliveries yet.',
   'المعروض: {n}': 'Shown: {n}',
-  'طلب من {n} محل': 'Order from {n} shop(s)',
   'خلص': 'Complete',
   'العميل أكّد': 'Customer confirmed',
   'مستنيين العميل يأكد': 'Waiting for the customer to confirm',

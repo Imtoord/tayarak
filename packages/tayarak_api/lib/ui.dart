@@ -3,11 +3,13 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
 
+export 'counts.dart';
 export 'select.dart';
 
 // ---- The one palette (owner, 17 December 2026: one set of colours for every app; 19 December 2026: the white,
@@ -145,8 +147,9 @@ ThemeData tayarakTheme() {
       backgroundColor: tayarakCanvas,
       selectedColor: tayarakRedSoft,
       disabledColor: tayarakTint,
-      checkmarkColor: tayarakDeepRed,
-      side: BorderSide.none,
+      // The red edge and the red words say what is chosen; a tick would push the words or cover the icon.
+      showCheckmark: false,
+      side: tayarakChipEdge,
       shape: const StadiumBorder(),
       labelStyle: const TextStyle(
         fontFamily: 'Cairo',
@@ -201,10 +204,39 @@ ThemeData tayarakTheme() {
     dividerTheme: const DividerThemeData(color: tayarakLine, space: 24),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
+      backgroundColor: tayarakInk,
+      contentTextStyle: const TextStyle(
+        fontFamily: 'Cairo',
+        color: Colors.white,
+        fontSize: 14,
+        height: 1.5,
+        fontWeight: FontWeight.w600,
+      ),
       shape: shape,
     ),
   );
 }
+
+/// A chip's edge: red when it is the chosen one, none otherwise.
+final tayarakChipEdge = WidgetStateBorderSide.resolveWith(
+  (states) => states.contains(WidgetState.selected)
+      ? const BorderSide(color: tayarakRed, width: 1.5)
+      : BorderSide.none,
+);
+
+/// The counter of a limited field (`buildCounter:`): nothing until four fifths of the room is used, then how much is
+/// left. A «0/400» under every empty field only adds noise.
+Widget? lateCounter(
+  BuildContext context, {
+  required int currentLength,
+  required bool isFocused,
+  required int? maxLength,
+}) => maxLength == null || currentLength * 5 < maxLength * 4
+    ? null
+    : Text(
+        tr('باقي {n} حرف', {'n': maxLength - currentLength}),
+        style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+      );
 
 /// The clock in Egypt, with its winter (+2) and summer (+3) time.
 DateTime cairoClock(DateTime instant) {
@@ -246,6 +278,16 @@ String cairoDay(DateTime instant) {
   return '${local.day} ${months[local.month - 1]} ${local.year}';
 }
 
+/// From one day to another in one short line: the month and the year are written once when they are the same
+/// («5 – 11 ديسمبر 2026»).
+String cairoDays(DateTime first, DateTime last) {
+  final a = cairoClock(first), b = cairoClock(last);
+  final end = cairoDay(last);
+  if (a.year != b.year) return '${cairoDay(first)} – $end';
+  if (a.month == b.month) return a.day == b.day ? end : '${a.day} – $end';
+  return '${cairoDay(first).replaceFirst(' ${a.year}', '')} – $end';
+}
+
 /// The day and the time, the way people say them.
 String cairoMoment(DateTime instant) {
   final local = cairoClock(instant),
@@ -263,6 +305,14 @@ String cairoMoment(DateTime instant) {
 String serverMoment(Object? raw, String label) {
   final at = raw is String ? DateTime.tryParse(raw) : null;
   return at == null ? label : cairoMoment(at);
+}
+
+/// The day of a period's edge. A period ends at the midnight after its last day, so its [end] names the day before.
+String serverDay(Object? raw, String label, {bool end = false}) {
+  var at = raw is String ? DateTime.tryParse(raw) : null;
+  if (at == null) return label;
+  if (end) at = at.subtract(const Duration(milliseconds: 1));
+  return cairoDay(at);
 }
 
 enum Tone { neutral, info, success, warning, danger }
@@ -335,14 +385,8 @@ class EmptyState extends StatelessWidget {
   final String? message;
   final Widget? action;
   @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.symmetric(vertical: 8),
-    padding: const EdgeInsets.fromLTRB(18, 26, 18, 20),
-    decoration: BoxDecoration(
-      color: tayarakSurface,
-      border: Border.all(color: tayarakLine),
-      borderRadius: BorderRadius.circular(16),
-    ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 34, 18, 28),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -493,7 +537,31 @@ class Hint extends StatelessWidget {
                   message,
                   style: TextStyle(color: ink, fontSize: 13.5, height: 1.6),
                 ),
-                if (action != null) ...[const SizedBox(height: 8), action!],
+                if (action != null) ...[
+                  const SizedBox(height: 8),
+                  TextButtonTheme(
+                    data: TextButtonThemeData(
+                      style: TextButton.styleFrom(
+                        backgroundColor: tayarakSurface,
+                        foregroundColor: ink == tayarakMuted ? tayarakInk : ink,
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        minimumSize: const Size(48, 48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: action,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -501,6 +569,165 @@ class Hint extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A figure or a short word that stays whole on one line («16.00 ج.م», «موتوسيكل»): in a narrow place it gets smaller
+/// instead of breaking in the middle.
+class OneLine extends StatelessWidget {
+  const OneLine(
+    this.text, {
+    super.key,
+    this.style,
+    this.alignment = AlignmentDirectional.centerStart,
+  });
+  final String text;
+  final TextStyle? style;
+  final AlignmentGeometry alignment;
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: alignment,
+    child: Text(text, maxLines: 1, softWrap: false, style: style),
+  );
+}
+
+/// Buttons that answer one question («موافق» / «لأ»): the same width side by side, the main one first. When one of
+/// them does not fit its share on a line (a narrow phone, large text) they go one under the other, full width.
+class ButtonRow extends MultiChildRenderObjectWidget {
+  const ButtonRow({super.key, this.gap = 10, required super.children});
+  final double gap;
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderButtonRow(gap, Directionality.of(context));
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderButtonRow).update(
+        gap,
+        Directionality.of(context),
+      );
+}
+
+class _ButtonRowPlace extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderButtonRow extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _ButtonRowPlace>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _ButtonRowPlace> {
+  _RenderButtonRow(this.gap, this.direction);
+  double gap;
+  TextDirection direction;
+  void update(double newGap, TextDirection newDirection) {
+    if (newGap == gap && newDirection == direction) return;
+    gap = newGap;
+    direction = newDirection;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _ButtonRowPlace) {
+      child.parentData = _ButtonRowPlace();
+    }
+  }
+
+  /// Each button's width on one line, or null when they must go one under the other.
+  double? _share(double width) {
+    final buttons = getChildrenAsList();
+    if (buttons.length < 2) return null;
+    final share = (width - gap * (buttons.length - 1)) / buttons.length;
+    return buttons.every(
+          (b) => b.getMaxIntrinsicWidth(double.infinity) <= share,
+        )
+        ? share
+        : null;
+  }
+
+  double _height(double width, double Function(RenderBox, double) heightOf) {
+    final share = _share(width);
+    var total = 0.0;
+    for (final button in getChildrenAsList()) {
+      final height = heightOf(button, share ?? width);
+      total = share != null
+          ? math.max(total, height)
+          : total + height + (button == firstChild ? 0 : gap);
+    }
+    return total;
+  }
+
+  double _width(double Function(RenderBox) widthOf) =>
+      getChildrenAsList().fold(0, (w, b) => math.max(w, widthOf(b)));
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _width((b) => b.getMinIntrinsicWidth(double.infinity));
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _width((b) => b.getMaxIntrinsicWidth(double.infinity)) * childCount +
+      gap * math.max(0, childCount - 1);
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _height(width, (b, w) => b.getMinIntrinsicHeight(w));
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _height(width, (b, w) => b.getMaxIntrinsicHeight(w));
+
+  double _wide(BoxConstraints given) => given.hasBoundedWidth
+      ? given.maxWidth
+      : computeMaxIntrinsicWidth(double.infinity);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final width = _wide(constraints);
+    return constraints.constrain(
+      Size(
+        width,
+        _height(
+          width,
+          (b, w) => b.getDryLayout(BoxConstraints.tightFor(width: w)).height,
+        ),
+      ),
+    );
+  }
+
+  @override
+  void performLayout() {
+    final width = _wide(constraints), share = _share(width);
+    final buttons = getChildrenAsList();
+    for (final button in buttons) {
+      button.layout(
+        BoxConstraints.tightFor(width: share ?? width),
+        parentUsesSize: true,
+      );
+    }
+    final tallest = buttons.fold<double>(
+      0,
+      (h, b) => math.max(h, b.size.height),
+    );
+    var at = 0.0;
+    for (final button in buttons) {
+      final place = button.parentData! as _ButtonRowPlace;
+      if (share == null) {
+        place.offset = Offset(0, at);
+        at += button.size.height + gap;
+      } else {
+        place.offset = Offset(
+          direction == TextDirection.rtl ? width - at - share : at,
+          (tallest - button.size.height) / 2,
+        );
+        at += share + gap;
+      }
+    }
+    size = constraints.constrain(
+      Size(width, share == null ? math.max(0, at - gap) : tallest),
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }
 
 /// A whole-row destination with an icon, title and plain explanation: one line of a clean list, no card.
@@ -842,10 +1069,12 @@ class ProgressBars extends StatelessWidget {
   final List<String>? labels;
   final String? semanticsLabel;
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: semanticsLabel,
-    container: semanticsLabel != null,
-    child: Row(
+  Widget build(BuildContext context) {
+    // Four names side by side have no room for large words, so only the step being done now is written, under the bars.
+    final large =
+        labels != null && MediaQuery.textScalerOf(context).scale(10) > 14;
+    final named = large ? null : labels;
+    final bars = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (var i = 0; i < total; i++) ...[
@@ -860,11 +1089,11 @@ class ProgressBars extends StatelessWidget {
                   ),
                   child: const SizedBox(height: 5, width: double.infinity),
                 ),
-                if (labels != null && i < labels!.length)
+                if (named != null && i < named.length)
                   Padding(
                     padding: const EdgeInsets.only(top: 5),
                     child: Text(
-                      labels![i],
+                      named[i],
                       textAlign: TextAlign.center,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -883,9 +1112,39 @@ class ProgressBars extends StatelessWidget {
           ),
         ],
       ],
-    ),
-  );
+    );
+    return Semantics(
+      label: semanticsLabel,
+      container: semanticsLabel != null,
+      child: !large || done < 1 || done > labels!.length
+          ? bars
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                bars,
+                const SizedBox(height: 5),
+                Text(
+                  labels![done - 1],
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: tayarakDeepRed,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
 }
+
+/// The picture beside a delivery vehicle's name, by its API name.
+const vehicleIcons = <String, IconData>{
+  'MOTORCYCLE': Icons.two_wheeler,
+  'TUKTUK': Icons.electric_rickshaw_outlined,
+  'CAR': Icons.directions_car_outlined,
+  'BICYCLE': Icons.pedal_bike,
+};
 
 /// One choice among a few, as a pill: grey, and soft red with a red edge when chosen. 48 high to the finger.
 class ChoicePill extends StatelessWidget {
@@ -1013,9 +1272,9 @@ class ViewSwitch<T> extends StatelessWidget {
                               horizontal: 6,
                               vertical: 4,
                             ),
-                            child: Text(
+                            child: OneLine(
                               label,
-                              textAlign: TextAlign.center,
+                              alignment: Alignment.center,
                               style: TextStyle(
                                 fontSize: 13.5,
                                 height: 1.4,
@@ -1460,6 +1719,23 @@ class KvRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The heavy last line of a bill from one written sentence («هتدفع عند الاستلام 185.00 ج.م»): the words at the start and
+/// the amount at the end, under the amounts above it. A sentence without the amount («مفيش حاجة تدفعها») stays whole.
+class TotalLine extends StatelessWidget {
+  const TotalLine(this.sentence, {super.key, required this.amount});
+  final String sentence, amount;
+  @override
+  Widget build(BuildContext context) => sentence.contains(amount)
+      ? KvRow(sentence.replaceFirst(amount, '').trim(), amount, total: true)
+      : Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text(
+            sentence,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+        );
 }
 
 class _DashPainter extends CustomPainter {

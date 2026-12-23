@@ -305,6 +305,7 @@ class _TargetCardState extends State<_TargetCard> with _ReviewWork {
             TextField(
               controller: comment,
               maxLength: 500,
+              buildCounter: lateCounter,
               maxLines: 3,
               decoration: InputDecoration(
                 labelText: tr('تعليق (اختياري) على {title}', {'title': title}),
@@ -330,6 +331,7 @@ class _TargetCardState extends State<_TargetCard> with _ReviewWork {
               ),
             ),
           ...notices(),
+          if (editable) const SizedBox(height: 12),
           if (editable)
             FilledButton(
               onPressed: busy || stars == 0 ? null : submit,

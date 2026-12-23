@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/rider_custody_screen.dart';
+import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 
 const vendor = 'vendor-1', stamp = '2026-11-24T06:00:00.000Z';
@@ -300,6 +301,8 @@ void main() {
       await t.pumpAndSettle();
       expect(pages, 2);
       await t.scrollUntilVisible(find.text('سجل 29'), 600);
+      await t.ensureVisible(find.text('سجل 29'));
+      await t.pumpAndSettle();
       await t.tap(find.text('سجل 29'));
       await t.pumpAndSettle();
       expect(find.text('سجل 29 • فرع 29'), findsOneWidget);
@@ -330,7 +333,7 @@ void main() {
       pending.complete(reply(recordedPage()));
       await t.pumpAndSettle();
       expect(find.text('محل قديم'), findsNothing);
-      expect(find.byType(ListTile), findsNothing);
+      expect(find.byType(KitRow), findsNothing);
       await t.pumpWidget(const SizedBox());
     },
   );
@@ -541,7 +544,7 @@ void main() {
         find.text('تسجيل الاستلام مش متاح لحسابك دلوقتي.'),
         findsOneWidget,
       );
-      expect(find.byType(ListTile), findsNothing);
+      expect(find.byType(KitRow), findsNothing);
       await t.pumpWidget(const SizedBox());
     },
   );

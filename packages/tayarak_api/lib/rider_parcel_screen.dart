@@ -596,6 +596,7 @@ class _RefuseDialogState extends State<_RefuseDialog> {
           TextField(
             controller: field,
             maxLength: 300,
+            buildCounter: lateCounter,
             decoration: InputDecoration(hintText: tr('تفاصيل (اختياري)')),
           ),
         ],
@@ -646,6 +647,7 @@ class _FailedDialogState extends State<_FailedDialog> {
             controller: field,
             autofocus: true,
             maxLength: 500,
+            buildCounter: lateCounter,
             decoration: InputDecoration(
               hintText: tr('مثلًا: محدش فتح والموبايل مقفول'),
             ),
