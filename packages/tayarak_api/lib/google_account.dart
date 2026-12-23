@@ -22,6 +22,21 @@ abstract class GoogleAccounts {
   Future<String?> token(String serverClientId);
 }
 
+/// Android gives Google three seconds to answer. On a slow phone the first press after a restart can miss that while
+/// Google's service is still loading, and the next one works, so it is asked once more before the person is told.
+@visibleForTesting
+Future<T> askTwice<T>(Future<T> Function() ask) async {
+  try {
+    return await ask();
+  } on GoogleSignInException catch (e) {
+    if (e.code != GoogleSignInExceptionCode.unknownError &&
+        e.code != GoogleSignInExceptionCode.interrupted) {
+      rethrow;
+    }
+    return ask();
+  }
+}
+
 class _DeviceGoogle implements GoogleAccounts {
   Future<void>? _ready;
 
@@ -35,7 +50,7 @@ class _DeviceGoogle implements GoogleAccounts {
     try {
       // The plugin wants this once in the life of the app.
       await (_ready ??= google.initialize(serverClientId: serverClientId));
-      final account = await google.authenticate();
+      final account = await askTwice(google.authenticate);
       final token = account.authentication.idToken;
       // The session is Tayarak's own: Google is forgotten here, so the next tap shows the account list again.
       unawaited(google.signOut().catchError((Object _) {}));
@@ -54,7 +69,7 @@ class _DeviceGoogle implements GoogleAccounts {
 
   static ApiException _failed() => ApiException(
     0,
-    tr('جوجل مش راضي يفتح على الموبايل ده. ادخل برقم موبايلك أو بالإيميل.'),
+    tr('جوجل ما فتحش. جرّب تاني، أو ادخل برقم موبايلك أو بالإيميل.'),
   );
 }
 
