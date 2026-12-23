@@ -12,7 +12,7 @@ import ShopPicture from '../shop-picture';
 import CuisinePicker from '../cuisine-picker';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton, TopBar } from '../ui';
 import { useRecovery } from '../use-recovery';
-import type { WebSession } from '../web-session.mjs';
+import { readAllPages, type WebSession } from '../web-session.mjs';
 import { Select } from '../select';
 
 const place = (region: string, values: Record<string, unknown>) => ({ regionId: region, label: String(values.label).trim(), addressText: String(values.address).trim(), readyInSeconds: preparationSeconds(values.ready), latitude: scaled(values.latitude, 1e6, msg('خط العرض'), { max: 90e6 }) / 1e6, longitude: scaled(values.longitude, 1e6, msg('خط الطول'), { max: 180e6 }) / 1e6 });
@@ -27,11 +27,11 @@ const PlaceFields = () => {
 function Vendors({ session, expired, region }: { session: WebSession; expired: () => void; region: string }) {
   const t = useT();
   const desk = useRecovery(session, expired, accepted), { read } = desk, locked = desk.busy || desk.uncertain;
-  const [rows, setRows] = useState<Vendor[] | null>(null), [more, setMore] = useState(false), [open, setOpen] = useState(''), [opened, setOpened] = useState(''), [kind, setKind] = useState(''), [find, setFind] = useState('');
-  const load = useCallback(async (cursor?: string) => {
-    if (!cursor) { setRows(null); setOpen(''); }
-    const page = parseVendors(await session.request(`vendors?regionId=${encodeURIComponent(region)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`));
-    setRows(old => cursor && old ? [...old, ...page] : page); setMore(page.length === 50);
+  const [rows, setRows] = useState<Vendor[] | null>(null), [open, setOpen] = useState(''), [opened, setOpened] = useState(''), [kind, setKind] = useState(''), [find, setFind] = useState('');
+  /** Every shop of the region: the search box and the numbers on top speak about all of them. */
+  const load = useCallback(async () => {
+    setRows(null); setOpen('');
+    setRows(parseVendors(await readAllPages(session, `vendors?regionId=${encodeURIComponent(region)}`)));
   }, [session, region]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(() => load()); }, [load]);
@@ -53,7 +53,7 @@ function Vendors({ session, expired, region }: { session: WebSession; expired: (
       <article className="kpi" data-hot={rows.some(vendor => vendor.branches.some(branch => branch.readyInSeconds === null)) || undefined}><span>{t('فروع من غير وقت تجهيز')}</span><strong>{rows.flatMap(vendor => vendor.branches).filter(branch => branch.readyInSeconds === null).length}</strong></article></section>
     <div className="filter-row"><Segments label={t('نوع المحل')} value={kind} onChange={setKind} options={[{ value: '', label: t('الكل {count}', { count: rows.length }) }, ...Object.entries(vendorCategories).filter(([value]) => rows.some(vendor => vendor.category === value)).map(([value, label]) => ({ value, label: t('{label} {count}', { label: t(label), count: rows.filter(vendor => vendor.category === value).length }) }))]} /></div>
     <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('المحلات وفروعها')}</caption><thead><tr><th scope="col">{t('المحل')}</th><th scope="col">{t('أنواع الأكل')}</th><th scope="col">{t('الفروع')}</th><th scope="col">{t('الحالة')}</th><th scope="col"><span className="visually-hidden">{t('التفاصيل')}</span></th></tr></thead>
-      <tbody>{rows.filter(vendor => (!kind || vendor.category === kind) && vendor.name.includes(find.trim())).map(vendor => { const shown = opened === vendor.id; return <Fragment key={vendor.id}><tr data-current={shown || undefined}>
+      <tbody>{rows.filter(vendor => (!kind || vendor.category === kind) && vendor.name.toLowerCase().includes(find.trim().toLowerCase())).map(vendor => { const shown = opened === vendor.id; return <Fragment key={vendor.id}><tr data-current={shown || undefined}>
         <td className="cell-wide"><strong>{vendor.name}</strong><small>{t(vendorCategories[vendor.category])}</small></td>
         <td>{cuisineLine(vendor.cuisines, t) || <span className="muted">—</span>}</td>
         <td>{vendor.branches.map(branch => branch.label).join(t('، '))}</td>
@@ -64,8 +64,7 @@ function Vendors({ session, expired, region }: { session: WebSession; expired: (
       <div className="shop-pictures">{(['logo', 'cover'] as const).map(kind => <ShopPicture key={kind} session={session} vendor={vendor} kind={kind} state={vendor.pictures?.[kind]} staff desk={desk} reload={() => load()} />)}</div>
       <ul className="branch-list">{vendor.branches.map(branch => <li key={branch.id}><div><strong>{branch.label}</strong><span>{branch.addressText}</span>{branch.readyInSeconds === null ? <span className="warn-text">{t('محدش هيعرف يطلب من الفرع لحد ما تكتب وقت التجهيز.')}</span> : <span>{t('بيجهز في {minutes} دقيقة', { minutes: Math.ceil(branch.readyInSeconds / 60) })}</span>}</div><Badge tone={branch.isActive ? 'success' : 'neutral'}>{branch.isActive ? t('فاتح') : branch.closedByStaff ? t('قفلته الإدارة') : t('قافل بنفسه')}</Badge>
         {open === branch.id ? <EditForm submit={t('حفظ الفرع')} busy={locked} onCancel={() => setOpen('')} onSave={(values, reason) => edit(branch, values, reason)}><Field name="label" label={t('اسم الفرع')} value={branch.label} decimal={false} /><Field name="address" label={t('العنوان')} value={branch.addressText} decimal={false} /><Ready value={branch.readyInSeconds === null ? undefined : String(Math.ceil(branch.readyInSeconds / 60))} /><label className="check"><input type="checkbox" name="isActive" defaultChecked={branch.isActive} />{t('الفرع فاتح وبيستقبل طلبات')}</label><p className="small-note">{t('راجع طلبات الفرع قبل ما تقفله: اللي لسه عنده هيقف.')}</p></EditForm> : <button disabled={locked} onClick={() => setOpen(branch.id)}>{t('تعديل {label}', { label: branch.label })}</button>}</li>)}</ul>
-      {open === `add:${vendor.id}` ? <EditForm submit={t('حفظ الفرع الجديد')} busy={locked} onCancel={() => setOpen('')} onSave={(values, reason) => desk.send(`vendors/${vendor.id}/branches`, { branch: place(region, values), reason }, t('الفرع اتضاف.'), { done: () => load() })}><PlaceFields /></EditForm> : <button disabled={locked} onClick={() => setOpen(`add:${vendor.id}`)}>{t('إضافة فرع لـ {name}', { name: vendor.name })}</button>}</article>; return card; })()}</td></tr>}</Fragment>; })}</tbody></table></div></>}
-    {more && rows && <button disabled={desk.busy} onClick={() => read(() => load(rows[rows.length - 1].id))}>{t('محلات أكتر')}</button>}</>;
+      {open === `add:${vendor.id}` ? <EditForm submit={t('حفظ الفرع الجديد')} busy={locked} onCancel={() => setOpen('')} onSave={(values, reason) => desk.send(`vendors/${vendor.id}/branches`, { branch: place(region, values), reason }, t('الفرع اتضاف.'), { done: () => load() })}><PlaceFields /></EditForm> : <button disabled={locked} onClick={() => setOpen(`add:${vendor.id}`)}>{t('إضافة فرع لـ {name}', { name: vendor.name })}</button>}</article>; return card; })()}</td></tr>}</Fragment>; })}</tbody></table></div></>}</>;
 }
 export default function Page() {
   const t = useT(); return <SessionGate title={t('المحلات')} roles={['ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <RegionScope session={session} expired={expired}>{region => <Vendors session={session} expired={expired} region={region} />}</RegionScope>}</SessionGate>; }

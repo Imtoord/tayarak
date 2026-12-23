@@ -34,7 +34,7 @@ export function parseHistory(page) {
   if (!page || !Array.isArray(page.items)) throw new TypeError('history');
   return {
     items: page.items.map(parseMessage),
-    closed: page.closed === true, blocked: page.blocked === true, held: page.held === true, moderated: page.moderated === true,
+    closed: page.closed === true, blocked: page.blocked === true, blockedByMe: page.blocked === true && page.blockedByMe !== false, held: page.held === true, moderated: page.moderated === true,
     isSandbox: page.isSandbox === true, staffCanRead: page.staffCanRead === true,
     unreadCount: Number.isInteger(page.unreadCount) ? page.unreadCount : 0,
     peerReadSequence: Number.isInteger(page.peerReadSequence) ? page.peerReadSequence : 0,

@@ -14,6 +14,9 @@ test('reads a conversation page strictly and fills safe defaults', () => {
   // An older service sends no receipts or staff flags.
   const old = parseHistory({ items: [], closed: true });
   assert.equal(old.peerReadSequence, 0); assert.equal(old.staffCanRead, false); assert.equal(old.unreadCount, 0);
+  // Only the side that stopped the messages can open them again. An older service does not say which side it was.
+  const stopped = change => parseHistory({ items: [], closed: true, ...change }).blockedByMe;
+  assert.deepEqual([stopped({}), stopped({ blocked: true }), stopped({ blocked: true, blockedByMe: true }), stopped({ blocked: true, blockedByMe: false })], [false, true, true, false]);
   assert.throws(() => parseHistory({}), TypeError);
   assert.throws(() => parseHistory({ items: [msg({ body: 5 })] }), TypeError);
   assert.throws(() => parseHistory({ items: [msg({ sequence: '1' })] }), TypeError);

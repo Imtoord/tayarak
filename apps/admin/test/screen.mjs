@@ -95,13 +95,13 @@ export async function open(file, { session, region = 'r1', props = {}, part = 'd
   const expired = () => { app.expired = true; };
   const load = loader({ 'session-gate': { default: ({ children }) => children(session, expired) }, 'region-scope': { default: ({ children }) => children(app.region) }, select: { Select: 'select' },
     'next/link': { default: 'a' }, 'react-dom': { createPortal: children => children }, ...stubs });
-  const Screen = load(resolve(src, file))[part], Provider = load(resolve(src, 'l10n/provider.tsx')).default;
+  const Screen = load(resolve(src, file))[part], Provider = load(resolve(src, 'l10n/provider.tsx')).default, { TopbarSlot } = load(resolve(src, 'app/ui.tsx'));
   const app = { due: [], dirty: true, region, expired: false, props: { session, expired, ...props } }, root = { slots: [], kids: new Map() };
   const render = () => {
     for (let i = 0; app.dirty; i++) {
       if (i > 50) throw new Error('The screen never settles');
       app.dirty = false; root.seen = new Set();
-      app.nodes = expand(jsx(Provider, { locale, theme: 'light', children: jsx(Screen, app.props) }), root, '', new Map(), app);
+      app.nodes = expand(jsx(Provider, { locale, theme: 'light', children: jsx(TopbarSlot.Provider, { value: 'top bar', children: jsx(Screen, app.props) }) }), root, '', new Map(), app);
       const due = app.due.splice(0);
       for (const { s } of due) { s.clean?.(); s.clean = undefined; }
       for (const { s, run } of due) s.clean = run() || undefined;

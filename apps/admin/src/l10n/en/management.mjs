@@ -249,7 +249,6 @@ export default {
   'حفظ الفرع الجديد': 'Save new branch',
   'الفرع اتضاف.': 'Branch added.',
   'إضافة فرع لـ {name}': 'Add a branch to {name}',
-  'محلات أكتر': 'More shops',
   'المحلات': 'Shops',
 
   // Accounts.

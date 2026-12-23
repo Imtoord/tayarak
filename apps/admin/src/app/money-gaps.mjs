@@ -1,5 +1,6 @@
 // Money after delivery (docs/production/LEDGER.md, "Refunds, Rider fault and refused purchases"; owner decisions D4 and
 // D19): checks and labels for the finance desk, kept apart so they can be tested without React.
+import { msg } from '../l10n/text.mjs';
 import { parseEgpPiasters } from './web-session.mjs';
 
 /**
@@ -34,9 +35,10 @@ export function poundsToPiasters(text) {
   try { return parseEgpPiasters(String(text ?? '')); } catch { return null; }
 }
 
-const orderRows = ['MERCHANT_GOODS_PAYMENT', 'MERCHANT_GOODS_REFUND', 'CUSTOMER_GOODS_COLLECTION', 'CUSTOMER_FEE_COLLECTION', 'RIDER_COMMISSION_ACCRUAL', 'ANYTHING_GOODS_PURCHASE', 'ANYTHING_GOODS_COLLECTION', 'RIDER_FAULT_CHARGE'];
-/** A row the order itself wrote (the Rider's steps, its commission, a decided fault): once the order is delivered, no screen can write it again after a reversal. */
-export const hardToRecordAgain = kind => orderRows.includes(kind);
+const orderRows = ['MERCHANT_GOODS_PAYMENT', 'MERCHANT_GOODS_REFUND', 'CUSTOMER_GOODS_COLLECTION', 'CUSTOMER_FEE_COLLECTION', 'RIDER_COMMISSION_ACCRUAL', 'ANYTHING_GOODS_PURCHASE', 'ANYTHING_GOODS_COLLECTION'];
+/** What to weigh before cancelling a row the order itself wrote, or null: once the order is over, only a new request approved by two people writes it again (live-cod.ts, deliveryKinds), and a decided fine not even that way. */
+export const beforeReversal = kind => orderRows.includes(kind) ? msg('لو الطلب خلص، القيد ده مش هيتسجل تاني لوحده بعد إلغائه. راجع المبلغ والسبب. ولو اتلغى غلط، اطلب تسجيله من جديد من كشف المندوب.')
+  : kind === 'RIDER_FAULT_CHARGE' ? msg('الغرامة دي مش هتتسجل تاني من هنا بعد إلغائها. راجع المبلغ والسبب قبل ما تكمّل.') : null;
 
 /** A staff member may decide a fault only when someone else asked (the API refuses otherwise too). */
 export const canDecideFault = (fault, actorId) => fault.state === 'REQUESTED' && fault.requestedById !== actorId;
