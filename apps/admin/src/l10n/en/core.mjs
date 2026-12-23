@@ -161,6 +161,7 @@ export default {
   'كلمة المرور الجديدة حروفها متكررة. استخدم حروف مختلفة أكتر.': 'The new password repeats the same characters. Use more different ones.',
   'كلمة المرور الجديدة فيها رقم موبايلك. اختار كلمة من غيره.': 'The new password has your phone number in it. Choose one without it.',
   'كلمة المرور الجديدة فيها حروف مش ظاهرة. اكتبها بإيدك من غير نسخ.': 'The new password has invisible characters. Type it instead of pasting it.',
+  'كلمة المرور الجديدة في أولها أو آخرها مسافة. اكتبها من غيرها.': 'The new password starts or ends with a space. Type it without one.',
   'اكتب رقم الطلب (6 حروف وأرقام) أو رقم الموبايل كامل.': 'Write the order number (6 letters and digits) or the full phone number.',
   'ثواني…': 'One moment…',
   'رجوع لتسجيل الدخول': 'Back to sign in',

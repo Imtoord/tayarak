@@ -30,6 +30,7 @@ const inputs = {
   'Password is too easy to guess: use more different characters': msg('كلمة المرور الجديدة حروفها متكررة. استخدم حروف مختلفة أكتر.'),
   'Password must not contain your phone number': msg('كلمة المرور الجديدة فيها رقم موبايلك. اختار كلمة من غيره.'),
   'Password must not contain invisible characters': msg('كلمة المرور الجديدة فيها حروف مش ظاهرة. اكتبها بإيدك من غير نسخ.'),
+  'Password must not start or end with a space': msg('كلمة المرور الجديدة في أولها أو آخرها مسافة. اكتبها من غيرها.'),
   'Use the 6-character order number or the full phone': msg('اكتب رقم الطلب (6 حروف وأرقام) أو رقم الموبايل كامل.'),
 };
 /** The clear text of a refused answer, or null for the usual one. */

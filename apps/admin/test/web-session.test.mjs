@@ -103,7 +103,7 @@ test('a refused new password says which rule it broke; every other refusal keeps
   const code = { 400: 'الكود أو الرقم غلط، أو الكود خلص وقته. اطلب كود جديد من الإدارة.' };
   // Every rule of the service that is checked before the code, so its answer tells a stranger nothing (accounts.test.mjs of the API).
   const policy = readFileSync(new URL('../../api/src/identity/password-policy.ts', import.meta.url), 'utf8'), rules = [...policy.matchAll(/BadRequestException\('([^']+)'\)/g)].map(match => match[1]);
-  assert.equal(rules.length, 4);
+  assert.equal(rules.length, 5);
   for (message of rules) for (const path of ['auth/activate', 'auth/recovery', 'auth/password']) { const error = await refused(path, code); assert.equal(error.status, 400); assert.match(error.message, /كلمة المرور/, message); }
   message = 'Password must not contain your phone number'; assert.match((await refused('auth/activate', code)).message, /رقم موبايلك/);
   // A right code with a password too short for the role must look like a wrong code.

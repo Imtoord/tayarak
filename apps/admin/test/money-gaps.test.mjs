@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canConfirmCharge, canDecideFault, canReimburse, hardToRecordAgain, parseMoneyQueue, poundsToPiasters } from '../src/app/money-gaps.mjs';
+import { beforeReversal, canConfirmCharge, canDecideFault, canReimburse, parseMoneyQueue, poundsToPiasters } from '../src/app/money-gaps.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 import { open, service } from './screen.mjs';
 
@@ -124,15 +124,27 @@ test('a cancelled row says so and offers no second cancellation', async () => {
   screen.close();
 });
 
-test('asking to cancel a row of an order says it cannot be recorded again here after delivery', async () => {
-  assert.equal(hardToRecordAgain('MERCHANT_GOODS_PAYMENT'), true); assert.equal(hardToRecordAgain('RIDER_COMMISSION_ACCRUAL'), true);
+test('asking to cancel a row of an order says it is not recorded again by itself after delivery', async () => {
+  assert.match(beforeReversal('MERCHANT_GOODS_PAYMENT'), /اطلب تسجيله من جديد/); assert.match(beforeReversal('RIDER_COMMISSION_ACCRUAL'), /اطلب تسجيله من جديد/); assert.match(beforeReversal('RIDER_FAULT_CHARGE'), /الغرامة دي مش هتتسجل تاني/);
   // These have a form or a queue that records them again.
-  for (const kind of ['RIDER_COMMISSION_PAYMENT', 'RIDER_CHARGE_PAYMENT', 'SHOP_CUSTOMER_REFUND', 'CUSTOMER_FEE_REFUND', 'ANYTHING_REFUSAL_REIMBURSEMENT']) assert.equal(hardToRecordAgain(kind), false, kind);
+  for (const kind of ['RIDER_COMMISSION_PAYMENT', 'RIDER_CHARGE_PAYMENT', 'SHOP_CUSTOMER_REFUND', 'CUSTOMER_FEE_REFUND', 'ANYTHING_REFUSAL_REIMBURSEMENT']) assert.equal(beforeReversal(kind), null, kind);
   const { session, screen, show } = await desk({ account: statement({}, [row('e1', 'MERCHANT_GOODS_PAYMENT')]) }); await show();
   assert.doesNotMatch(screen.words(), /مش هيتسجل تاني/);
-  await screen.press('اطلب إلغاء'); assert.match(screen.words(), /لو الطلب خلص، القيد ده مش هيتسجل تاني من هنا/);
+  await screen.press('اطلب إلغاء'); assert.match(screen.words(), /لو الطلب خلص، القيد ده مش هيتسجل تاني لوحده/);
   await screen.type('ليه القيد ده غلط', 'wrong amount'); const form = screen.all().find(n => n.type === 'form'); form.props.onSubmit({ preventDefault() {} }); await screen.settle();
   assert.deepEqual(session.sent('reversal-requests')[0].body, { reason: 'wrong amount' });
+  screen.close();
+});
+
+test('a row cancelled by mistake is asked to be recorded again, only where the service allows it', async () => {
+  const cancelled = (id, canRecordAgain) => row(id, 'MERCHANT_GOODS_PAYMENT', { reversedBy: { id: `${id}-r` }, canRecordAgain });
+  const closed = await desk({ account: statement({}, [cancelled('e1', false)]) }); await closed.show();
+  assert.equal(closed.screen.button('سجّله من جديد'), undefined); closed.screen.close();
+  const { session, screen, show } = await desk({ account: statement({}, [cancelled('e1', true)]) }); await show();
+  await screen.press('سجّله من جديد'); await screen.type('ليه القيد ده لازم يرجع', 'the shop was paid after all');
+  const form = screen.all().find(n => n.type === 'form'); form.props.onSubmit({ preventDefault() {} }); await screen.settle();
+  assert.deepEqual(session.sent('record-again').map(c => [c.path, c.body]), [['live/ledger/e1/record-again', { reason: 'the shop was paid after all' }]]);
+  assert.ok(session.sent('record-again')[0].key, 'every write carries a key');
   screen.close();
 });
 
