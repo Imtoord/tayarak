@@ -7,6 +7,7 @@ import { Mutations } from '../management/mutations';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { integer, object, text } from '../validation';
 import { requestOrigin } from '../request-context';
+import { refuseRepeatedPayment } from './live-cod';
 
 /**
  * Money after delivery that the first ledger writers left open (docs/production/LEDGER.md, "Refunds, Rider fault and
@@ -182,6 +183,7 @@ export class MoneyGapService {
       const rider = await tx.rider.findUnique({ where: { id: riderId } });
       if (!rider) throw new NotFoundException();
       await staffRegion(tx, user, rider.regionId, moneyRoles);
+      await refuseRepeatedPayment(tx, 'RIDER_CHARGE_PAYMENT', riderId, evidence, amount);
       const [position] = await tx.$queryRaw<{ owed: bigint }[]>`SELECT charges_outstanding_piasters AS owed FROM tayarak_cash_ledger_rider_position(${riderId})`;
       if (amount > Number(position?.owed ?? 0)) throw new ConflictException('More than the Rider owes in fault charges');
       const row = await tx.cashLedgerEntry.create({ data: { kind: 'RIDER_CHARGE_PAYMENT', amountPiasters: amount, riderId, actorId: user.id, actorRole: user.role, evidenceReference: evidence, note, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } });

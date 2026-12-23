@@ -61,8 +61,9 @@ function shown(row: CaseRow) {
     answer: entry.acknowledgement?.answer ?? null, answeredBy: entry.acknowledgement ? (entry.acknowledgement.actorRole === 'CUSTOMER' ? 'CUSTOMER' : 'STAFF') : null, answeredAt: entry.acknowledgement?.recordedAt ?? null } : null;
   const fault = riderFaultCases[0] ? { id: riderFaultCases[0].id, feePiasters: riderFaultCases[0].feePiasters, state: !riderFaultCases[0].decidedAt ? 'REQUESTED' : riderFaultCases[0].approved ? 'APPROVED' : 'REFUSED' } : null;
   // D4: the shop refunds the goods principal; the delivery fee is kept unless the Rider was at fault (`fault`).
+  // refundEntryId: the ledger row staff ask to reverse when the customer says the refund never came (live-cod.ts).
   return { ...rest, photos: orderPhotoFacts(photos), shop: `${vendorOrder.branch.vendor.name} • ${vendorOrder.branch.label}`, branchId: vendorOrder.branchId, lines,
-    refundPolicy: 'SHOP_REFUNDS_GOODS_FEE_KEPT', refundState: refundState(row.state, refund), refund, riderFault: fault };
+    refundPolicy: 'SHOP_REFUNDS_GOODS_FEE_KEPT', refundState: refundState(row.state, refund), refundEntryId: refund?.entryId ?? null, refund, riderFault: fault };
 }
 
 @Injectable()

@@ -134,7 +134,8 @@ Every step is a row in the append-only `LiveReturnEvent`; the database refuses a
   - The finance portal (`/finance/live`) offers both.
 - **Overdue commission:** not built. When commission falls due, and what happens if it is unpaid, are part of owner decision D4. Until then the statement shows only the outstanding amount, with no due date.
 - **Payments:** finance records a Rider's commission payment with a receipt reference. A **second** staff member confirms it, and the database refuses a confirmation by the recorder.
-- **Corrections:** one staff member asks to reverse a row, and **another** approves (`CashLedgerReversalRequest`). Only then is the `REVERSAL` row written. Record the right row again afterwards.
+- **Corrections:** one staff member asks to reverse a row, and **another** approves (`CashLedgerReversalRequest`). Only then is the `REVERSAL` row written. The right row is then recorded again: by the normal step while there still is one, or by two staff members after the delivery ([LEDGER.md](LEDGER.md), «Undoing a row, and recording it again»).
+- **The same payment twice:** a second payment of the same Rider with the same receipt and amount is refused (409) while the first still counts.
 
 ## Order anything
 

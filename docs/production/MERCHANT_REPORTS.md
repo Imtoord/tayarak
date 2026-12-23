@@ -16,6 +16,7 @@ The period buttons are: today, the last 7 days, this calendar month, last month 
 - Both days of the period count. A period is 1 to 92 days.
 - **Units:** what is left on each line after missing-item removals.
 - **Value:** units × the unit price fixed at checkout, in whole piasters. This is the **goods principal only**.
+- An order whose customer reports a problem after the delivery (`DISPUTED`) still counts, in the goods and in the staff's fee and commission: the report moves no money.
 
 **Categories:** the product's menu section (`Product.section`, as it is now). A line whose product has no section, or no longer exists, is shown as "من غير قسم". The section is not copied onto the order line at checkout, so renaming a section renames it in past reports too.
 
@@ -85,7 +86,7 @@ Reversals and the rows they cancel are left out of the summary (they stay in the
 
 | Test | Count | Covers |
 |---|---|---|
-| API `test/shop-reports.test.mjs` | 5 | real-mode fixture with known totals: categories, branches, returns and refunds apart; staff region totals with fees and commission apart; other regions, roles and branches refused; Rider statement summary for the Rider and staff only; backup status |
+| API `test/shop-reports.test.mjs` | 6 | real-mode fixture with known totals: categories, branches, returns and refunds apart; staff region totals with fees and commission apart, also after the customer reports a problem; other regions, roles and branches refused; Rider statement summary for the Rider and staff only; backup status |
 | Portal `test/rider-statement.test.mjs` | 3 | statement file numbers, formula protection, escaping of the printable page |
 | API `test/sales-report.test.mjs` | 4 | delivered goods only; own branches only; day and product totals; real and test kept apart; other roles, foreign branches and bad periods refused; no customer address, fee or other shop in the answer |
 | Portal `test/sales-report.test.mjs` | 5 | formula protection; exact pounds; refusal of malformed answers; file contents with categories, returns, fees and commission apart; Cairo period buttons |
