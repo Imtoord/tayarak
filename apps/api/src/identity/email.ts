@@ -1,7 +1,6 @@
-import { BadRequestException, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { createTransport, Transporter } from 'nodemailer';
 import { PrismaService } from '../database/prisma.service';
-import { text } from '../validation';
 import { emailDailyLimit, emailProblems } from './email-config';
 import { AttemptLimit } from './identity';
 
@@ -31,12 +30,16 @@ export async function tryEmail(message: Email): Promise<void> {
   try { await sendEmail(message); } catch (error) { logger.warn({ event: 'email.send.failed', code: (error as { code?: string })?.code ?? 'unknown' }); }
 }
 
-/** One plain address, in small letters. The domain's dots are checked; whether it exists, the code shows. */
-export function emailAddress(raw: unknown): string {
-  const value = text(raw, 'email', 254).toLowerCase();
-  if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(value) || value.includes('..')) throw new BadRequestException('Invalid email');
-  return value;
-}
+const accountNames = { CUSTOMER: 'حساب العميل', RIDER: 'حساب المندوب', MERCHANT: 'حساب المحل' } as const;
+/**
+ * After a forgotten password was replaced: which account changed, and the number it signs in with. Nobody ever checked
+ * that number, and an app installed before 23 December 2026 does not show it: with another number in mind, the new
+ * password reads as wrong for ever.
+ */
+export const passwordChanged = (to: string, role: keyof typeof accountNames, phone: string): Promise<void> => tryEmail({
+  to, subject: 'كلمة المرور اتغيرت',
+  text: `كلمة مرور ${accountNames[role]} بتاعك في طيارك اتغيرت دلوقتي.\nرقم الموبايل اللي بتدخل بيه: ${phone.replace(/^\+20(?=1\d{9}$)/, '0')}\n${role === 'MERCHANT' ? '' : 'لو الرقم ده مش رقمك، ادخل بيه الأول، وبعدها غيّره من «حسابي».\nلو ليك حساب عميل وحساب مندوب، كل حساب ليه كلمة مرور لوحده.\n'}\nلو مش انت اللي غيّرتها، كلّم خدمة عملاء طيارك.`,
+});
 
 const perAddress = new AttemptLimit('email:address', 10, 'Too many codes from this address; try again later', 429, 3600);
 export async function emailAllowance(db: PrismaService, ip: string): Promise<void> {

@@ -6,7 +6,7 @@ import { PrismaService } from '../database/prisma.service';
 import { object, password, phone, text } from '../validation';
 import { AttemptLimit, AuthRequest, endSessions, FirstStep, guessOnPhone, IdentityService, isStaff, mfaRequired, onSide, phoneGuessesDaily, Public, sideOf, workerFirst } from './identity';
 import { hashPassword, hashToken, verifyPassword } from './password';
-import { emailAllowance, emailReady, sendEmail } from './email';
+import { emailAllowance, emailReady, passwordChanged, sendEmail } from './email';
 import { googleIdentity } from './google';
 import { base32, codeHash, matchTotp, normalCode, numberCode, sameHash, seal, spokenCode, ticket, unseal } from './secrets';
 import { requestOrigin } from '../request-context';
@@ -109,10 +109,10 @@ export class AccountService {
   async recover(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
     const input = object(body, ['ticket', 'password', 'role']), side = sideOf(input.role), value = ticketValue(input.ticket), secret = newPassword(input.password), passwordHash = await hashPassword(secret);
-    await this.identity.transaction(async tx => {
+    const user = await this.identity.transaction(async tx => {
       const { phone: number, forUserId } = await this.useTicket(tx, value, 'RECOVER');
       // Only the account whose email received the code. A side named here may confirm it, never choose another account.
-      const user = forUserId ? await tx.user.findFirst({ where: { id: forUserId, phone: number, isActive: true, ...(side ? onSide(side) : {}) }, select: { id: true, role: true } }) : null;
+      const user = forUserId ? await tx.user.findFirst({ where: { id: forUserId, phone: number, isActive: true, ...(side ? onSide(side) : {}) }, select: { id: true, role: true, email: true, phone: true } }) : null;
       if (!user || isStaff(user.role)) throw new ConflictException('This account cannot be recovered by phone');
       notPhone(secret, number);
       longEnough(secret, user.role);
@@ -120,7 +120,9 @@ export class AccountService {
       await this.audit(tx, user.id, 'PASSWORD_RECOVERED');
       // The phone code proved the number is theirs: the day's password-guess count on it starts again.
       await phoneGuessesDaily.forget(tx, number);
+      return user;
     });
+    if (user.email && (user.role === 'CUSTOMER' || user.role === 'RIDER' || user.role === 'MERCHANT')) void passwordChanged(user.email, user.role, user.phone);
   }
   /** First password of an account made by staff, or a new one after staff verified the person. */
   async activate(body: unknown, ip: string) {

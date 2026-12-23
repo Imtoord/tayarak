@@ -7,7 +7,7 @@ import { boolean, integer, object, phone, searchedPhone, text } from '../validat
 import { AccountModule, AccountService } from './accounts';
 import { AuthRequest, endSessions, IdentityService, isAdmin, Principal } from './identity';
 import { hashPassword } from './password';
-import { emailAddress } from './email';
+import { emailAddress } from './mailbox';
 import { requestOrigin } from '../request-context';
 
 type Db = Prisma.TransactionClient;

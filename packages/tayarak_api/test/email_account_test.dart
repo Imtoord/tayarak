@@ -22,6 +22,7 @@ void main() {
     int codeStatus = 200,
     String role = 'RIDER',
     Map<String, dynamic>? recovered,
+    bool signsIn = false,
   }) {
     calls = [];
     return TayarakApi(
@@ -42,6 +43,16 @@ void main() {
               : json({}, codeStatus);
         }
         if (path == 'auth/email/verify') return json({'ticket': 't' * 43});
+        if (path == 'auth/login') {
+          return signsIn
+              ? json({
+                  'accessToken': 'A' * 43,
+                  'expiresAt': DateTime.now()
+                      .add(const Duration(hours: 1))
+                      .toIso8601String(),
+                })
+              : json({'message': 'Invalid credentials'}, 401);
+        }
         if (path == 'auth/rider/sign-up/options') {
           return json({
             'enabled': true,
@@ -210,6 +221,41 @@ void main() {
       expect(done, isTrue);
       expect(client.authenticated, isTrue);
       expect(find.textContaining('+201012345678'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a person who is not sure of the number signs in with the email',
+    (tester) async {
+      var done = false;
+      await open(tester, api(), () => done = true);
+      await tester.enterText(find.byType(PhoneField), '01099999999');
+      await tester.enterText(find.byType(PasswordField), 'جملة سهلة الحفظ');
+      await tester.tap(find.text('تسجيل الدخول'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('اختار «الدخول بالإيميل»'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+
+      final client = api(signsIn: true);
+      await open(tester, client, () => done = true);
+      await tester.tap(find.text('الدخول بالإيميل'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PhoneField), findsNothing);
+      await tester.enterText(find.byType(EmailField), 'nope');
+      await tester.enterText(find.byType(PasswordField), 'جملة سهلة الحفظ');
+      await tester.tap(find.text('تسجيل الدخول'));
+      await tester.pumpAndSettle();
+      expect(calls, isNot(contains('POST auth/login')));
+      await tester.enterText(find.byType(EmailField), ' Me@b.com ');
+      await tester.tap(find.text('تسجيل الدخول'));
+      await tester.pumpAndSettle();
+      // One email may hold a customer and a Rider account: the app says which.
+      expect(bodies['auth/login'], {
+        'email': 'Me@b.com',
+        'password': 'جملة سهلة الحفظ',
+        'role': 'RIDER',
+      });
+      expect(done, isTrue);
     },
   );
 

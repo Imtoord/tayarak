@@ -4,11 +4,12 @@ import { PrismaService } from '../database/prisma.service';
 import { joinPhone } from '../management/join-requests';
 import { requestOrigin } from '../request-context';
 import { boolean, object, text } from '../validation';
-import { emailAddress, emailAllowance, emailReady, sendEmail } from './email';
+import { emailAllowance, emailReady, passwordChanged, sendEmail } from './email';
 import { googleIdentity } from './google';
 import { googleClientId, googleReady } from './google-config';
 import { AttemptLimit, AuthRequest, endSessions, IdentityService, onSide, phoneGuessesDaily, Public, Side, sideOf, staysSignedIn } from './identity';
 import { randomBytes } from 'node:crypto';
+import { accountsAt, emailAddress, gmailBox } from './mailbox';
 import { hashPassword, hashToken } from './password';
 import { longEnough, newPassword, notPhone } from './password-policy';
 import { codeHash, sameHash, numberCode, ticket } from './secrets';
@@ -41,8 +42,6 @@ const recoverable = (side: Side | null) => ({ isActive: true, role: side ?? { in
 /** An account made with Google alone: nobody knows this password; «نسيت كلمة المرور» sets a real one. */
 const noPassword = () => hashPassword(randomBytes(48).toString('hex'));
 const signUp = (role: Side): Purpose => role === 'RIDER' ? 'RIDER_SIGN_UP' : 'CUSTOMER_SIGN_UP';
-/** The mailbox name without its dots, for an address Gmail runs; null for any other. */
-const gmailBox = (email: string) => /^([^@]+)@(?:gmail|googlemail)\.com$/.exec(email)?.[1].replace(/\./g, '') ?? null;
 
 @Injectable()
 export class EmailAccounts {
@@ -78,7 +77,7 @@ export class EmailAccounts {
     // Only the account of the same kind: a Rider's address may still make a customer account, and the reverse.
     const recovering = purpose === 'RECOVER', here = side ? onSide(side) : {};
     // All three every time, so how long the answer takes does not tell which of them found something.
-    const [[known], [any], [other]] = await Promise.all([this.accountsAt(this.db, email, recovering ? recoverable(side) : here), this.accountsAt(this.db, email, here), this.accountsAt(this.db, email, recoverable(side === 'RIDER' ? 'CUSTOMER' : 'RIDER'))]);
+    const [[known], [any], [other]] = await Promise.all([accountsAt(this.db, email, recovering ? recoverable(side) : here), accountsAt(this.db, email, here), accountsAt(this.db, email, recoverable(side === 'RIDER' ? 'CUSTOMER' : 'RIDER'))]);
     const mail: Mail = !recovering ? (!known ? 'CODE' : googleSub && known.isActive && known.role === side ? 'GOOGLE_CODE' : 'TAKEN') : known ? 'CODE'
       // The person has an account, but a code would only fail at the last step: closed or a shop's, or in the other app.
       : !side ? 'NOTHING' : any ? 'NOT_FROM_HERE' : !other ? 'NOTHING' : side === 'RIDER' ? 'ONLY_CUSTOMER' : 'ONLY_RIDER';
@@ -98,20 +97,6 @@ export class EmailAccounts {
       default: return sendEmail({ to, subject: `كود طيارك: ${code}`, text: `${mail === 'GOOGLE_CODE' ? 'كود الدخول بحساب جوجل' : purpose === 'RECOVER' ? 'كود تغيير كلمة المرور' : purpose === 'RIDER_SIGN_UP' ? 'كود إنشاء حساب المندوب' : 'كود إنشاء حسابك في طيارك'}: ${code}\nالكود صالح 10 دقايق.\n\n${warning}` });
     }
   }
-  /**
-   * The accounts on this mailbox. Gmail ignores the dots of an address, so ahmed.samy@gmail.com is also the person who
-   * signed up as ahmedsamy@gmail.com: without this, Google did not know them and their recovery code never came. The
-   * address as typed comes first; another spelling counts only when it points to one account.
-   */
-  private async accountsAt(db: Db, email: string, where: Prisma.UserWhereInput) {
-    const select = { id: true, role: true, phone: true, isActive: true, googleSub: true } as const, exact = await db.user.findMany({ where: { email, ...where }, select, take: 2 });
-    const box = gmailBox(email);
-    if (exact.length || !box) return exact;
-    const rows = await db.$queryRaw<{ id: string }[]>`SELECT "id" FROM "User" WHERE "email" ~ '@(gmail|googlemail)[.]com$' AND replace(split_part("email", '@', 1), '.', '') = ${box} LIMIT 9`;
-    const same = rows.length ? await db.user.findMany({ where: { id: { in: rows.map(row => row.id) }, ...where }, select, take: 2 }) : [];
-    return same.length === 1 ? same : [];
-  }
-
   async verify(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
     const input = object(body, ['challengeId', 'code']), id = text(input.challengeId, 'challengeId', 64), code = text(input.code, 'code', 12);
@@ -200,9 +185,9 @@ export class EmailAccounts {
     await this.attempts.hit(this.db, ip);
     const input = object(body, ['ticket', 'password', 'role', 'signIn', 'keepSignedIn']), side = sideOf(input.role), signIn = input.signIn !== undefined && boolean(input.signIn, 'signIn'), keepSignedIn = staysSignedIn(input.keepSignedIn);
     const secret = newPassword(input.password), passwordHash = await hashPassword(secret);
-    return this.identity.transaction(async tx => {
+    const { mailbox, user, session } = await this.identity.transaction(async tx => {
       const { email } = await this.useTicket(tx, input.ticket, 'RECOVER');
-      const found = await this.accountsAt(tx, email, recoverable(side));
+      const found = await accountsAt(tx, email, recoverable(side));
       // Two accounts and an app that did not say which: refused, and the ticket is used up like any refusal here.
       if (found.length !== 1) throw new ConflictException('This account cannot be recovered by email');
       const [user] = found;
@@ -211,9 +196,12 @@ export class EmailAccounts {
       await endSessions(tx, user.id);
       await tx.identityChallenge.updateMany({ where: { OR: [{ userId: user.id }, { forUserId: user.id }], consumedAt: null }, data: { consumedAt: new Date() } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PASSWORD_RECOVERED', entityKind: 'User', entityId: user.id } });
-      await phoneGuessesDaily.forget(tx, user.phone);
-      return signIn ? { ...await this.identity.openSession(tx, user, false, 'AUTH_LOGIN', keepSignedIn), phone: user.phone } : null;
+      for (const name of [user.phone, email]) await phoneGuessesDaily.forget(tx, name);
+      return { mailbox: email, user, session: signIn ? { ...await this.identity.openSession(tx, user, false, 'AUTH_LOGIN', keepSignedIn), phone: user.phone } : null };
     });
+    // After the answer, like the codes. It goes to the address that received the code.
+    void passwordChanged(mailbox, user.role === 'RIDER' ? 'RIDER' : 'CUSTOMER', user.phone);
+    return session;
   }
 
   /** What the apps need before they show «كمّل بحساب Google»; the client ID is public. */
@@ -240,7 +228,7 @@ export class EmailAccounts {
         if (!person.email) throw new ConflictException('This Google account has no confirmed email');
         // Before anything is looked up: what is on an address they do not prove is not theirs to know.
         if (!person.ownsEmail) return { next: 'EMAIL_CODE' as const, email: person.email };
-        const [user] = await this.accountsAt(tx, person.email, onSide(role));
+        const [user] = await accountsAt(tx, person.email, onSide(role));
         if (user) return this.openGoogle(tx, role, user, person.sub, keepSignedIn);
         const value = ticket(), id = ticket(), now = new Date(), expiresAt = new Date(now.getTime() + 20 * minute);
         await tx.emailChallenge.create({ data: { id, purpose: signUp(role), email: emailAddress(person.email), googleSub: person.sub, codeHash: codeHash(id, ticket()), ticketHash: hashToken(value), verifiedAt: now, createdAt: now, expiresAt } });
@@ -278,7 +266,7 @@ export class EmailAccounts {
       return await this.identity.transaction(async tx => {
         const row = await tx.emailChallenge.findUniqueOrThrow({ where: { ticketHash: hashToken(proved.ticket) }, select: { email: true, googleSub: true, purpose: true } });
         if (!row.googleSub || row.purpose === 'RECOVER') throw invalidTicket();
-        const role: Side = row.purpose === 'RIDER_SIGN_UP' ? 'RIDER' : 'CUSTOMER', [user] = await this.accountsAt(tx, row.email, onSide(role));
+        const role: Side = row.purpose === 'RIDER_SIGN_UP' ? 'RIDER' : 'CUSTOMER', [user] = await accountsAt(tx, row.email, onSide(role));
         if (!user) return { next: 'SIGN_UP' as const, ...proved, email: row.email, name: null };
         await this.useTicket(tx, proved.ticket, row.purpose as Purpose);
         return this.openGoogle(tx, role, user, row.googleSub, keepSignedIn);

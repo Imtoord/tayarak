@@ -56,6 +56,30 @@ class PhoneField extends StatelessWidget {
   );
 }
 
+class EmailField extends StatelessWidget {
+  const EmailField(this.controller, {super.key});
+  final TextEditingController controller;
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    key: const ValueKey('sign-in-email'),
+    controller: controller,
+    textDirection: TextDirection.ltr,
+    keyboardType: TextInputType.emailAddress,
+    textInputAction: TextInputAction.next,
+    autocorrect: false,
+    autofillHints: const [AutofillHints.email],
+    decoration: InputDecoration(
+      labelText: tr('الإيميل'),
+      prefixIcon: const Icon(Icons.mail_outline),
+    ),
+    validator: (value) =>
+        RegExp(r'^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$')
+            .hasMatch(value?.trim() ?? '')
+        ? null
+        : tr('اكتب إيميل زي name@gmail.com'),
+  );
+}
+
 class PasswordField extends StatefulWidget {
   const PasswordField(
     this.controller, {
@@ -318,10 +342,16 @@ class SignInCard extends StatefulWidget {
 
 class _SignInCardState extends State<SignInCard> with _Step {
   final phone = TextEditingController(), password = TextEditingController();
+  final email = TextEditingController();
+
+  /// The email instead of the number: a code proved it, while nobody ever checked the number typed at sign-up.
+  bool byEmail = false;
+  bool get inApp => const ['RIDER', 'CUSTOMER'].contains(widget.role);
   @override
   void dispose() {
     phone.dispose();
     password.dispose();
+    email.dispose();
     super.dispose();
   }
 
@@ -374,7 +404,10 @@ class _SignInCardState extends State<SignInCard> with _Step {
       }
       return widget.onSignedIn();
     }
-    if (done.isNotEmpty) phone.text = done;
+    if (done.isNotEmpty) {
+      phone.text = done;
+      setState(() => byEmail = false);
+    }
     password.clear();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(tr('تمام. سجّل دخولك بكلمة المرور الجديدة.'))),
@@ -393,33 +426,65 @@ class _SignInCardState extends State<SignInCard> with _Step {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 6),
-          PhoneField(phone),
+          if (byEmail) EmailField(email) else PhoneField(phone),
           const SizedBox(height: 12),
           PasswordField(password),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton(
-              onPressed: busy
-                  ? null
-                  : () => ['RIDER', 'CUSTOMER'].contains(widget.role)
-                        ? openEmail(recovery: true)
-                        : open(AccountTask.recover),
-              child: Text(tr('نسيت كلمة المرور')),
-            ),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () => inApp
+                          ? openEmail(recovery: true)
+                          : open(AccountTask.recover),
+                child: Text(tr('نسيت كلمة المرور')),
+              ),
+              if (inApp)
+                TextButton(
+                  key: const ValueKey('sign-in-by'),
+                  style: TextButton.styleFrom(foregroundColor: tayarakMuted),
+                  onPressed: busy
+                      ? null
+                      : () => setState(() {
+                          byEmail = !byEmail;
+                          error = null;
+                        }),
+                  child: Text(
+                    byEmail
+                        ? tr('الدخول برقم الموبايل')
+                        : tr('الدخول بالإيميل'),
+                  ),
+                ),
+            ],
           ),
           if (error != null) Notice(error!),
           const SizedBox(height: 4),
           action(tr('تسجيل الدخول'), () async {
-            await widget.api.login(
-              phoneNumber(phone.text)!,
-              password.text,
-              requiredRole: widget.role,
-            );
+            try {
+              await widget.api.login(
+                byEmail ? email.text.trim() : phoneNumber(phone.text)!,
+                password.text,
+                requiredRole: widget.role,
+              );
+            } on ApiException catch (e) {
+              if (!inApp ||
+                  e.message != tr('رقم الموبايل أو كلمة المرور غلط.')) {
+                rethrow;
+              }
+              throw ApiException(
+                e.status,
+                tr(
+                  'رقم الموبايل أو كلمة المرور غلط. لو مش متأكد من الرقم اللي على حسابك، اختار «الدخول بالإيميل».',
+                ),
+              );
+            }
             password.clear();
             phone.clear();
+            email.clear();
             await widget.onSignedIn();
           }),
-          if (const ['RIDER', 'CUSTOMER'].contains(widget.role))
+          if (inApp)
             GoogleEntry(
               api: widget.api,
               rider: widget.role == 'RIDER',
