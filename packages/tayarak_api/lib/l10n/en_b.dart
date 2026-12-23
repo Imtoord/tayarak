@@ -212,6 +212,7 @@ const enB = <String, String>{
   'كل منتجات الطلب ده مش متاحة حاليًا.':
       "None of this order's products are available right now.",
   'تمام': 'OK',
+  'شوف السلة': 'View basket',
   'بيانات الطلب غير صالحة من الخدمة.': 'Invalid order data from the service.',
   'دفعت للمحل': 'Paid the shop',
   'دفعك للمحل اتسجل. لو فيه غلط اسحب التسجيل وسجّل من جديد.': 'Your payment to the shop is recorded. If it is wrong, withdraw it and record it again.',

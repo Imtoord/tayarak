@@ -247,6 +247,73 @@ void main() {
   });
 
   testWidgets(
+    'what "اطلب تاني" adds is counted at once, and the cart is one tap away',
+    (tester) async {
+      var qty = 0;
+      final api = await logged((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/cart')) return response(cart(qty: qty));
+        if (path.endsWith('reorder-preview')) {
+          return response({
+            'orderId': 'order-9',
+            'cartVersion': 1,
+            'totalAtCurrentPricesPiasters': 1500,
+            'lines': [
+              {
+                'productId': 'p1',
+                'name': 'عيش بلدي',
+                'oldQty': 3,
+                'oldUnitPricePiasters': 500,
+                'currentUnitPricePiasters': 500,
+                'orderable': true,
+                'reason': null,
+                'addableQty': 3,
+              },
+            ],
+          });
+        }
+        if (path.endsWith('/reorder')) {
+          qty = 3;
+          return response({
+            'added': [{}],
+            'skipped': <Object>[],
+            'cartVersion': 2,
+          }, 201);
+        }
+        return response({'message': 'none'}, 404);
+      });
+      addTearDown(api.close);
+      final store = CartStore.of(api);
+      await store.load();
+      late BuildContext home;
+      await tester.pumpWidget(
+        app(
+          Builder(
+            builder: (context) {
+              home = context;
+              return const Scaffold(body: Text('طلباتي'));
+            },
+          ),
+        ),
+      );
+      openReorder(home, api, 'order-9').ignore();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ضيف 1 للسلة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ضيف للسلة'));
+      await tester.pumpAndSettle();
+      expect(store.count, 3);
+      await tester.tap(find.text('شوف السلة'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CustomerCart), findsOneWidget);
+      expect(find.text('عيش بلدي'), findsOneWidget);
+      Navigator.of(tester.element(find.byType(CustomerCart))).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('طلباتي'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'a previous order offers "اطلب تاني" with a preview and no order is placed',
     (tester) async {
       tester.view.physicalSize = const Size(900, 2400);

@@ -30,6 +30,7 @@ import 'package:tayarak_api/favorites_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/reviews_screen.dart' hide RatingLine;
 import 'package:tayarak_api/referral_screen.dart';
+import 'package:tayarak_api/substitutions_screen.dart' show OrderLinesList;
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/recently_viewed.dart';
 import 'package:tayarak_api/ui.dart';
@@ -134,6 +135,32 @@ Future<void> openParcel(BuildContext context, TayarakApi api, String id) =>
       ),
     );
 
+/// «اطلب تاني»: what it adds shows in the red cart bar at once, and the cart is one tap from the done message.
+Future<void> openReorder(
+  BuildContext context,
+  TayarakApi api,
+  String orderId,
+) => Navigator.push<void>(
+  context,
+  MaterialPageRoute(
+    builder: (_) => ReorderScreen(
+      api: api,
+      orderId: orderId,
+      onAdded: CartStore.of(api).load,
+      onCart: (context) async {
+        await Navigator.pushReplacement<void, void>(
+          context,
+          MaterialPageRoute(
+            settings: withoutFloatingCart,
+            builder: (_) => CustomerCart(api: api),
+          ),
+        );
+        if (api.authenticated) await CartStore.of(api).load();
+      },
+    ),
+  ),
+);
+
 Future<void> openNotifications(
   BuildContext context,
   TayarakApi api, {
@@ -155,9 +182,14 @@ Future<void> openNotifications(
       onLiveOrder: (context, id) async {
         try {
           await api.parcel(id);
-        } on ApiException catch (_) {
+        } on ApiException catch (e) {
           if (!context.mounted) return;
-          return openOrderTracking(context, api, id);
+          if (e.status == 404) return openOrderTracking(context, api, id);
+          // Not known yet which of the two it is: say so, and the notice stays there to tap again.
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(e.message)));
+          return;
         }
         if (context.mounted) await openParcel(context, api, id);
       },
@@ -3479,15 +3511,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
           BorderSide(color: tayarakRed, width: 1.5),
         ),
       ),
-      onPressed: busy
-          ? null
-          : () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    ReorderScreen(api: widget.api, orderId: order.id),
-              ),
-            ),
+      onPressed: busy ? null : () => openReorder(context, widget.api, order.id),
       icon: const Icon(Icons.replay_rounded, size: 18),
       label: Text(tr('اطلب تاني')),
     );
@@ -4098,20 +4122,20 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
               ],
             ),
             const Divider(),
-            for (final item in objects(child['items']))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${text(item['productNameSnapshot'])} × ${integer(item['qty'])}',
-                      ),
-                    ),
-                    Text(egp(integer(item['totalPiasters']))),
-                  ],
-                ),
-              ),
+            // What is still in the order, as everywhere else: units taken out, chosen sizes and replacements.
+            OrderLinesList(
+              lines: [
+                for (final (i, item) in objects(child['items']).indexed)
+                  OrderLine.fromJson({
+                    ...item,
+                    // Without the lines' ids a replacement cannot name what it replaced.
+                    if (item['id'] == null) ...{
+                      'id': '$i',
+                      'replacesItemId': null,
+                    },
+                  }),
+              ],
+            ),
             const Divider(),
             amountRow(tr('منتجات المحل'), integer(child['itemTotalPiasters'])),
             if (sandbox)

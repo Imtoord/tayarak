@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_customer/connected_customer.dart';
+import 'package:tayarak_customer/order_tracking.dart';
 
 http.Response response(dynamic value, [int status = 200]) => http.Response(
   jsonEncode(value),
@@ -316,6 +317,166 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets(
+    'the order details show what is still in the order, its choices and what replaced what',
+    (tester) async {
+      tester.view.physicalSize = const Size(411, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Json item(
+        String name,
+        int qty,
+        int price, {
+        int removed = 0,
+        String? id,
+        String? replaces,
+        List<String> options = const [],
+      }) => {
+        'id': ?id,
+        'productNameSnapshot': name,
+        'qty': qty,
+        'removedQty': removed,
+        'unitPricePiasters': price,
+        'totalPiasters': qty * price,
+        'replacesItemId': replaces,
+        'optionsSnapshot': [
+          for (final option in options) {'name': option},
+        ],
+      };
+      var ids = true;
+      final api = await logged((request) async {
+        if (!request.url.path.endsWith('orders/order-1')) {
+          return response({'message': 'none'}, 404);
+        }
+        return response({
+          'id': 'order-1',
+          'status': 'CONFIRMED',
+          'version': 1,
+          'isSandbox': false,
+          'productsTotalPiasters': 11000,
+          'deliveryFeePiasters': 1500,
+          'cancellations': <Object>[],
+          'vendorOrders': [
+            {
+              'id': 'vo1',
+              'branchLabel': 'فرع المحطة',
+              'status': 'PREPARING',
+              'itemTotalPiasters': 11000,
+              'items': [
+                item(
+                  'بيتزا',
+                  3,
+                  9000,
+                  removed: 2,
+                  id: ids ? 'i1' : null,
+                  options: ['كبير', 'زيتون'],
+                ),
+                item('عصير', 1, 1500, removed: 1, id: ids ? 'i2' : null),
+                item('مية', 1, 2000, id: ids ? 'i3' : null, replaces: 'i2'),
+              ],
+            },
+          ],
+        });
+      });
+      addTearDown(api.close);
+      Future<void> open() async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          app(CustomerOrderDetail(api: api, orderId: 'order-1')),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await open();
+      expect(find.text('كبير • زيتون'), findsOneWidget);
+      expect(find.text('1×'), findsNWidgets(2), reason: 'pizza and water');
+      expect(find.text('0×'), findsOneWidget, reason: 'the juice is out');
+      expect(find.text(egp(9000)), findsOneWidget);
+      expect(find.text(egp(27000)), findsNothing);
+      expect(find.text(egp(2000)), findsOneWidget);
+      expect(
+        find.text(egp(11000)),
+        findsWidgets,
+        reason: 'the shop total is the sum of the lines above it',
+      );
+      expect(find.textContaining('بديل عصير'), findsOneWidget);
+
+      // An older answer without the lines' ids: nothing says «instead of» with no name after it.
+      ids = false;
+      await open();
+      expect(find.text('مية'), findsOneWidget);
+      expect(find.textContaining('بديل'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'a notice about a real order says when it cannot be opened, and opens its tracking when it is no parcel',
+    (tester) async {
+      var parcel = 503;
+      final api = await logged((request) async {
+        final path = request.url.path;
+        if (path.contains('/parcels/')) {
+          return response({'message': 'none'}, parcel);
+        }
+        if (path.endsWith('/read')) return response({'read': true});
+        if (path.endsWith('notifications')) {
+          return response({
+            'items': [
+              {
+                'id': 'n1',
+                'kind': 'LIVE_DELIVERED',
+                'resourceType': 'ORDER',
+                'isSandbox': false,
+                'title': 'طلبك وصل',
+                'orderId': 'order-1',
+                'channel': 'order',
+                'read': true,
+                'createdAt': '2026-12-22T10:00:00.000Z',
+              },
+            ],
+            'nextBefore': null,
+            'unreadOnPage': 0,
+          });
+        }
+        if (path.endsWith('live/customer/orders')) {
+          return response(<Object>[]);
+        }
+        return response({'message': 'none'}, 404);
+      });
+      addTearDown(api.close);
+      late BuildContext home;
+      await tester.pumpWidget(
+        app(
+          Builder(
+            builder: (context) {
+              home = context;
+              return const Scaffold(body: Text('الأولى'));
+            },
+          ),
+        ),
+      );
+      openNotifications(home, api).ignore();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('طلبك وصل'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CustomerOrderTracking), findsNothing);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text('طلبك وصل'), findsOneWidget);
+
+      parcel = 404;
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('طلبك وصل'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(CustomerOrderTracking), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets(
     'orders list shows a new status on its own, without a spinner or a manual refresh',
     (tester) async {
