@@ -365,6 +365,90 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
       if (saved.live === undefined) delete process.env.LIVE_CHAT_ENABLED; else process.env.LIVE_CHAT_ENABLED = saved.live;
     }
   });
+  const withChat = async work => {
+    const saved = { CHAT_SANDBOX_ENABLED: process.env.CHAT_SANDBOX_ENABLED, LIVE_CHAT_ENABLED: process.env.LIVE_CHAT_ENABLED };
+    Object.assign(process.env, { CHAT_SANDBOX_ENABLED: 'false', LIVE_CHAT_ENABLED: 'true' });
+    try { await work(); } finally { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  };
+  const underway = async (n = 1) => { const o = await place(n), r = await L.rider(); await prepare(o); await L.assign(o, r); return { o, r, vs: await parts(o) }; };
+  const say = (actor, o, channel, text) => L.ok(actor, `/orders/${o.id}/chat/${channel}`, 'POST', { text });
+
+  it('keeps the Rider\'s conversations of a delivered order readable and reportable for a day, for that Rider only', async () => {
+    open();
+    await withChat(async () => {
+      const { o, r, vs: [v] } = await underway(), shop = L.merchantOf(v.branchId), other = await L.rider(), chat = `/orders/${o.id}/chat/rider`, shopChat = `/vendor-orders/${v.id}/chat/rider`;
+      const words = await say(r, o, 'rider', 'رسالة قبل التسليم');
+      await say(r, o, `rs-${v.id}`, 'أنا قدام المحل');
+      await payAndHand(o, r, v);
+      const order = await L.db.order.findUniqueOrThrow({ where: { id: o.id } });
+      await L.ok(r, `/live/rider/orders/${o.id}/delivery`, 'POST', { goodsPiasters: v.itemTotalPiasters, feePiasters: order.deliveryFeePiasters });
+      assert.equal((await L.db.dispatchAssignment.findUniqueOrThrow({ where: { orderId: o.id } })).active, false, 'the delivery ended the assignment');
+      for (const [actor, path] of [[o.customer, chat], [r, chat], [shop, shopChat], [r, shopChat]]) {
+        const page = await L.ok(actor, path);
+        assert.deepEqual([page.closed, page.items.length], [true, 1], `${actor.role} ${path}`);
+        assert.equal((await L.api(actor, path, 'POST', { text: 'متأخر' })).status, 409, 'read only');
+      }
+      const listed = async actor => (await L.ok(actor, '/chats')).items.filter(i => i.orderId === o.id).map(i => i.channel);
+      assert.ok((await listed(o.customer)).includes('rider')); assert.deepEqual((await listed(r)).sort(), ['rider', `rs-${v.id}`].sort()); assert.ok((await listed(shop)).includes(`rs-${v.id}`));
+      assert.equal((await L.ok(o.customer, `${chat}/reports`, 'POST', { messageId: words.id, reason: 'Synthetic: rude words' })).status, 'OPEN');
+      assert.ok((await L.ok(o.customer, '/notifications')).items.some(n => n.kind === 'CHAT_MESSAGE' && n.orderId === o.id), 'its notice still opens it');
+      assert.equal((await L.api(other, chat)).status, 404);
+      const mine = async () => (await L.ok(o.customer, '/live/customer/orders')).find(x => x.id === o.id);
+      await L.ok(o.customer, `/live/orders/${o.id}/receipt`, 'POST', { answer: 'DISPUTED', note: 'Synthetic: something is missing' });
+      assert.deepEqual([(await mine()).status, (await mine()).chatAvailable], ['DISPUTED', false], 'a disputed order has nobody to write to');
+      assert.equal((await L.ok(o.customer, chat)).closed, true);
+      await L.db.$executeRaw`UPDATE "Order" SET "updatedAt" = now() - interval '25 hours' WHERE id = ${o.id}`;
+      for (const [actor, path] of [[o.customer, chat], [r, chat], [shop, shopChat]]) assert.equal((await L.api(actor, path)).status, 404, 'gone a day later');
+      assert.deepEqual([await listed(o.customer), await listed(r)], [[], []]);
+    });
+  });
+  it('reading a conversation reads its notices, and only who stopped the messages can allow them again', async () => {
+    open();
+    await withChat(async () => {
+      const { o, r, vs: [v] } = await underway(), shop = L.merchantOf(v.branchId), chat = `/orders/${o.id}/chat/rider`;
+      const [, second, third] = [await say(r, o, 'rider', 'واحد'), await say(r, o, 'rider', 'اتنين'), await say(r, o, 'rider', 'تلاتة')];
+      const fromShop = await say(shop, o, v.id, 'المنتج متاح');
+      await L.ok(o.customer, `${chat}/read`, 'POST', { sequence: second.sequence });
+      const waiting = await L.db.chatNotice.findMany({ where: { orderId: o.id, recipientId: o.customer.id, kind: 'CHAT_MESSAGE', readAt: null }, select: { messageId: true } });
+      assert.deepEqual(waiting.map(n => n.messageId).sort(), [third.id, fromShop.id].sort(), 'not the later message, nor another conversation');
+      const shown = (await L.ok(o.customer, '/notifications')).items.filter(n => n.kind === 'CHAT_MESSAGE' && n.channel === 'rider');
+      assert.deepEqual(shown.map(n => n.read), [false, true, true]);
+
+      const state = async (actor, path = chat) => { const page = await L.ok(actor, path); return [page.closed, page.blocked, page.blockedByMe]; };
+      await L.ok(r, `${chat}/block`, 'POST', { blocked: true });
+      assert.deepEqual([await state(r), await state(o.customer)], [[true, true, true], [true, true, false]]);
+      await L.ok(o.customer, `${chat}/block`, 'POST', { blocked: false });
+      assert.deepEqual(await state(o.customer), [true, true, false], 'the other side cannot lift it');
+      await L.ok(r, `${chat}/block`, 'POST', { blocked: false });
+      assert.deepEqual([await state(r), await state(o.customer)], [[false, false, false], [false, false, false]]);
+
+      // A shop's worker stops the messages and then leaves the shop: the people still there can write again.
+      const worker = await L.user('MERCHANT', 'second worker'), shopChat = `/orders/${o.id}/chat/${v.id}`;
+      await L.db.branchMembership.create({ data: { userId: worker.id, branchId: v.branchId } });
+      await L.ok(worker, `${shopChat}/block`, 'POST', { blocked: true });
+      assert.deepEqual(await state(shop, shopChat), [true, true, false]);
+      await L.db.branchMembership.deleteMany({ where: { userId: worker.id } });
+      assert.deepEqual(await state(o.customer, shopChat), [false, false, false]);
+      await say(o.customer, o, v.id, 'تمام شكرًا');
+    });
+  });
+  it('skips notices of what a person may no longer open, and still reaches every other notice once', async () => {
+    open();
+    const { o } = await underway(), customer = o.customer;
+    const expected = (await L.db.chatNotice.findMany({ where: { recipientId: customer.id, channel: 'order' }, select: { id: true } })).map(n => n.id).sort();
+    assert.ok(expected.length >= 1); assert.notEqual(process.env.LIVE_CHAT_ENABLED, 'true');
+    // Chat is off here, so notices of messages are hidden. First 45 of them in front of the order's notices, then 110.
+    const hide = n => L.db.chatNotice.createMany({ data: Array.from({ length: n }, () => ({ orderId: o.id, channel: 'rider', recipientId: customer.id, messageId: `m-${randomUUID()}` })) });
+    await hide(45);
+    const first = await L.ok(customer, '/notifications');
+    assert.deepEqual([first.items.map(n => n.id).sort(), first.nextBefore], [expected, null], 'the list goes on behind the hidden ones');
+    await hide(65);
+    const seen = [];
+    let pages = 0;
+    for (let next = ''; next !== null; pages++) { assert.ok(pages < 5); const page = await L.ok(customer, `/notifications${next && `?before=${next}`}`); seen.push(...page.items.map(n => n.id)); next = page.nextBefore; }
+    assert.ok(pages > 1); assert.deepEqual(seen.sort(), expected);
+    assert.equal((await L.api(customer, '/notifications?before=nobody')).status, 404);
+  });
   it('lets a region administrator pause new real orders from the portal, while open orders carry on', async () => {
     open();
     const o = await place(1), r = await L.rider();

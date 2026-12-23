@@ -144,6 +144,56 @@ describe('Order-anything chat', { concurrency: false }, () => {
     delete process.env.LIVE_CHAT_ENABLED;
   });
 
+  it('a block counts while its author takes part: the next Rider and the customer can write', async () => {
+    open(); process.env.LIVE_CHAT_ENABLED = 'true';
+    const { customer, rider, order } = await accepted(), next = await L.rider();
+    const state = async actor => { const page = await L.ok(actor, chat(order.id)); return [page.closed, page.blocked, page.blockedByMe]; };
+    await L.ok(rider, `${chat(order.id)}/block`, 'POST', { blocked: true });
+    assert.deepEqual([await state(rider), await state(customer)], [[true, true, true], [true, true, false]]);
+    const back = await L.ok(rider, `/anything/rider/orders/${order.id}/release`, 'POST', { reason: 'Synthetic: bike broke down' });
+    await L.ok(next, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: back.version });
+    assert.deepEqual(await state(next), [false, false, false]);
+    assert.equal((await say(next, order.id, 'أنا المندوب الجديد')).status, 201); assert.equal((await say(customer, order.id, 'أهلًا')).status, 201);
+    await L.ok(customer, `${chat(order.id)}/block`, 'POST', { blocked: true });
+    assert.deepEqual([await state(customer), await state(next)], [[true, true, true], [true, true, false]], 'a block of somebody who is here still closes it');
+    assert.equal((await say(next, order.id, 'رد عليا')).status, 409);
+    delete process.env.LIVE_CHAT_ENABLED;
+  });
+
+  it('lists request notices to an app that asks for them, only for the customer and the Rider holding the request', async () => {
+    open(); process.env.LIVE_CHAT_ENABLED = 'true';
+    const { customer, rider, order } = await accepted(), stranger = await L.user('CUSTOMER');
+    await L.ok(rider, `/anything/rider/orders/${order.id}/budget-request`, 'POST', { amountPiasters: 30000, note: 'Synthetic' });
+    const message = (await say(rider, order.id, 'المحل غلّى السعر')).body;
+    const list = async (actor, query = '?anything=1') => (await L.ok(actor, `/notifications${query}`)).items.filter(n => n.resourceType === 'ANYTHING');
+    assert.deepEqual(await list(customer, ''), [], 'an app that does not know these notices never gets them');
+    const rows = await list(customer);
+    assert.deepEqual(rows.map(n => n.kind), ['ANYTHING_CHAT_MESSAGE', 'ANYTHING_BUDGET_REQUEST', 'ANYTHING_ACCEPTED']);
+    assert.deepEqual(rows[1], { id: rows[1].id, kind: 'ANYTHING_BUDGET_REQUEST', resourceType: 'ANYTHING', isSandbox: false, title: 'المندوب محتاج يزوّد حد المشتريات • ردّ عليه', anythingOrderId: order.id, read: false, createdAt: rows[1].createdAt });
+    assert.ok(!JSON.stringify(rows).includes('غلّى'), 'never the message text');
+    assert.deepEqual((await list(customer, `?anything=1&before=${rows[1].id}`)).map(n => n.kind), ['ANYTHING_ACCEPTED'], 'a request notice is a page mark too');
+    // Marked read one by one, or by reading the conversation.
+    assert.equal((await L.api(stranger, `/notifications/${rows[1].id}/read`, 'POST', {})).status, 404);
+    await L.ok(customer, `/notifications/${rows[1].id}/read`, 'POST', {});
+    await L.ok(customer, `${chat(order.id)}/read`, 'POST', { sequence: message.sequence });
+    assert.deepEqual((await list(customer)).map(n => n.read), [true, true, false]);
+    // A message read on the open screen does not ring afterwards.
+    process.env.PUSH_PROVIDER = 'fake';
+    await L.db.deviceToken.create({ data: { userId: customer.id, token: 'anything-notice-phone-' + randomUUID(), platform: 'ANDROID' } });
+    fakePushOutbox.length = 0; await sendPendingPushes(L.db);
+    assert.deepEqual(fakePushOutbox.filter(m => m.data.anythingOrderId === order.id).map(m => m.data.kind), ['ANYTHING_ACCEPTED']);
+    delete process.env.PUSH_PROVIDER;
+    // The Rider's own notice goes with the request: gone once it is given back.
+    await L.ok(customer, `/anything/orders/${order.id}/budget`, 'POST', { approve: true });
+    assert.deepEqual((await list(rider)).map(n => n.kind), ['ANYTHING_BUDGET_ANSWERED']);
+    const [answer] = await list(rider);
+    await L.ok(rider, `/anything/rider/orders/${order.id}/release`, 'POST', { reason: 'Synthetic: bike broke down' });
+    assert.deepEqual(await list(rider), []); assert.equal((await L.api(rider, `/notifications/${answer.id}/read`, 'POST', {})).status, 404);
+    // With chat off the message notices are hidden and the rest stay.
+    delete process.env.LIVE_CHAT_ENABLED;
+    assert.deepEqual((await list(customer)).map(n => n.kind), ['ANYTHING_RELEASED', 'ANYTHING_BUDGET_REQUEST', 'ANYTHING_ACCEPTED']);
+  });
+
   it('closes for writing when the request ends and is gone a day later; cancelled requests too', async () => {
     open(); process.env.LIVE_CHAT_ENABLED = 'true';
     const { customer, rider, order } = await accepted();
