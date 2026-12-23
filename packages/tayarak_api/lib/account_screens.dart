@@ -224,9 +224,9 @@ class CodeStep extends StatelessWidget {
 }
 
 /// Opens the app for a person who is still signed in from an earlier run ([TayarakApi.sessionWaiting],
-/// docs/ACCOUNTS.md). Without a connection it says so instead of showing the sign-in form, and tries again on its
-/// button, when the app comes back to the front and twice a minute. [onDone] runs once the service answered: signed
-/// in, or not any more.
+/// docs/ACCOUNTS.md). While the service cannot be reached it says so instead of showing the sign-in form, and tries
+/// again on its button, when the app comes back to the front and twice a minute. [onDone] runs once the service
+/// answered: signed in, or not any more.
 class SessionStart extends StatefulWidget {
   const SessionStart({
     super.key,
@@ -280,7 +280,8 @@ class _SessionStartState extends State<SessionStart> {
             const LoadingState()
           else
             ErrorState(
-              title: tr('مفيش اتصال بالإنترنت'),
+              // Also when the internet works and the service has trouble.
+              title: tr('مفيش اتصال بالخدمة'),
               message: tr('انت لسه داخل بحسابك. اتأكد من النت وجرّب تاني.'),
               onRetry: () {
                 setState(() => busy = true);

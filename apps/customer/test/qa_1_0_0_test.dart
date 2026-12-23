@@ -202,12 +202,12 @@ void main() {
         ..regionOfCart = 'r1';
       await tester.pumpWidget(app(CustomerHome(client: service.api)));
       await tester.pumpAndSettle();
-      expect(find.text('مفيش اتصال بالإنترنت'), findsOneWidget);
+      expect(find.text('مفيش اتصال بالخدمة'), findsOneWidget);
       // No tab asks them to sign in.
       for (final tab in ['طلباتي', 'حسابي', 'الرئيسية']) {
         await tester.tap(find.text(tab));
         await tester.pumpAndSettle();
-        expect(find.text('مفيش اتصال بالإنترنت'), findsOneWidget, reason: tab);
+        expect(find.text('مفيش اتصال بالخدمة'), findsOneWidget, reason: tab);
         expect(find.text('تسجيل الدخول'), findsNothing, reason: tab);
       }
       expect(store.value, 'R' * 43);
@@ -216,7 +216,7 @@ void main() {
       await tester.tap(find.text('جرّب تاني'));
       await tester.pumpAndSettle();
       expect(service.api.authenticated, isTrue);
-      expect(find.text('مفيش اتصال بالإنترنت'), findsNothing);
+      expect(find.text('مفيش اتصال بالخدمة'), findsNothing);
       expect(find.textContaining('منطقة أولى'), findsWidgets);
       await tester.pumpWidget(const SizedBox());
       service.api.close();

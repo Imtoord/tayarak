@@ -80,7 +80,7 @@ void main() {
       final api = client(store);
       await tester.pumpWidget(app(ConnectedRider(client: api)));
       await tester.pumpAndSettle();
-      expect(find.text('مفيش اتصال بالإنترنت'), findsOneWidget);
+      expect(find.text('مفيش اتصال بالخدمة'), findsOneWidget);
       expect(find.text('تسجيل الدخول'), findsNothing);
       expect(store.value, 'R' * 43);
 
@@ -92,7 +92,7 @@ void main() {
         tester.binding.handleAppLifecycleStateChanged(state);
       }
       await tester.pumpAndSettle();
-      expect(find.text('مفيش اتصال بالإنترنت'), findsNothing);
+      expect(find.text('مفيش اتصال بالخدمة'), findsNothing);
       expect(find.text('سلّم للعميل'), findsOneWidget);
       expect(reads, greaterThan(0));
       expect(store.value, 'N' * 43);
@@ -105,7 +105,7 @@ void main() {
       await tester.pumpWidget(app(ConnectedRider(client: ended)));
       await tester.pumpAndSettle();
       expect(find.text('تسجيل الدخول'), findsOneWidget);
-      expect(find.text('مفيش اتصال بالإنترنت'), findsNothing);
+      expect(find.text('مفيش اتصال بالخدمة'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       ended.close();
     },

@@ -213,7 +213,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('مفيش اتصال بالإنترنت'), findsOneWidget);
+      expect(find.text('مفيش اتصال بالخدمة'), findsOneWidget);
       expect(find.textContaining('انت لسه داخل بحسابك'), findsOneWidget);
       expect(asked, 1);
       final again = find.text('جرّب تاني');
@@ -229,7 +229,7 @@ void main() {
       await tester.pump(const Duration(seconds: 31));
       await tester.pumpAndSettle();
       expect(asked, 3);
-      expect(find.text('مفيش اتصال بالإنترنت'), findsOneWidget);
+      expect(find.text('مفيش اتصال بالخدمة'), findsOneWidget);
 
       // At once when the app comes back to the front.
       online = true;
