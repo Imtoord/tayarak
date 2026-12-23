@@ -176,9 +176,10 @@ describe('Customer removes an item from a placed order', { concurrency: false },
 
   it('the same key answers once, and a double tap with two keys removes only once', async () => {
     const o = await place([[0, 3], [1, 1]]), was = await stock(L.products[0].id);
-    const key = randomUUID();
-    const [a, b] = await Promise.all([remove(o, { qty: 1, key }), remove(o, { qty: 1, key })]);
-    assert.deepEqual([a.status, b.status], [201, 201]);
+    // One version for both: read apart, the second could already be the changed order, and so another request.
+    const key = randomUUID(), { version } = await shopOf(o);
+    const [a, b] = await Promise.all([remove(o, { qty: 1, key, version }), remove(o, { qty: 1, key, version })]);
+    assert.deepEqual([a.status, b.status], [201, 201], JSON.stringify([a.body, b.body]));
     assert.deepEqual(a.body, b.body);
     assert.equal(await stock(L.products[0].id), was + 1);
     const v = await shopOf(o);
