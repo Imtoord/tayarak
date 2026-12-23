@@ -215,6 +215,129 @@ void main() {
     },
   );
   testWidgets(
+    'after a real delivery, «طلباتي» and the details lead to the receipt, a problem and a return',
+    (tester) async {
+      tester.view.physicalSize = const Size(411, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var sandbox = false, returnsOpen = true;
+      String? confirmedAt;
+      final api = await logged((request) async {
+        final path = request.url.path;
+        if (path.endsWith('live/customer/orders')) {
+          return response([
+            if (!sandbox)
+              {
+                'id': 'order-1',
+                'status': 'DELIVERED',
+                'version': 3,
+                'createdAt': '2026-12-22T10:00:00.000Z',
+                'deliveryFeePiasters': 1500,
+                'toPayPiasters': 10500,
+                'returnsOpen': returnsOpen,
+                'canCancel': false,
+                'receivedConfirmedAt': confirmedAt,
+                'vendorOrders': [
+                  {
+                    'id': 'vo1',
+                    'status': 'PICKED_UP',
+                    'version': 1,
+                    'itemTotalPiasters': 9000,
+                    'branch': {
+                      'label': 'فرع',
+                      'vendor': {'name': 'كشري'},
+                    },
+                  },
+                ],
+              },
+          ]);
+        }
+        if (path.endsWith('orders/order-1/receipt')) {
+          confirmedAt = '2026-12-22T11:00:00.000Z';
+          return response({'answer': 'CONFIRMED'}, 201);
+        }
+        if (path.endsWith('orders/order-1')) {
+          return response({
+            'id': 'order-1',
+            'status': 'DELIVERED',
+            'version': 3,
+            'isSandbox': sandbox,
+            'productsTotalPiasters': 9000,
+            'deliveryFeePiasters': 1500,
+            'cancellations': <Object>[],
+            'vendorOrders': [
+              {
+                'id': 'vo1',
+                'branchLabel': 'فرع',
+                'status': 'PICKED_UP',
+                'itemTotalPiasters': 9000,
+                'items': <Object>[],
+              },
+            ],
+          });
+        }
+        if (path.endsWith('/orders')) {
+          return response({
+            'items': [
+              {
+                'id': 'order-1',
+                'status': 'DELIVERED',
+                'createdAt': '2026-12-22T10:00:00.000Z',
+                'productsTotalPiasters': 9000,
+                'vendorOrderCount': 1,
+                'isSandbox': sandbox,
+                'canRequestCancellation': false,
+              },
+            ],
+            'pageInfo': {'nextCursor': null},
+          });
+        }
+        return response({'message': 'none'}, 404);
+      });
+      addTearDown(api.close);
+      await tester.pumpWidget(app(CustomerOrders(api: api)));
+      await tester.pumpAndSettle();
+      // From the card: the order's own page, with all three.
+      await tester.tap(find.text('مشكلة أو مرتجع؟'));
+      await tester.pumpAndSettle();
+      for (final action in ['استلمت طلبي كله', 'في مشكلة', 'رجّع منتجات']) {
+        expect(find.text(action), findsOneWidget, reason: action);
+      }
+      await tester.tap(find.byTooltip('رجوع'));
+      await tester.pumpAndSettle();
+      // From the details: the return, and the receipt until it is answered.
+      await tester.tap(find.text('تفاصيل الطلب'));
+      await tester.pumpAndSettle();
+      expect(find.text('رجّع منتجات'), findsOneWidget);
+      expect(find.textContaining('وصلك الطلب كله؟'), findsOneWidget);
+      await tester.tap(find.text('أكّد'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('استلمت طلبي كله'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('رجوع'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('وصلك الطلب كله؟'), findsNothing);
+      expect(find.text('رجّع منتجات'), findsOneWidget);
+
+      // Confirmed, and no returns here: nothing is offered. A sandbox order keeps its own report.
+      returnsOpen = false;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(app(CustomerOrders(api: api)));
+      await tester.pumpAndSettle();
+      expect(find.text('مشكلة أو مرتجع؟'), findsNothing);
+      expect(find.text('في مشكلة؟'), findsNothing);
+      sandbox = true;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        app(CustomerOrderDetail(api: api, orderId: 'order-1')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('بلّغ عن مشكلة'), findsOneWidget);
+      expect(find.text('رجّع منتجات'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
     'order detail must not revive private cached rows after same-account reauthentication',
     (tester) async {
       final api = await logged((r) async {

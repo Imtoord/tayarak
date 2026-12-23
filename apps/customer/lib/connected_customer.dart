@@ -35,6 +35,7 @@ import 'package:tayarak_api/recently_viewed.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/live_return_screen.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/pickup_card.dart';
 
@@ -2990,8 +2991,15 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   /// «اطلب أي حاجة» requests (owner, 16 December 2026), in their own part of the page.
   List<AnythingOrder> anything = [];
 
+  /// The real orders as their own page has them: the one on its way, and what a delivered one still offers.
+  List<LiveCustomerOrder> real = const [];
+
   /// The real order on its way, with its shops and progress, for the card on top.
-  LiveCustomerOrder? moving;
+  LiveCustomerOrder? get moving => real
+      .where(
+        (o) => !const ['DELIVERED', 'CANCELLED', 'DISPUTED'].contains(o.status),
+      )
+      .firstOrNull;
 
   /// Personal rides, in their own part once the customer has taken one.
   List<RideSummary> rides = const [];
@@ -3015,18 +3023,10 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     }
   }
 
-  Future<void> loadMoving() async {
+  Future<void> loadReal() async {
     try {
-      final found = (await widget.api.liveCustomerOrders())
-          .where(
-            (o) => !const [
-              'DELIVERED',
-              'CANCELLED',
-              'DISPUTED',
-            ].contains(o.status),
-          )
-          .firstOrNull;
-      if (mounted) setState(() => moving = found);
+      final rows = await widget.api.liveCustomerOrders();
+      if (mounted) setState(() => real = rows);
     } catch (_) {
       // Real orders closed in this area: the list alone.
     }
@@ -3046,7 +3046,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   /// Newest page again, in place: shown orders get their new status, new ones come on top, older pages stay.
   Future<void> quietRefresh() async {
     unawaited(loadAnything());
-    unawaited(loadMoving());
+    unawaited(loadReal());
     unawaited(loadRides());
     try {
       final page = await widget.api.orders();
@@ -3068,7 +3068,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   Future<void> load([bool next = false]) => work(() async {
     if (!next) {
       unawaited(loadAnything());
-      unawaited(loadMoving());
+      unawaited(loadReal());
       unawaited(loadRides());
     }
     final page = await widget.api.orders(cursor: next ? cursor : null);
@@ -3286,7 +3286,13 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
 
   Future<void> openTracking(String id) async {
     await openOrderTracking(context, widget.api, id);
-    if (mounted) unawaited(loadMoving());
+    if (mounted) unawaited(loadReal());
+  }
+
+  /// A delivered real order's own page: the receipt, a problem or a return. The list shows what changed there.
+  Future<void> openDelivered(String id) async {
+    await openLiveOrder(context, widget.api, id);
+    if (mounted) await quietRefresh();
   }
 
   /// A «اطلب أي حاجة» request, shaped like the other order cards.
@@ -3530,6 +3536,18 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                   onPressed: details,
                   child: Text(tr('تفاصيل الطلب')),
                 ),
+                if (real.where((o) => o.id == order.id).firstOrNull
+                    case final done?
+                    when done.returnsOpen || awaitingReceipt(done))
+                  TextButton(
+                    style: TextButton.styleFrom(foregroundColor: tayarakInk),
+                    onPressed: () => openDelivered(order.id),
+                    child: Text(
+                      done.returnsOpen
+                          ? tr('مشكلة أو مرتجع؟')
+                          : tr('في مشكلة؟'),
+                    ),
+                  ),
                 if (order.cancellable &&
                     !const [
                       'REQUESTED',
@@ -3765,6 +3783,10 @@ class CustomerOrderDetail extends StatefulWidget {
 class _CustomerOrderDetailState extends State<CustomerOrderDetail>
     with ApiWork {
   Json? order;
+
+  /// This order after its delivery as its own page has it (a real order only): whether the customer confirmed it, and
+  /// whether returns are open. A help only: without it the details still show.
+  LiveCustomerOrder? delivered;
   int deliveryRefresh = 0, readEpoch = 0;
   late final TayarakApi pageApi;
   late final String? pageActor;
@@ -3780,6 +3802,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
       widget.api.sessionRevision == pageRevision;
   void clearPrivate() {
     order = null;
+    delivered = null;
     deliveryRefresh = 0;
     readEpoch++;
   }
@@ -3816,6 +3839,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
         order = result;
         if (changed) deliveryRefresh++;
       });
+      if (changed || delivered == null) await readDelivered(result);
     } on ApiException catch (e) {
       if (mounted && const [401, 403, 404].contains(e.status)) {
         setState(clearPrivate);
@@ -3841,7 +3865,32 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
         deliveryRefresh++;
       });
     }
+    await readDelivered(result);
   });
+
+  Future<void> readDelivered(Json value) async {
+    if (value['isSandbox'] == true ||
+        !const ['DELIVERED', 'DISPUTED'].contains(value['status'])) {
+      return;
+    }
+    final epoch = readEpoch;
+    try {
+      final rows = await widget.api.liveCustomerOrders();
+      if (!mounted || !currentPage || epoch != readEpoch) return;
+      setState(
+        () => delivered = rows.where((o) => o.id == pageOrder).firstOrNull,
+      );
+    } catch (_) {
+      // The next refresh asks again.
+    }
+  }
+
+  /// The order's own page, or its return; the details show what changed there.
+  Future<void> openAndReload(Future<void> Function() open) async {
+    await open();
+    if (mounted) await load();
+  }
+
   @override
   void dispose() {
     sessionTimer?.cancel();
@@ -3906,6 +3955,35 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       ),
                       tone: Tone.warning,
                     ),
+                  if (delivered case final done?) ...[
+                    if (awaitingReceipt(done))
+                      receiptPrompt(
+                        () => openAndReload(
+                          () => openLiveOrder(
+                            context,
+                            widget.api,
+                            widget.orderId,
+                          ),
+                        ),
+                      ),
+                    if (done.returnsOpen)
+                      LinkRow(
+                        icon: Icons.assignment_return_outlined,
+                        title: tr('رجّع منتجات'),
+                        onTap: () => openAndReload(
+                          () => Navigator.push<void>(
+                            context,
+                            MaterialPageRoute(
+                              settings: withoutFloatingCart,
+                              builder: (_) => LiveReturnScreen(
+                                api: widget.api,
+                                orderId: widget.orderId,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                   if (sandbox)
                     DeliveryEntry(
                       api: widget.api,
