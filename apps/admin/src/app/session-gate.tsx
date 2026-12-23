@@ -13,7 +13,7 @@ import { useSharedSession } from './session-provider';
 import { Brand, Empty, Icon, NavCounts, ScreenTitle, TopbarSlot } from './ui';
 import InboxBell from './inbox-bell';
 import { moneyMode } from './money-mode.mjs';
-import { browserToken } from './browser-push.mjs';
+import { browserToken, onAlertTouched } from './browser-push.mjs';
 import { showsPharmacyMenu } from './pharmacy-chat.mjs';
 
 const staff = ['ADMIN', 'SUPER_ADMIN'];
@@ -133,6 +133,8 @@ export default function SessionGate({ title, roles, children }: { title: string;
   useEffect(() => { document.title = t('{title} | طيارك', { title }); }, [title, t]);
   // A link in the «المزيد» sheet opens its screen; the sheet closes with it.
   useEffect(() => { sheet.current?.close(); }, [pathname]);
+  // Shops and the team both get alerts in this browser, so every screen listens, not only the bell of the team.
+  useEffect(() => onAlertTouched(url => router.push(url)), [router]);
   const pharmacy = usePharmacyMenu(session, actor);
   const enter = (current: Actor) => { setActor(current); if (!roles.includes(current.role)) router.replace(screens.find(screen => screen.roles.includes(current.role))!.href); };
   // Design v5: the sign-in on one side, and on the other the way a new shop joins (/join, reviewed by staff).
