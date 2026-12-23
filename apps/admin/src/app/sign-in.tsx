@@ -10,9 +10,11 @@ const PhoneField = () => {
   const t = useT();
   return <label>{t('رقم الموبايل')}<input name="phone" type="tel" inputMode="tel" dir="ltr" placeholder="01…" autoComplete="username" required /></label>;
 };
+/** The server refuses these too, but there the answer reads as a wrong code (identity/password-policy.ts). */
+const hidden = /[\u0000-\u001f\u007f\u00a0\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/;
 export const NewPassword = ({ name = 'password', label = msg('كلمة المرور الجديدة') }: { name?: string; label?: string }) => {
   const t = useT();
-  return <label>{t(label)}<input name={name} type="password" autoComplete="new-password" minLength={15} maxLength={128} required /><small>{t('15 حرف أو أكتر. جملة من كام كلمة أسهل في الحفظ.')}</small></label>;
+  return <label>{t(label)}<input name={name} type="password" autoComplete="new-password" minLength={15} maxLength={128} required onChange={event => { const typed = event.currentTarget.value; event.currentTarget.setCustomValidity(typed !== typed.trim() ? t('كلمة المرور فيها مسافة في الأول أو الآخر. امسحها.') : hidden.test(typed) ? t('كلمة المرور فيها حرف مش ظاهر. اكتبها بإيدك من غير نسخ.') : ''); }} /><small>{t('15 حرف أو أكتر. جملة من كام كلمة أسهل في الحفظ.')}</small></label>;
 };
 export const CodeField = ({ label, hint }: { label: string; hint?: string }) => <label>{label}<input name="code" dir="ltr" inputMode="text" autoComplete="one-time-code" autoCapitalize="characters" maxLength={20} required autoFocus />{hint && <small>{hint}</small>}</label>;
 
@@ -40,7 +42,7 @@ export default function SignIn({ title, session, roles, onActor }: { title: stri
     await explain(open('auth/activate', { phone: phoneNumber(value('phone')), code: value('code').trim(), password: value('password') }), { 400: t('الكود أو الرقم غلط، أو الكود خلص وقته. اطلب كود جديد من الإدارة.') }); go('LOGIN', t('الحساب اتفعّل. سجّل دخولك بكلمة المرور الجديدة.'));
   }, back);
   if (mode === 'FORGOT') return card(t('نسيت كلمة المرور'), t('اكتب رقم الموبايل، وهنبعت كود على الإيميل اللي على حساب المحل. لو الحساب معلهوش إيميل، اطلب كود تفعيل من الإدارة. موظفين الإدارة بياخدوا كود جديد من مديرهم.'), <PhoneField />, t('إرسال الكود'), async value => {
-    setSent(await explain(open('auth/recovery/code', { phone: phoneNumber(value('phone')) }), { 429: t('اتبعت كود قريب. استنى دقيقة وجرّب تاني.'), 503: t('الأكواد بالإيميل مش مفعّلة. اطلب كود تفعيل من الإدارة.') })); go('CODE');
+    setSent(await explain(open('auth/recovery/code', { phone: phoneNumber(value('phone')) }), { 429: t('اتبعت أكواد قريب. استنى دقيقة وجرّب، ولو لسه كده جرّب بعد ساعة.'), 503: t('الأكواد بالإيميل مش مفعّلة. اطلب كود تفعيل من الإدارة.') })); go('CODE');
   }, back);
   if (mode === 'CODE') return card(t('اكتب الكود'), t('لو الرقم عليه حساب وعليه إيميل، الكود وصل على الإيميل. الكود 6 أرقام وصالح 10 دقايق.'), <CodeField label={t('الكود')} />, t('تأكيد الكود'), async value => {
     const result = await explain(open('auth/code/verify', { challengeId: sent?.challengeId, code: value('code').trim() }) as Promise<{ ticket: string }>, { 400: t('الكود غلط أو خلص وقته.') }); setTicket(result.ticket); setSent(null); go('RESET');

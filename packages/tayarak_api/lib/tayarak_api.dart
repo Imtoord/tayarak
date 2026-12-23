@@ -47,7 +47,7 @@ String get openOrdersLimitMessage => tr(
 /// The clear text for a refusal (409 or 400) whose reason the customer can act on, or null. The service's own words are
 /// only compared with the known ones and never shown.
 String? _knownRefusal(http.Response response) {
-  if (response.statusCode != 409 && response.statusCode != 400) return null;
+  if (!const [400, 401, 409, 429].contains(response.statusCode)) return null;
   try {
     final body = jsonDecode(utf8.decode(response.bodyBytes));
     final message = body is Map ? body['message'] : null;
@@ -106,12 +106,58 @@ String? _knownRefusal(http.Response response) {
       'Another Rider already took this order' => tr(
         'الطلب ده اتقبل من مندوب تاني.',
       ),
-      _ => null,
+      _ => _accountRefusal(message),
     };
   } catch (_) {
     return null;
   }
 }
+
+/// Why a new password or an account step was refused. A step's general text never hides these: "check the new
+/// password" left people guessing which rule they broke (staging, 21 December 2026).
+String? _accountRefusal(String message) => switch (message) {
+  'Password is too easy to guess' ||
+  'Password is too easy to guess: use more different characters' => tr(
+    'كلمة المرور دي سهلة التخمين. اختار كلمة أصعب، زي جملة من كام كلمة.',
+  ),
+  'Password must not contain your phone number' => tr(
+    'كلمة المرور مينفعش يكون فيها رقم موبايلك.',
+  ),
+  'Password must not contain invisible characters' => tr(
+    'كلمة المرور فيها حرف مش ظاهر. اكتبها بإيدك من غير نسخ.',
+  ),
+  'Password must not start or end with a space' => passwordSpaceMessage,
+  'Too many codes this hour; try again later' ||
+  'Too many codes from this address; try again later' => tr(
+    'طلبت أكواد كتير. جرّب بعد ساعة.',
+  ),
+  'This password opens your account in the other app' => tr(
+    'كلمة المرور دي بتاعة حسابك في التطبيق التاني. كل حساب ليه كلمة مرور لوحده، ولو نسيتها اختار «نسيت كلمة المرور».',
+  ),
+  'This account belongs to the other app' => _otherAppOnly,
+  'Unknown field' => _olderService,
+  'This step expired; start again' => tr(
+    'الخطوة دي خلص وقتها أو اتحفظت قبل كده. جرّب تسجّل دخولك، ولو منفعش ابدأ من الأول.',
+  ),
+  _ => null,
+};
+String get passwordSpaceMessage =>
+    tr('كلمة المرور فيها مسافة في الأول أو الآخر. امسحها.');
+
+/// The password is right, but the number's only account is on the other side; [TayarakApi.login] says which app.
+String get _otherAppOnly => tr('الرقم ده حسابه في تطبيق طيارك التاني.');
+
+/// The app is newer than the service, or the reverse; normally handled before anybody reads it ([_requestNew]).
+String get _olderService => tr('حدّث التطبيق وجرّب تاني.');
+bool _isAccountRefusal(String text) => [
+  'Password is too easy to guess',
+  'Password must not contain your phone number',
+  'Password must not contain invisible characters',
+  'Password must not start or end with a space',
+  'Too many codes this hour; try again later',
+  'This password opens your account in the other app',
+  'This step expired; start again',
+].any((known) => _accountRefusal(known) == text);
 
 class ApiException implements Exception {
   const ApiException(this.status, this.message);
@@ -911,7 +957,7 @@ class TayarakApi {
   bool get _fresh =>
       _token != null &&
       _expires != null &&
-      _expires!.isAfter(DateTime.now().add(const Duration(seconds: 30)));
+      _expires!.isAfter(serviceNow().add(const Duration(seconds: 30)));
 
   /// Signed in: with a valid access token, or with a refresh token that renews it on the next request.
   bool get authenticated => identity != null && (_fresh || _refresh != null);
@@ -958,6 +1004,7 @@ class TayarakApi {
     bool public = false,
     Map<String, String>? query,
     bool renewed = false,
+    bool anySession = false,
   }) async {
     if (path.startsWith('/') ||
         path.contains('..') ||
@@ -1015,12 +1062,16 @@ class TayarakApi {
     } on http.ClientException {
       throw ApiException(0, tr('مفيش اتصال بالخدمة. جرّب تاني.'));
     }
-    if (epoch != _generation) {
+    // [anySession]: the answer is the same for everybody, so a sign-in or sign-out meanwhile does not spoil it.
+    if (epoch != _generation && !anySession) {
       throw ApiException(401, tr('الجلسة اتغيّرت. سجّل دخولك من جديد.'));
     }
     _readClock(response.headers['date']);
     if (response.statusCode == 401 && public) {
-      throw ApiException(401, tr('رقم الموبايل أو كلمة المرور غلط.'));
+      throw ApiException(
+        401,
+        _knownRefusal(response) ?? tr('رقم الموبايل أو كلمة المرور غلط.'),
+      );
     }
     if (response.statusCode == 401) {
       // The guard refuses before any work is done, so one retry with a renewed token is safe.
@@ -1101,6 +1152,7 @@ class TayarakApi {
     } on Exception {
       return false; // Offline: keep the refresh token and try again later.
     }
+    _readClock(response.headers['date']);
     if (epoch != _generation) return false;
     if (response.statusCode == 400 || response.statusCode == 401) {
       _forget();
@@ -1163,21 +1215,36 @@ class TayarakApi {
     required String requiredRole,
   }) async {
     _clear();
-    final login = jsonObject(
-      await _request(
-        'POST',
-        'auth/login',
-        public: true,
-        body: {
-          'phone': phone,
-          'password': password,
-          if (store != null) 'keepSignedIn': true,
-          // One number may hold a customer and a Rider account: the app says which one it signs in to.
-          if (requiredRole == 'CUSTOMER' || requiredRole == 'RIDER')
-            'role': requiredRole,
-        },
-      ),
-    );
+    final Json login;
+    try {
+      login = jsonObject(
+        await _request(
+          'POST',
+          'auth/login',
+          public: true,
+          body: {
+            'phone': phone,
+            'password': password,
+            if (store != null) 'keepSignedIn': true,
+            // One number may hold a customer and a Rider account: the app says which one it signs in to.
+            if (requiredRole == 'CUSTOMER' || requiredRole == 'RIDER')
+              'role': requiredRole,
+          },
+        ),
+      );
+    } on ApiException catch (e) {
+      if (e.message != _otherAppOnly) rethrow;
+      throw ApiException(
+        e.status,
+        requiredRole == 'RIDER'
+            ? tr(
+                'الرقم ده عليه حساب عميل، مش حساب مندوب. اختار «حساب مندوب جديد»، وينفع بنفس الرقم والإيميل.',
+              )
+            : tr(
+                'الرقم ده عليه حساب تاني في طيارك (مندوب أو محل)، مش حساب عميل. اختار «حساب جديد»، وينفع بنفس الرقم والإيميل.',
+              ),
+      );
+    }
     return _open(login, requiredRole);
   }
 
@@ -1186,7 +1253,8 @@ class TayarakApi {
     final expiry = DateTime.tryParse(text(login['expiresAt']));
     if (!RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(token) ||
         expiry == null ||
-        !expiry.isAfter(DateTime.now())) {
+        // By the service's clock: a phone set 15 minutes ahead refused every session as soon as it was opened.
+        !expiry.isAfter(serviceNow())) {
       throw ApiException(502, tr('جلسة غير صالحة من الخدمة.'));
     }
     _token = token;

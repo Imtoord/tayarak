@@ -1584,6 +1584,27 @@ class PersonRow extends StatelessWidget {
   );
 }
 
+/// Turns ٠–٩ and ۰–۹ into 0–9 as they are typed. The digits-only filter alone drops them, so on an Arabic keyboard
+/// the code boxes stayed empty.
+class LatinDigitsFormatter extends TextInputFormatter {
+  const LatinDigitsFormatter();
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) => newValue.copyWith(
+    text: String.fromCharCodes(
+      newValue.text.codeUnits.map(
+        (unit) => switch (unit) {
+          >= 0x660 && <= 0x669 => unit - 0x660 + 0x30,
+          >= 0x6f0 && <= 0x6f9 => unit - 0x6f0 + 0x30,
+          _ => unit,
+        },
+      ),
+    ),
+  );
+}
+
 /// A code typed one digit to a box (six by default). It is one text field to the keyboard, to autofill and to a
 /// screen reader; give that field a key with [fieldKey]. It joins the [Form] around it like any other field.
 class CodeBoxes extends StatefulWidget {
@@ -1719,6 +1740,7 @@ class _CodeBoxesState extends State<CodeBoxes> {
                       keyboardType: TextInputType.number,
                       autofillHints: const [AutofillHints.oneTimeCode],
                       inputFormatters: [
+                        const LatinDigitsFormatter(),
                         FilteringTextInputFormatter.digitsOnly,
                         LengthLimitingTextInputFormatter(widget.length),
                       ],

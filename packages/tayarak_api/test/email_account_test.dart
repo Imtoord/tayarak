@@ -17,7 +17,11 @@ void main() {
     status,
     headers: {'content-type': 'application/json; charset=utf-8'},
   );
-  TayarakApi api({int codeStatus = 200, String role = 'RIDER'}) {
+  TayarakApi api({
+    int codeStatus = 200,
+    String role = 'RIDER',
+    Map<String, dynamic>? recovered,
+  }) {
     calls = [];
     return TayarakApi(
       base: Uri.parse('https://synthetic.example/api/'),
@@ -58,7 +62,15 @@ void main() {
                 .toIso8601String(),
           }, 201);
         }
-        if (path == 'auth/email/recovery') return http.Response('', 204);
+        if (path == 'auth/email/recovery') {
+          if (recovered != null) return json(recovered);
+          // The service before 23 December 2026: strict about fields, and no session after a recovery.
+          return bodies[path]!.keys.any(
+                (key) => !['ticket', 'password', 'role'].contains(key),
+              )
+              ? json({'message': 'Unknown field'}, 400)
+              : http.Response('', 204);
+        }
         return json({'id': 'u1', 'displayName': 'كابتن', 'role': role});
       }),
     );
@@ -108,7 +120,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('email')), 'nope');
     await tester.tap(find.text('إرسال الكود'));
     await tester.pumpAndSettle();
-    expect(calls, isEmpty);
+    expect(calls.where((call) => call.startsWith('POST')), isEmpty);
     await code(tester);
     await tester.enterText(find.byKey(const ValueKey('name')), 'كابتن تجريبي');
     await tester.enterText(find.byType(PhoneField), '01012345678');
@@ -164,7 +176,43 @@ void main() {
     },
   );
 
-  testWidgets('a forgotten password goes by email and comes back to sign in', (
+  testWidgets(
+    'a new password signs in at once and says which number the account uses',
+    (tester) async {
+      var done = false;
+      final client = api(
+        recovered: {
+          'accessToken': 'A' * 43,
+          'expiresAt': DateTime.now()
+              .add(const Duration(hours: 1))
+              .toIso8601String(),
+          'phone': '+201012345678',
+        },
+      );
+      await open(tester, client, () => done = true);
+      await tester.tap(find.text('نسيت كلمة المرور'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('email')), 'a@b.com');
+      await tester.tap(find.text('إرسال الكود'));
+      await tester.pumpAndSettle();
+      // The service does not say whether the address has an account, so neither does the screen.
+      expect(find.textContaining('لو إيميلك عليه حساب'), findsOneWidget);
+      // An Arabic keyboard types Arabic digits.
+      await tester.enterText(find.byKey(const ValueKey('code')), '١٢٣٤٥٦');
+      await tester.tap(find.text('تأكيد الكود'));
+      await tester.pumpAndSettle();
+      expect(bodies['auth/email/verify']?['code'], '123456');
+      await tester.enterText(find.byType(PasswordField), 'جملة سهلة الحفظ');
+      await tester.tap(find.text('حفظ كلمة المرور'));
+      await tester.pumpAndSettle();
+      expect(bodies['auth/email/recovery']?['signIn'], isTrue);
+      expect(done, isTrue);
+      expect(client.authenticated, isTrue);
+      expect(find.textContaining('+201012345678'), findsOneWidget);
+    },
+  );
+
+  testWidgets('an older service sends the person back to sign in by hand', (
     tester,
   ) async {
     var done = false;
@@ -173,6 +221,12 @@ void main() {
     await tester.tap(find.text('نسيت كلمة المرور'));
     await tester.pumpAndSettle();
     await code(tester);
+    // A space pasted along is caught here: it would be saved and never typed again.
+    await tester.enterText(find.byType(PasswordField), 'جملة سهلة الحفظ ');
+    await tester.tap(find.text('حفظ كلمة المرور'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('مسافة في الأول أو الآخر'), findsOneWidget);
+    expect(calls, isNot(contains('POST auth/email/recovery')));
     await tester.enterText(find.byType(PasswordField), 'جملة طويلة سهلة الحفظ');
     await tester.tap(find.text('حفظ كلمة المرور'));
     await tester.pumpAndSettle();
