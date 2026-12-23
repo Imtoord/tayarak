@@ -1,7 +1,9 @@
 import 'dart:convert';
 
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
@@ -333,6 +335,51 @@ void main() {
     await t.tap(find.widgetWithText(FilledButton, 'احسب سعر التوصيل'));
     await t.pumpAndSettle();
     expect(quote?['maxGoodsPiasters'], 35000);
+  });
+
+  testWidgets('the shop is marked where the customer touches, not before', (
+    t,
+  ) async {
+    const home = LatLng(30.06, 31.34);
+    LatLng? chosen;
+    await t.pumpWidget(
+      host(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => chosen = await Navigator.push<LatLng>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => StorePinScreen(start: home, current: chosen),
+              ),
+            ),
+            child: const Text('افتح'),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('افتح'));
+    await t.pumpAndSettle();
+    final done = find.widgetWithText(FilledButton, 'ده مكان المحل');
+    final pin = find.byIcon(Icons.location_on);
+    expect(pin, findsNothing, reason: 'the map opens at the customer');
+    expect(t.widget<FilledButton>(done).onPressed, isNull);
+
+    final finger = t.getCenter(find.byType(FlutterMap)) + const Offset(60, -80);
+    await t.tapAt(finger);
+    // The map first waits to see whether this is the first half of a double tap.
+    await t.pump(const Duration(milliseconds: 300));
+    final drawn = t.getRect(pin);
+    final tip = Offset(drawn.center.dx, drawn.top + drawn.height * 22 / 24);
+    expect((tip - finger).distance, lessThan(1));
+    await t.tap(done);
+    await t.pumpAndSettle();
+    expect(chosen!.latitude, greaterThan(home.latitude));
+    expect(chosen!.longitude, greaterThan(home.longitude));
+
+    await t.tap(find.text('افتح'));
+    await t.pumpAndSettle();
+    expect(pin, findsOneWidget, reason: 'the shop as chosen before');
+    expect(t.widget<FilledButton>(done).onPressed, isNotNull);
   });
 
   testWidgets('a forbidden request says why, in plain words', (t) async {

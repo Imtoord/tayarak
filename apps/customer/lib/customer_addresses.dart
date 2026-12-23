@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/map/place_pin.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
@@ -363,19 +364,7 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
                     ...basemap(),
                     if (real != null)
                       MarkerLayer(
-                        markers: [
-                          Marker(
-                            point: real!,
-                            width: 40,
-                            height: 40,
-                            child: Icon(
-                              Icons.location_on,
-                              size: 40,
-                              color: tayarakRed,
-                              semanticLabel: tr('مكان العنوان'),
-                            ),
-                          ),
-                        ],
+                        markers: [placePin(real!, label: tr('مكان العنوان'))],
                       ),
                   ],
                 ),

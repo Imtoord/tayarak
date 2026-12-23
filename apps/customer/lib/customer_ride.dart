@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/map/moving_marker.dart';
+import 'package:tayarak_api/map/place_pin.dart';
 import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
@@ -292,7 +293,7 @@ class _RideMapState extends State<RideMap> {
             MarkerLayer(
               markers: [
                 _pin(from, Icons.trip_origin, _pickupGreen, tr('نقطة الركوب')),
-                _pin(to, Icons.location_on, _destinationRed, tr('الوجهة')),
+                placePin(to, label: tr('الوجهة'), color: _destinationRed),
               ],
             ),
             if (now != null)
@@ -834,19 +835,7 @@ class _RidePointPickerState extends State<RidePointPicker> with ApiWork {
                       if (point != null)
                         MarkerLayer(
                           markers: [
-                            Marker(
-                              point: point!,
-                              width: 44,
-                              height: 44,
-                              child: Icon(
-                                widget.isPickup
-                                    ? Icons.trip_origin
-                                    : Icons.location_on,
-                                size: 40,
-                                color: color,
-                                semanticLabel: name,
-                              ),
-                            ),
+                            placePin(point!, label: name, color: color),
                           ],
                         ),
                     ],

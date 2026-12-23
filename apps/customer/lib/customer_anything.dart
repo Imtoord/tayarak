@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/map/place_pin.dart';
 import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
@@ -252,14 +253,15 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
 
   Future<void> pin() async {
     final center =
-        store ??
         (place == null ? null : LatLng(place!.latitude, place!.longitude)) ??
         (region?.centerLat == null
             ? null
             : LatLng(region!.centerLat!, region!.centerLng!));
     final point = await Navigator.push<LatLng>(
       context,
-      MaterialPageRoute(builder: (_) => StorePinScreen(start: center)),
+      MaterialPageRoute(
+        builder: (_) => StorePinScreen(start: center, current: store),
+      ),
     );
     if (point != null && mounted) {
       setState(() {
@@ -860,14 +862,19 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
 
 /// A pin on the map for the shop. Pops the point.
 class StorePinScreen extends StatefulWidget {
-  const StorePinScreen({super.key, this.start});
+  const StorePinScreen({super.key, this.start, this.current});
+
+  /// Where the map opens: near the customer. It is not the shop, so nothing is marked until they touch the map.
   final LatLng? start;
+
+  /// The shop's place as chosen before.
+  final LatLng? current;
   @override
   State<StorePinScreen> createState() => _StorePinScreenState();
 }
 
 class _StorePinScreenState extends State<StorePinScreen> {
-  late LatLng? point = widget.start;
+  late LatLng? point = widget.current;
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(tr('مكان المحل'))),
@@ -890,27 +897,18 @@ class _StorePinScreenState extends State<StorePinScreen> {
         Expanded(
           child: FlutterMap(
             options: MapOptions(
-              initialCenter: point ?? const LatLng(30.0444, 31.2357),
-              initialZoom: point == null ? 12 : 16,
+              initialCenter:
+                  point ?? widget.start ?? const LatLng(30.0444, 31.2357),
+              initialZoom: point != null
+                  ? 16
+                  : (widget.start != null ? 14 : 11),
               onTap: (_, p) => setState(() => point = p),
             ),
             children: [
               ...basemap(),
               if (point != null)
                 MarkerLayer(
-                  markers: [
-                    Marker(
-                      point: point!,
-                      width: 44,
-                      height: 44,
-                      child: Icon(
-                        Icons.storefront,
-                        size: 40,
-                        color: tayarakRed,
-                        semanticLabel: tr('مكان المحل'),
-                      ),
-                    ),
-                  ],
+                  markers: [placePin(point!, label: tr('مكان المحل'))],
                 ),
             ],
           ),
