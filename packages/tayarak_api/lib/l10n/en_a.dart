@@ -651,6 +651,8 @@ const enA = <String, String>{
   'المحادثة متوقفة لحد ما الدعم يراجع بلاغ.':
       'This chat is paused until support reviews a report.',
   'الرسايل متوقفة في المحادثة دي.': 'Messages are blocked in this chat.',
+  'الطرف التاني وقّف الرسايل في المحادثة دي.':
+      'The other person blocked messages in this chat.',
   'دعم طيارك ممكن يراجع المحادثة للأمان والجودة.':
       'Tayarak support may review this chat for safety and quality.',
   'دعم طيارك': 'Tayarak support',
