@@ -6,6 +6,11 @@ export default {
   'المحلات والمندوبين': 'Shops and Riders',
   'العروض والرئيسية': 'Offers and home page',
   'الإعدادات والنظام': 'Settings and system',
+  // The error screen (src/app/error.tsx)
+  'الصفحة دي مش راضية تفتح': 'This page will not open',
+  'إنت لسه داخل بحسابك.': 'You are still signed in.',
+  'لو كنت بتسجّل حاجة، راجعها قبل ما تعيدها.': 'If you were recording something, check it before you repeat it.',
+  'الرئيسية': 'Home',
   'القايمة': 'Menu',
   'اقفل القايمة': 'Close the menu',
   'وصول سريع': 'Quick access',
