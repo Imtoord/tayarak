@@ -113,6 +113,13 @@ describe('Rider photos', { concurrency: false }, () => {
     assert.equal((await L.db.riderPhoto.count({ where: { riderId: r.profileId, status: 'APPROVED' } })), 1);
   });
 
+  it('refusals do not hide that the photo from before is still in use', async () => {
+    const r = await L.rider(); await take(L.admin, r.profileId, face('milk'));
+    for (let n = 1; n <= 3; n++) await L.ok(L.admin, `/rider-photos/${(await submit(r)).body.id}/review`, 'POST', { approve: false, reason: `Blurred ${n}` });
+    assert.deepEqual(await L.ok(r, '/rider/photo/status'), { inUse: true, waitingSince: null, refusedBecause: 'Blurred 3' });
+    assert.equal((await get('rider/photo', r)).status, 200, 'customers still see it');
+  });
+
   it('a refused photo is dropped and the Rider is told why; staff in person settle a waiting one', async () => {
     const r = await L.rider();
     const sent = (await submit(r)).body;

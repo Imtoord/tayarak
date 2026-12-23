@@ -419,6 +419,7 @@ export default {
   '{opens} • الترتيب {order}': '{opens} • order {order}',
   'ظاهر دلوقتي': 'Showing now',
   'لسه مبدأش': 'Not started yet',
+  'المحل مقفول، البانر مستخبي': 'The shop is closed, so the banner is hidden',
   'بيبدأ {from}': 'Starts {from}',
   'بينتهي {to}': 'Ends {to}',
   'سبب شيل البانر': 'Reason for removing the banner',

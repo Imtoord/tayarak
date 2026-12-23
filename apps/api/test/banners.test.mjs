@@ -63,8 +63,9 @@ describe('Home banners', { concurrency: false }, () => {
 
   it('hides a banner whose shop cannot take orders, and takes banners down for good', async () => {
     const o = await L.order(1), [general, shop] = await home(o.customer);
+    const staff = async () => (await L.ok(L.admin, `/admin/regions/${L.region.id}/banners`)).find(b => b.id === shop.id), seen = await staff(); assert.deepEqual([seen.live, seen.shopClosed], [true, false]);
     await L.db.vendorBranch.update({ where: { id: L.branches[0].id }, data: { isActive: false } });
-    try { assert.deepEqual((await home(o.customer)).map(b => b.id), [general.id]); } finally { await L.db.vendorBranch.update({ where: { id: L.branches[0].id }, data: { isActive: true } }); }
+    try { assert.deepEqual((await home(o.customer)).map(b => b.id), [general.id]); const hidden = await staff(); assert.deepEqual([hidden.live, hidden.shopClosed], [false, true], 'staff see that customers do not'); } finally { await L.db.vendorBranch.update({ where: { id: L.branches[0].id }, data: { isActive: true } }); }
     assert.equal((await L.api(L.merchants[0], `/banners/${shop.id}`, 'DELETE', { reason: 'x' }, randomUUID())).status, 403);
     assert.equal((await L.api(L.admin, `/banners/${shop.id}`, 'DELETE', { reason: 'Offer ended' }, randomUUID())).status, 200);
     assert.equal((await L.api(L.admin, `/banners/${shop.id}`, 'DELETE', { reason: 'again' }, randomUUID())).status, 409);
