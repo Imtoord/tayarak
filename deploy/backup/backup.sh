@@ -106,7 +106,9 @@ stream() {
       log wal.gap ",\"slot\":\"$state\""; spool BASE_BACKUP false
       sleep 1 # "BackupRun" keeps one row per kind and second: the base backup that follows needs its own
     fi
-    if [ "$state" = lost ]; then pg_receivewal --slot=tayarak_backup --drop-slot --no-password || true; fi;;
+    # If this fails, the script ends and compose starts it again: a base backup taken while the slot is still dead could
+    # not be rolled forward either.
+    if [ "$state" = lost ]; then pg_receivewal --slot=tayarak_backup --drop-slot --no-password; fi;;
   esac
   pg_receivewal --slot=tayarak_backup --create-slot --if-not-exists --no-password
   pg_receivewal -D /backups/wal --slot=tayarak_backup --synchronous --no-password &

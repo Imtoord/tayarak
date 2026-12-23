@@ -25,7 +25,7 @@ if [ "$round" -ge "$ROUNDS" ]; then touch "$LAB/stop"; /bin/sleep 1; fi`,
   pg_isready: 'exit 0',
   pg_receivewal: `echo "receivewal $*" >> "$LAB/calls"
 case "$*" in
-  *--drop-slot*) echo missing > "$LAB/slot";;
+  *--drop-slot*) if rm "$LAB/drop-fails" 2> /dev/null; then exit 1; fi; echo missing > "$LAB/slot";;
   *--create-slot*) if [ "$(cat "$LAB/slot")" = missing ]; then echo ok > "$LAB/slot"; fi;;
   *) while [ ! -f "$LAB/stop" ]; do /bin/sleep 0.2; done;;
 esac`,
@@ -37,7 +37,7 @@ mkdir -p "$2"; echo 'START WAL LOCATION: 0/9000028 (file 00000001000000000000000
   *) cat > /dev/null; for a in "$@"; do case $a in ok=*) echo "recorded $a" >> "$LAB/calls";; esac; done;;
 esac`,
 };
-function run({ slot, bases = [], wal = [], aside = [], rounds, env = {}, diskFull = false }) {
+function run({ slot, bases = [], wal = [], aside = [], rounds, env = {}, diskFull = false, dropFails = false }) {
   const dir = mkdtempSync(join(tmpdir(), 'tayarak-backup-')).replaceAll('\\', '/'), bin = `${dir}/bin`, now = Date.now();
   labs.push(dir);
   for (const d of ['bin', 'backups/wal', 'backups/base', 'drill-reports']) mkdirSync(`${dir}/${d}`, { recursive: true });
@@ -47,12 +47,15 @@ function run({ slot, bases = [], wal = [], aside = [], rounds, env = {}, diskFul
   for (const file of wal) writeFileSync(`${dir}/backups/wal/${file}`, 'wal');
   writeFileSync(`${dir}/clock`, String(Math.floor(now / 1000))); writeFileSync(`${dir}/slot`, `${slot}\n`); writeFileSync(`${dir}/calls`, '');
   if (diskFull) writeFileSync(`${dir}/disk-full`, '');
+  if (dropFails) writeFileSync(`${dir}/drop-fails`, '');
   // The two volumes become folders of this lab; relative, because tar reads the colon of a Windows path as a host name.
   writeFileSync(`${dir}/backup.sh`, source.replaceAll('/backups', 'backups').replaceAll('/drill-reports', 'drill-reports'));
-  const result = spawnSync('sh', ['backup.sh'], { cwd: dir, encoding: 'utf8', timeout: 240_000, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? process.env.Path}`, LAB: '.', ROUNDS: String(rounds), LOSE_AT: '0', BACKUP_DB_PASSWORD: 'synthetic', ...env } });
+  // A script that ends before its last round is started again, as compose does (`restart: unless-stopped`).
+  let log = '';
+  for (let start = 0; start < 3 && !log.includes('wal_receiver.stopped'); start++) { const result = spawnSync('sh', ['backup.sh'], { cwd: dir, encoding: 'utf8', timeout: 240_000, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? process.env.Path}`, LAB: '.', ROUNDS: String(rounds), LOSE_AT: '0', BACKUP_DB_PASSWORD: 'synthetic', ...env } }); log += result.stdout + result.stderr; }
   const calls = readFileSync(`${dir}/calls`, 'utf8').trim().split('\n'), list = path => existsSync(`${dir}/${path}`) ? readdirSync(`${dir}/${path}`).sort() : [];
-  assert.match(result.stdout, /wal_receiver\.stopped/, result.stdout + result.stderr);
-  return { calls, count: text => calls.filter(c => c.includes(text)).length, log: result.stdout, folders: list('backups').filter(n => n.startsWith('wal-until-')), bases: list('backups/base'), list };
+  assert.match(log, /wal_receiver\.stopped/, log);
+  return { calls, count: text => calls.filter(c => c.includes(text)).length, log, folders: list('backups').filter(n => n.startsWith('wal-until-')), bases: list('backups/base'), list };
 }
 
 describe('deploy/backup/backup.sh', () => {
@@ -69,6 +72,11 @@ describe('deploy/backup/backup.sh', () => {
     assert.deepEqual(r.list(`backups/${r.folders[0]}`), ['000000010000000000000008'], 'the older backup keeps its WAL'); assert.deepEqual(r.list('backups/wal'), []);
     assert.deepEqual(r.calls.filter(c => c.startsWith('recorded')).sort(), ['recorded ok=false', 'recorded ok=true'], 'the staff page shows the break and the new backup');
     assert.ok(r.calls.indexOf(r.calls.find(c => c.includes('--drop-slot'))) < r.calls.findLastIndex(c => c.includes('--synchronous')), 'streaming starts again on the new slot');
+  });
+  it('takes the base backup only after the dead slot is replaced, when dropping it fails the first time', () => {
+    const r = run({ slot: 'ok', bases: [1], wal: ['000000010000000000000008'], rounds: 4, env: { LOSE_AT: '1' }, dropFails: true });
+    assert.deepEqual([r.count('--drop-slot'), r.count('basebackup'), r.folders.length], [2, 1, 1], r.log);
+    assert.ok(r.calls.indexOf('basebackup') > r.calls.findLastIndex(c => c.includes('--create-slot')), 'one taken earlier could not be rolled forward: the WAL up to the new slot is missing, and nothing would say so');
   });
   it('starts quietly on an empty server, and drops WAL set aside once no kept backup needs it', () => {
     const first = run({ slot: 'missing', rounds: 1 });
