@@ -78,16 +78,18 @@ class _HomeDiscoveryRowsState extends State<HomeDiscoveryRows> {
     }
   }
 
-  void openShop(Branch branch, {String? productId}) => Navigator.push<void>(
-    context,
-    MaterialPageRoute(
-      builder: (_) => CustomerProducts(
-        api: widget.api,
-        branch: branch,
-        productId: productId,
-      ),
-    ),
-  );
+  void openShop(Branch branch, {String? productId, bool remembered = false}) =>
+      Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CustomerProducts(
+            api: widget.api,
+            branch: branch,
+            productId: productId,
+            remembered: remembered,
+          ),
+        ),
+      );
 
   void openCategory(HomeCategory category) => Navigator.push<void>(
     context,
@@ -154,8 +156,11 @@ class _HomeDiscoveryRowsState extends State<HomeDiscoveryRows> {
                     RecentProductCard(
                       api: widget.api,
                       item: item,
-                      onTap: () =>
-                          openShop(item.branch, productId: item.product.id),
+                      onTap: () => openShop(
+                        item.branch,
+                        productId: item.product.id,
+                        remembered: true,
+                      ),
                     ),
                 ],
               ),
@@ -551,7 +556,7 @@ class _HomeRowSkeletonState extends State<HomeRowSkeleton>
 }
 
 /// One category across the region's shops, open shops first, then the lower price. A tap opens the product on its
-/// shop's page (with its sheet); «+» adds it straight to the same cart.
+/// shop's page (with its sheet); «+» adds it straight to the same cart, unless it has something to choose.
 class CategoryProductsScreen extends StatefulWidget {
   const CategoryProductsScreen({
     super.key,
@@ -618,8 +623,8 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
   }
 
   Widget row(CatalogHit hit) {
-    final qty = store.qtyOf(hit.product.id);
     final closed = hit.branch.closedLine();
+    final enabled = store.cart?.id != null && closed == null && !busy;
     return ProductRow(
       api: widget.api,
       product: hit.product,
@@ -627,18 +632,25 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
           ? hit.branch.vendorName
           : '${hit.branch.vendorName} • $closed',
       onTap: () => open(hit),
-      control: QtyStepper(
-        qty: qty,
-        name: hit.product.name,
-        floating: true,
-        enabled: store.cart?.id != null && closed == null && !busy,
-        addTooltip: tr('إضافة {name} للسلة', {'name': hit.product.name}),
-        onSet: (value) => store.setQty(
-          hit.product.id,
-          value,
-          unitPiasters: hit.product.piasters,
-        ),
-      ),
+      // A size or an add-on is chosen on the shop's page, with its own price.
+      control: hit.product.hasOptions
+          ? ChooseButton(
+              qty: store.productQty(hit.product.id),
+              name: hit.product.name,
+              onPressed: enabled ? () => open(hit) : null,
+            )
+          : QtyStepper(
+              qty: store.qtyOf(hit.product.id),
+              name: hit.product.name,
+              floating: true,
+              enabled: enabled,
+              addTooltip: tr('إضافة {name} للسلة', {'name': hit.product.name}),
+              onSet: (value) => store.setQty(
+                hit.product.id,
+                value,
+                unitPiasters: hit.product.piasters,
+              ),
+            ),
     );
   }
 

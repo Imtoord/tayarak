@@ -80,7 +80,47 @@ void main() {
       findsNothing,
       reason: 'a gone product just opens the shop',
     );
+    expect(find.text('المنتج ده مش متاح دلوقتي'), findsOneWidget);
     expect(find.text('عيش بلدي'), findsOneWidget);
+  });
+
+  testWidgets('a product far down a long menu still opens on its sheet', (
+    tester,
+  ) async {
+    final pages = <String?>[];
+    final api = await logged((request) async {
+      if (!request.url.path.endsWith('products')) return response(cart());
+      final cursor = request.url.queryParameters['cursor'];
+      pages.add(cursor);
+      final from = cursor == null ? 0 : int.parse(cursor.substring(1)) + 1;
+      return response([
+        for (var i = from; i < from + 50 && i < 120; i++)
+          {'id': 'p$i', 'name': 'منتج $i', 'pricePiasters': 500},
+      ]);
+    });
+    addTearDown(api.close);
+    await tester.pumpWidget(
+      app(
+        CustomerProducts(
+          api: api,
+          branch: Branch.fromJson({
+            'id': 'b1',
+            'label': 'فرع',
+            'vendor': {'name': 'مخبز', 'category': 'BAKERY'},
+          }),
+          productId: 'p110',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(pages, [null, 'p49', 'p99']);
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('منتج 110'),
+      ),
+      findsWidgets,
+    );
   });
 
   testWidgets('one tap adds one unit even when its reply gets lost', (

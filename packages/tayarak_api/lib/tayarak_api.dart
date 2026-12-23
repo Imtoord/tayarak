@@ -55,6 +55,10 @@ String? _knownRefusal(http.Response response) {
     if (message.toLowerCase().contains('outside the delivery area')) {
       return outsideDeliveryAreaMessage;
     }
+    // The hour it opens again may follow (hours.ts).
+    if (message.startsWith('This shop is closed now')) {
+      return tr('المحل مقفول دلوقتي');
+    }
     return switch (message) {
       'Finish your open orders first' ||
       'Too many open requests' => openOrdersLimitMessage,

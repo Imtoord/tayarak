@@ -78,6 +78,8 @@ const customerEnglish = <String, String>{
   'لسه مفيش مناطق خدمة متاحة للحساب.':
       "No service areas are available for this account yet.",
   'إعادة المحاولة': "Try again",
+  'المحل ده مش بيوصّل لمنطقتك دلوقتي.':
+      "This shop doesn't deliver to your area right now.",
   'اختار منطقتك الأول': "Choose your area first",
   'هنعرضلك المحلات اللي بتوصل لحد عندك.':
       "We'll show you the shops that deliver to you.",

@@ -49,6 +49,57 @@ class PlusButton extends StatelessWidget {
   );
 }
 
+/// «+» for a product whose size or add-ons are chosen on its page first, with how many the cart has of it.
+class ChooseButton extends StatelessWidget {
+  const ChooseButton({
+    super.key,
+    required this.qty,
+    required this.name,
+    required this.onPressed,
+  });
+  final int qty;
+  final String name;
+  final VoidCallback? onPressed;
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      PlusButton(
+        tooltip: qty > 0
+            ? tr('في السلة {count} • ضيف تاني', {'count': qty})
+            : tr('اختار وضيف {name}', {'name': name}),
+        onPressed: onPressed,
+      ),
+      if (qty > 0)
+        PositionedDirectional(
+          top: 2,
+          end: 2,
+          child: IgnorePointer(
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 18),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              decoration: BoxDecoration(
+                color: tayarakRed,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Text(
+                '$qty',
+                textAlign: TextAlign.center,
+                textScaler: TextScaler.noScaling,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11.5,
+                  height: 1.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
 /// «+» while the product is not in the cart; a white «+ n −» pill once it is (the bin at one). Every target is at
 /// least 48 points; the pill itself is 36 high.
 class QtyStepper extends StatelessWidget {

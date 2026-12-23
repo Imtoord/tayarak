@@ -1,5 +1,7 @@
 // Design v5 (owner, 19 December 2026): the food types filter on the server, the rating sits beside the shop's name,
 // the time and fee come only from the service's own numbers, and the tracking shows an arrival only when it has one.
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/tayarak_api.dart';
@@ -69,6 +71,63 @@ Future<TayarakApi> market(List<Uri> asked) => logged((request) async {
   }
   return response({'message': 'none'}, 404);
 });
+
+final emptyCart = {
+  'id': 'c1',
+  'regionId': 'r1',
+  'version': 0,
+  'items': <Object>[],
+};
+
+Map<String, Object?> dish(String id, String? section) => {
+  'id': 'p$id',
+  'branchId': 'b1',
+  'name': 'صنف $id',
+  'section': section,
+  'pricePiasters': 1000,
+};
+
+/// The restaurant's page with these products, on a common phone.
+Future<void> menu(
+  WidgetTester tester,
+  List<Object> products, {
+  bool still = false,
+}) async {
+  tester.view
+    ..physicalSize = const Size(411, 800)
+    ..devicePixelRatio = 1
+    ..padding = const FakeViewPadding(top: 32);
+  addTearDown(tester.view.reset);
+  if (still) {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  }
+  final api = await logged((request) async {
+    final path = request.url.path;
+    if (path.endsWith('branches/b1/products')) return response(products);
+    if (path.endsWith('/cart')) return response(emptyCart);
+    return response({'message': 'none'}, 404);
+  });
+  addTearDown(api.close);
+  await tester.pumpWidget(
+    page(CustomerProducts(api: api, branch: Branch.fromJson(grill))),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// The place of the selected tab in the shop's strip of sections.
+int chosenTab(WidgetTester tester) => tester
+    .widgetList<Semantics>(
+      find.descendant(
+        of: find.byKey(const Key('shop-sections')),
+        matching: find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.selected != null,
+        ),
+      ),
+    )
+    .toList()
+    .indexWhere((w) => w.properties.selected!);
 
 Widget page(Widget child) => MaterialApp(
   theme: tayarakTheme(),
@@ -314,6 +373,133 @@ void main() {
       );
       expect(find.text('لسه بندوّر على مندوب لطلبك.'), findsNothing);
       await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('of two food types tapped in a row, the last one is listed', (
+    tester,
+  ) async {
+    final first = Completer<void>(), asked = <String?>[];
+    var down = false;
+    final api = await logged((request) async {
+      final path = request.url.path;
+      final cuisine = request.url.queryParameters['cuisine'];
+      if (path.endsWith('/regions')) {
+        return response([
+          {'id': 'r1', 'name': 'ديروط'},
+        ]);
+      }
+      if (path.endsWith('/cart')) return response(emptyCart);
+      if (!path.endsWith('catalog/branches')) return response({}, 404);
+      asked.add(cuisine);
+      if (cuisine == 'GRILL') await first.future;
+      if (down) return response({'message': 'down'}, 503);
+      return response([if (cuisine != 'KOSHARY') grill, koshary]);
+    });
+    addTearDown(api.close);
+    await tester.pumpWidget(
+      page(CustomerMarket(api: api, category: 'RESTAURANT')),
+    );
+    await tester.pumpAndSettle();
+    bool chosen(String id) =>
+        tester.widget<V5Chip>(find.byKey(ValueKey('cuisine-$id'))).selected;
+    await tester.tap(find.byKey(const ValueKey('cuisine-GRILL')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('cuisine-KOSHARY')));
+    await tester.pumpAndSettle();
+    expect(asked, [null, 'GRILL', 'KOSHARY']);
+    first.complete();
+    await tester.pumpAndSettle();
+    expect(chosen('KOSHARY'), isTrue);
+    expect(find.text('كشري أبو علي'), findsOneWidget);
+    expect(
+      find.text('مشويات الحاتي'),
+      findsNothing,
+      reason: 'the first answer came last and is dropped',
+    );
+
+    // A list that did not come: the chip goes back to the shops on the screen.
+    down = true;
+    await tester.tap(find.byKey(const ValueKey('cuisine-GRILL')));
+    await tester.pumpAndSettle();
+    expect(chosen('KOSHARY'), isTrue);
+    expect(chosen('GRILL'), isFalse);
+    expect(find.text('كشري أبو علي'), findsOneWidget);
+    expect(find.byType(Notice), findsOneWidget);
+  });
+
+  for (final (sections, each) in [(4, 3), (3, 6)]) {
+    testWidgets(
+      'a menu of $sections sections with $each products scrolls to its end by finger',
+      (tester) async {
+        await menu(tester, [
+          for (var i = 1; i <= sections; i++)
+            for (var j = 0; j < each; j++) dish('$i-$j', 'قسم $i'),
+        ]);
+        final scroll = tester
+            .widget<CustomScrollView>(find.byType(CustomScrollView))
+            .controller!;
+        final seen = <int>{chosenTab(tester)};
+        for (var i = 0; i < 20; i++) {
+          final from = scroll.offset;
+          await tester.dragFrom(const Offset(200, 700), const Offset(0, -200));
+          await tester.pumpAndSettle();
+          expect(scroll.offset, greaterThanOrEqualTo(from));
+          seen.add(chosenTab(tester));
+        }
+        expect(scroll.offset, closeTo(scroll.position.maxScrollExtent, 1));
+        expect(seen, containsAll([0, 1]), reason: 'the strip follows');
+      },
+    );
+  }
+
+  for (final still in [false, true]) {
+    testWidgets(
+      'a section\'s tab brings its heading right under the strip${still ? ' without animations' : ''}',
+      (tester) async {
+        await menu(tester, [
+          for (var i = 1; i <= 7; i++)
+            for (var j = 0; j < 6; j++) dish('$i-$j', 'قسم $i'),
+        ], still: still);
+        final strip = find.byKey(const Key('shop-sections'));
+        for (final i in [5, 1, 3]) {
+          final tab = find.descendant(of: strip, matching: find.text('قسم $i'));
+          await tester.ensureVisible(tab);
+          await tester.pumpAndSettle();
+          await tester.tap(tab);
+          await tester.pumpAndSettle();
+          expect(chosenTab(tester), i - 1);
+          final heading = find.descendant(
+            of: find.byType(SliverToBoxAdapter),
+            matching: find.text('قسم $i'),
+          );
+          expect(
+            tester.getRect(heading).top - tester.getRect(strip).bottom,
+            closeTo(18, 2),
+            reason: 'section $i, under its own 18 points of room',
+          );
+          final at = tester.getRect(tab);
+          expect(at.left >= 0 && at.right <= 411, isTrue);
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'a section the shop named «منتجات تانية» stays apart from the products without one',
+    (tester) async {
+      await menu(tester, [
+        dish('a', 'وجبات'),
+        dish('b', 'منتجات تانية'),
+        dish('c', null),
+      ]);
+      expect(tester.takeException(), isNull);
+      expect(find.text('صنف a'), findsOneWidget);
+      expect(find.text('صنف b'), findsOneWidget);
+      await tester.dragFrom(const Offset(200, 700), const Offset(0, -500));
+      await tester.pumpAndSettle();
+      expect(find.text('صنف c'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 
