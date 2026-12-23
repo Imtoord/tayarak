@@ -73,17 +73,19 @@ class _CustomerAddressesState extends State<CustomerAddresses> with ApiWork {
     appBar: AppBar(title: Text(tr('عناويني'))),
     bottomNavigationBar: !widget.api.authenticated
         ? null
-        : SafeArea(
-            minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-                foregroundColor: tayarakDeepRed,
-                side: const BorderSide(color: tayarakRed, width: 1.5),
+        : OwnsFoot(
+            child: SafeArea(
+              minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  foregroundColor: tayarakDeepRed,
+                  side: const BorderSide(color: tayarakRed, width: 1.5),
+                ),
+                onPressed: busy ? null : edit,
+                icon: const Icon(Icons.add_location_alt_outlined),
+                label: Text(tr('ضيف عنوان')),
               ),
-              onPressed: busy ? null : edit,
-              icon: const Icon(Icons.add_location_alt_outlined),
-              label: Text(tr('ضيف عنوان')),
             ),
           ),
     body: !widget.api.authenticated
@@ -411,18 +413,20 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
       ),
     ),
     // The answer to «حفظ» shows right over it, where the customer is looking.
-    bottomNavigationBar: SafeArea(
-      minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          stateNotice(),
-          FilledButton(
-            onPressed: busy ? null : save,
-            child: Text(tr('حفظ العنوان')),
-          ),
-        ],
+    bottomNavigationBar: OwnsFoot(
+      child: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            stateNotice(),
+            FilledButton(
+              onPressed: busy ? null : save,
+              child: Text(tr('حفظ العنوان')),
+            ),
+          ],
+        ),
       ),
     ),
   );

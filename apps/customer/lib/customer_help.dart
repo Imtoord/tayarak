@@ -46,7 +46,10 @@ class CustomerHelpScreen extends StatelessWidget {
       top: false,
       child: ListView(
         padding: EdgeInsets.only(
-          bottom: 24 + MediaQuery.paddingOf(context).bottom,
+          bottom:
+              24 +
+              FootBarScope.roomOf(context) +
+              MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           Padding(

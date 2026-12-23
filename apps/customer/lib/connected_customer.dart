@@ -3600,7 +3600,10 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.only(
-                bottom: (tab ? 96 : 24) + MediaQuery.paddingOf(context).bottom,
+                bottom:
+                    (tab ? 96 : 24) +
+                    FootBarScope.roomOf(context) +
+                    MediaQuery.paddingOf(context).bottom,
               ),
               children: [
                 if (tab)

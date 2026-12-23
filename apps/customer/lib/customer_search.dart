@@ -154,7 +154,10 @@ class _CustomerSearchState extends State<CustomerSearch> {
           ? sessionLost(context)
           : ListView(
               padding: EdgeInsets.only(
-                bottom: 24 + MediaQuery.paddingOf(context).bottom,
+                bottom:
+                    24 +
+                    FootBarScope.roomOf(context) +
+                    MediaQuery.paddingOf(context).bottom,
               ),
               children: [
                 if (region == null && !busy && error == null)

@@ -20,6 +20,6 @@ Rules every screen follows:
 - White screens; `tayarakCanvas` (grey) only for the portal's page background and the thin bands between groups.
 - One red (`tayarakRed`) for the one main action and the selected tab; everything else ink, muted or soft tints.
 - The shop's rating (star, average, count) sits beside its name wherever the name is shown.
-- Pictures are big and rounded; a «+» on the product picture adds it; a red bar at the bottom opens the cart.
+- Pictures are big and rounded; a «+» on the product picture adds it; a red bar at the bottom opens the cart. The bar stays off every page with a button or a message box of its own at the bottom (`BottomBar` and `OwnsFoot` tell it); a page that only scrolls ends clear of it.
 - Four tabs in the customer app: الرئيسية، عروض، طلباتي، حسابي. Support lives in حسابي and inside each order.
 - Food types come from `packages/tayarak_api/lib/cuisines.dart` (API: `apps/api/src/commerce/cuisines.ts`).

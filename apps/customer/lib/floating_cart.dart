@@ -1,6 +1,6 @@
 /// The cart as one red bar at the bottom of every page (design v5, owner 19 December 2026): how many, «شوف السلة»
 /// and the total. It shows while the cart has something in it, sits above the home's tabs, and stays away from the
-/// cart itself, the checkout, chats, sheets and pages that have a cart bar of their own.
+/// cart itself, the checkout, chats, sheets and every page that has a button or a cart bar of its own at the bottom.
 library;
 
 import 'dart:async';
@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/chat_screen.dart' show chatRouteSettings;
+import 'package:tayarak_api/ui.dart';
 
 import 'cart_store.dart';
 import 'cart_ui.dart';
@@ -18,15 +19,18 @@ import 'customer_design.dart';
 const withoutFloatingCart = RouteSettings(name: 'without-floating-cart');
 
 /// Whose cart it is, and which page is on top. It lives above the navigator, so a page change never rebuilds it.
-class FloatingCartController extends NavigatorObserver with ChangeNotifier {
+class FloatingCartController extends NavigatorObserver
+    with ChangeNotifier
+    implements FootBar {
   /// Where a product that was just added flies to.
   final buttonKey = GlobalKey(debugLabel: 'floating cart');
   final _routes = <Route<dynamic>>[];
   TayarakApi? _api;
   ValueChanged<String>? _onRegionSelected;
 
-  /// Pages that show their own cart bar (a shop's list or page): the floating one stays off them.
-  final _owned = <Route<dynamic>>{};
+  /// Pages with something of their own at the bottom (their main button, a shop's cart bar, a chat's message box), and
+  /// how many such parts say so now: the floating bar stays off them.
+  final _owned = <Route<dynamic>, int>{};
   bool _closed = false, _opened = false;
 
   TayarakApi? get api => _api;
@@ -45,27 +49,35 @@ class FloatingCartController extends NavigatorObserver with ChangeNotifier {
     _tell();
   }
 
-  /// Not over the cart itself, a checkout step, a chat, a dialog, a sheet or a page with its own cart bar.
-  bool get visible {
-    final top = _routes.lastOrNull;
-    return _opened &&
-        _api != null &&
-        top is PageRoute &&
-        !_owned.contains(top) &&
-        top.settings.name != withoutFloatingCart.name &&
-        top.settings.name != chatRouteSettings.name;
-  }
+  /// Not over the cart itself, a checkout step, a chat, a dialog, a sheet or a page with its own bottom button.
+  bool _free(Route<dynamic>? page) =>
+      _api != null &&
+      page is PageRoute &&
+      !_owned.containsKey(page) &&
+      page.settings.name != withoutFloatingCart.name &&
+      page.settings.name != chatRouteSettings.name;
+
+  bool get visible => _opened && _free(_routes.lastOrNull);
+
+  /// The home's tabs leave their own room, above their tab bar.
+  @override
+  bool covers(Route<dynamic>? page) =>
+      _free(page) && page != _routes.firstOrNull;
 
   /// The home (the first page) is on top: the bar sits above its tabs.
   bool get onHome => _routes.length == 1;
 
-  /// [route] shows its own cart bar from now on.
-  void own(Route<dynamic> route) {
-    if (_owned.add(route)) _tell();
+  @override
+  void own(Route<dynamic> page) {
+    _owned[page] = (_owned[page] ?? 0) + 1;
+    _tell();
   }
 
-  void release(Route<dynamic> route) {
-    if (_owned.remove(route)) _tell();
+  @override
+  void release(Route<dynamic> page) {
+    final left = (_owned[page] ?? 0) - 1;
+    left > 0 ? _owned[page] = left : _owned.remove(page);
+    _tell();
   }
 
   Future<void> open() async {
@@ -153,7 +165,9 @@ class FloatingCartLayer extends StatelessWidget {
     controller: controller,
     child: Stack(
       children: [
-        Positioned.fill(child: child),
+        Positioned.fill(
+          child: FootBarScope(bar: controller, child: child),
+        ),
         Positioned.fill(
           child: ListenableBuilder(
             listenable: controller,
