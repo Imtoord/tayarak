@@ -30,9 +30,11 @@ export function parseCsv(text) {
   return rows.filter(r => r.some(v => v.trim() !== ''));
 }
 
+/** Arabic and Persian digits as Latin ones, the way an Arabic Excel or a phone writes them. */
+const latin = text => text.replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0));
 /** "12", "12.5", "12.50", "١٢٫٥٠" → piasters; anything else → NaN (the API refuses it with the line number). */
 export function piastersOf(value) {
-  const text = String(value ?? '').trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(keepArabic('٫'), '.').replace(/,/g, '');
+  const text = latin(String(value ?? '').trim()).replace(keepArabic('٫'), '.').replace(/,/g, '');
   const m = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(text);
   return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : NaN;
 }
@@ -51,6 +53,9 @@ export function catalogRows(text) {
   return body.map(cells => {
     const get = key => index.has(key) ? unescape((cells[index.get(key)] ?? '').trim()) : undefined, row = {};
     for (const key of ['id', 'name', 'section', 'description', 'stockQuantity', 'isAvailable']) { const v = get(key); if (v !== undefined && !(key === 'id' && v === '')) row[key] = v; }
+    // Excel turns a typed true into TRUE; the service reads only the small letters.
+    if (row.isAvailable) row.isAvailable = row.isAvailable.toLowerCase();
+    if (row.stockQuantity) row.stockQuantity = latin(row.stockQuantity);
     const price = get('price');
     if (price !== undefined && price !== '') row.pricePiasters = piastersOf(price);
     return row;

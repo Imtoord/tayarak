@@ -4,10 +4,11 @@
  * stands in for weight and volume; quantity is under «تفاصيل أكتر». No file, no reason to type, no approval box: staff
  * products show at once, a shop's waits for review. Each save keeps its idempotency keys until it succeeds, so pressing
  * «حفظ» again after a lost answer never makes a second product. If only the picture did not arrive, the same keys send
- * it again until something else is typed: that is the next product (menu.mjs).
+ * it again until something else is typed: that is the next product (menu.mjs). Nothing can be typed while it saves, or a
+ * picture that fails would look like a product that was not saved.
  */
 import { useT } from '../../l10n/provider';
-import { type FormEvent, useId, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { type FormValues, productSizes, quickProduct } from '../management.mjs';
 import { keysAfterChange, type QuickKeys } from '../menu.mjs';
 import { preparePicture } from '../picture.mjs';
@@ -19,7 +20,7 @@ type Size = keyof typeof productSizes;
 export default function QuickProduct({ session, branch, staff, sections, onSaved, onClose }: { session: WebSession; branch: string; staff: boolean; sections: string[]; onSaved: () => void; onClose: () => void }) {
   const t = useT();
   const [size, setSize] = useState<Size>('SMALL'), [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [preview, setPreview] = useState(''), [done, setDone] = useState('');
-  const form = useRef<HTMLFormElement>(null), keys = useRef<QuickKeys | null>(null), sent = useRef<File>(undefined), list = useId(), file = useId();
+  const form = useRef<HTMLFormElement>(null), keys = useRef<QuickKeys | null>(null), sent = useRef<File>(undefined), held = useRef<HTMLElement | null>(null), list = useId(), file = useId();
 
   const show = (chosen?: File) => setPreview(old => { if (old) URL.revokeObjectURL(old); return chosen ? URL.createObjectURL(chosen) : ''; });
   const changed = (field: string) => {
@@ -31,20 +32,24 @@ export default function QuickProduct({ session, branch, staff, sections, onSaved
     const picture = form.current?.elements.namedItem('picture') as HTMLInputElement | null;
     if (picture?.files?.[0] && picture.files[0] === sent.current) { picture.value = ''; show(); }
   };
+  // The locked form drops the focus: it goes to the name of the next product, or after a refusal back to where it was.
+  useEffect(() => {
+    if (busy || !held.current) return;
+    (done ? form.current?.querySelector<HTMLElement>('input[name=name]') : held.current)?.focus(); held.current = null;
+  }, [busy, done]);
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setProblem(''); setDone('');
     const element = event.currentTarget, values: FormValues = { ...Object.fromEntries(new FormData(element)), size };
     let body: Record<string, unknown>;
     try { body = quickProduct(values, staff); } catch (error) { setProblem(error instanceof ApiError ? error.message : t('راجع البيانات.')); return; }
     const picture = (element.elements.namedItem('picture') as HTMLInputElement).files?.[0];
-    keys.current ??= { product: crypto.randomUUID(), picture: crypto.randomUUID() }; sent.current = picture;
+    keys.current ??= { product: crypto.randomUUID(), picture: crypto.randomUUID() }; sent.current = picture; held.current = document.activeElement as HTMLElement | null;
     setBusy(true);
     try {
       if (!keys.current.id) keys.current.id = (await session.request<{ id: string }>(`branches/${encodeURIComponent(branch)}/products`, { method: 'POST', body, key: keys.current.product })).id;
       if (picture) await session.request(`products/${encodeURIComponent(keys.current.id)}/image`, { method: 'POST', picture: await preparePicture(picture), key: keys.current.picture });
       const message = staff ? t('{name} ظهر للعملاء.', { name: String(body.name) }) : t('{name} اتحفظ، وهيظهر للعملاء بعد مراجعة الإدارة.', { name: String(body.name) });
       keys.current = null; element.reset(); setSize('SMALL'); show(); setDone(message);
-      element.querySelector<HTMLInputElement>('input[name=name]')?.focus();
       onSaved();
     } catch (error) {
       if (keys.current?.id) onSaved();
@@ -55,7 +60,7 @@ export default function QuickProduct({ session, branch, staff, sections, onSaved
   };
 
   return <section className="panel quick-product"><h3>{t('منتج جديد')}</h3>
-    <form ref={form} className="edit-form" onSubmit={save} onChange={event => changed((event.target as unknown as HTMLInputElement).name)}>
+    <form ref={form} className="edit-form" inert={busy} onSubmit={save} onChange={event => changed((event.target as unknown as HTMLInputElement).name)}>
       <div className="quick-grid">
         <label>{t('اسم المنتج')}<input name="name" required minLength={2} maxLength={200} autoComplete="off" autoFocus placeholder={t('مثلًا: كشري وسط')} /></label>
         <label>{t('السعر بالجنيه')}<input name="price" required inputMode="decimal" dir="ltr" maxLength={12} autoComplete="off" placeholder="30" /></label>

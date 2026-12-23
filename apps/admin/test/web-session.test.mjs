@@ -80,6 +80,14 @@ test('any typed text can be searched, and a path outside the service still canno
   for (const path of ['../users', 'vendors/../users', 'vendors/..?q=1', '/vendors', 'https://another.example.com', 'vendors#x', 'vendors?q=a b']) await assert.rejects(session.request(path, { public: true }), error => error.status === 0, path);
   assert.equal(asked.length, before);
 });
+test('a large file gets as long to arrive as a picture', async t => {
+  const waits = []; t.mock.method(AbortSignal, 'timeout', ms => { waits.push(ms); return new AbortController().signal; });
+  const session = new WebSession(async () => json({}));
+  await session.request('auth/activate', { method: 'POST', body: { code: 'x' }, public: true });
+  await session.request('branches/b1/catalog/import', { method: 'POST', body: { rows: [{ name: 'ل'.repeat(120_000) }] }, public: true });
+  await session.request('products/p1/image', { method: 'POST', picture: new Blob(['x']), public: true });
+  assert.deepEqual(waits, [12000, 40000, 40000]);
+});
 test('a list given in pages is read to its end', async () => {
   const rows = Array.from({ length: 53 }, (_, i) => ({ id: `v${String(i).padStart(3, '0')}` })), asked = [], parts = [];
   const session = { request: async path => { asked.push(path); const cursor = new URL(path, 'https://portal.test').searchParams.get('cursor') ?? ''; return rows.filter(row => row.id > cursor).slice(0, 50); } };

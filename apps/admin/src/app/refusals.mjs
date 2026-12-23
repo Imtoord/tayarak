@@ -13,9 +13,10 @@ const texts = {
   'The cuisines changed; refresh': msg('حد تاني غيّر أنواع الأكل قبلك. جبنا اللي اتحفظ، راجعه واحفظ تاني.'),
 };
 /**
- * The same for a 400. The password rules (password-policy.ts) are checked before the code or the current password, so
- * naming them tells a stranger nothing. The length a role needs is not here on purpose: with a guessed setup code it
- * would tell that the code is right (accounts.ts, activationRefused).
+ * The same for a 400. An activation checks these password rules before it reads the code, so naming them tells a stranger
+ * nothing; a recovery or a password change checks the phone number later, when the person already proved who they are.
+ * The length a role needs is not here on purpose: with a guessed setup code it would tell that the code is right
+ * (accounts.ts, activationRefused).
  */
 const inputs = {
   'Password is too easy to guess': msg('كلمة المرور الجديدة سهلة التخمين. اختار كلمة تانية.'),

@@ -296,7 +296,7 @@ export default {
   'الملف كبير على مرة واحدة. قسّمه على ملفين وارفع كل ملف لوحده.': 'The file is too large to send at once. Split it into two files and upload each one.',
   'فيه علامة تنصيص مفتوحة ومااتقفلتش.': 'A quotation mark is opened and never closed.',
   'الملف فاضي.': 'The file is empty.',
-  'لازم يكون فيه عمود «اسم المنتج» أو «رقم المنتج».': 'It needs a “Product name” or “Product ID” column.',
+  'لازم يكون فيه عمود «اسم المنتج» أو «رقم المنتج».': 'It needs a “name” or “id” column.',
   'أقصى 500 منتج في الملف. قسّمه على أكتر من ملف.': 'At most 500 products per file. Split it into several files.',
   'السطر مش مقروء.': 'The row can\'t be read.',
   'العمود «{column}» مش معروف.': 'The column “{column}” is not known.',

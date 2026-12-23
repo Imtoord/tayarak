@@ -39,9 +39,10 @@ function ProductFields({ product, staff }: { product: Product; staff: boolean })
 }
 function Catalog({ session, expired }: { session: WebSession; expired: () => void }) {
   const { t, money, date } = useI18n();
-  const desk = useRecovery(session, expired, accepted), { read } = desk, staff = session.actor?.role !== 'MERCHANT';
+  const answer = useRef<unknown>(null), keep = useCallback(<T,>(row: T) => { answer.current = accepted(row); return row; }, []);
+  const desk = useRecovery(session, expired, keep), { read } = desk, staff = session.actor?.role !== 'MERCHANT';
   const [vendors, setVendors] = useState<Vendor[] | null>(null), [branch, setBranch] = useState(''), [rows, setRows] = useState<Product[] | null>(null), [editing, setEditing] = useState(''), [options, setOptions] = useState(''), [notice, setNotice] = useState(''), [find, setFind] = useState('');
-  const [section, setSection] = useState<string | null>(null), sizesUnsaved = useRef(false);
+  const [section, setSection] = useState<string | null>(null), sizesUnsaved = useRef(false), [added, setAdded] = useState(false);
   // Every page of the branch, so the search and the section counts are of the whole menu; the first products show at once.
   // keepOpen: the list is read again with the open form left alone, so the quick form's «اتحفظ» line (QA 2026-12-17) and
   // whatever is typed stay on screen.
@@ -58,10 +59,17 @@ function Catalog({ session, expired }: { session: WebSession; expired: () => voi
   });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, load]);
+  // The quick form saves beside the desk, which does one thing at a time and drops what comes while it reads a long menu:
+  // the list is read again as soon as the desk is free.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (added && !desk.busy) { setAdded(false); read(() => load(branch, true)); } }, [added, desk.busy]);
   const replace = (saved: Product) => setRows(old => old && old.map(item => item.id === saved.id ? saved : item));
   // The service answers with the saved product, so only its row changes and the list keeps its place. No answer means a
   // refusal: somebody else changed the product, so the list is read again under the open form.
-  const change = (row: Product, changes: Record<string, unknown>, success: string, saved?: () => void) => desk.send(`products/${row.id}`, changes, success, async answer => { if (!answer) return load(branch, true); replace(parseProducts([answer])[0]); saved?.(); }, 'PATCH');
+  const change = (row: Product, changes: Record<string, unknown>, success: string, saved?: () => void) => {
+    answer.current = null;
+    desk.send(`products/${row.id}`, changes, success, async () => { if (!answer.current) return load(branch, true); replace(parseProducts([answer.current])[0]); saved?.(); }, 'PATCH');
+  };
   // Sizes typed beside the form and not saved yet keep it open.
   const save = (row: Product, changes: Record<string, unknown>) => change(row, changes, !staff && needsReview(changes) ? t('اتحفظ. المنتج هيظهر للعملاء بعد مراجعة الإدارة.') : t('المنتج اتحفظ.'), () => { if (!sizesUnsaved.current) setEditing(''); });
   const available = (row: Product, on: boolean) => change(row, availabilityChange(row, on), on ? t('«{name}» رجع متاح للطلب.', { name: row.name }) : t('«{name}» اتقفل ومش هيتطلب لحد ما ترجّعه.', { name: row.name }));
@@ -81,7 +89,7 @@ function Catalog({ session, expired }: { session: WebSession; expired: () => voi
     {shop && shop.category !== 'PHARMACY' && <CuisinePicker key={shop.id} session={session} expired={expired} vendorId={shop.id} saved={shop.cuisines} reload={reloadVendors} />}
     <RecoveryStatus {...desk} />
     {notice && <p role="status" className="portal-success">{t(notice)}</p>}
-    {editing === 'new' && branch && <QuickProduct session={session} branch={branch} staff={staff} sections={sections.map(row => row.name).filter(Boolean)} onSaved={() => read(() => load(branch, true))} onClose={() => setEditing('')} />}
+    {editing === 'new' && branch && <QuickProduct session={session} branch={branch} staff={staff} sections={sections.map(row => row.name).filter(Boolean)} onSaved={() => setAdded(true)} onClose={() => setEditing('')} />}
     {!rows && desk.busy && <Skeleton />}{vendors && !vendors.some(vendor => vendor.branches.length) && <Empty title={t('مفيش فروع مربوطة بحسابك')}>{t('كلّم مسؤول الخدمة علشان يربط حسابك بالفرع.')}</Empty>}
     {rows && !rows.length && <Empty title={t('الفرع لسه مفيهوش منتجات')}>{t('ابدأ بإضافة أول منتج.')}</Empty>}
     {!!rows?.length && <div className="menu-layout">
@@ -109,7 +117,7 @@ function Catalog({ session, expired }: { session: WebSession; expired: () => voi
     </div>}
     <div className="shop-tools">
     {shop && <details className="panel" open={[shop.pictures?.logo, shop.pictures?.cover].some(state => state?.refusedBecause) || undefined}><summary>{t('صور {name}', { name: shop.name })}</summary><div className="shop-pictures">{(['logo', 'cover'] as const).map(kind => <ShopPicture key={kind} session={session} vendor={shop} kind={kind} state={shop.pictures?.[kind]} staff={staff} desk={desk} reload={reloadVendors} />)}</div></details>}
-    {branch && <ImportPanel session={session} expired={expired} branch={branch} onDone={() => read(() => load(branch))} />}</div></>;
+    {branch && <ImportPanel key={branch} session={session} expired={expired} branch={branch} onDone={() => read(() => load(branch))} />}</div></>;
 }
 function Products({ session, expired }: { session: WebSession; expired: () => void }) {
   const t = useT();
