@@ -578,7 +578,7 @@ void main() {
       transport: MockClient((_) async => throw http.ClientException('offline')),
     );
     expect(await refusal(offline), contains('اتصال'));
-    expect((google as _Google).asked, isEmpty);
+    expect(google.asked, isEmpty);
     expect(await refusal(api(role: 'CUSTOMER')), contains('لازم تأكد'));
   });
 
