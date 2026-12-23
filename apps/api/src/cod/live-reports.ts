@@ -3,7 +3,7 @@ import { CashLedgerKind, Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { branchScope } from '../commerce/access';
-import { object, text } from '../validation';
+import { calendarDay, object, text } from '../validation';
 import { requestOrigin } from '../request-context';
 
 /**
@@ -23,8 +23,7 @@ const kinds: CashLedgerKind[] = Object.values(CashLedgerKind);
 
 async function period(db: Db, query: unknown) {
   const input = object(query ?? {}, ['from', 'to']);
-  const from = text(input.from, 'from', 10), to = text(input.to, 'to', 10);
-  for (const d of [from, to]) if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) throw new BadRequestException('Dates must be YYYY-MM-DD');
+  const from = calendarDay(input.from, 'from'), to = calendarDay(input.to, 'to');
   const [row] = await db.$queryRaw<{ start: Date; end: Date; days: number }[]>`
     SELECT (${from}::date::timestamp AT TIME ZONE 'Africa/Cairo') AS start, ((${to}::date + 1)::timestamp AT TIME ZONE 'Africa/Cairo') AS "end", (${to}::date - ${from}::date + 1) AS days`;
   if (row.days < 1 || row.days > 92) throw new BadRequestException('Choose from 1 to 92 days, with from not after to');

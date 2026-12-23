@@ -11,7 +11,7 @@ import { cancelLiveOrder, closeLiveOrder, dropStops, refuseVendorOrder } from '.
 import { customerMayCancelPickup, noShowOpensAt, noShowReason, pickupView } from '../commerce/pickup';
 import { deliveryPhotos, orderPhotoFacts } from './order-photos';
 import { settleAfterCommit } from '../referrals/engine';
-import { integer, object, text } from '../validation';
+import { calendarDay, integer, object, text } from '../validation';
 import { assertLiveRegion, endedOrderStatuses, liveCodRules } from './live-config';
 import { regionsSwitchedOff, switchedOff } from '../management/region-services';
 import { promotionsApproved } from '../promotions/gate';
@@ -445,13 +445,12 @@ export class LiveCodService {
     let period: { start: Date; end: Date };
     if (input.monthOf !== undefined) {
       const monthOf = text(input.monthOf, 'monthOf', 7);
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthOf)) throw new BadRequestException('monthOf must be YYYY-MM');
+      if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(monthOf)) throw new BadRequestException('monthOf must be YYYY-MM');
       [period] = await this.db.$queryRaw<{ start: Date; end: Date }[]>`
         SELECT (d::timestamp AT TIME ZONE 'Africa/Cairo') AS start, ((d + interval '1 month')::timestamp AT TIME ZONE 'Africa/Cairo') AS "end"
         FROM (SELECT (${monthOf} || '-01')::date AS d) s`;
     } else {
-      const weekOf = input.weekOf === undefined ? new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }) : text(input.weekOf, 'weekOf', 10);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(weekOf) || Number.isNaN(Date.parse(weekOf))) throw new BadRequestException('weekOf must be YYYY-MM-DD');
+      const weekOf = input.weekOf === undefined ? new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }) : calendarDay(input.weekOf, 'weekOf');
       [period] = await this.db.$queryRaw<{ start: Date; end: Date }[]>`
         SELECT (d::timestamp AT TIME ZONE 'Africa/Cairo') AS start, ((d + 7)::timestamp AT TIME ZONE 'Africa/Cairo') AS "end"
         FROM (SELECT ${weekOf}::date - ((extract(dow FROM ${weekOf}::date)::int - ${rules.weekStart}::int + 7) % 7) AS d) s`;

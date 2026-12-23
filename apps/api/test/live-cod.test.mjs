@@ -139,7 +139,7 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     assert.deepEqual(week.week, week.totals, 'the weekly answer keeps its old field');
     const old = await L.ok(r, '/live/rider/statement?monthOf=2000-01');
     assert.deepEqual([old.rows.length, old.position], [0, month.position], 'the position always counts every row');
-    for (const bad of ['monthOf=2026-13', 'monthOf=2026-1', 'monthOf=x', `monthOf=${thisMonth}&weekOf=2026-12-07`]) assert.equal((await L.api(r, `/live/rider/statement?${bad}`)).status, 400, bad);
+    for (const bad of ['monthOf=2026-13', 'monthOf=2026-1', 'monthOf=x', 'monthOf=0000-01', 'weekOf=2026-02-30', 'weekOf=0000-01-01', 'weekOf=x', `monthOf=${thisMonth}&weekOf=2026-12-07`]) assert.equal((await L.api(r, `/live/rider/statement?${bad}`)).status, 400, bad);
     const request = await L.ok(finance, `/live/ledger/${payment.entryId}/reversal-requests`, 'POST', { reason: 'Recorded on the wrong Rider' });
     assert.equal((await L.api(finance, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true })).status, 403, 'not by the requester');
     await L.ok(L.admin, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true });
