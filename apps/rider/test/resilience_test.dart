@@ -793,6 +793,11 @@ void main() {
       await s.refresh(tester);
       expect(find.text('اقبل الطلب'), findsOneWidget);
       expect(find.byType(FlutterMap), findsNothing);
+      // The work in hand is above the offer that waits.
+      expect(
+        tester.getTopLeft(find.text('الرحلة الشغالة')).dy,
+        lessThan(tester.getTopLeft(find.text('عرض جديد')).dy),
+      );
       await s.close(tester);
     },
   );

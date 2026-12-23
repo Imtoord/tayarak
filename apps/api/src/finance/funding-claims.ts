@@ -10,6 +10,7 @@ import { InvalidSandboxProviderEvent, verifySandboxProviderEvent } from './sandb
 import { Flow, FundingMode, Transfer, transferJournal } from './funding';
 import { riderReservedCash } from './rider-cash';
 import { requestOrigin } from '../request-context';
+import { shopPlace } from '../commerce/shop-place';
 const include = { vendorOrder: { include: { branch: { include: { vendor: true } }, order: true } }, consent: true } satisfies Prisma.SandboxFundingIntentInclude;
 type Tx = Prisma.TransactionClient;
 const claimSelect = { id: true, intentId: true, submittedById: true, riderId: true, flow: true, amountPiasters: true, createdAt: true, acknowledgement: { select: { claimId: true } }, events: { take: 1, orderBy: { version: 'desc' as const }, select: { state: true, version: true } } };
@@ -220,7 +221,7 @@ class FundingClaims {
    select: { ...claimSelect, payerUserId: true, acknowledgement: { select: { claimId: true, actorId: true } }, submittedBy: { select: { displayName: true } }, intent: { select: { vendorOrder: { select: { orderId: true, branch: { select: { label: true, vendor: { select: { name: true } } } } } } } } } });
   const mine = await this.activatedBy(this.db,user,rows.flatMap(row => [row.payerUserId,row.acknowledgement?.actorId ?? null]));
   await allowed(this.db);
-  return { items: rows.slice(0,20).map(row => ({ ...dto(row,user), orderId: row.intent.vendorOrder.orderId, shop: row.intent.vendorOrder.branch.vendor.name === row.intent.vendorOrder.branch.label ? row.intent.vendorOrder.branch.label : `${row.intent.vendorOrder.branch.vendor.name} • ${row.intent.vendorOrder.branch.label}`, paidBy: row.submittedBy.displayName, canConfirm: !!row.acknowledgement && ![row.payerUserId,row.acknowledgement.actorId].some(id => id === user.id || id !== null && mine.has(id)) })), nextBefore: rows.length > 20 ? rows[19].id : null, simulatedProvider: this.simulator(), isSandbox: true };
+  return { items: rows.slice(0,20).map(row => ({ ...dto(row,user), orderId: row.intent.vendorOrder.orderId, shop: shopPlace(row.intent.vendorOrder.branch), paidBy: row.submittedBy.displayName, canConfirm: !!row.acknowledgement && ![row.payerUserId,row.acknowledgement.actorId].some(id => id === user.id || id !== null && mine.has(id)) })), nextBefore: rows.length > 20 ? rows[19].id : null, simulatedProvider: this.simulator(), isSandbox: true };
  }
  private simulator() { return process.env.FINANCE_SANDBOX_WRITES_ENABLED === 'true' && process.env.FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED === 'true' && /^[a-f0-9]{64}$/.test(process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY ?? ''); }
  /** Plays the missing payment company in the offline demo: it signs the event that `confirm` then checks like any other.

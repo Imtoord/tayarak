@@ -200,6 +200,19 @@ ThemeData tayarakTheme() {
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      titleTextStyle: const TextStyle(
+        fontFamily: 'Cairo',
+        color: tayarakInk,
+        fontSize: 19,
+        height: 1.4,
+        fontWeight: FontWeight.w800,
+      ),
+      contentTextStyle: const TextStyle(
+        fontFamily: 'Cairo',
+        color: tayarakInk,
+        fontSize: 15,
+        height: 1.6,
+      ),
     ),
     dividerTheme: const DividerThemeData(color: tayarakLine, space: 24),
     snackBarTheme: SnackBarThemeData(

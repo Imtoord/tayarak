@@ -1968,9 +1968,10 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                                 fontSize: 13.5,
                               ),
                             )
-                          else if (branch.label != branch.vendorName)
+                          else if (branchNote(branch.vendorName, branch.label)
+                              case final note?)
                             Text(
-                              branch.label,
+                              note,
                               style: const TextStyle(
                                 color: tayarakMuted,
                                 fontSize: 13.5,
@@ -3373,10 +3374,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   Widget movingCard(LiveCustomerOrder order) {
     // Beside large words the state would leave the shop's name no room, so it goes under it.
     final large = MediaQuery.textScalerOf(context).scale(10) > 14;
-    final state = StatusChip(
-      liveStatusLabel(order.status, order.shops.length),
-      tone: Tone.info,
-    );
+    final state = StatusChip(customerOrderState(order), tone: Tone.info);
     return frame(
       edge: tayarakRed,
       onTap: () => openTracking(order.id),
@@ -4369,9 +4367,7 @@ class ShopRow extends StatelessWidget {
     final food = Cuisine.line(branch.cuisines);
     final kind = food.isNotEmpty
         ? food
-        : branch.label != branch.vendorName
-        ? branch.label
-        : null;
+        : branchNote(branch.vendorName, branch.label);
     return Semantics(
       button: true,
       label: [

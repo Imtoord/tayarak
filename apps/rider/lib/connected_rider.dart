@@ -235,6 +235,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
     clearPrivate(sessionChanged: true);
     WidgetsBinding.instance.removeObserver(this);
     map.dispose();
+    homeScroll.dispose();
     if (widget.client == null) {
       api.close();
     }
@@ -583,6 +584,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
   /// «الطلبات» shows the trip's full-screen map.
   bool get showTrip => tab == 0 && tripOpen && hasTrip;
 
+  /// The scroll of «الطلبات».
+  final homeScroll = ScrollController();
+
   /// To the trip's map (call inside setState).
   void openTrip() {
     tab = 0;
@@ -630,6 +634,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       },
       child: ListView(
         key: ValueKey(tab),
+        controller: tab == 0 ? homeScroll : null,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: responsiveBodyPadding(context),
         children: [
@@ -825,25 +830,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
           reload: read,
         ),
       ],
-      if (rides?.offers.isNotEmpty == true) ...[
-        SectionTitle(tr('مشاوير متاحة')),
-        for (final offer in rides!.offers) rideOfferCard(offer),
-      ],
-      if (offers.isNotEmpty) ...[
-        if (offers.length > 1)
-          SectionTitle(tr('العروض المتاحة'), note: offersText(offers.length))
-        else
-          const SizedBox(height: 16),
-        ...offers.map(offerCard),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Text(
-            tr('لو مش هتقدر، دوس «مش هقدر» علشان العرض يروح لطيار تاني.'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: tayarakMuted, fontSize: 13),
-          ),
-        ),
-      ],
+      // The work in hand comes first; the offers that still wait are under it.
       if (next != null) ...[
         SectionTitle(
           tr('الرحلة الشغالة'),
@@ -869,6 +856,25 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 onPressed: () => setState(openTrip),
               ),
             ],
+          ),
+        ),
+      ],
+      if (rides?.offers.isNotEmpty == true) ...[
+        SectionTitle(tr('مشاوير متاحة')),
+        for (final offer in rides!.offers) rideOfferCard(offer),
+      ],
+      if (offers.isNotEmpty) ...[
+        if (offers.length > 1)
+          SectionTitle(tr('العروض المتاحة'), note: offersText(offers.length))
+        else
+          const SizedBox(height: 16),
+        ...offers.map(offerCard),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Text(
+            tr('لو مش هتقدر، دوس «مش هقدر» علشان العرض يروح لطيار تاني.'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: tayarakMuted, fontSize: 13),
           ),
         ),
       ],
@@ -1506,10 +1512,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
                       (key) => api.acceptOffer(offer.id, key),
                       () => inTrip(offer.orderId),
                     );
-                    if (mounted &&
-                        route?.stops.isNotEmpty == true &&
-                        rider?.offers.isEmpty == true) {
+                    if (!mounted || route?.stops.isNotEmpty != true) return;
+                    if (rider?.offers.isEmpty == true) {
                       setState(openTrip);
+                    } else if (homeScroll.hasClients) {
+                      homeScroll.jumpTo(
+                        0,
+                      ); // The order just accepted is on top.
                     }
                   }),
           ),
@@ -1799,9 +1808,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                                       const SizedBox(width: 6),
                                       Flexible(
                                         child: Text(
-                                          tr('{count} عرض جديد مستنيك', {
-                                            'count': waiting,
-                                          }),
+                                          waitingOffersText(waiting),
                                           style: const TextStyle(
                                             color: Colors.white,
                                             fontWeight: FontWeight.w800,

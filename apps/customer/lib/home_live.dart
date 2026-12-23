@@ -165,7 +165,7 @@ class _HomeLiveBarState extends State<HomeLiveBar> {
         title: shops.isEmpty
             ? tr('طلبك')
             : tr('طلبك من {shop}', {'shop': shops}),
-        subtitle: liveStatusLabel(order.status, order.shops.length),
+        subtitle: customerOrderState(order),
         onTap: () async {
           await openOrderTracking(context, widget.api, order.id);
           if (mounted) unawaited(load());

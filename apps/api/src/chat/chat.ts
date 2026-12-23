@@ -10,6 +10,7 @@ import { switchedOff } from '../management/region-services';
 import { blockState, cairo, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, noticePageSize, NoticeRow, photoBody, photoData, photoFile, photoUploads, preview, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
 import { AnythingChatController, AnythingChatService, anythingChannel } from './anything-chat';
 import { PharmacyChatController, PharmacyChatReportsController, PharmacyChatService } from './pharmacy-chat';
+import { shopPlace } from '../commerce/shop-place';
 
 export { liveChatEnabled, staffChatEnabled } from './chat-common';
 
@@ -363,7 +364,7 @@ export class ChatService {
       }
       if (kind !== 'CUSTOMER_RIDER') {
         const vendor = await tx.vendorOrder.findFirst({ where: { id: kind === 'RIDER_SHOP' ? channel.slice(3) : channel, orderId }, select: { branch: { select: { label: true, vendor: { select: { name: true } } } } } });
-        if (vendor) parties.push({ role: 'MERCHANT', name: `${vendor.branch.vendor.name} • ${vendor.branch.label}` });
+        if (vendor) parties.push({ role: 'MERCHANT', name: shopPlace(vendor.branch) });
       }
       const hold = await tx.chatHold.findUnique({ where: { orderId_channel: { orderId, channel } }, select: { reason: true, createdAt: true } });
       const reports = await tx.chatReport.findMany({ where: { orderId, channel }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, messageId: true, status: true, reason: true, version: true, createdAt: true } });

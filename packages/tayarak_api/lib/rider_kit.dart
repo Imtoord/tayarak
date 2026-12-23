@@ -198,13 +198,17 @@ class StatTile extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        OneLine(
-          value,
-          style: TextStyle(
-            color: good ? successInk : tayarakInk,
-            fontSize: 19,
-            fontWeight: FontWeight.w800,
-            height: 1.35,
+        // A long amount shrinks to fit; its line stays as tall as the tiles beside it, so the labels stay level.
+        SizedBox(
+          height: MediaQuery.textScalerOf(context).scale(19) * 1.35,
+          child: OneLine(
+            value,
+            style: TextStyle(
+              color: good ? successInk : tayarakInk,
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              height: 1.35,
+            ),
           ),
         ),
         Text(

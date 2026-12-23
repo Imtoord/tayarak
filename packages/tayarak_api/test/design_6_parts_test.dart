@@ -37,6 +37,42 @@ Future<void> show(
 }
 
 void main() {
+  testWidgets('the labels of the figures stay level beside a long amount', (
+    tester,
+  ) async {
+    for (final text in [1.0, 1.4]) {
+      await show(
+        tester,
+        const TileRow(
+          children: [
+            StatTile(value: '23.20 ج.م', label: 'هتكسب', good: true),
+            StatTile(value: '1,007.00 ج.م', label: 'ادفع للمحلات'),
+            StatTile(value: '21,036.00 ج.م', label: 'خُد من العميل'),
+          ],
+        ),
+        width: 320,
+        text: text,
+      );
+      final tops = {
+        for (final label in ['هتكسب', 'ادفع للمحلات', 'خُد من العميل'])
+          tester.getTopLeft(find.text(label)).dy,
+      };
+      expect(tops, hasLength(1));
+      expect(tester.takeException(), isNull);
+    }
+  });
+  test('the branch line does not say the shop name again', () {
+    const shop = 'مطعم أبو علي';
+    expect(branchNote(shop, '$shop - الفرع الرئيسي'), 'الفرع الرئيسي');
+    expect(branchNote(shop, '$shop فرع المحطة'), 'فرع المحطة');
+    expect(branchNote(shop, 'فرع المحطة'), 'فرع المحطة');
+    expect(branchNote(shop, shop), isNull);
+    expect(branchNote(shop, '$shop - '), isNull);
+    expect(branchNote(shop, ''), isNull);
+    expect(branchNote(shop, null), isNull);
+    expect(branchNote('', 'فرع المحطة'), 'فرع المحطة');
+    expect(branchNote('أبو علي', 'أبو عليوة'), 'أبو عليوة');
+  });
   group('a line of money', () {
     testWidgets(
       'a total puts its words at the start and its amount at the end',

@@ -7,6 +7,7 @@ import { activeBranch, customer, managedBranch } from '../commerce/access';
 import { integer, object, text } from '../validation';
 import { reviewWindowDays } from './review-config';
 import { requestOrigin } from '../request-context';
+import { shopPlace } from '../commerce/shop-place';
 
 type Db = Prisma.TransactionClient | PrismaService;
 const kinds: ReviewSubjectKind[] = ['SHOP', 'RIDER'], reasons = ['ABUSIVE', 'SPAM', 'FAKE', 'PRIVACY', 'OTHER'], staffRoles = ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'], day = 86_400_000;
@@ -57,7 +58,7 @@ export class ReviewService {
   /** Only what really belongs to the order: shops whose part was delivered, and the rider who delivered it. */
   private subjects(order: Awaited<ReturnType<ReviewService['ownOrder']>>) {
     if (order.status !== 'DELIVERED') return [];
-    const shops = order.vendorOrders.filter(part => part.status === 'DELIVERED').map(part => ({ kind: 'SHOP' as const, subjectId: part.branchId, name: part.branch.vendor.name === part.branch.label ? part.branch.label : `${part.branch.vendor.name} • ${part.branch.label}` }));
+    const shops = order.vendorOrders.filter(part => part.status === 'DELIVERED').map(part => ({ kind: 'SHOP' as const, subjectId: part.branchId, name: shopPlace(part.branch) }));
     const riderId = order.dispatchAssignment?.route.riderId;
     return riderId ? [...shops, { kind: 'RIDER' as const, subjectId: riderId, name: 'المندوب' }] : shops;
   }

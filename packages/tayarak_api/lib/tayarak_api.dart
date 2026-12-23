@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import 'basemap.dart' show configuredApiBase;
+import 'counts.dart';
 import 'l10n.dart';
 import 'ui.dart' show cairoClock, serverDay, serverMoment, Tone;
 
@@ -195,6 +196,7 @@ String get passwordSpaceMessage =>
     tr('كلمة المرور فيها مسافة في الأول أو الآخر. امسحها.');
 
 /// The password is right, but the number's only account is on the other side; [TayarakApi.login] says which app.
+String get _wrongSignIn => tr('رقم الموبايل أو كلمة المرور غلط.');
 String get _otherAppOnly => tr('الرقم ده حسابه في تطبيق طيارك التاني.');
 
 /// The app is newer than the service, or the reverse; normally handled before anybody reads it ([_requestNew]).
@@ -1129,10 +1131,7 @@ class TayarakApi {
     }
     _readClock(response.headers['date']);
     if (response.statusCode == 401 && public) {
-      throw ApiException(
-        401,
-        _knownRefusal(response) ?? tr('رقم الموبايل أو كلمة المرور غلط.'),
-      );
+      throw ApiException(401, _knownRefusal(response) ?? _wrongSignIn);
     }
     if (response.statusCode == 401) {
       // The guard refuses before any work is done, so one retry with a renewed token is safe.
@@ -1319,12 +1318,14 @@ class TayarakApi {
     }
   }
 
+  /// [name] is the phone, or in the two apps the email on the account.
   Future<Identity> login(
-    String phone,
+    String name,
     String password, {
     required String requiredRole,
   }) async {
     _clear();
+    final byEmail = name.contains('@');
     final Json login;
     try {
       login = jsonObject(
@@ -1333,7 +1334,7 @@ class TayarakApi {
           'auth/login',
           public: true,
           body: {
-            'phone': phone,
+            byEmail ? 'email' : 'phone': name,
             'password': password,
             if (store != null) 'keepSignedIn': true,
             // One number may hold a customer and a Rider account: the app says which one it signs in to.
@@ -1343,15 +1344,18 @@ class TayarakApi {
         ),
       );
     } on ApiException catch (e) {
+      if (byEmail && e.message == _wrongSignIn) {
+        throw ApiException(401, tr('الإيميل أو كلمة المرور غلط.'));
+      }
       if (e.message != _otherAppOnly) rethrow;
       throw ApiException(
         e.status,
         requiredRole == 'RIDER'
             ? tr(
-                'الرقم ده عليه حساب عميل، مش حساب مندوب. اختار «حساب مندوب جديد»، وينفع بنفس الرقم والإيميل.',
+                'ده حساب عميل، مش حساب مندوب. اختار «حساب مندوب جديد»، وينفع بنفس الرقم والإيميل.',
               )
             : tr(
-                'الرقم ده عليه حساب تاني في طيارك (مندوب أو محل)، مش حساب عميل. اختار «حساب جديد»، وينفع بنفس الرقم والإيميل.',
+                'ده حساب تاني في طيارك (مندوب أو محل)، مش حساب عميل. اختار «حساب جديد»، وينفع بنفس الرقم والإيميل.',
               ),
       );
     }

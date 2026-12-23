@@ -18,6 +18,7 @@ import { errorSummary } from '../logger';
 import { activateScheduledOrders } from '../commerce/scheduled';
 import { sweepReferrals } from '../referrals/engine';
 import { growMarginMs, growthMs, metersBetween, openOfferMs, searchRadius } from './search-radius';
+import { shopPlace } from '../commerce/shop-place';
 
 const orderInclude = { region: true, vendorOrders: { include: { items: true, branch: { include: { vendor: true } } } }, cancellations: { where: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] as const } } }, quote: true, parcel: true } satisfies Prisma.OrderInclude;
 const jobView = { id: true, orderId: true, regionId: true, state: true, version: true, updatedAt: true,
@@ -444,7 +445,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     // What a Rider needs to decide: the shops, the road, their own share and the cash they must pay. Nothing about the customer.
     const offered = offers.map(({ job: { order, orderId }, ...offer }) => {
       const fee = order.deliveryFeePiasters ?? 0, shops = order.vendorOrders;
-      return { ...offer, job: { orderId }, kind: order.kind, parcelSize: order.parcel?.size ?? null, shops: shops.slice(0, 5).map(shop => shop.branch.vendor.name === shop.branch.label ? shop.branch.label : `${shop.branch.vendor.name} • ${shop.branch.label}`), shopCount: shops.length, routeMeters: order.routeMeters,
+      return { ...offer, job: { orderId }, kind: order.kind, parcelSize: order.parcel?.size ?? null, shops: shops.slice(0, 5).map(shop => shopPlace(shop.branch)), shopCount: shops.length, routeMeters: order.routeMeters,
         earningsPiasters: fee - Number(BigInt(fee) * BigInt(order.commissionBpsSnapshot ?? 0) / 10000n),
         // A real shop takes its goods after its own discount (payShop checks exactly that); practice payments are the full goods value.
         cashNeededPiasters: shops.reduce((sum, shop) => sum + (!order.isSandbox ? shopCash(shop) : !shop.sandboxFundingIntent || ['RIDER_COD', 'PLATFORM_RIDER'].includes(shop.sandboxFundingIntent.mode) ? shop.itemTotalPiasters : 0), 0),

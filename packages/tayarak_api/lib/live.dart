@@ -92,6 +92,20 @@ String liveStatusLabel(String status, int shops) => shops == 1
       }
     : liveStatusLabels[status] ?? status;
 
+/// The order as its customer reads it: once the shops accepted, what they are doing now, the same as the step under it.
+String customerOrderState(LiveCustomerOrder order) {
+  final shops = order.shops.where((shop) => shop.status != 'CANCELLED');
+  if (order.status == 'CONFIRMED' && shops.isNotEmpty) {
+    if (shops.every((shop) => shop.status == 'READY')) return tr('طلبك جاهز');
+    if (shops.any(
+      (shop) => const ['PREPARING', 'READY'].contains(shop.status),
+    )) {
+      return tr('طلبك بيتجهز');
+    }
+  }
+  return liveStatusLabel(order.status, order.shops.length);
+}
+
 /// The same order as its Rider reads it: the goods are on the way to the customer, not to them.
 String riderLiveStatusLabel(String status, int shops) => switch (status) {
   'PICKING_UP' => tr('بتستلم الطلب'),
@@ -333,9 +347,10 @@ class LivePickup {
   final DateTime? readyBy, readyAt;
 
   /// The shop as people say it: its name, and the branch when it is not the same.
-  String get place => branchLabel.isEmpty || branchLabel == shopName
-      ? shopName
-      : '$shopName • $branchLabel';
+  String get place => switch (branchNote(shopName, branchLabel)) {
+    final note? => '$shopName • $note',
+    null => shopName,
+  };
 
   /// A map search for the shop's point, opened by the phone's maps app or the browser.
   Uri? get mapUri => latitude == null || longitude == null

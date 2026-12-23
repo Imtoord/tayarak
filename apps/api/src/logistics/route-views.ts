@@ -5,6 +5,7 @@ import { AttemptLimit, Principal } from '../identity/identity';
 import { regionAdmin } from './controls';
 import { DirectionsRouting, RoadGeometry } from './directions';
 import { Plan, Point } from './routing';
+import { shopPlace } from '../commerce/shop-place';
 
 @Injectable()
 export class RouteViews {
@@ -92,7 +93,7 @@ export class RouteViews {
         labels.set(`${order.id}:pickup`, { title: 'استلام الطرد', address: order.parcel.pickupText });
         labels.set(order.id, order.parcel.returnStartedAt ? { title: 'رجوع الطرد للراسل', address: order.parcel.pickupText } : { title: `تسليم الطرد • ${order.parcel.recipientName}`, address: order.destinationText ?? '' });
       }
-      for (const { id, branch } of order.vendorOrders) labels.set(id, { title: branch.vendor.name === branch.label ? branch.label : `${branch.vendor.name} • ${branch.label}`, address: branch.addressText });
+      for (const { id, branch } of order.vendorOrders) labels.set(id, { title: shopPlace(branch), address: branch.addressText });
     }
     // A personal ride has no shop: its first stop is where the customer waits (the stop key rides/rides.ts gives it).
     if (!riderId) for (const ride of await this.db.ride.findMany({ where: { orderId: { in: [...activeIds] } }, select: { orderId: true, pickupText: true } })) labels.set(`ride-pickup:${ride.orderId}`, { title: 'نقطة الركوب', address: ride.pickupText });

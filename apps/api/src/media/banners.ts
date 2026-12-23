@@ -15,6 +15,7 @@ import { bannerImageKey, PictureSize, shopPictures, shownShopImages } from './li
 import { publicObjectUrl } from './media-config';
 import { MediaService, smallCopy } from './media';
 import { picture, readPicture, send, sizeOf } from './upload';
+import { shopPlace } from '../commerce/shop-place';
 
 type Db = Prisma.TransactionClient;
 /** At most this many banners are up at once in a region: the home shows them in turn, and more would never be seen. */
@@ -138,7 +139,7 @@ export class Banners {
     // The same shop rule as `shown` below (activeBranch), so staff read what customers see.
     const shopClosed = !!branch && !(branch.isActive && branch.vendor.isActive && branch.vendor.category !== 'PHARMACY');
     const now = new Date(), live = !shopClosed && (!row.startsAt || row.startsAt <= now) && (!row.endsAt || row.endsAt > now);
-    return { ...row, ...bannerLinks({ id: row.id, storedAt }), shopName: branch ? `${branch.vendor.name} – ${branch.label}` : null, shopClosed, live };
+    return { ...row, ...bannerLinks({ id: row.id, storedAt }), shopName: branch ? shopPlace(branch, ' – ') : null, shopClosed, live };
   }
   async staffList(user: Principal, regionId: string) {
     const region = text(regionId, 'regionId', 64);

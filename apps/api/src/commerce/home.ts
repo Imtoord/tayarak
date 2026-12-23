@@ -12,6 +12,7 @@ import { integer, object, text } from '../validation';
 import { activeBranch, customer, shelfProduct, shelfSelect } from './access';
 import { branchesWhere, hoursInclude, openState, withOpen } from './hours';
 import { lowestPriceSql } from './options';
+import { shopPlace } from './shop-place';
 
 type Db = Prisma.TransactionClient;
 /** A region curates at most this many categories; the home shows them in one row. */
@@ -221,7 +222,7 @@ export class HomeDiscovery {
     return rows.map(({ branch, ...row }) => {
       const ended = row.endsAt !== null && row.endsAt <= now, orderable = branch.isActive && branch.vendor.isActive && branch.vendor.category !== 'PHARMACY' && branch.products.length > 0;
       // `shown` is what customers see now; a featured shop that is switched off or has nothing to sell drops out by itself.
-      return { ...row, shopName: `${branch.vendor.name} – ${branch.label}`, ended, shown: !ended && orderable };
+      return { ...row, shopName: shopPlace(branch, ' – '), ended, shown: !ended && orderable };
     });
   }
 

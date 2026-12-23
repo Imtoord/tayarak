@@ -300,7 +300,10 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
             done: done,
           ),
         ],
-        ...prompts(value),
+        if (prompts(value) case final asked when asked.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          ...asked,
+        ],
         if (value.pickup case final pickup?)
           PickupCard(
             pickup: pickup,
@@ -349,7 +352,6 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
       line = tr('لسه بندوّر على مندوب لطلبك.');
     }
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
           child: Column(
@@ -359,7 +361,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
                 header: true,
                 liveRegion: true,
                 child: Text(
-                  liveStatusLabel(value.status, value.shops.length),
+                  customerOrderState(value),
                   style: const TextStyle(
                     fontSize: 22,
                     height: 1.35,
@@ -511,7 +513,8 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
               ),
             ],
           ),
-          const Divider(height: 18),
+          // The link's own padding is inside the card's edge: the line ends where the words do.
+          const Divider(height: 18, endIndent: 8),
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 8),
             // The amount moves under the words when the text is large.

@@ -207,7 +207,10 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         ? item.vendorName
         : kinds.isNotEmpty
         ? kinds
-        : item.branchLabel ?? (item.vendorName == null ? null : item.label);
+        : branchNote(
+            item.vendorName ?? '',
+            item.branchLabel ?? (item.vendorName == null ? null : item.label),
+          );
     final (String state, Color ink) = item.isProduct
         ? (!ok || item.piasters == null)
               ? (tr('مش متاح دلوقتي'), tayarakDeepRed)
