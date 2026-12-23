@@ -59,8 +59,8 @@ String _km(int meters) => meters < 1000
     ? tr('{m} متر', {'m': '$meters'})
     : tr('{km} كم', {'km': (meters / 1000).toStringAsFixed(1)});
 
-/// Where to buy and where to deliver, as the customer pinned them. Inside a page it is a still picture; on its own
-/// screen it moves and zooms.
+/// Where to buy and where to deliver, as the customer pinned them. The customer's place shows only once the request is
+/// this Rider's, as with every other offer. Inside a page it is a still picture; on its own screen it moves and zooms.
 class AnythingPlacesMap extends StatelessWidget {
   const AnythingPlacesMap(this.order, {super.key, this.still = false});
   final AnythingOrder order;
@@ -75,7 +75,9 @@ class AnythingPlacesMap extends StatelessWidget {
           tayarakInk,
           tr('المحل'),
         ),
-      if (order.destinationLat != null && order.destinationLng != null)
+      if (order.status != 'OPEN' &&
+          order.destinationLat != null &&
+          order.destinationLng != null)
         (
           LatLng(order.destinationLat!, order.destinationLng!),
           Icons.home,
@@ -131,7 +133,7 @@ class AnythingPlacesMap extends StatelessWidget {
   }
 }
 
-/// The two places on the whole screen.
+/// The same map on the whole screen.
 void _openPlaces(BuildContext context, AnythingOrder order) =>
     Navigator.push<void>(
       context,
@@ -787,7 +789,7 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
           ],
         ),
         // Until it is delivered: which shop, and where to take it.
-        if (!order.finished &&
+        if (['ACCEPTED', 'PURCHASED'].contains(order.status) &&
             (order.storePinned || order.destinationLat != null))
           Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 12),

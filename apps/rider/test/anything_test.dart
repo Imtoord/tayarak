@@ -356,14 +356,12 @@ void main() {
         }
         return reply(pinned('ACCEPTED'));
       }, []);
-      void shows() {
-        final at = [
-          for (final marker
-              in t.widget<MarkerLayer>(find.byType(MarkerLayer)).markers)
-            (marker.point.latitude, marker.point.longitude),
-        ];
-        expect(at, containsAll([(30.05, 31.33), (30.06, 31.34)]));
-      }
+      void shows(List<(double, double)> places) => expect([
+        for (final marker
+            in t.widget<MarkerLayer>(find.byType(MarkerLayer)).markers)
+          (marker.point.latitude, marker.point.longitude),
+      ], unorderedEquals(places));
+      const shop = (30.05, 31.33), customer = (30.06, 31.34);
 
       await t.pumpWidget(
         host(RiderAnythingScreen(api: api, photo: () async => null)),
@@ -374,7 +372,8 @@ void main() {
       // Only the request with a pinned shop offers its place.
       await t.tap(find.text('المكان على الخريطة'));
       await t.pumpAndSettle();
-      shows();
+      // The customer's place shows after the Rider takes it, as with every other offer.
+      shows([shop]);
       Navigator.of(t.element(find.byType(AnythingPlacesMap))).pop();
       await t.pumpAndSettle();
 
@@ -388,11 +387,11 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      shows();
+      shows([shop, customer]);
       await t.tap(find.bySemanticsLabel('المكان على الخريطة').first);
       await t.pumpAndSettle();
       expect(find.text('المكان على الخريطة'), findsOneWidget);
-      shows();
+      shows([shop, customer]);
     },
   );
 
