@@ -29,6 +29,10 @@ describe('Administrator search', { concurrency: false }, () => {
     for (const zero of [0x660, 0x6f0]) assert.deepEqual((await find(phone.slice(2).replace(/\d/g, d => String.fromCharCode(zero + Number(d))))).body.orders.map(x => [x.id, x.kind]), [[parcel.id, 'PARCEL'], [o.id, 'STORE']]);
     assert.ok((await find('synthetic vendor')).body.shops.length >= 2);
     assert.ok((await find('Synthetic ADMIN')).body.accounts.some(a => a.id === L.admin.id));
+    // As the portal sends it (web-session.mjs): the characters that encodeURIComponent leaves alone are encoded too.
+    const [shop] = (await find('synthetic vendor')).body.shops;
+    await L.db.vendor.update({ where: { id: shop.vendorId }, data: { name: "Papa John's (1)" } });
+    assert.deepEqual((await L.api(L.admin, `/admin/search?regionId=${L.region.id}&q=Papa%20John%27s%20%281%29`)).body.shops.map(s => s.id), [shop.id]);
     const other = await L.db.region.create({ data: { slug: 'search-other-' + Date.now(), name: 'Synthetic other' } });
     assert.equal((await find(o.id.slice(-6), L.admin, other.id)).status, 404, 'a region the admin is not in');
     for (const actor of [L.support, L.merchants[0], o.customer]) assert.equal((await find('xx', actor)).status, 403);

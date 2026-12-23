@@ -1,5 +1,5 @@
 export type Actor = { id: string; displayName: string; role: string; mustEnroll?: boolean };
-export class ApiError extends Error { status: number; constructor(status: number, message: string); }
+export class ApiError extends Error { status: number; explained: boolean; constructor(status: number, message: string, explained?: boolean); }
 export class WebSession {
   constructor(fetcher?: typeof fetch);
   actor: Actor | null;
@@ -13,6 +13,8 @@ export class WebSession {
   renamed(displayName: string): Actor | null;
   logout(device?: () => Promise<string | null>): Promise<void>;
 }
+export function explain<T>(action: Promise<T>, texts: Record<number, string>): Promise<T>;
+export function readAllPages(session: Pick<WebSession, 'request'>, path: string, onPage?: (rows: unknown[]) => void): Promise<unknown[]>;
 export function phoneNumber(input: unknown): string;
 export function egp(piasters: number): string;
 export function parseEgpPiasters(input: string): number;

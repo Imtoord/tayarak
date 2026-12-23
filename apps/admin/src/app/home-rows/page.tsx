@@ -8,7 +8,7 @@ import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
 import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
-import type { WebSession } from '../web-session.mjs';
+import { readAllPages, type WebSession } from '../web-session.mjs';
 import { Select } from '../select';
 
 const problemOf = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
@@ -51,7 +51,7 @@ function HomeRows({ session, expired, region }: { session: WebSession; expired: 
     const found = parseCategories(await session.request(`${base}/product-categories`));
     setCategories(found.categories); setSections(found.sections);
     setFeatured(parseFeatured(await session.request(`${base}/featured-shops`)));
-    setShops(parseVendors(await session.request(`vendors?regionId=${encodeURIComponent(region)}`)).filter(vendor => vendor.category !== 'PHARMACY'));
+    setShops(parseVendors(await readAllPages(session, `vendors?regionId=${encodeURIComponent(region)}`)).filter(vendor => vendor.category !== 'PHARMACY'));
   }, [session, region, base]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(() => load()); }, [load]);
@@ -85,7 +85,7 @@ function HomeRows({ session, expired, region }: { session: WebSession; expired: 
       }}>
         <label>{t('المحل')}<Select name="branchId" required defaultValue=""><option value="" disabled>{t('اختار محل')}</option>{shops.filter(vendor => vendor.isActive).flatMap(vendor => vendor.branches.filter(branch => branch.isActive && !featuredIds.has(branch.id)).map(branch => <option key={branch.id} value={branch.id}>{vendor.name} – {branch.label}</option>))}</Select></label>
         <label>{t('الترتيب (الأصغر الأول)')}<input name="sortOrder" type="number" min={0} max={99} defaultValue={0} inputMode="numeric" /></label>
-        <label>{t('ينتهي (اختياري)')}<input name="endsAt" type="datetime-local" /></label>
+        <label>{t('ينتهي (اختياري، بتوقيت القاهرة)')}<input name="endsAt" type="datetime-local" /></label>
         {problem && <p role="alert" className="portal-error">{t(problem)}</p>}
         <div className="button-row"><button className="primary" disabled={locked}>{t('حفظ')}</button><button type="button" onClick={() => setOpen('')}>{t('رجوع')}</button></div>
       </form>}

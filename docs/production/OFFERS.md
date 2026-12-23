@@ -8,6 +8,7 @@ the categories stay on the home). It shows two kinds of offer for the customer's
 A shop marks a product as a deal by giving the **price before the offer** (`Product.wasPricePiasters`) and, optionally,
 when the offer ends (`Product.offerEndsAt`). Merchants and region staff set both on the product form in the portal
 («المنتجات»: «السعر قبل العرض بالجنيه» and «العرض لحد»). Clearing the price before the offer ends the offer.
+After the end passes, the portal marks the product «العرض خلص» (in «المنيو» and in the shop's «عروض») until the shop renews or clears it.
 
 - **Display only.** The customer always pays `pricePiasters`. No cart, quote, order, commission, ledger or settlement
   rule reads these columns. The old price is shown struck out with «وفّر X» next to it, nothing more.

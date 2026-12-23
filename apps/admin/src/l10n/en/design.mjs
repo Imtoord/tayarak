@@ -80,6 +80,7 @@ export default {
   'الوزن أو الحجم ناقص': 'Weight or volume missing',
   'عرض لحد {when}': 'Offer until {when}',
   'عرض': 'Offer',
+  'العرض خلص': 'Offer ended',
   '«{name}» رجع متاح للطلب.': '“{name}” can be ordered again.',
   '«{name}» اتقفل ومش هيتطلب لحد ما ترجّعه.': '“{name}” is off and cannot be ordered until you turn it back on.',
   // The admin overview

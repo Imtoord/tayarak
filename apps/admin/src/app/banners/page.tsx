@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { parsePromotions, type Promotion } from '../promotions.mjs';
 import CouponTable from '../promotions/coupon-table';
 import { useRecovery } from '../use-recovery';
-import { ApiError, type WebSession } from '../web-session.mjs';
+import { ApiError, readAllPages, type WebSession } from '../web-session.mjs';
 import { Select } from '../select';
 
 /** The fields a banner has besides its picture, for a new banner or an edit. */
@@ -24,8 +24,8 @@ function BannerFields({ banner, shops }: { banner?: Banner; shops: Vendor[] }) {
     <label>{t('الكلمة الحمرا تحته (اختياري، لحد 24 حرف)')}<input name="badge" maxLength={24} autoComplete="off" defaultValue={banner?.badge ?? ''} /></label>
     <label>{t('بيفتح محل (اختياري)')}<Select name="branchId" defaultValue={banner?.branchId ?? ''}><option value="">{t('مش بيفتح محل')}</option>{shops.flatMap(vendor => vendor.branches.map(branch => <option key={branch.id} value={branch.id}>{vendor.name} – {branch.label}</option>))}</Select></label>
     <label>{t('الترتيب (الأصغر الأول)')}<input name="sortOrder" type="number" min={0} max={99} defaultValue={banner?.sortOrder ?? 0} inputMode="numeric" /></label>
-    <label>{t('يبدأ (اختياري)')}<input name="startsAt" type="datetime-local" defaultValue={localValue(banner?.startsAt ?? null)} /></label>
-    <label>{t('ينتهي (اختياري)')}<input name="endsAt" type="datetime-local" defaultValue={localValue(banner?.endsAt ?? null)} /></label>
+    <label>{t('يبدأ (اختياري، بتوقيت القاهرة)')}<input name="startsAt" type="datetime-local" defaultValue={localValue(banner?.startsAt ?? null)} /></label>
+    <label>{t('ينتهي (اختياري، بتوقيت القاهرة)')}<input name="endsAt" type="datetime-local" defaultValue={localValue(banner?.endsAt ?? null)} /></label>
   </>;
 }
 
@@ -36,7 +36,7 @@ function Banners({ session, expired, region }: { session: WebSession; expired: (
   const load = useCallback(async () => {
     setRows(null); setCoupons(null);
     setRows(parseBanners(await session.request(`admin/regions/${encodeURIComponent(region)}/banners`)));
-    setShops(parseVendors(await session.request(`vendors?regionId=${encodeURIComponent(region)}`)).filter(vendor => vendor.category !== 'PHARMACY'));
+    setShops(parseVendors(await readAllPages(session, `vendors?regionId=${encodeURIComponent(region)}`)).filter(vendor => vendor.category !== 'PHARMACY'));
     // The region's discount codes sit under the banners (design v5, picture 23). They are managed on their own page; a region where they cannot be read shows the banners alone.
     try { setCoupons(parsePromotions(await session.request(`admin/promotions?regionId=${encodeURIComponent(region)}`)).items); } catch (error) { if (error instanceof ApiError && error.status === 401) throw error; }
   }, [session, region]);

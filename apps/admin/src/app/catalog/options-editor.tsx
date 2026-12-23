@@ -1,34 +1,40 @@
 'use client';
 import { useT } from '../../l10n/provider';
 import { useEffect, useState } from 'react';
-import { choiceRule, draftsFrom, type GroupDraft, maxGroups, maxOptions, move, newGroup, newOption, type OptionDraft, optionKinds, optionsBody, parseOptionGroups } from '../product-options.mjs';
+import { choiceRule, draftsFrom, type GroupDraft, type OptionGroup, maxGroups, maxOptions, move, newGroup, newOption, type OptionDraft, optionKinds, optionsBody, parseOptionGroups } from '../product-options.mjs';
 import { usePortalTask } from '../portal-task';
 import { ApiError, type WebSession } from '../web-session.mjs';
 import { parseProducts, type Product } from '../management.mjs';
+import { optionsVersion } from '../menu.mjs';
 import { Badge } from '../ui';
 
 /**
  * A product's sizes and add-ons (F11.2c, docs/production/VARIANTS.md). The whole list is saved at once, in the order
  * shown, with a reason. Prices in pounds; the API keeps whole piasters. New wording from a merchant waits for review;
- * prices, order and availability apply at once.
+ * prices, order and availability apply at once. Beside the product form both stay open while the other one saves:
+ * `onUnsaved` tells the page whether something typed here is not saved yet.
  */
-export default function OptionsEditor({ session, expired, productId, productName, staff, onSaved, onClose }: { session: WebSession; expired: () => void; productId: string; productName: string; staff: boolean; onSaved: (product: Product, message: string) => void; onClose: () => void }) {
+export default function OptionsEditor({ session, expired, product, staff, onSaved, onClose, onUnsaved }: { session: WebSession; expired: () => void; product: Product; staff: boolean; onSaved: (product: Product, message: string) => void; onClose: () => void; onUnsaved?: (unsaved: boolean) => void }) {
   const t = useT();
   const { busy, error, run } = usePortalTask(expired);
-  const [drafts, setDrafts] = useState<GroupDraft[] | null>(null), [version, setVersion] = useState(0), [reason, setReason] = useState(''), [problem, setProblem] = useState('');
-  const path = `products/${encodeURIComponent(productId)}/options`;
-  const load = () => run(async () => { const read = await session.request<{ version: number; groups: unknown }>(path); setVersion(read.version); setDrafts(draftsFrom(parseOptionGroups(read.groups))); });
+  const [drafts, setDrafts] = useState<GroupDraft[] | null>(null), [read, setRead] = useState<{ version: number; groups: OptionGroup[] }>({ version: 0, groups: [] }), [reason, setReason] = useState(''), [problem, setProblem] = useState('');
+  const productId = product.id, productName = product.name, path = `products/${encodeURIComponent(productId)}/options`;
+  const show = (version: number, value: unknown) => { const groups = parseOptionGroups(value); setRead({ version, groups }); setDrafts(draftsFrom(groups)); setReason(''); };
+  const load = () => run(async () => { const now = await session.request<{ version: number; groups: unknown }>(path); show(now.version, now.groups); });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [productId]);
+  const unsaved = !!drafts && JSON.stringify(drafts) !== JSON.stringify(draftsFrom(read.groups));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { onUnsaved?.(unsaved); return () => onUnsaved?.(false); }, [unsaved]);
   const group = (index: number, change: Partial<GroupDraft>) => setDrafts(list => list && list.map((g, i) => i === index ? { ...g, ...change } : g));
   const option = (gi: number, oi: number, change: Partial<OptionDraft>) => setDrafts(list => list && list.map((g, i) => i === gi ? { ...g, options: g.options.map((o, j) => j === oi ? { ...o, ...change } : o) } : g));
   const save = () => {
     setProblem('');
     let body;
-    try { body = optionsBody(drafts ?? [], version, reason); } catch (e) { setProblem(e instanceof ApiError ? e.message : t('راجع البيانات.')); return; }
+    try { body = optionsBody(drafts ?? [], optionsVersion(read, product), reason); } catch (e) { setProblem(e instanceof ApiError ? e.message : t('راجع البيانات.')); return; }
     void run(async () => {
       const [saved] = parseProducts([await session.request(path, { method: 'PUT', key: crypto.randomUUID(), body })]);
-      onSaved(saved, staff || saved.isApproved ? t('الأحجام والإضافات اتحفظت.') : t('الأحجام والإضافات اتحفظت. الأسماء الجديدة بتظهر للعملاء بعد مراجعة الإدارة.'));
+      show(saved.version, saved.optionGroups); onSaved(saved, staff || saved.isApproved ? t('الأحجام والإضافات اتحفظت.') : t('الأحجام والإضافات اتحفظت. الأسماء الجديدة بتظهر للعملاء بعد مراجعة الإدارة.'));
     });
   };
   const hasSize = drafts?.some(g => g.kind === 'SIZE');

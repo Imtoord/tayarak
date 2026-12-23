@@ -5,7 +5,8 @@ import { openRecoveryLab } from './recovery-fixture.mjs';
 // Phase 3: a branch's catalog from a CSV, previewed row by row, applied only when clean; sections and descriptions.
 describe('Catalog import, export, sections and descriptions', { concurrency: false }, () => {
   let L;
-  before(async () => { L = await openRecoveryLab({ vendors: 2 }); }, { timeout: 180_000 });
+  // `http: true`: the body limits of the real server (http.ts) are part of what is tested here.
+  before(async () => { L = await openRecoveryLab({ vendors: 2, http: true }); }, { timeout: 180_000 });
   after(async () => { await L?.close(); });
 
   it('previews every row, refuses mistakes with their line, applies only a clean file, and keeps review rules', async () => {
@@ -26,6 +27,10 @@ describe('Catalog import, export, sections and descriptions', { concurrency: fal
     assert.deepEqual(preview.refused.map(r => r.line), [3, 4, 5, 6, 7, 8]);
     assert.match(preview.refused[0].problems.join(), /same name as line 1/);
     assert.match(preview.refused[1].problems.join(), /already in the branch/);
+    // The portal says each reason in the person's language, so it gets a code with its numbers, not only our English.
+    assert.deepEqual(preview.refused.map(r => r.reasons), [[{ code: 'SAME_NAME', line: 1 }], [{ code: 'SAME_NAME', line: 2 }, { code: 'ALREADY_THERE' }], [{ code: 'NOT_IN_BRANCH' }, { code: 'NAME', max: 200 }], [{ code: 'PRICE_MISSING' }],
+      [{ code: 'NUMBER', field: 'pricePiasters', max: 100_000_000 }, { code: 'PRICE_MISSING' }], [{ code: 'UNKNOWN_COLUMN', field: 'colour' }]]);
+    assert.ok(preview.refused.every(r => r.reasons.length === r.problems.length));
     assert.equal((await L.api(shop, `${base}/import`, 'POST', { rows, reason: 'x' })).status, 400, 'never a partial apply');
     assert.equal(await L.db.product.count({ where: { branchId: branch.id, name: 'لبن كامل' } }), 0);
 
@@ -41,6 +46,21 @@ describe('Catalog import, export, sections and descriptions', { concurrency: fal
 
     const exported = await L.ok(shop, `${base}/export`);
     assert.ok(exported.rows.some(r => r.id === made.id && r.section === 'ألبان' && r.description === 'لتر'));
+  });
+
+  it('takes a whole menu of 500 products, while every other route keeps the 100 KB limit', async () => {
+    const branch = L.branches[1], shop = L.merchantOf(branch.id), base = `/branches/${branch.id}/catalog`;
+    const rows = Array.from({ length: 500 }, (_, i) => ({ name: `كشري وسط بالتقلية رقم ${i}`, section: 'أطباق رئيسية', description: 'رز ومكرونة وعدس وحمص وصلصة، ومعاهم دقة وشطة وتقلية زيادة', pricePiasters: 3000 + i, stockQuantity: '100', isAvailable: 'نعم' }));
+    assert.ok(Buffer.byteLength(JSON.stringify({ rows })) > 120_000, 'larger than the usual limit');
+    const preview = await L.api(shop, `${base}/import/preview`, 'POST', { rows });
+    assert.equal(preview.status, 201, JSON.stringify(preview.body).slice(0, 200)); assert.equal(preview.body.counts.create, 500);
+    assert.equal((await L.api(shop, `${base}/import`, 'POST', { rows, reason: 'Synthetic full menu' })).status, 201);
+    assert.equal(await L.db.product.count({ where: { branchId: branch.id, section: 'أطباق رئيسية' } }), 500);
+
+    const large = 'ع'.repeat(60_000);
+    for (const path of [`/branches/${branch.id}/products`, '/vendors', `${base}/import-of-something-else`]) assert.equal((await L.api(shop, path, 'POST', { name: large })).status, 413, path);
+    assert.equal((await L.api(shop, `${base}/import/preview`, 'POST', { rows: [{ name: 'ع'.repeat(500_001) }] })).status, 413, 'still a limit, the one of deploy/Caddyfile');
+    assert.equal((await L.api(null, `${base}/import/preview`, 'POST', { rows })).status, 401, 'nobody without a session');
   });
 
   it('shows the section and description to customers, and a merchant text change goes back to review', async () => {

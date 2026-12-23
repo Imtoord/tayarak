@@ -10,7 +10,7 @@ import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton, TopBar } from '../ui';
 import { useRecovery } from '../use-recovery';
-import { phoneNumber, type WebSession } from '../web-session.mjs';
+import { phoneNumber, readAllPages, type WebSession } from '../web-session.mjs';
 import { Select } from '../select';
 
 type Page = ReturnType<typeof parseAccounts>;
@@ -38,7 +38,7 @@ function Accounts({ session, expired, region }: { session: WebSession; expired: 
     setPage(old => after && old ? { ...next, items: [...old.items, ...next.items] } : next);
   }, [session, region, role, search]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { read(async () => { const shops: Vendor[] = []; for (let next = ''; ;) { const part = parseVendors(await session.request(`vendors?regionId=${encodeURIComponent(region)}${next}`)); shops.push(...part); if (part.length < 50) break; next = `&cursor=${encodeURIComponent(part[49].id)}`; } setVendors(shops); await load(); }); }, [session, region]);
+  useEffect(() => { read(async () => { setVendors(parseVendors(await readAllPages(session, `vendors?regionId=${encodeURIComponent(region)}`))); await load(); }); }, [session, region]);
   const [sessions, setSessions] = useState<{ id: string; createdAt: string; lastSeenAt: string; app: boolean }[]>([]);
   const openSessions = (row: { id: string }) => read(async () => { setSessions(await session.request(`admin/users/${row.id}/sessions`)); setOpen(`sessions:${row.id}`); });
   const issue = (row: { id: string; displayName: string }, reason: string) => read(async () => { setCode(null); const result = await session.request<{ setupCode: string }>(`admin/users/${row.id}/setup-code`, { method: 'POST', body: { reason } }); setCode({ name: row.displayName, value: result.setupCode }); setOpen(''); });

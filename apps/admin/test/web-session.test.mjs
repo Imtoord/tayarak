@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ApiError, egp, parseEgpPiasters, WebSession } from '../src/app/web-session.mjs';
+import { readFileSync } from 'node:fs';
+import { ApiError, egp, explain, parseEgpPiasters, readAllPages, WebSession } from '../src/app/web-session.mjs';
 const token = 'A'.repeat(43);
 const json = (data, status = 200) => Response.json(data, { status });
 const login = () => json({ accessToken: token, expiresAt: new Date(Date.now() + 3600000).toISOString() });
@@ -67,4 +68,46 @@ test('a refusal the shop can act on says what to do; any other 409 keeps the usu
   for (const other of ['Invalid or stale transition', 'toString', ['x'], undefined]) await refused(other, 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.');
   body = () => new Response('<html>', { status: 409 });
   await assert.rejects(session.request('vendor-orders/v/status'), error => error.status === 409 && error.message === 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.');
+});
+test('any typed text can be searched, and a path outside the service still cannot', async () => {
+  const asked = [], session = new WebSession(async path => { asked.push(path); return json({}); });
+  for (const text of ["Papa John's (1)", 'كشري (التحرير)', 'عرض!*~', 'Dr.. Omar', '../users']) {
+    await session.request(`admin/search?regionId=r1&q=${encodeURIComponent(text)}`, { public: true });
+    assert.equal(new URL(asked.at(-1), 'https://portal.test').pathname, '/api/admin/search'); assert.equal(new URL(asked.at(-1), 'https://portal.test').searchParams.get('q'), text);
+  }
+  assert.match(asked[0], /q=Papa%20John%27s%20%281%29$/);
+  const before = asked.length;
+  for (const path of ['../users', 'vendors/../users', 'vendors/..?q=1', '/vendors', 'https://another.example.com', 'vendors#x', 'vendors?q=a b']) await assert.rejects(session.request(path, { public: true }), error => error.status === 0, path);
+  assert.equal(asked.length, before);
+});
+test('a large file gets as long to arrive as a picture', async t => {
+  const waits = []; t.mock.method(AbortSignal, 'timeout', ms => { waits.push(ms); return new AbortController().signal; });
+  const session = new WebSession(async () => json({}));
+  await session.request('auth/activate', { method: 'POST', body: { code: 'x' }, public: true });
+  await session.request('branches/b1/catalog/import', { method: 'POST', body: { rows: [{ name: 'ل'.repeat(120_000) }] }, public: true });
+  await session.request('products/p1/image', { method: 'POST', picture: new Blob(['x']), public: true });
+  assert.deepEqual(waits, [12000, 40000, 40000]);
+});
+test('a list given in pages is read to its end', async () => {
+  const rows = Array.from({ length: 53 }, (_, i) => ({ id: `v${String(i).padStart(3, '0')}` })), asked = [], parts = [];
+  const session = { request: async path => { asked.push(path); const cursor = new URL(path, 'https://portal.test').searchParams.get('cursor') ?? ''; return rows.filter(row => row.id > cursor).slice(0, 50); } };
+  assert.deepEqual(await readAllPages(session, 'vendors?regionId=r1', part => parts.push(part.length)), rows);
+  assert.deepEqual(asked, ['vendors?regionId=r1', 'vendors?regionId=r1&cursor=v049']); assert.deepEqual(parts, [50, 3]);
+  asked.length = 0; await readAllPages(session, 'branches/b1/products'); assert.equal(asked[1], 'branches/b1/products?cursor=v049');
+  await assert.rejects(readAllPages({ request: async () => ({ items: [] }) }, 'vendors'), error => error.status === 502);
+});
+test('a refused new password says which rule it broke; every other refusal keeps the words of its screen', async () => {
+  let message;
+  const session = new WebSession(async () => json({ statusCode: 400, message, error: 'Bad Request' }, 400));
+  const refused = async (path, texts) => { try { await explain(session.request(path, { method: 'POST', body: {}, public: true }), texts); } catch (error) { return error; } };
+  const code = { 400: 'الكود أو الرقم غلط، أو الكود خلص وقته. اطلب كود جديد من الإدارة.' };
+  // Every rule of the service that is checked before the code, so its answer tells a stranger nothing (accounts.test.mjs of the API).
+  const policy = readFileSync(new URL('../../api/src/identity/password-policy.ts', import.meta.url), 'utf8'), rules = [...policy.matchAll(/BadRequestException\('([^']+)'\)/g)].map(match => match[1]);
+  assert.equal(rules.length, 4);
+  for (message of rules) for (const path of ['auth/activate', 'auth/recovery', 'auth/password']) { const error = await refused(path, code); assert.equal(error.status, 400); assert.match(error.message, /كلمة المرور/, message); }
+  message = 'Password must not contain your phone number'; assert.match((await refused('auth/activate', code)).message, /رقم موبايلك/);
+  // A right code with a password too short for the role must look like a wrong code.
+  for (message of ['Invalid or expired code, or a password shorter than this account needs', 'Invalid or expired code', 'This step expired; start again', 'The current password is wrong', undefined]) assert.equal((await refused('auth/activate', code)).message, code[400], message);
+  assert.equal((await refused('auth/activate', { 409: 'x' })).message, 'تعذّر تنفيذ الخطوة.');
+  assert.equal(await explain(Promise.resolve(5), code), 5);
 });
