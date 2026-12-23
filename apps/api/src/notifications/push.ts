@@ -149,8 +149,9 @@ const browserToken = (token: string) => { const found = webSubscription(token); 
 @Injectable()
 export class DeviceService {
   constructor(private readonly db: PrismaService) {}
-  /** The app registers its push token after sign-in and at each start. A token moves to whoever signed in last. */
-  async register(user: Principal, body: unknown) {
+  /** The app registers its push token after sign-in and at each start. A token moves to whoever signed in last, and goes
+   *  when that sign-in is ended from elsewhere (identity.ts, endSessions). */
+  async register(user: Principal, body: unknown, sessionId: string) {
     const input = object(body, ['token', 'platform', 'appVersion']), token = text(input.token, 'token', 4096);
     if (token.length < 20 || input.platform !== 'WEB' && /\s/.test(token)) throw new BadRequestException('Invalid token');
     if (input.platform !== 'ANDROID' && input.platform !== 'WEB') throw new BadRequestException('Only Android and browsers are supported');
@@ -158,7 +159,7 @@ export class DeviceService {
     const appVersion = input.appVersion === undefined || input.appVersion === null ? null : text(input.appVersion, 'appVersion', 40);
     await perUser.hit(this.db, user.id);
     return this.db.$transaction(async tx => {
-      await tx.deviceToken.upsert({ where: { token: stored }, create: { userId: user.id, token: stored, platform, appVersion }, update: { userId: user.id, appVersion, lastSeenAt: new Date() } });
+      await tx.deviceToken.upsert({ where: { token: stored }, create: { userId: user.id, token: stored, platform, appVersion, sessionId }, update: { userId: user.id, appVersion, sessionId, lastSeenAt: new Date() } });
       // At most five phones and browsers per person: the oldest drops out.
       const extra = await tx.deviceToken.findMany({ where: { userId: user.id }, orderBy: { lastSeenAt: 'desc' }, skip: 5, select: { id: true } });
       if (extra.length) await tx.deviceToken.deleteMany({ where: { id: { in: extra.map(d => d.id) } } });
@@ -191,7 +192,7 @@ class DeviceController {
   /** The key the browser asks the person to allow; null while browser push is off. */
   @Get('web-key') @Header('Cache-Control', 'no-store') webKey() { return { publicKey: webPushSender()?.publicKey ?? null }; }
   @Post('test') @HttpCode(200) @Header('Cache-Control', 'no-store') test(@Req() r: AuthRequest, @Body() b: unknown) { return this.devices.test(r.principal, b); }
-  @Post() @Header('Cache-Control', 'no-store') register(@Req() r: AuthRequest, @Body() b: unknown) { return this.devices.register(r.principal, b); }
+  @Post() @Header('Cache-Control', 'no-store') register(@Req() r: AuthRequest, @Body() b: unknown) { return this.devices.register(r.principal, b, r.sessionId); }
   @Delete() @Header('Cache-Control', 'no-store') remove(@Req() r: AuthRequest, @Body() b: unknown) { return this.devices.remove(r.principal, b); }
 }
 

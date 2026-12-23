@@ -51,6 +51,16 @@ export const accessMinutes = 15, refreshDays = 30;
 export const endedSession = (now: Date): Prisma.AuthSessionWhereInput => ({ expiresAt: { lte: now }, OR: [{ refreshExpiresAt: null }, { refreshExpiresAt: { lte: now } }] });
 /** `keepSignedIn` of a sign-in or a sign-up; an app that does not send it gets the short session. */
 export const staysSignedIn = (value: unknown): boolean => value !== undefined && boolean(value, 'keepSignedIn');
+/**
+ * Ends the account's sessions, all of them or all but `keep`, and the notifications those phones and browsers get with
+ * them: a lost phone must not go on showing this account's orders. A device whose session is not known counts as
+ * another one; the apps register again at each start. Signing out on the device itself, and a session that simply runs
+ * out, do not come through here. Returns how many sessions ended.
+ */
+export async function endSessions(tx: Prisma.TransactionClient, userId: string, keep?: string): Promise<number> {
+  await tx.deviceToken.deleteMany({ where: { userId, ...(keep ? { OR: [{ sessionId: null }, { sessionId: { not: keep } }] } : {}) } });
+  return (await tx.authSession.deleteMany({ where: { userId, ...(keep ? { id: { not: keep } } : {}) } })).count;
+}
 
 /**
  * A per-key request limit shared by every API instance: the counters live in PostgreSQL ("AttemptCounter"), so a

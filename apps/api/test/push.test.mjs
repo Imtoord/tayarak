@@ -113,6 +113,28 @@ describe('Push notifications', { concurrency: false }, () => {
     assert.equal(await db.deviceToken.count({ where: { token: gone } }), 0, 'FCM said the app is gone');
   });
 
+  it('a phone whose session was ended from elsewhere gets nothing more; the one that stays signed in goes on', async () => {
+    process.env.PUSH_PROVIDER = 'fake';
+    const customer = await L.user('CUSTOMER'), base = await L.app.getUrl(), here = token(), lost = token(), unknown = token();
+    const act = async (path, bearer) => { const r = await fetch(`${base}/api/auth/${path}`, { method: 'POST', headers: { Authorization: `Bearer ${bearer}` } }); assert.equal(r.status, 204, path); };
+    const mine = async () => (await db.deviceToken.findMany({ where: { userId: customer.id }, select: { token: true } })).map(d => d.token);
+    await L.ok(customer, '/devices', 'POST', { token: lost, platform: 'ANDROID' });
+    await db.deviceToken.create({ data: { userId: customer.id, token: unknown, platform: 'ANDROID' } }); // registered before sessions were noted
+    await L.signIn(customer); // another phone
+    await L.ok(customer, '/devices', 'POST', { token: here, platform: 'ANDROID' });
+    await act('sessions/end-others', L.tokenOf(customer));
+    assert.deepEqual(await mine(), [here]);
+    fakePushOutbox.length = 0; const order = await liveOrder(customer); await sendPendingPushes(db);
+    assert.deepEqual(fakePushOutbox.filter(m => m.data.orderId === order.id && [here, lost, unknown].includes(m.token)).map(m => m.token), [here]);
+    // The same phone signs in again: its device follows the new session.
+    await L.signIn(customer); await L.ok(customer, '/devices', 'POST', { token: here, platform: 'ANDROID' });
+    await act('sessions/end-others', L.tokenOf(customer)); assert.deepEqual(await mine(), [here]);
+    // Signing out on the phone itself removes nothing by itself: the app takes its own device away first.
+    await act('logout', L.tokenOf(customer)); assert.deepEqual(await mine(), [here]);
+    await L.ok(await L.user('SUPER_ADMIN'), `/admin/users/${customer.id}/sessions/revoke`, 'POST', { reason: 'Synthetic: phone reported lost' });
+    assert.deepEqual(await mine(), [], 'staff ended every session');
+  });
+
   it('talks FCM HTTP v1 with a signed service-account token (local stand-in, no Google call)', async () => {
     const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const seen = [];

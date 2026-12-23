@@ -2863,6 +2863,7 @@ model DeviceToken {
   token String @unique
   platform String
   appVersion String?
+  sessionId String? // The AuthSession that registered it last. No relation: a session that only ran out keeps its device
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([userId, lastSeenAt])

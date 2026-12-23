@@ -102,7 +102,9 @@ describe('Customers sign up by email', { concurrency: false }, () => {
 
   it('a forgotten password comes back by email; staff give a code only to a customer who has none', async () => {
     const c = await joined(), next = secret(); await later(c.email);
+    assert.equal((await call('devices', { token: `synthetic-lost-phone-${c.phone}`, platform: 'ANDROID' }, { token: c.token })).status, 201);
     assert.equal((await call('auth/email/recovery', { ticket: await ticketFor(c.email, 'auth/email/recovery/code'), password: next })).status, 204);
+    assert.equal(await L.db.deviceToken.count({ where: { user: { phone: `+2${c.phone}` } } }), 0, 'a signed-out phone gets no more notifications');
     assert.equal((await call('auth/me', undefined, { token: c.token, method: 'GET' })).status, 401);
     assert.equal((await call('auth/login', { phone: `+2${c.phone}`, password: next })).status, 200);
     const boss = await L.user('SUPER_ADMIN'), code = id => L.api(boss, `/admin/users/${id}/setup-code`, 'POST', { reason: 'Synthetic: forgot the password' });

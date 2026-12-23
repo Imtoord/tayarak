@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { endedOrderStatuses } from '../cod/live-config';
 import { PrismaService } from '../database/prisma.service';
 import { object, password, phone, text } from '../validation';
-import { AttemptLimit, AuthRequest, FirstStep, guessOnPhone, IdentityService, isStaff, mfaRequired, onSide, phoneGuessesDaily, Public, sideOf, workerFirst } from './identity';
+import { AttemptLimit, AuthRequest, endSessions, FirstStep, guessOnPhone, IdentityService, isStaff, mfaRequired, onSide, phoneGuessesDaily, Public, sideOf, workerFirst } from './identity';
 import { hashPassword, hashToken, verifyPassword } from './password';
 import { emailAllowance, emailReady, sendEmail } from './email';
 import { base32, codeHash, matchTotp, normalCode, numberCode, sameHash, seal, spokenCode, ticket, unseal } from './secrets';
@@ -99,7 +99,7 @@ export class AccountService {
   }
   private async setPassword(tx: Db, userId: string, passwordHash: string, keepSession?: string) {
     await tx.user.update({ where: { id: userId }, data: { passwordHash, passwordSetAt: new Date(), version: { increment: 1 } } });
-    await tx.authSession.deleteMany({ where: { userId, ...(keepSession ? { id: { not: keepSession } } : {}) } });
+    await endSessions(tx, userId, keepSession);
     await tx.identityChallenge.updateMany({ where: { OR: [{ userId }, { forUserId: userId }], consumedAt: null }, data: { consumedAt: new Date() } });
   }
 
@@ -191,7 +191,7 @@ export class AccountService {
       await this.identity.transaction(async tx => {
         const { phone: number } = await this.useTicket(tx, value, 'CHANGE_PHONE', id);
         await tx.user.update({ where: { id }, data: { phone: number, version: { increment: 1 } } });
-        await tx.authSession.deleteMany({ where: { userId: id, id: { not: req.sessionId } } });
+        await endSessions(tx, id, req.sessionId);
         await this.audit(tx, id, 'PHONE_CHANGED');
       });
     } catch (error) { throw phoneTaken(error); }
@@ -260,7 +260,7 @@ export class AccountService {
   }
   async endOtherSessions(req: AuthRequest) {
     const id = req.principal.id;
-    await this.identity.transaction(async tx => { await tx.authSession.deleteMany({ where: { userId: id, id: { not: req.sessionId } } }); await this.audit(tx, id, 'OTHER_SESSIONS_ENDED'); });
+    await this.identity.transaction(async tx => { await endSessions(tx, id, req.sessionId); await this.audit(tx, id, 'OTHER_SESSIONS_ENDED'); });
   }
 
   async startMfa(req: AuthRequest, body: unknown) {
@@ -289,7 +289,7 @@ export class AccountService {
       const step = row && matchTotp(unseal(row.secretBox, id), code, row.lastStep);
       if (!step) throw invalidCode();
       await tx.userMfa.update({ where: { userId: id }, data: { enabledAt: new Date(), lastStep: step } });
-      await tx.authSession.deleteMany({ where: { userId: id, id: { not: req.sessionId } } });
+      await endSessions(tx, id, req.sessionId);
       await tx.authSession.update({ where: { id: req.sessionId }, data: { mfaAt: new Date() } });
       await this.audit(tx, id, 'MFA_ENABLED');
       return this.newRecoveryCodes(tx, id);

@@ -16,7 +16,7 @@ Code: `apps/api/src/identity/`. Migration: `20261203002000_identity_accounts`. T
 - Wrong setup codes are limited by network address and do not cancel the code. It has 50 random bits, and otherwise anybody who knows the phone number could destroy it.
 - Whoever gave a person a setup code cannot also be the independent third person for that person's payments.
 - A region administrator can change an account only if all its regions and branches are theirs, and only for shops, Riders and support. Finance is above them, because finance approvals need two independent people.
-- Disabling an account ends its sessions at once. Enabling it does not bring them back.
+- Disabling an account ends its sessions at once, and its notifications with them. Enabling it does not bring them back.
 - A Rider still needs a vehicle and limits in `/riders` before they get offers. Their region changes there, not in the account.
 
 ## Codes go by email, never by SMS
@@ -55,6 +55,7 @@ Owner, 18 December 2026: no SMS. Every code goes by email (`EMAIL_PROVIDER`, `ap
   - The apps renew one request at a time, so they never present the same refresh token twice.
   - If the phone is offline, the token is kept. If the service refuses it, the token is deleted.
   - A refresh token issued while the phone lost its connection is lost with it, so that person signs in again.
+- **An ended session ends its notifications.** `DeviceToken.sessionId` says which sign-in registered a phone or browser. A new password, a new phone number, «خروج من الأجهزة التانية», turning the second step on, and staff ending the sessions, resetting the second step or disabling the account take the devices of the ended sessions away; the one that stays signed in keeps its own. A session that simply runs out changes nothing: the phone goes on getting its notices.
 - **Signing everyone out:** see `docs/production/runbooks/revoke-sessions.md`.
 
 ## Two-step sign-in
