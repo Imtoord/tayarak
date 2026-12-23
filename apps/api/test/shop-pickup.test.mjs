@@ -78,6 +78,10 @@ describe('Shop pickup («استلام من المحل»)', { concurrency: false 
     await assert.rejects(L.db.dispatchJob.create({ data: { orderId: o.id, regionId: L.region.id, reason: 'bypass' } }), /no dispatch/);
     assert.equal(await L.db.dispatchOffer.count({ where: { job: { orderId: o.id } } }), 0);
 
+    // The orders list and the order's page always agree about «طلب إلغاء الطلب بالكامل».
+    const mayCancel = async () => [(await L.ok(o.customer, '/orders')).items.find(x => x.id === o.id).canRequestCancellation, (await L.ok(o.customer, `/orders/${o.id}`)).canRequestCancellation];
+    assert.deepEqual(await mayCancel(), [true, true], 'until the shop accepts');
+
     // The shop accepts with the time it will be ready, from the fixed choices only.
     assert.equal((await step(o, 'PREPARING')).status, 400, 'a ready time is required');
     assert.equal((await step(o, 'PREPARING', { readyInMinutes: 25 })).status, 400);
@@ -92,6 +96,7 @@ describe('Shop pickup («استلام من المحل»)', { concurrency: false 
     assert.equal(seen.canCancel, false, 'after the shop accepts, the customer goes through the shop');
     assert.equal((await L.api(o.customer, `/live/orders/${o.id}/cancel`, 'POST', { reason: 'Synthetic late change' })).status, 409);
     assert.equal((await L.api(o.customer, `/orders/${o.id}/cancellation-requests`, 'POST', { reason: 'Synthetic late change' })).status, 409);
+    assert.deepEqual(await mayCancel(), [false, false], 'then only through the shop or support');
     const detail = await L.ok(o.customer, `/orders/${o.id}`);
     assert.equal(detail.pickup.branchLabel, 'Synthetic branch 0'); assert.equal(detail.canRequestCancellation, false); assert.equal(detail.deliveryFeePiasters, null);
 

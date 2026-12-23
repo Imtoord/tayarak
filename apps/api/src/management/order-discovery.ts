@@ -1,6 +1,7 @@
 import { BadRequestException, Controller, Get, Injectable, Query, Req } from '@nestjs/common';
 import { OrderStatus, Prisma, UserRole, VendorOrderStatus } from '@prisma/client';
 import { branchScope, masterOrderScope } from '../commerce/access';
+import { customerMayCancelPickup } from '../commerce/pickup';
 import { cancelling, canRequestCancellation } from '../commerce/substitution-rules';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
@@ -59,7 +60,7 @@ export class OrderDiscoveryService {
         id: true, kind: true, fulfilment: true, regionId: true, status: true, version: true, isSandbox: true, createdAt: true, updatedAt: true,
         currency: true, productsTotalPiasters: true, paymentMethod: true, paymentVerification: true, chosenVehicleType: true,
         // Prisma's _count would group every suborder in the table for each page.
-        vendorOrders: { select: { id: true, branchId: true, branch: { select: { vendor: { select: { name: true } } } } } },
+        vendorOrders: { select: { id: true, branchId: true, status: true, branch: { select: { vendor: { select: { name: true } } } } } },
         cancellations: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { id: true, status: true, statusBefore: true, createdAt: true } },
       },
     });
@@ -67,8 +68,9 @@ export class OrderDiscoveryService {
     const stars = await ratings(this.db, 'SHOP', [...new Set(rows.flatMap(row => row.vendorOrders.map(v => v.branchId)))]);
     return pageResult(rows.map(({ vendorOrders, cancellations, ...row }) => ({ ...row, vendorOrderCount: vendorOrders.length, latestCancellation: cancellations[0] ?? null,
       shops: vendorOrders.map(v => ({ branchId: v.branchId, name: v.branch.vendor.name, rating: stars.get(v.branchId) })),
-      // B9: whether «cancel the whole order» may be offered; after delivery returns are the path.
-      canRequestCancellation: canRequestCancellation(row.status, ['REQUESTED', 'PROCESSING', 'DISPUTED'].includes(cancellations[0]?.status ?? '')), deliveryQuote: null, finalCheckoutAvailable: false })), query, 'orders');
+      // B9: whether «cancel the whole order» may be offered; after delivery returns are the path. The same answer as the
+      // order's own page: a pickup order the shop accepted is cancelled through the shop or support.
+      canRequestCancellation: canRequestCancellation(row.status, ['REQUESTED', 'PROCESSING', 'DISPUTED'].includes(cancellations[0]?.status ?? '')) && customerMayCancelPickup({ fulfilment: row.fulfilment, vendorOrders }), deliveryQuote: null, finalCheckoutAvailable: false })), query, 'orders');
   }
   async vendorOrders(user: Principal, raw: unknown) {
     const scope = branchScope(user);
