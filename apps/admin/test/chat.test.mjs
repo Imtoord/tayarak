@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { author, closedReason, conversationState, orderCode, orderStates, parseHistory, parseInbox, side, splitCairo, staffPath, unreadByShopOrder } from '../src/app/chat.mjs';
+import { ApiError } from '../src/app/web-session.mjs';
 import { later, open as openScreen, service } from './screen.mjs';
 
 const at = '2026-12-10T10:00:00.000Z';
@@ -128,6 +129,15 @@ test('the staff inbox keeps the older conversations a person opened', async t =>
   t.mock.timers.tick(20000); await screen.settle();
   assert.match(screen.words(), /last of order1.*last of order2/);
   await screen.press('محادثات أقدم'); assert.match(session.calls.at(-1).path, /before=3/, 'and the next page is the one after them');
+  screen.close();
+});
+
+test('a filter that could not be read does not offer the older conversations of the one before', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const session = service(path => { if (path.includes('kind=RIDER_SHOP')) throw new ApiError(0, 'no connection'); return { items: [inboxRow('order1')], nextBefore: 7 }; }, 'SUPPORT');
+  const screen = await openScreen('app/support/chats/page.tsx', { session });
+  assert.ok(screen.button('محادثات أقدم'));
+  await screen.press('المندوب والمحل'); assert.match(screen.words(), /no connection/); assert.equal(screen.button('محادثات أقدم'), undefined);
   screen.close();
 });
 

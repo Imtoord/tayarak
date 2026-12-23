@@ -87,7 +87,7 @@ function Inbox({ session, expired, region }: { session: WebSession; expired: () 
     } catch (e) { if (mine !== turn.current) return; setError(message(e)); if (e instanceof ApiError && e.status === 401) expiredRef.current(); if (!quiet && !older) setRows([]); }
     finally { if (mine === turn.current) { reading.current = false; setBusy(false); } }
   }, [session, region, kind, state, search]);
-  useEffect(() => { setRows(null); void list(); const timer = setInterval(() => { if (document.visibilityState === 'visible') void list(null, true); }, 20000); return () => clearInterval(timer); }, [list]);
+  useEffect(() => { setRows(null); setBefore(null); pages.current = 1; void list(); const timer = setInterval(() => { if (document.visibilityState === 'visible') void list(null, true); }, 20000); return () => clearInterval(timer); }, [list]);
   const find = (event: FormEvent) => { event.preventDefault(); const code = q.trim().toUpperCase(); if (code && !/^[A-Z0-9]{3,12}$/.test(code)) { setError(t('اكتب كود الطلب (حروف وأرقام بس).')); return; } setOpen(null); setSearch(code); };
   return <>
     <div className="chat-filters">
