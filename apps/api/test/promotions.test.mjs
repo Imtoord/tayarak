@@ -49,6 +49,7 @@ describe('Coupons and promotions', { concurrency: false }, () => {
     assert.equal(percentOf(1001, 1250), 125, 'floor(125.125)');
     assert.deepEqual(discountFor({ kind: 'FIXED_GOODS', amountPiasters: 300, percentBps: null, maxDiscountPiasters: null }, 1000, null), { goodsDiscountPiasters: 300, deliveryDiscountPiasters: 0, deliveryNeedsQuote: false });
     assert.equal(discountFor({ kind: 'FIXED_GOODS', amountPiasters: 5000, percentBps: null, maxDiscountPiasters: null }, 1000, 500).goodsDiscountPiasters, 1000, 'never more than the goods');
+    for (const rule of [{ kind: 'FIXED_GOODS', amountPiasters: 5000, percentBps: null, maxDiscountPiasters: null }, { kind: 'PERCENT_GOODS', amountPiasters: null, percentBps: 10000, maxDiscountPiasters: 5000 }]) assert.equal(discountFor(rule, 1000, 500, true).goodsDiscountPiasters, 999, 'a real order leaves the Rider something to pay the shop');
     assert.equal(discountFor({ kind: 'PERCENT_GOODS', amountPiasters: null, percentBps: 1250, maxDiscountPiasters: 1000 }, 1001, null).goodsDiscountPiasters, 125);
     assert.equal(discountFor({ kind: 'PERCENT_GOODS', amountPiasters: null, percentBps: 5000, maxDiscountPiasters: 200 }, 1001, null).goodsDiscountPiasters, 200, 'the cap wins');
     assert.equal(discountFor({ kind: 'PERCENT_GOODS', amountPiasters: null, percentBps: 10000, maxDiscountPiasters: 100000 }, 777, null).goodsDiscountPiasters, 777);

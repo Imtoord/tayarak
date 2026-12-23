@@ -44,7 +44,7 @@ Public OpenStreetMap tile servers do not allow app traffic, so the tiles are sel
    docker compose -f deploy/compose.prod.yml -f deploy/maps/compose.maps.yml --env-file deploy/.env.prod --profile prepare run --rm tiles-prepare
    ```
    Planetiler downloads the Egypt extract and the coastline and land-cover data it needs, then builds tiles to zoom 14. This is an assumption to check: about 20–40 minutes and 4–8 GB of RAM.
-3. **Start** the stack with the extra file. Caddy then serves only `https://TILES_DOMAIN/styles/basic-preview/256/{z}/{x}/{y}.png`, cached for a day.
+3. **Start** the stack with the extra file: add `-f deploy/maps/compose.maps.yml` to `$compose` ([runbooks](runbooks/README.md)) and keep it there for every later command, or the tile server stops being part of the stack. Caddy then serves only `https://TILES_DOMAIN/styles/basic-preview/256/{z}/{x}/{y}.png`, cached for a day.
 4. **Build the clients with the address:**
    - apps: `--dart-define=MAP_TILE_URL=https://TILES_DOMAIN/styles/basic-preview/256/{z}/{x}/{y}.png`
    - portal image: build argument `NEXT_PUBLIC_MAP_TILE_URL` with the same value. The portal's Content-Security-Policy then allows that one origin and nothing else.

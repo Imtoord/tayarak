@@ -170,7 +170,7 @@ export class OrdersService {
       // The discount is its own amount: goods, shop totals, fee and commission stay exactly as quoted.
       if (promotionCode !== undefined && live && !promotionsApproved()) throw new ConflictException('Promotions are not enabled for real orders');
       const goodsByBranch: CartGoods = { total, byBranch: new Map([...groups].map(([branchId, group]) => [branchId, group.itemTotalPiasters as number])) };
-      const claim = promotionCode === undefined ? null : await claimPromotion(tx, user.id, cart.regionId, promotionCode, goodsByBranch, bound?.quote.feePiasters ?? 0, new Date());
+      const claim = promotionCode === undefined ? null : await claimPromotion(tx, user.id, cart.regionId, promotionCode, goodsByBranch, bound?.quote.feePiasters ?? 0, new Date(), live);
       // A real order takes only a product discount its shop funds (promotions/gate.ts). That shop's part carries it:
       // the Rider pays the shop, and collects from the customer, the shop's goods minus the discount.
       if (claim && live) {

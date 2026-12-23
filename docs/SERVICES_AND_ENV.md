@@ -135,7 +135,7 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 
 | Setting | Read in | In `.env.example` | What it does |
 |---|---|---|---|
-| `BACKUP_INTERVAL_HOURS` | `deploy/backup/backup.sh` | **no** | Hours between base backups (default 24). |
+| `BACKUP_INTERVAL_HOURS` | `deploy/backup/backup.sh`, `apps/api/src/management/service-health.ts` | **no** | Hours between base backups (default 24). |
 | `BACKUP_KEEP` | `deploy/backup/backup.sh` | **no** | How many base backups to keep (default 7). |
 | `BACKUP_STATUS_DATABASE` | `deploy/backup/backup.sh` | **no** | The database the backup login inserts its results into (`"BackupRun"`, INSERT only; default `tayarak`). The staff page `/backups` reads them (F13.14). |
 

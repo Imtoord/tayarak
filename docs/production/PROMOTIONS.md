@@ -41,7 +41,7 @@ Every write takes an `Idempotency-Key`, checks `expectedVersion`, writes an `Aud
 
 Checks run in this order and the first failure is the reason: `NOT_FOUND` (unknown, draft, or another region), `PAUSED`, `EXPIRED` (ended or past `endsAt`), `NOT_STARTED`, `OTHER_BRANCH`, `MIN_TOTAL`, `LIMIT_REACHED` (uses or budget), `CUSTOMER_LIMIT`. `OTHER_REGION` exists in the list but is never shown to a customer.
 
-All amounts are integer piasters. Every percentage is `floor(amount × bps / 10000)`. A goods discount never exceeds the goods it applies to; a delivery discount never exceeds the fee. Without a quote, the preview cannot price a delivery discount and says `deliveryNeedsQuote: true`.
+All amounts are integer piasters. Every percentage is `floor(amount × bps / 10000)`. A goods discount never exceeds the goods it applies to, and on a real cash order it leaves at least one piaster for the Rider to pay the shop, also after a product is removed; a delivery discount never exceeds the fee. Without a quote, the preview cannot price a delivery discount and says `deliveryNeedsQuote: true`.
 
 Codes can be guessed, so the preview and an order with a code share one limit: 10 tries a minute per customer (`AttemptLimit` scope `promotion:code`), answered with 429.
 

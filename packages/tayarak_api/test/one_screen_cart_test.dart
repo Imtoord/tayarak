@@ -474,6 +474,7 @@ void main() {
     // The same while a price is on its way: the answer for an old cart does not ask for the one in between.
     final slow = service.held[3] = Completer<void>();
     host.change(cartAt(10, 2));
+    await tester.pump(); // The page sees the new cart with this frame, and its short wait starts.
     await tester.pump(const Duration(milliseconds: 700));
     expect(service.quotes, hasLength(3));
     host.change(cartAt(11, 3));

@@ -15,12 +15,20 @@ export type Discount = { goodsDiscountPiasters: number; deliveryDiscountPiasters
 export const percentOf = (amount: number, bps: number): number => Number(BigInt(amount) * BigInt(bps) / 10000n);
 
 /**
+ * The most a shop's discount takes off its goods on a real cash order: at least one piaster stays, like the lowest price
+ * of a product. The handover at the shop is the Rider's payment, and there is no payment of nothing.
+ */
+export const mostOff = (goodsPiasters: number): number => Math.max(0, goodsPiasters - 1);
+
+/**
  * `goodsPiasters` is the goods the promotion applies to: the whole cart, or one shop's goods for a shop promotion.
  * `deliveryFeePiasters` is the quoted fee, or null before there is a quote (a delivery discount is then unknown).
+ * `realOrder`: the Rider pays the shop in cash, so the discount leaves something to pay (mostOff).
  */
-export function discountFor(rule: PromotionRule, goodsPiasters: number, deliveryFeePiasters: number | null): Discount & { deliveryNeedsQuote: boolean } {
-  if (rule.kind === 'FIXED_GOODS') return { goodsDiscountPiasters: Math.min(rule.amountPiasters!, goodsPiasters), deliveryDiscountPiasters: 0, deliveryNeedsQuote: false };
-  if (rule.kind === 'PERCENT_GOODS') return { goodsDiscountPiasters: Math.min(percentOf(goodsPiasters, rule.percentBps!), rule.maxDiscountPiasters!, goodsPiasters), deliveryDiscountPiasters: 0, deliveryNeedsQuote: false };
+export function discountFor(rule: PromotionRule, goodsPiasters: number, deliveryFeePiasters: number | null, realOrder = false): Discount & { deliveryNeedsQuote: boolean } {
+  const most = realOrder ? mostOff(goodsPiasters) : goodsPiasters;
+  if (rule.kind === 'FIXED_GOODS') return { goodsDiscountPiasters: Math.min(rule.amountPiasters!, most), deliveryDiscountPiasters: 0, deliveryNeedsQuote: false };
+  if (rule.kind === 'PERCENT_GOODS') return { goodsDiscountPiasters: Math.min(percentOf(goodsPiasters, rule.percentBps!), rule.maxDiscountPiasters!, most), deliveryDiscountPiasters: 0, deliveryNeedsQuote: false };
   if (deliveryFeePiasters === null) return { goodsDiscountPiasters: 0, deliveryDiscountPiasters: 0, deliveryNeedsQuote: true };
   const raw = rule.amountPiasters !== null ? rule.amountPiasters : Math.min(percentOf(deliveryFeePiasters, rule.percentBps!), rule.maxDiscountPiasters ?? deliveryFeePiasters);
   return { goodsDiscountPiasters: 0, deliveryDiscountPiasters: Math.min(raw, deliveryFeePiasters), deliveryNeedsQuote: false };

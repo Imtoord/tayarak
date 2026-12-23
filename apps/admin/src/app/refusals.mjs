@@ -14,6 +14,7 @@ const texts = {
   // Forms for something new: an account, a shop, a branch, a region, a promotion.
   'Resource already exists': msg('البيانات دي متسجلة قبل كده، زي رقم الموبايل أو الاسم المختصر. راجعها.'),
   'This email is already on another account': msg('الإيميل ده على حساب تاني.'),
+  'This payment is already recorded with the same receipt and amount': msg('الدفعة دي متسجلة قبل كده بنفس الإيصال والمبلغ. لو دي دفعة تانية، اكتب رقم إيصالها هي.'),
   'Branch location is outside the region boundary': msg('مكان الفرع بره حدود المنطقة. راجع خط العرض وخط الطول.'),
   'This code already exists in this region': msg('الكود ده مستخدم في المنطقة. اختار كود تاني.'),
   'This order is already finished': msg('الطلب ده خلص أو اتلغى بالفعل.'),

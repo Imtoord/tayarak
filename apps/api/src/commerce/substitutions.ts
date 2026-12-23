@@ -12,6 +12,7 @@ import { emitOrderNotice } from './order-notices';
 import { refuseVendorOrder } from './orders';
 import { expireDueSubstitutions, ProposalRow, proposalView, shownProposal } from './substitution-rules';
 import { requestOrigin } from '../request-context';
+import { mostOff } from '../promotions/math';
 
 /** SEC-01 bounds: proposals per line and per shop order, and requests per user per minute. */
 export const maxProposalsPerLine = 5, maxProposalsPerShopOrder = 30;
@@ -126,8 +127,9 @@ export class SubstitutionsService {
     const lines = await tx.orderItem.findMany({ where: { vendorOrderId: vendor.id }, select: { qty: true, removedQty: true, unitPricePiasters: true } });
     const shopTotal = lines.reduce((sum, line) => checkedMoney(sum + checkedMoney(effective(line) * line.unitPricePiasters)), 0);
     // A shop-funded discount never exceeds the goods left on the shop's part (a fixed amount on a basket that shrank
-    // below it): the shop never pays the customer to take goods. The order's copy follows by the same amount.
-    const discount = Math.min(vendor.shopDiscountPiasters, shopTotal), trimmed = vendor.shopDiscountPiasters - discount;
+    // below it): the shop never pays the customer to take goods, and something stays for the Rider to pay it (mostOff).
+    // The order's copy follows by the same amount.
+    const discount = Math.min(vendor.shopDiscountPiasters, mostOff(shopTotal)), trimmed = vendor.shopDiscountPiasters - discount;
     const bumped = await tx.vendorOrder.updateMany({ where: { id: vendor.id, version: vendor.version }, data: { itemTotalPiasters: shopTotal, shopDiscountPiasters: discount, version: { increment: 1 } } });
     if (bumped.count !== 1) throw new ConflictException('Shop order changed; reload');
     const shops = await tx.vendorOrder.findMany({ where: { orderId: vendor.orderId }, select: { itemTotalPiasters: true } });

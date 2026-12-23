@@ -117,6 +117,34 @@ describe('Shop-funded discounts on real cash orders', { concurrency: false }, ()
     assert.equal(first.goodsPiasters + second.goodsPiasters, 1667);
   });
 
+  it('leaves the Rider something to pay a shop whose discount covers its goods, so the order can still leave the shop', async () => {
+    process.env.PROMOTIONS_ACCOUNTING_APPROVED = 'true';
+    const all = await promotion({ funding: 'MERCHANT', branchId: L.branches[0].id, amountPiasters: 2000 }), most = await promotion({ funding: 'MERCHANT', branchId: L.branches[0].id, amountPiasters: 1500 });
+    const place = async p => {
+      const customer = await L.user('CUSTOMER'), { c, quote } = await cart(customer);
+      const shown = await L.ok(customer, '/customer/cart/promotion-preview', 'POST', { code: p.code, quoteId: quote.id, live: true });
+      const o = await L.ok(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id, promotionCode: p.code });
+      assert.equal(o.promotion.goodsDiscountPiasters, shown.goodsDiscountPiasters, 'the order takes what the cart showed');
+      return { customer, quote, o, shown };
+    };
+    // The whole basket of the shop is off: one piaster stays.
+    const first = await place(all); assert.equal(first.shown.goodsDiscountPiasters, 1999);
+    // Two units with 1500 off, and one of them is missing: 1000 of goods are left, and the discount follows below them.
+    const second = await place(most); assert.equal(second.shown.goodsDiscountPiasters, 1500);
+    const [part] = await parts(second.o.id), shop = L.merchantOf(part.branchId);
+    const { version } = await L.ok(shop, `/vendor-orders/${part.id}/status`, 'PATCH', { status: 'ACCEPTED', expectedVersion: part.version, reason: 'Synthetic preparation' });
+    await L.ok(shop, `/vendor-orders/${part.id}/substitutions`, 'POST', { orderItemId: part.items[0].id, kind: 'REMOVE', keptQty: 1, expectedVersion: version, reason: 'Synthetic: one is missing' });
+    const asked = (await L.ok(second.customer, `/orders/${second.o.id}/substitutions`)).substitutions.find(p => p.needsCustomer);
+    await L.ok(second.customer, `/substitutions/${asked.id}/decision`, 'POST', { approve: true, expectedVersion: asked.version });
+    const shrunk = (await parts(second.o.id))[0]; assert.deepEqual([shrunk.itemTotalPiasters, shrunk.shopDiscountPiasters], [1000, 999]);
+    assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: second.o.id } })).goodsDiscountPiasters, 999);
+    await ready(first.o.id);
+    const r = await L.rider(); await L.assign(first.o, r);
+    for (const v of (await L.ok(r, '/live/rider/orders')).find(x => x.id === first.o.id).vendorOrders) await L.ok(r, `/live/rider/vendor-orders/${v.id}/payment`, 'POST', { amountPiasters: v.cashPiasters });
+    const due = (await L.ok(r, '/live/rider/orders')).find(x => x.id === first.o.id); assert.equal(due.toCollectPiasters, 1 + 2002 + first.quote.feePiasters);
+    await L.ok(r, `/live/rider/orders/${first.o.id}/delivery`, 'POST', { goodsPiasters: 2003, feePiasters: first.quote.feePiasters });
+  });
+
   it('never lets a shop discount exceed its goods (database check)', async () => {
     const v = await L.db.vendorOrder.findFirstOrThrow({ where: { shopDiscountPiasters: { gt: 0 } } });
     await assert.rejects(L.db.vendorOrder.update({ where: { id: v.id }, data: { shopDiscountPiasters: v.itemTotalPiasters + 1 } }), /VendorOrder_shop_discount_valid/);

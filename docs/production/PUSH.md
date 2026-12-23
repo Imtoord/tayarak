@@ -47,7 +47,7 @@ On the server:
 
 1. Copy the service-account key to `deploy/secrets/fcm-service-account.json` (Git ignores that folder), owned by uid 1000 (the image's `node` user), `chmod 600`. Compose mounts the folder read-only into the API and the worker at `/run/secrets/tayarak`.
 2. In `deploy/.env.prod`: `PUSH_PROVIDER=fcm`, `FCM_PROJECT_ID=<project id>`, `FCM_CREDENTIALS_FILE=/run/secrets/tayarak/fcm-service-account.json`. The API refuses to start if the file is missing or unreadable.
-3. Start the worker (`--profile worker`): it sends the pushes. Only **real-order** notices are pushed; sandbox notices never are.
+3. Start the worker, `$compose up -d worker` ([runbooks](runbooks/README.md)): it sends the pushes. Only **real-order** notices are pushed; sandbox notices never are.
 
 iOS needs a Mac, an Apple Developer account and an APNs key in Firebase; it is not built.
 
