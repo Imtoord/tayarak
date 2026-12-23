@@ -202,6 +202,8 @@ describe('Product sizes and add-ons', { concurrency: false }, () => {
     assert.deepEqual([replacement.productId, replacement.unitPricePiasters, replacement.optionsSnapshot], [plain.id, 500, []], 'a replacement carries no options');
     const shopOrder = await L.db.vendorOrder.findUniqueOrThrow({ where: { id: vendorOrderId } });
     assert.equal(shopOrder.itemTotalPiasters, 9500 + 500);
+    const again = await L.ok(p.customer, `/customer/orders/${order.id}/reorder-preview`, 'POST', {});
+    assert.deepEqual(new Map(again.lines.map(l => [l.productId, l.oldQty])), new Map([[pizza.id, 1], [plain.id, 1]]), '«اطلب تاني» offers the kept unit and the replacement, not the replaced one');
   });
 
   it('reorders a line with its options, and says so when the options changed', async () => {
