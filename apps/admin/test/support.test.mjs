@@ -25,6 +25,27 @@ test('answers where the order is in one line', () => {
   assert.match(orderAnswer(facts({ riderName: 'كريم', shops: [shop('PREPARING')] })), /كريم قبل الطلب\. لسه بيجهّز: مخبز/); assert.match(orderAnswer(facts({ status: 'OUT_FOR_DELIVERY', riderName: 'كريم' })), /في الطريق للعميل مع كريم/);
   assert.match(orderAnswer(facts({ status: 'CANCELLATION_REQUESTED', cancellation: { status: 'REQUESTED', createdAt: at } })), /مفيش قرار/); assert.equal(plain('\u2066 50 \u2069'), '50');
 });
+test('a pickup order is answered from the shop: the customer collects it, and no Rider is coming', () => {
+  const pickup = change => orderAnswer(facts({ kind: 'STORE', fulfilment: 'PICKUP', ...change }));
+  assert.equal(pickup({ status: 'PENDING_CONFIRMATION', shops: [shop('PENDING')] }), 'استلام من المحل. مستنيين المحل يقبل: مخبز.');
+  assert.equal(pickup({ shops: [shop('PREPARING')] }), 'استلام من المحل. لسه بيجهّز: مخبز.');
+  assert.equal(pickup({ shops: [shop('READY')] }), 'الطلب جاهز في المحل، والعميل يقدر يروح يستلمه: مخبز.');
+  assert.equal(pickup({ status: 'DELIVERED', shops: [shop('DELIVERED')] }), 'العميل استلم الطلب من المحل.');
+  assert.equal(pickup({ status: 'CANCELLED', shops: [shop('CANCELLED')] }), 'الطلب اتلغى.');
+  for (const status of ['PENDING', 'ACCEPTED', 'PREPARING', 'READY']) assert.doesNotMatch(pickup({ shops: [shop(status)] }), /مندوب/, status);
+});
+test('a parcel and a ride have no shop, so the answer never names one', () => {
+  const say = (kind, change) => orderAnswer(facts({ kind, fulfilment: 'DELIVERY', shops: [], ...change }));
+  assert.deepEqual([say('PARCEL'), say('PARCEL', { riderName: 'كريم' }), say('PARCEL', { status: 'OUT_FOR_DELIVERY', riderName: 'كريم' }), say('PARCEL', { status: 'DELIVERED' })],
+    ['الطرد لسه مستني مندوب يقبله.', 'المندوب كريم رايح ياخد الطرد من المرسل.', 'الطرد مع المندوب كريم في الطريق.', 'الطرد اتسلم.']);
+  assert.deepEqual([say('RIDE'), say('RIDE', { status: 'PICKING_UP', riderName: 'كريم' }), say('RIDE', { status: 'OUT_FOR_DELIVERY', riderName: 'كريم' }), say('RIDE', { status: 'DELIVERED' })],
+    ['المشوار لسه بيدوّر على مندوب.', 'المندوب كريم قبل المشوار، ولسه مابدأش.', 'العميل مع المندوب كريم في الطريق.', 'المشوار خلص.']);
+  for (const kind of ['PARCEL', 'RIDE']) for (const status of ['CONFIRMED', 'PICKING_UP', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED']) for (const riderName of [null, 'كريم']) assert.doesNotMatch(say(kind, { status, riderName }), /محل|الطلب/, `${kind} ${status}`);
+});
+test('reads what was taken off a shop order apart from what is left', () => {
+  const row = parseOrderFacts(facts({ kind: 'STORE', fulfilment: 'DELIVERY', shops: [{ ...shop('READY'), items: [], removed: ['عيش × 2'] }] })); assert.deepEqual(row.shops[0].removed, ['عيش × 2']);
+  for (const broken of [facts({ shops: [{ ...shop('READY'), removed: 'x' }] }), facts({ kind: 'TELEPORT' }), facts({ fulfilment: 'DRONE' })]) assert.throws(() => parseOrderFacts(broken), ApiError);
+});
 test('a real order being cancelled waits for the shop, not for a review; a disputed one was delivered', () => {
   assert.match(orderAnswer(facts({ status: 'CANCELLATION_REQUESTED', canCancelLive: true, riderName: 'كريم' })), /مستنيين المحل يرجّع فلوس المندوب/);
   assert.match(orderAnswer(facts({ status: 'DISPUTED', canCancelLive: false, riderName: 'كريم' })), /اتسلم، والعميل قال/);

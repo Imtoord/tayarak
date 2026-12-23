@@ -74,14 +74,47 @@ describe('Support desk', () => {
   it('finds an order by its short number or the exact phone, hides phones and places, and records each look', async () => {
     const find = search => L.api(L.support, `/support/orders?regionId=${L.region.id}&search=${encodeURIComponent(search)}`);
     const code = order.id.slice(-6), phone = '+201' + String(Date.now()).slice(-9); await L.db.user.update({ where: { id: order.customer.id }, data: { phone } });
-    for (const search of [code, `#${code.toUpperCase()}`, phone, phone.slice(2)]) { const rows = (await find(search)).body.items; assert.deepEqual(rows.map(row => row.id), [order.id], search); }
+    const arabic = (value, zero = 0x660) => value.replace(/\d/g, d => String.fromCharCode(zero + Number(d)));
+    for (const search of [code, `#${code.toUpperCase()}`, phone, phone.slice(2), arabic(phone.slice(2)), arabic(phone, 0x6f0), arabic(code)]) { const rows = (await find(search)).body.items; assert.deepEqual(rows.map(row => row.id), [order.id], search); }
     for (const search of [phone.slice(0, -1), 'ZZZZZZ']) assert.deepEqual((await find(search)).body.items, []);
     for (const search of ['ab', '%%%%%%', "' OR 1=1"]) assert.equal((await find(search)).status, 400);
     const view = (await L.api(L.support, `/support/orders/${order.id}`)).body, raw = JSON.stringify(view);
     assert.equal(view.shops.length, 2); assert.ok(view.shops[0].items[0].includes('×')); assert.ok(view.tickets.length >= 1);
-    assert.ok(!raw.includes(phone)); assert.doesNotMatch(raw, /27\.0|31\.0|destination|latitude|passwordHash/);
+    // Times are left out of the search: 13:35:27.095Z is not the latitude 27.0.
+    assert.ok(!raw.includes(phone)); assert.doesNotMatch(raw.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, ''), /27\.0|31\.0|destination|latitude|passwordHash/);
     assert.equal(await L.db.auditLog.count({ where: { actorId: L.support.id, action: 'SUPPORT_ORDER_VIEWED', entityId: order.id } }), 1);
     assert.ok(await L.db.auditLog.count({ where: { actorId: L.support.id, action: 'SUPPORT_ORDER_SEARCHED' } }) >= 5);
+  });
+
+  it('lists what is still on a shop order, and what was taken off it apart', async () => {
+    // A real order, seeded: only those can lose an item (order-item-removal.test.mjs covers the steps).
+    const customer = await L.user('CUSTOMER', 'short order'), name = 'Synthetic bread';
+    const { o, v } = await L.db.$transaction(async tx => {
+      const row = await tx.order.create({ data: { customerId: customer.id, regionId: L.region.id, status: 'CONFIRMED', isSandbox: false, idempotencyKey: randomUUID(), destinationText: 'Synthetic', destinationLat: 27, destinationLng: 31, productsTotalPiasters: 3000 } });
+      return { o: row, v: await tx.vendorOrder.create({ data: { orderId: row.id, branchId: L.branches[0].id, itemTotalPiasters: 3000, items: { create: { productId: L.products[0].id, productNameSnapshot: name, unitPricePiasters: 1000, qty: 3, totalPiasters: 3000 } } }, include: { items: true } }) };
+    }), [line] = v.items;
+    const seen = async () => (await L.ok(L.support, `/support/orders/${o.id}`)).shops.map(s => [s.items, s.removed]);
+    assert.deepEqual(await seen(), [[[`${name} × 3`], []]]);
+    // What an accepted removal leaves: the line stays as history, its removedQty grows and both totals fall.
+    const take = removedQty => L.db.$transaction(async tx => {
+      const left = (3 - removedQty) * line.unitPricePiasters;
+      await tx.orderItem.update({ where: { id: line.id }, data: { removedQty } });
+      await tx.vendorOrder.update({ where: { id: v.id }, data: { itemTotalPiasters: left } }); await tx.order.update({ where: { id: o.id }, data: { productsTotalPiasters: left } });
+    });
+    await take(2); assert.deepEqual(await seen(), [[[`${name} × 1`], [`${name} × 2`]]]);
+    await take(3); assert.deepEqual(await seen(), [[[], [`${name} × 3`]]]);
+    // The /orders panel builds the same view itself (orderLines), which needs the id of each line.
+    const [row] = (await L.ok(L.admin, `/orders/${o.id}`)).vendorOrders[0].items; assert.deepEqual([row.id, row.qty, row.removedQty], [line.id, 3, 3]);
+  });
+
+  it('says what kind of order it is, so the answer to the caller fits it', async () => {
+    const customer = await L.user('CUSTOMER', 'kinds'), at = { destinationText: 'Synthetic', destinationLat: 27, destinationLng: 31 };
+    const make = extra => L.db.order.create({ data: { customerId: customer.id, regionId: L.region.id, status: 'CONFIRMED', isSandbox: false, idempotencyKey: randomUUID(), ...at, ...extra } });
+    const kinds = async id => { const row = await L.ok(L.support, `/support/orders/${id}`); return [row.kind, row.fulfilment]; };
+    assert.deepEqual(await kinds(order.id), ['STORE', 'DELIVERY']);
+    assert.deepEqual(await kinds((await make({ fulfilment: 'PICKUP' })).id), ['STORE', 'PICKUP']);
+    const parcel = await make({ kind: 'PARCEL' }); assert.deepEqual(await kinds(parcel.id), ['PARCEL', 'DELIVERY']);
+    const [found] = (await L.ok(L.support, `/support/orders?regionId=${L.region.id}&search=${parcel.id.slice(-6)}`)).items; assert.equal(found.kind, 'PARCEL');
   });
 
   it('pages both lists without repeats and stays closed when it is not enabled', async () => {
