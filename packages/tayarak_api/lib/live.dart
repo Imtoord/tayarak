@@ -358,9 +358,11 @@ class LiveRegionStatus {
     this.pickup = false,
     this.promotionCodes = false,
     this.vehicles,
+    this.known = true,
   });
   LiveRegionStatus.fromJson(Json v)
-    : live = v['liveCashOnDelivery'] == true,
+    : known = true,
+      live = v['liveCashOnDelivery'] == true,
       paused = v['paused'] == true,
       pickup = v['liveCashOnDelivery'] == true && v['shopPickup'] == true,
       promotionCodes =
@@ -372,6 +374,10 @@ class LiveRegionStatus {
             ]
           : null;
   final bool live, paused, pickup;
+
+  /// False when the service could not be asked. Nothing is ordered then, but a screen must not say the region is
+  /// closed either: it offers to try again.
+  final bool known;
 
   /// The real checkout takes a discount code (shop-funded product discounts only). False from an older service.
   final bool promotionCodes;
@@ -552,7 +558,8 @@ extension LiveCalls on TayarakApi {
     ),
   );
 
-  /// Whether real orders and «استلام من المحل» are open in a region. Any failure means closed.
+  /// Whether real orders and «استلام من المحل» are open in a region. Any failure means closed, and
+  /// [LiveRegionStatus.known] says whether the service itself answered (404: it has no such region).
   Future<LiveRegionStatus> liveRegionStatus(String regionId) async {
     try {
       return LiveRegionStatus.fromJson(
@@ -563,8 +570,8 @@ extension LiveCalls on TayarakApi {
           ),
         ),
       );
-    } on ApiException {
-      return const LiveRegionStatus();
+    } on ApiException catch (e) {
+      return LiveRegionStatus(known: e.status == 404);
     }
   }
 

@@ -770,6 +770,11 @@ const customerEnglish = <String, String>{
       "The shop confirms the order first, then the Rider sets off.",
   'عنوانك': "Your address",
   'طلبك': "Your order",
+  'مشكلة أو مرتجع؟': "Problem or return?",
+  'في مشكلة؟': "A problem?",
+  'احذف المنتج': "Remove the product",
+  'مقدرناش نعرف الطلب متاح في منطقتك ولا لأ.':
+      "We could not check whether ordering is open in your area.",
   'الطرود': "Parcels",
   'تعديل': "Edit",
   'لسه مفيش تقييمات': "No ratings yet",
