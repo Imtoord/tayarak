@@ -300,9 +300,11 @@ void main() {
   testWidgets(
     'reorder says why the prices are new when the cart changed meanwhile, then tells the app what it added',
     (tester) async {
-      tester.view.physicalSize = const Size(960, 3000);
+      tester.view.physicalSize = const Size(960, 3600);
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       var version = 4, adds = 0, added = 0, opened = 0;
       final api = await signedIn((request) async {
         if (request.url.path.endsWith('reorder-preview')) {

@@ -322,7 +322,23 @@ void main() {
       addTearDown(tester.view.reset);
       var status = 'CONFIRMED';
       final api = await logged((request) async {
-        if (!request.url.path.endsWith('live/customer/orders')) {
+        final path = request.url.path;
+        if (path.endsWith('api/orders')) {
+          return response({
+            'items': [
+              {
+                'id': 'order-0',
+                'status': 'DELIVERED',
+                'isSandbox': false,
+                'productsTotalPiasters': 700,
+                'vendorOrderCount': 1,
+                'createdAt': '2026-12-01T10:00:00.000Z',
+              },
+            ],
+            'pageInfo': {'nextCursor': null},
+          });
+        }
+        if (!path.endsWith('live/customer/orders')) {
           return response({'message': 'none'}, 404);
         }
         return response([
@@ -366,6 +382,7 @@ void main() {
       await tester.pumpWidget(page(CustomerOrders(api: api)));
       await tester.pumpAndSettle();
       look();
+      await tester.ensureVisible(find.text('تابع الطلب'));
       await tester.tap(find.text('تابع الطلب'));
       await tester.pumpAndSettle();
       look();

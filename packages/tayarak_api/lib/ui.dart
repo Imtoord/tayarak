@@ -1096,14 +1096,18 @@ class FootBarScope extends InheritedNotifier<FootBar> {
   const FootBarScope({super.key, required FootBar bar, required super.child})
     : super(notifier: bar);
 
-  /// What a scrolling page adds at its end, so that its last button can be scrolled clear of the bar; the bar grows
-  /// with the text.
+  /// How much of the foot the bar takes, with the gap under it; it grows with the text.
+  static double heightOf(BuildContext context) =>
+      math.max(64, 26 + 1.9 * MediaQuery.textScalerOf(context).scale(16));
+
+  /// What a scrolling page adds at its end, so that its last button can be scrolled clear of the bar.
   static double roomOf(BuildContext context) {
     final bar = context
         .dependOnInheritedWidgetOfExactType<FootBarScope>()
         ?.notifier;
-    if (bar == null || !bar.covers(ModalRoute.of(context))) return 0;
-    return math.max(64, 26 + 1.9 * MediaQuery.textScalerOf(context).scale(16));
+    return bar == null || !bar.covers(ModalRoute.of(context))
+        ? 0
+        : heightOf(context);
   }
 }
 

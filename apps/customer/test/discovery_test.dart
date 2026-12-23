@@ -99,7 +99,9 @@ void main() {
       await t.pumpAndSettle();
       expect(sent, isEmpty);
       expect(
-        find.text('حدد المكان على الخريطة أو بموقعك الأول.'),
+        find.text(
+          'قبل ما تحفظ، حدد المكان: دوس على الخريطة أو استخدم مكانك دلوقتي.',
+        ),
         findsOneWidget,
       );
 

@@ -279,7 +279,12 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
     if (!form.currentState!.validate()) return;
     await work(() async {
       if (real == null && !widget.samplePoints) {
-        throw ApiException(0, tr('حدد المكان على الخريطة أو بموقعك الأول.'));
+        throw ApiException(
+          0,
+          tr(
+            'قبل ما تحفظ، حدد المكان: دوس على الخريطة أو استخدم مكانك دلوقتي.',
+          ),
+        );
       }
       final values = (plainMessage(label.text), plainMessage(details.text));
       final body = '$values$point$real';

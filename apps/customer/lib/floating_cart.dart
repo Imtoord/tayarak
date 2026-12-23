@@ -1,6 +1,7 @@
 /// The cart as one red bar at the bottom of every page (design v5, owner 19 December 2026): how many, «شوف السلة»
 /// and the total. It shows while the cart has something in it, sits above the home's tabs, and stays away from the
-/// cart itself, the checkout, chats, sheets and every page that has a button or a cart bar of its own at the bottom.
+/// cart itself, the checkout, chats, sheets, the keyboard and every page that has a button or a cart bar of its own at
+/// the bottom. A short message on a page shows above it.
 library;
 
 import 'dart:async';
@@ -58,6 +59,12 @@ class FloatingCartController extends NavigatorObserver
       page.settings.name != chatRouteSettings.name;
 
   bool get visible => _opened && _free(_routes.lastOrNull);
+
+  /// The bar lies on the page on top, or will once the sheet over that page is closed.
+  bool get underMessages =>
+      _opened &&
+      _free(_routes.whereType<PageRoute<dynamic>>().lastOrNull) &&
+      CartStore.of(_api!).count > 0;
 
   /// The home's tabs leave their own room, above their tab bar.
   @override
@@ -166,7 +173,10 @@ class FloatingCartLayer extends StatelessWidget {
     child: Stack(
       children: [
         Positioned.fill(
-          child: FootBarScope(bar: controller, child: child),
+          child: FootBarScope(
+            bar: controller,
+            child: _PageMessages(bar: controller, child: child),
+          ),
         ),
         Positioned.fill(
           child: ListenableBuilder(
@@ -181,6 +191,40 @@ class FloatingCartLayer extends StatelessWidget {
         ),
       ],
     ),
+  );
+}
+
+/// The short messages of the pages. The red bar lies over the pages, so one shown where the bar is sits above it.
+class _PageMessages extends ScaffoldMessenger {
+  const _PageMessages({required this.bar, required super.child});
+  final FloatingCartController bar;
+  @override
+  ScaffoldMessengerState createState() => _PageMessagesState();
+}
+
+class _PageMessagesState extends ScaffoldMessengerState {
+  @override
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showSnackBar(
+    SnackBar snackBar, {
+    AnimationStyle? snackBarAnimationStyle,
+  }) => super.showSnackBar(
+    (widget as _PageMessages).bar.underMessages
+        // The app's messages have words, at most an action, and the theme's look.
+        ? SnackBar(
+            key: snackBar.key,
+            content: snackBar.content,
+            action: snackBar.action,
+            duration: snackBar.duration,
+            behavior: SnackBarBehavior.floating,
+            margin: EdgeInsets.fromLTRB(
+              15,
+              5,
+              15,
+              10 + FootBarScope.heightOf(context),
+            ),
+          )
+        : snackBar,
+    snackBarAnimationStyle: snackBarAnimationStyle,
   );
 }
 
@@ -215,16 +259,17 @@ class _FloatingCartButtonState extends State<FloatingCartButton> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    // Above the keyboard when it is open, above the home's tabs on the home, above the phone's own bar elsewhere.
-    final bottom = media.viewInsets.bottom > 0
-        ? media.viewInsets.bottom + 10
-        : (widget.controller.onHome ? homeTabsHeight : 0) +
-              media.padding.bottom +
-              10;
+    // Above the home's tabs on the home, above the phone's own bar elsewhere. Away while the keyboard is open: the
+    // line being written is right above the keys.
+    final typing = media.viewInsets.bottom > 0;
+    final bottom =
+        (widget.controller.onHome ? homeTabsHeight : 0) +
+        media.padding.bottom +
+        10;
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        final count = store.count;
+        final count = typing ? 0 : store.count;
         return Stack(
           children: [
             AnimatedPositionedDirectional(

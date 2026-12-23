@@ -191,8 +191,7 @@ const customerEnglish = <String, String>{
   'شغّل الـ GPS من إعدادات الموبايل.': "Turn on GPS in your phone settings.",
   'من غير إذن الموقع، حط الدبوس على الخريطة.':
       "Without location permission, place the pin on the map.",
-  'حدد المكان على الخريطة أو بموقعك الأول.':
-      "First choose the place, on the map or with your location.",
+  'قبل ما تحفظ، حدد المكان: دوس على الخريطة أو استخدم مكانك دلوقتي.': "Before you save, choose the place: tap the map or use your current location.",
   'الموقع ده مش حقيقي.': "This location is not real.",
   'الخانة دي مطلوبة': "This field is required",
   'عنوان جديد': "New address",
@@ -344,7 +343,7 @@ const customerEnglish = <String, String>{
   'عايز ألغي طلبي': "I want to cancel my order",
   'افتح «طلباتي» ودوس «تابع الطلب»، وبعدين «التفاصيل»، واختار «إلغاء الطلب». الإلغاء بيشمل كل المحلات. لو المندوب استلم حاجة من المحل، خدمة العملاء بتراجع طلبك.': "Open “My orders” and tap “Follow the order”, then “Details”, and choose “Cancel order”. Cancelling covers every shop. If the Rider already collected something from the shop, customer service reviews your request.",
   'المنتج وصل تالف أو ناقص': "The product arrived damaged or incomplete",
-  'افتح «طلباتي» وشوف الطلب بعد ما يوصل، واختار «رجّع منتجات». خدمة العملاء هتراجع وتقولك إزاي البضاعة وفلوسك يرجعوا. لو مش لاقيها، كلّم طيارك من هنا.': "Open “My orders”, find the order after it arrives, and choose “Return products”. Customer service reviews it and tells you how the goods and your money go back. If you cannot find it, contact Tayarak from here.",
+  'افتح «طلباتي» ودوس «تفاصيل الطلب» عند الطلب اللي وصل، واختار «رجّع منتجات». خدمة العملاء هتراجع وتقولك إزاي البضاعة وفلوسك يرجعوا. لو مش لاقيها، كلّم طيارك من هنا.': "Open “My orders”, tap “Order details” on the order that arrived, and choose “Return products”. Customer service reviews it and tells you how the goods and your money go back. If you cannot find it, contact Tayarak from here.",
   'إزاي أكلم المحل أو المندوب؟': "How do I contact the shop or the Rider?",
   'افتح «طلباتي» ودوس «تابع الطلب». لو المحادثة مفتوحة في منطقتك، هتلاقي «كلّم المحل»، و«كلّم المندوب» بعد ما ياخد الطلب.': "Open “My orders” and tap “Follow the order”. If chat is open in your area, you will find “Message the shop”, and “Message the Rider” once a Rider takes the order.",
   'سعر التوصيل بيتحسب إزاي؟': "How is the delivery fee calculated?",

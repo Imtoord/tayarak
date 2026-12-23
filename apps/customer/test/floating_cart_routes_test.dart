@@ -79,6 +79,26 @@ Future<TayarakApi> customer() => logged((r) async {
     });
   }
   if (path.endsWith('support/tickets') && r.method == 'POST') sent.add(r.body);
+  if (path.contains('/parcels/')) return response({'message': 'down'}, 503);
+  if (path.endsWith('notifications')) {
+    return response({
+      'items': [
+        {
+          'id': 'n1',
+          'kind': 'LIVE_DELIVERED',
+          'resourceType': 'ORDER',
+          'isSandbox': false,
+          'title': 'طلبك وصل',
+          'orderId': 'order-1',
+          'channel': 'order',
+          'read': true,
+          'createdAt': '2026-12-22T10:00:00.000Z',
+        },
+      ],
+      'nextBefore': null,
+      'unreadOnPage': 0,
+    });
+  }
   if (r.method == 'GET' && path.contains('chat')) {
     return response({
       'items': <Object>[],
@@ -127,7 +147,10 @@ Future<void> shell(
             .copyWith(textScaler: TextScaler.linear(text)),
         child: FloatingCartLayer(controller: cart, child: child!),
       ),
-      home: const Scaffold(body: Text('home')),
+      home: const Scaffold(
+        body: Text('home'),
+        bottomNavigationBar: SizedBox(height: homeTabsHeight),
+      ),
     ),
   );
   await CartStore.of(api).load();
@@ -227,6 +250,69 @@ void main() {
       },
     );
   }
+
+  for (final text in [1.0, 2.0]) {
+    testWidgets(
+      'a short message shows above the cart bar, on a page and on the home, at text size $text',
+      (tester) async {
+        final api = await customer();
+        await shell(
+          tester,
+          api,
+          CustomerHelpScreen(api: api),
+          size: const Size(320, 640),
+          text: text,
+        );
+        void above() {
+          final words = find.descendant(
+            of: find.byType(SnackBar),
+            matching: find.byType(Text),
+          );
+          expect(
+            tester.getRect(words).bottom,
+            lessThan(tester.getRect(find.byType(RedCartBar)).top),
+          );
+        }
+
+        final page = tester.element(find.byType(CustomerHelpScreen));
+        final messages = ScaffoldMessenger.of(page);
+        openNotifications(page, api).ignore();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('طلبك وصل'));
+        await tester.pumpAndSettle();
+        above();
+
+        messages.removeCurrentSnackBar();
+        Navigator.of(page).popUntil((route) => route.isFirst);
+        await tester.pumpAndSettle();
+        messages.showSnackBar(const SnackBar(content: Text('السعر اتغيّر')));
+        await tester.pumpAndSettle();
+        above();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('the cart bar goes away while the customer writes', (
+    tester,
+  ) async {
+    final api = await customer();
+    await shell(
+      tester,
+      api,
+      Scaffold(
+        appBar: AppBar(),
+        body: const PageBody(children: [SizedBox(height: 900), TextField()]),
+      ),
+    );
+    expect(find.byType(RedCartBar), findsOneWidget);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    expect(find.byType(RedCartBar), findsNothing);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(find.byType(RedCartBar), findsOneWidget);
+  });
 
   testWidgets(
     'the floating cart shows on pages, not on the cart, checkout or a chat',
