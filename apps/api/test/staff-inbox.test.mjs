@@ -83,7 +83,7 @@ describe('Staff inbox', { concurrency: false }, () => {
     await db.shopImage.create({ data: { vendorId: vendor.id, kind: 'LOGO', status: 'PENDING', uploadedById: L.admin.id, sha256: 'b'.repeat(64), bytes: Buffer.alloc(200, 1), width: 300, height: 300 } });
     resetStaffAlertClock(); got.length = 0;
     assert.equal(await sendStaffAlerts(db, web), 2); assert.deepEqual(got.map(g => g.path).sort(), [mine.path, theirs.path].sort());
-    resetStaffAlertClock(); assert.equal(await sendStaffAlerts(db, web), 0, 'once'); await db.shopImage.deleteMany({ where: { vendorId: vendor.id } });
+    resetStaffAlertClock(); assert.equal(await sendStaffAlerts(db, web), 0, 'once'); await L.db.shopImage.deleteMany({ where: { vendorId: vendor.id } });
     resetStaffAlertClock(); assert.equal(await sendStaffAlerts(db, null), 0, 'off without browser push');
   });
 
@@ -107,7 +107,7 @@ describe('Staff inbox', { concurrency: false }, () => {
     for (const kind of inboxKinds) assert.equal(overview[kind], count(bell, kind), kind);
     assert.deepEqual([overview.liveReturns, overview.joinRequests, overview.shopImages], [1, 1, 1]);
     assert.equal(count(await L.ok(await L.user('SUPER_ADMIN'), '/admin/inbox'), 'shopImages'), 1, 'counted once');
-    await db.shopImage.deleteMany({ where: { vendorId } });
+    await L.db.shopImage.deleteMany({ where: { vendorId } });
   });
 
   it('keeps a chat report of a real order until it is decided, as long as the reports screen can open it', async () => {
