@@ -610,6 +610,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
   String payer = 'SENDER';
   bool declared = false;
   ParcelQuote? quote;
+  final page = ScrollController();
 
   @override
   void initState() {
@@ -625,6 +626,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
     for (final c in [name, phone, what, note]) {
       c.dispose();
     }
+    page.dispose();
     super.dispose();
   }
 
@@ -758,21 +760,41 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
     if (mounted) setState(() => quote = value);
   });
 
-  Future<void> send() => work(() async {
-    final action = 'send:${quote!.id}';
-    final sent = await widget.api.sendParcel(
-      quoteId: quote!.id,
-      recipientName: name.text.trim(),
-      recipientPhone: phoneNumber(phone.text)!,
-      description: what.text.trim(),
-      feePayer: payer,
-      policyVersion: widget.availability.policy!.version,
-      pickupNote: note.text.trim().isEmpty ? null : note.text.trim(),
-      key: keyFor(action),
-    );
-    done(action);
-    if (mounted) Navigator.pop(context, sent);
-  });
+  Future<void> send() async {
+    var over = false;
+    await work(() async {
+      final action = 'send:${quote!.id}';
+      try {
+        final sent = await widget.api.sendParcel(
+          quoteId: quote!.id,
+          recipientName: name.text.trim(),
+          recipientPhone: phoneNumber(phone.text)!,
+          description: what.text.trim(),
+          feePayer: payer,
+          policyVersion: widget.availability.policy!.version,
+          pickupNote: note.text.trim().isEmpty ? null : note.text.trim(),
+          key: keyFor(action),
+        );
+        done(action);
+        if (mounted) Navigator.pop(context, sent);
+      } on ApiException catch (e) {
+        // A reason the sender can act on is shown; any other 409 means this price can no longer be used.
+        if (e.known || e.status != 409) rethrow;
+        over = true;
+      }
+    });
+    if (over && mounted) {
+      // A new price is asked for, and the sender sees it before sending: never a silent change.
+      setState(() => quote = null);
+      await price();
+      if (!mounted) return;
+      if (quote != null) {
+        setState(() => error = tr('السعر اتحدّث. راجعه وابعت تاني.'));
+      }
+    }
+    // What went wrong is written at the top, and the page may be scrolled down to the button.
+    if (mounted && error != null && page.hasClients) page.jumpTo(0);
+  }
 
   void next() {
     if (step == 0) {
@@ -1196,9 +1218,22 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
       child: Scaffold(
         appBar: tayarakBar(context, title: tr('ابعت طرد')),
         body: PageBody(
+          controller: page,
           children: [
             progress(),
-            ...notices(),
+            if (places == null && error != null)
+              Notice(
+                error!,
+                action: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: loadPlaces,
+                    child: Text(tr('جرّب تاني')),
+                  ),
+                ),
+              )
+            else
+              ...notices(),
             ...switch (step) {
               0 => whereStep(),
               1 => whatStep(),

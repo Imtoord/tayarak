@@ -237,9 +237,11 @@ extension AnythingCalls on TayarakApi {
     ),
   );
 
+  /// The customer's requests. A price that was never confirmed is not a request, so it is left out.
   Future<List<AnythingOrder>> anythingOrders() async =>
       objects(await _request('GET', 'anything/orders'))
           .map(AnythingOrder.fromJson)
+          .where((order) => order.status != 'QUOTED')
           .toList();
 
   Future<AnythingOrder> anythingOrder(String id) async =>
