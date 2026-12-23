@@ -68,6 +68,17 @@ test('a refusal the shop can act on says what to do; any other 409 keeps the usu
   body = () => new Response('<html>', { status: 409 });
   await assert.rejects(session.request('vendor-orders/v/status'), error => error.status === 409 && error.message === 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.');
 });
+test('any typed text can be searched, and a path outside the service still cannot', async () => {
+  const asked = [], session = new WebSession(async path => { asked.push(path); return json({}); });
+  for (const text of ["Papa John's (1)", 'كشري (التحرير)', 'عرض!*~', 'Dr.. Omar', '../users']) {
+    await session.request(`admin/search?regionId=r1&q=${encodeURIComponent(text)}`, { public: true });
+    assert.equal(new URL(asked.at(-1), 'https://portal.test').pathname, '/api/admin/search'); assert.equal(new URL(asked.at(-1), 'https://portal.test').searchParams.get('q'), text);
+  }
+  assert.match(asked[0], /q=Papa%20John%27s%20%281%29$/);
+  const before = asked.length;
+  for (const path of ['../users', 'vendors/../users', 'vendors/..?q=1', '/vendors', 'https://another.example.com', 'vendors#x', 'vendors?q=a b']) await assert.rejects(session.request(path, { public: true }), error => error.status === 0, path);
+  assert.equal(asked.length, before);
+});
 test('a list given in pages is read to its end', async () => {
   const rows = Array.from({ length: 53 }, (_, i) => ({ id: `v${String(i).padStart(3, '0')}` })), asked = [], parts = [];
   const session = { request: async path => { asked.push(path); const cursor = new URL(path, 'https://portal.test').searchParams.get('cursor') ?? ''; return rows.filter(row => row.id > cursor).slice(0, 50); } };

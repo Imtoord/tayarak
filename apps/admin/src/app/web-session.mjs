@@ -18,7 +18,9 @@ export class WebSession {
   renamed(displayName) { if (this.actor) this.actor = { ...this.actor, displayName }; return this.actor; }
   clear() { this.#token = null; this.#expires = 0; this.actor = null; this.#generation++; }
   async request(path, { method = 'GET', body, key, public: isPublic = false, picture, asPicture = false } = {}) {
-    if (!/^[a-zA-Z0-9_/?=&%.-]+$/.test(path) || path.startsWith('/') || path.includes('..') || path.includes('://')) throw new ApiError(0, 'مسار خدمة غير صالح');
+    // encodeURIComponent leaves these as they are, and people search for names that have them: «Papa John's (1)».
+    path = path.replace(/[!'()*~]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+    if (!/^[a-zA-Z0-9_/?=&%.-]+$/.test(path) || path.startsWith('/') || path.split('?', 1)[0].includes('..')) throw new ApiError(0, 'مسار خدمة غير صالح');
     if (!isPublic && (!this.#token || this.#expires <= Date.now())) { this.clear(); throw new ApiError(401, 'الجلسة انتهت. سجّل دخولك من جديد.'); }
     const epoch = this.#generation;
     let response;
