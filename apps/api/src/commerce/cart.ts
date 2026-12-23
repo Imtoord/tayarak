@@ -34,8 +34,9 @@ export function cartView(cart: CartWithItems) {
     return { productId: item.productId, optionIds: item.optionIds, options: choice.ok ? choice.options.map(({ groupId, optionId, group, kind, name, pricePiasters }) => ({ groupId, optionId, group, kind, name, pricePiasters })) : [], optionsProblem: choice.ok ? null : choice.problem,
       branchId: item.product.branchId, branchLabel: item.product.branch.label, vendorName: item.product.branch.vendor.name, name: item.product.name, ...productPicture(item.product.images[0]), qty: item.qty,
       observedUnitPricePiasters: item.observedUnitPricePiasters, currentUnitPricePiasters: current,
-      // Without a valid choice there is no new price to accept: the line only waits to be removed.
-      priceChanged: current !== null && current !== item.observedUnitPricePiasters, available: current !== null && available(item.product, productQty(cart, item.productId), cart.regionId), branchOpenNow: openState(item.product.branch).open, nextOpensAt: openState(item.product.branch).nextOpensAt };
+      // Without a valid choice there is no new price to accept: the line only waits to be removed. A product still saved at
+      // 0 (before prices started at one piaster) is refused by the order too, so its line says so here.
+      priceChanged: current !== null && current !== item.observedUnitPricePiasters, available: !!current && available(item.product, productQty(cart, item.productId), cart.regionId), branchOpenNow: openState(item.product.branch).open, nextOpensAt: openState(item.product.branch).nextOpensAt };
   });
   return { id: cart.id, regionId: cart.regionId, version: cart.version, items, productsTotalPiasters: checkedMoney(cart.items.reduce((sum, item) => checkedMoney(sum + item.qty * item.observedUnitPricePiasters), 0)), currency: 'EGP', finalCheckoutAvailable: false, deliveryQuote: null };
 }

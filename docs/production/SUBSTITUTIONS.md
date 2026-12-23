@@ -26,7 +26,7 @@ A shop may be missing an item, fully or partly. The customer chose in advance wh
 ```
 
 - **REMOVE:** `keptQty` units of the line stay; the rest are missing.
-- **REPLACE:** the missing units are replaced by `replacementQty` of another product of the **same branch**. It must be approved, available and in stock.
+- **REPLACE:** the missing units are replaced by `replacementQty` of another product of the **same branch**. It must be approved, available, in stock and priced above 0.
 - **Allowed only while** the shop order is `PENDING`, `ACCEPTED` or `PREPARING`, the order is open and not being cancelled, and no cash row exists for the shop order. After READY, a Rider payment or a handover, it is refused.
 - **A replacement needs no Rider yet.** Once a Rider is assigned, only removals are allowed. The existing item-set seal (migration `20261124003000_accepted_item_set_fences`) protects the Rider's planned load; it was kept, not loosened.
 - **Snapshots:** the proposal stores the old and new names, unit prices, quantities and line totals, and the difference.

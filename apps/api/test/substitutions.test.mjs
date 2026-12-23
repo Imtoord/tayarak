@@ -237,7 +237,12 @@ describe('Substitutions and missing items', { concurrency: false }, () => {
 
   it('checks the input and the product: same branch, approved, in stock, different', async () => {
     const o = await place('ACCEPT_ALTERNATIVES', [[0, 2]]);
+    // Saved at 0 before prices started at one piaster: a shop part worth nothing could never be picked up.
+    const free = await L.db.product.create({ data: { branchId: L.branches[0].id, name: 'Synthetic free', pricePiasters: 0, stockQuantity: 10, isApproved: true } });
+    const { alternatives } = await L.ok(L.merchantOf(L.branches[0].id), `/vendor-orders/${(await shopOf(o)).id}/substitutions`);
+    assert.ok(alternatives.some(a => a.id === cheap.id)); assert.ok(!alternatives.some(a => a.id === free.id), 'not offered to the shop either');
     for (const [body, status] of [
+      [{ kind: 'REPLACE', replacementProductId: free.id, replacementQty: 1 }, 409],
       [{ kind: 'REPLACE', replacementProductId: L.products[1].id, replacementQty: 1 }, 409],
       [{ kind: 'REPLACE', replacementProductId: empty.id, replacementQty: 1 }, 409],
       [{ kind: 'REPLACE', replacementProductId: hidden.id, replacementQty: 1 }, 409],

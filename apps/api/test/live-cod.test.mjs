@@ -298,6 +298,7 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     await L.db.product.update({ where: { id }, data: { pricePiasters: 0, version: { increment: 1 } } });
     try {
       const { customer, cart: c, quote } = await cart(1, 1, 2);
+      assert.equal(c.items[0].available, false, 'the cart names the line to remove, before the order is refused');
       const refused = await L.api(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id });
       assert.equal(refused.status, 409); assert.match(refused.body.message, /no price/);
       assert.equal(await L.db.order.count({ where: { customerId: customer.id } }), 0);
