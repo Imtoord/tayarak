@@ -92,6 +92,82 @@ void main() {
     }
   });
 
+  test('a weak new password is never called a wrong code', () async {
+    var message = '';
+    final api = TayarakApi(
+      base: Uri.parse('https://synthetic.example/api/'),
+      transport: MockClient(
+        (request) async => switch (request.url.path) {
+          '/api/auth/login' => json(session()),
+          '/api/auth/me' => json({
+            'id': 'one',
+            'displayName': 'نهى',
+            'role': 'CUSTOMER',
+          }),
+          _ => json({'statusCode': 400, 'message': message}, 400),
+        },
+      ),
+    );
+    addTearDown(api.close);
+    Future<String> said(Future<Object?> Function() call) async {
+      await api.login('+201012345678', phrase, requiredRole: 'CUSTOMER');
+      try {
+        await call();
+      } on ApiException catch (e) {
+        return e.message;
+      }
+      return '';
+    }
+
+    final steps = <Future<Object?> Function()>[
+      () async => api.activateAccount('+201012345678', 'ABCDE12345', '1'),
+      () async => api.recoverPassword('ticket', '1'),
+      () async => api.recoverByEmail('ticket', '1', rider: false),
+      () async => api.changePassword(phrase, '1'),
+      () => api.customerSignUp(
+        'ticket',
+        name: 'نهى',
+        phone: '+201012345678',
+        password: '1',
+      ),
+      () => api.riderSignUp(
+        'ticket',
+        name: 'نهى',
+        phone: '+201012345678',
+        regionId: 'r1',
+        vehicle: 'BICYCLE',
+        password: '1',
+      ),
+    ];
+    for (final (answer, text) in [
+      (
+        'Password is too easy to guess',
+        'كلمة المرور دي سهلة التخمين. اختار واحدة أصعب.',
+      ),
+      (
+        'Password is too easy to guess: use more different characters',
+        'كلمة المرور دي سهلة التخمين. اختار واحدة أصعب.',
+      ),
+      (
+        'Password must not contain your phone number',
+        'كلمة المرور فيها رقم موبايلك. اختار واحدة تانية.',
+      ),
+      (
+        'Password must not contain invisible characters',
+        'كلمة المرور فيها حروف مش ظاهرة. امسحها واكتبها بإيدك.',
+      ),
+    ]) {
+      message = answer;
+      for (final step in steps) {
+        expect(await said(step), text, reason: answer);
+      }
+    }
+    // Any other refusal still means the code or the ticket.
+    message = 'Invalid or expired code';
+    expect(await said(steps[0]), contains('الكود أو الرقم غلط'));
+    expect(await said(steps[1]), 'الخطوة خلص وقتها. ابدأ من الأول.');
+  });
+
   testWidgets('a setup code may be typed with Arabic digits', (tester) async {
     Json? sent;
     final api = TayarakApi(

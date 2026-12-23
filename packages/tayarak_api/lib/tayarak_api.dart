@@ -44,6 +44,14 @@ String get openOrdersLimitMessage => tr(
   'عندك طلبات لسه مفتوحة ووصلت للحد المسموح. استنى طلب منهم يخلص، أو الغيه من «طلباتي»، وبعدين أكّد تاني.',
 );
 
+/// Shown when the service refuses a new password: what is wrong with it, never "the code is wrong".
+String get easyPasswordMessage =>
+    tr('كلمة المرور دي سهلة التخمين. اختار واحدة أصعب.');
+String get phoneInPasswordMessage =>
+    tr('كلمة المرور فيها رقم موبايلك. اختار واحدة تانية.');
+String get invisiblePasswordMessage =>
+    tr('كلمة المرور فيها حروف مش ظاهرة. امسحها واكتبها بإيدك.');
+
 /// The clear text for a refusal (409 or 400) whose reason the customer can act on, or null. The service's own words are
 /// only compared with the known ones and never shown.
 String? _knownRefusal(http.Response response) {
@@ -106,6 +114,13 @@ String? _knownRefusal(http.Response response) {
       'Another Rider already took this order' => tr(
         'الطلب ده اتقبل من مندوب تاني.',
       ),
+      // Why a new password is refused (password-policy.ts).
+      'Password is too easy to guess' ||
+      'Password is too easy to guess: use more different characters' =>
+        easyPasswordMessage,
+      'Password must not contain your phone number' => phoneInPasswordMessage,
+      'Password must not contain invisible characters' =>
+        invisiblePasswordMessage,
       _ => null,
     };
   } catch (_) {

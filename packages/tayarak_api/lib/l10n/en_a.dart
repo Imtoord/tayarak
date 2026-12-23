@@ -17,6 +17,12 @@ const enA = <String, String>{
   'الكود أو الرقم غلط، أو الكود خلص وقته. اطلب كود جديد من الإدارة.': 'The code or number is wrong, or the code has expired. Ask the admin for a new code.',
   'كلمة المرور الحالية غلط، أو الجديدة زي القديمة.': 'Your current password is wrong, or the new one is the same as the old one.',
   'الرقم ده عليه حساب تاني.': 'This number already belongs to another account.',
+  'كلمة المرور دي سهلة التخمين. اختار واحدة أصعب.':
+      'This password is easy to guess. Choose a harder one.',
+  'كلمة المرور فيها رقم موبايلك. اختار واحدة تانية.':
+      'This password has your mobile number in it. Choose another one.',
+  'كلمة المرور فيها حروف مش ظاهرة. امسحها واكتبها بإيدك.':
+      'This password has invisible characters. Clear it and type it yourself.',
   'كلمة المرور غلط.': 'The password is wrong.',
   'الحساب ده بيتقفل من الإدارة. كلّم الدعم.':
       'This account can only be closed by the admin. Contact support.',

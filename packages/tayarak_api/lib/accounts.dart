@@ -49,14 +49,21 @@ enum CodePurpose {
 }
 
 extension AccountCalls on TayarakApi {
-  /// Says what a refusal means for this step instead of the general text.
+  /// Says what a refusal means for this step instead of the general text. A weak new password keeps its own text on
+  /// every step: the code or ticket beside it may be right.
   Future<T> _explain<T>(Future<T> call, Map<int, String> texts) async {
     try {
       return await call;
     } on ApiException catch (e) {
       final known = texts[e.status];
-      // The delivery-area refusal is a 409 too, but it has its own clear text.
-      if (known == null || e.message == outsideDeliveryAreaMessage) rethrow;
+      final own = [
+        // The delivery-area refusal is a 409 too, but it has its own clear text.
+        outsideDeliveryAreaMessage,
+        easyPasswordMessage,
+        phoneInPasswordMessage,
+        invisiblePasswordMessage,
+      ];
+      if (known == null || own.contains(e.message)) rethrow;
       throw ApiException(e.status, known);
     }
   }
