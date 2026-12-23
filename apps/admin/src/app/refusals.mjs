@@ -11,6 +11,11 @@ const texts = {
   'A product change is waiting for the customer; it must be answered first': msg('في تغيير في المنتجات مستني رد العميل. استنى رده قبل ما تخلّص التجهيز.'),
   'Finish an open request first': msg('عندك 5 طلبات مساعدة مفتوحة. كمّل في واحد منهم أو اقفله الأول.'),
   'Open a new request': msg('طلب المساعدة ده قديم. افتح طلب جديد.'),
+  // Forms for something new: an account, a shop, a branch, a region, a promotion.
+  'Resource already exists': msg('البيانات دي متسجلة قبل كده، زي رقم الموبايل أو الاسم المختصر. راجعها.'),
+  'This email is already on another account': msg('الإيميل ده على حساب تاني.'),
+  'Branch location is outside the region boundary': msg('مكان الفرع بره حدود المنطقة. راجع خط العرض وخط الطول.'),
+  'This code already exists in this region': msg('الكود ده مستخدم في المنطقة. اختار كود تاني.'),
   'This order is already finished': msg('الطلب ده خلص أو اتلغى بالفعل.'),
   'The cuisines changed; refresh': msg('حد تاني غيّر أنواع الأكل قبلك. جبنا اللي اتحفظ، راجعه واحفظ تاني.'),
 };

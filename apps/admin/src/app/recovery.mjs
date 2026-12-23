@@ -101,11 +101,11 @@ export class RecoveryCommands {
 /**
  * Brings the screen up to date after a step. Recorded: `done` empties or closes the form, then `reload` reads the rows
  * again. Refused: only `reload`, because the screen was stale, and what the person typed stays for another try. A plain
- * function is a `reload` alone.
+ * function is a `reload` alone. A form for something new gives only `done`: a refusal leaves nothing stale behind it.
  */
 export async function followUp(after, recorded) {
   const { reload, done } = typeof after === 'function' ? { reload: after } : after ?? {};
-  if (recorded) { done?.(); await reload?.(); } else await reload?.().catch(() => {});
+  if (recorded) { await done?.(); await reload?.(); } else await reload?.().catch(() => {});
 }
 
 /**

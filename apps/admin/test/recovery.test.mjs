@@ -54,6 +54,20 @@ it('keeps a help request and a reply that were refused', () => {
   }
 });
 
+it('keeps a refused form for a new account, shop, branch, region or promotion, and says why it was refused', async () => {
+  const seen = [], after = { done: async () => { await null; seen.push('closed'); } };
+  await followUp(after, false); assert.deepEqual(seen, []); await followUp(after, true); assert.deepEqual(seen, ['closed'], 'waited for');
+  // Reading the list closes the open form, so for a new thing it belongs to a recorded step only.
+  for (const [file, path] of [['accounts/page.tsx', "'admin/users'"], ['vendors/page.tsx', "'vendors'"], ['vendors/page.tsx', '`vendors/${vendor.id}/branches`'], ['regions/regions-services.tsx', "'regions'"], ['promotions/page.tsx', "'admin/promotions'"]]) {
+    const calls = readFileSync(new URL(`../src/app/${file}`, import.meta.url), 'utf8').split('desk.send(').slice(1).filter(call => call.startsWith(`${path},`));
+    assert.equal(calls.length, 1, file); assert.match(calls[0].slice(0, 450), /\{ done: (\(\) => load\(\)|load) \}\)/, `${file} ${path}`);
+  }
+  for (const [file, message, text] of [['management/mutations.ts', 'Resource already exists', /متسجلة قبل كده/], ['identity/administration.ts', 'This email is already on another account', /على حساب تاني/], ['management/management.ts', 'Branch location is outside the region boundary', /بره حدود المنطقة/], ['promotions/promotions.ts', 'This code already exists in this region', /اختار كود تاني/]]) {
+    assert.ok(readFileSync(new URL(`../../api/src/${file}`, import.meta.url), 'utf8').includes(`'${message}'`), message);
+    await assert.rejects(new WebSession(async () => Response.json({ message }, { status: 409 })).request('admin/users', { method: 'POST', body: {}, public: true }), error => error.status === 409 && text.test(error.message), message);
+  }
+});
+
 it('counts the tiles from the open rows: what waits for this reader and goods still with a Rider', () => {
   const requests = [{ canProcess: true }, { canProcess: false }];
   const cases = [{ state: 'WITH_RIDER', actions: [] }, { state: 'DISPUTED', actions: ['ADMIN_RESOLVED_RETURNED'] }, { state: 'AWAITING_MERCHANT', actions: [] }];
