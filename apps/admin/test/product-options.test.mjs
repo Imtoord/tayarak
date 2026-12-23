@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { choiceRule, draftsFrom, move, newGroup, optionsBody, optionsSummary, optionsText, parseOptionGroups } from '../src/app/product-options.mjs';
+import { choiceRule, draftsFrom, move, newGroup, optionsBody, optionsSummary, optionsText, parseOptionGroups, startingPrice } from '../src/app/product-options.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 
 const groups = [
@@ -64,4 +64,13 @@ it('shows the chosen options on the shop order lines, and none on a replacement'
     { id: 'i3', productNameSnapshot: 'عيش', qty: 1, unitPricePiasters: 100 },
   ]);
   assert.deepEqual(lines.map(l => [l.name, l.options, l.lineTotalPiasters]), [['بيتزا', 'صغير + جبنة', 9500], ['مية', '', 500], ['عيش', '', 100]]);
+});
+it('a product with sizes shows the price it starts at, never the empty price under them', () => {
+  const size = (...options) => [{ kind: 'SIZE', options: options.map(([pricePiasters, isAvailable = true]) => ({ pricePiasters, isAvailable })) }];
+  assert.deepEqual(startingPrice(0, size([3000], [4000], [5500])), { piasters: 3000, from: true });
+  assert.deepEqual(startingPrice(0, size([3000, false], [4000], [5500])), { piasters: 4000, from: true }, 'a closed size cannot be ordered');
+  assert.deepEqual(startingPrice(0, size([3000, false], [4000])), { piasters: 4000, from: false });
+  assert.deepEqual(startingPrice(0, size([3000, false], [4000, false])), { piasters: 3000, from: true }, 'all closed: still not zero');
+  assert.deepEqual(startingPrice(6500, []), { piasters: 6500, from: false });
+  assert.deepEqual(startingPrice(6500, [{ kind: 'ADDONS', options: [{ pricePiasters: 500, isAvailable: true }] }]), { piasters: 6500, from: false }, 'an extra is not the price');
 });

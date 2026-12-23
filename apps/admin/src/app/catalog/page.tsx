@@ -12,7 +12,7 @@ import ReviewQueue from './review';
 import ImportPanel from './import-panel';
 import OptionsEditor from './options-editor';
 import QuickProduct from './quick-product';
-import { optionsSummary, parseOptionGroups } from '../product-options.mjs';
+import { optionsSummary, parseOptionGroups, startingPrice } from '../product-options.mjs';
 import SessionGate from '../session-gate';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton, Switch, TopBar } from '../ui';
 import CuisinePicker from '../cuisine-picker';
@@ -101,12 +101,12 @@ function Catalog({ session, expired }: { session: WebSession; expired: () => voi
       <div className="table-card">
         {!shown.length ? <Empty icon="search" title={t('مفيش منتج بالاسم ده في المعروض')} /> : <table className="data-table menu-table"><caption className="visually-hidden">{t('منتجات {section}', { section: section === null ? t('كل المنتجات') : section || t('من غير قسم') })}</caption>
           <thead><tr><th scope="col"><span className="visually-hidden">{t('الصورة')}</span></th><th scope="col">{t('المنتج')}</th><th scope="col">{t('السعر')}</th><th scope="col">{t('الحالة')}</th><th scope="col"><span className="visually-hidden">{t('تعديل')}</span></th></tr></thead>
-          <tbody>{shown.map(row => { const summary = optionsSummary(parseOptionGroups(row.optionGroups)), open = editing === row.id || options === row.id, offer = offerState(row); return <Fragment key={row.id}>
+          <tbody>{shown.map(row => { const groups = parseOptionGroups(row.optionGroups), summary = optionsSummary(groups), price = startingPrice(row.pricePiasters, groups), open = editing === row.id || options === row.id, offer = offerState(row); return <Fragment key={row.id}>
             <tr data-off={!row.isAvailable || undefined}><td className="cell-thumb">{thumb(row)}</td>
               <td className="cell-name"><strong>{row.name}</strong><small>{[row.description, summary && t('الأحجام والإضافات: {summary}', { summary }), t('الكمية: {count}', { count: row.stockQuantity })].filter(Boolean).join(' • ')}</small>
                 {offer === 'RUNNING' && <Badge tone="danger">{row.offerEndsAt ? t('عرض لحد {when}', { when: date(row.offerEndsAt, 'dayMonthTime') }) : t('عرض')}</Badge>}{offer === 'ENDED' && <Badge>{t('العرض خلص')}</Badge>}
                 {!row.isApproved && <Badge tone="warning">{t('مستني مراجعة الإدارة')}</Badge>}{(!row.weightGrams || !row.volumeCm3) && <Badge tone="warning">{t('الوزن أو الحجم ناقص')}</Badge>}</td>
-              <td className="cell-price"><bdi>{money(row.pricePiasters)}</bdi>{offer === 'RUNNING' && <> <s><bdi>{money(row.wasPricePiasters!)}</bdi></s></>}</td>
+              <td className="cell-price"><bdi>{price.from ? t('من {price}', { price: money(price.piasters) }) : money(price.piasters)}</bdi>{offer === 'RUNNING' && <> <s><bdi>{money(row.wasPricePiasters!)}</bdi></s></>}</td>
               <td className="cell-state"><Switch on={row.isAvailable} disabled={locked} label={t('{state} • {name}', { state: t(availabilityWord(row)), name: row.name })} onChange={on => available(row, on)}>{t(availabilityWord(row))}</Switch></td>
               <td className="cell-actions"><button className="icon-button" disabled={locked} aria-expanded={editing === row.id} aria-label={t('تعديل {name}', { name: row.name })} onClick={() => { setOptions(''); setEditing(editing === row.id ? '' : row.id); }}><Icon name="edit" /></button>
                 <button className="icon-button" disabled={locked} aria-expanded={options === row.id} aria-label={t('أحجام وإضافات {name}', { name: row.name })} onClick={() => { setNotice(''); setEditing(''); setOptions(options === row.id ? '' : row.id); }}><Icon name="more" /></button></td></tr>

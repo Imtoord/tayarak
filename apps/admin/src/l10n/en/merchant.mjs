@@ -571,4 +571,5 @@ export default {
   'قيمة البضاعة للطلبات اللي اتسلمت.': 'Goods value of delivered orders.',
   'لسه ماخترتش': 'Not chosen yet',
   'لما الإدارة تقترح عرض هيظهر هنا علشان توافق أو ترفض.': 'When admin suggests a promotion, it shows here for you to accept or decline.',
+  'من {price}': 'From {price}',
 };
