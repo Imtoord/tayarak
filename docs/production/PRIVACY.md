@@ -38,6 +38,7 @@
 - **Where it runs:** the `retention` service in `deploy/compose.prod.yml` runs `apps/api/scripts/retention.mjs` once a day.
 - **As whom:** the `tayarak_retention` login. `deploy/db/grants.sql` lets it delete only from the purge tables, clear only the Rider position columns, and clear only the picture (`bytes`, with `bytesDeletedAt`) of receipt and parcel photos. It cannot read those pictures, remove their rows, or touch orders, requests, the ledger or the audit log. Database triggers refuse any other change to a private photo, from any login.
 - **What it prints:** counts only.
+- **On the staff health page:** only a complete run counts. After a dry run, or a run in which a category failed, the page keeps the time of the last complete one, and calls it late after 26 hours. `$compose logs retention` names the category.
 - **Missing periods:** a period that is not set deletes nothing, and the run says so.
 - **Before using it:** run it once with `--dry-run`.
 
