@@ -875,6 +875,11 @@ class _ServiceTiles extends StatelessWidget {
 class _ServiceTile extends StatelessWidget {
   const _ServiceTile({required this.service});
   final HomeService service;
+  static const _name = TextStyle(
+    fontSize: 12.5,
+    height: 1.3,
+    fontWeight: FontWeight.w700,
+  );
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
@@ -899,15 +904,14 @@ class _ServiceTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          Text(
-            service.title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 12.5,
-              height: 1.3,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          // A name of one word is made smaller where it is too wide, never cut in the middle («Supermarket»).
+          service.title.contains(' ')
+              ? Text(service.title, textAlign: TextAlign.center, style: _name)
+              : OneLine(
+                  service.title,
+                  alignment: Alignment.center,
+                  style: _name,
+                ),
         ],
       ),
     ),

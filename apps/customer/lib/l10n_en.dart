@@ -364,7 +364,7 @@ const customerEnglish = <String, String>{
   '{products} من محل واحد': '{products} from one shop',
   '{products} من {shops}، في طلب واحد ومندوب واحد':
       '{products} from {shops}, one order and one Rider',
-  '{shops} بتوصيل لحد عندك': '{shops} deliver to you',
+  '{shops} بتوصيل لحد عندك': '{shops} delivering to you',
   'طلب من {shops}': 'Order from {shops}',
   'الطلب الحقيقي لسه مش متاح في منطقتك. تقدر تشوف سعر التوصيل بس.': "Real orders are not open in your area yet. You can only see the delivery price.",
   'كمّل الطلب • {amount}': "Continue • {amount}",

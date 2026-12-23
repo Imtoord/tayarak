@@ -1731,6 +1731,22 @@ class KvRow extends StatelessWidget {
             color: color,
             fontWeight: color == null ? FontWeight.w400 : FontWeight.w700,
           );
+    // Large words leave no room for two columns: the amount goes under its name, and neither is cut.
+    if (MediaQuery.textScalerOf(context).scale(10) > 15) {
+      return MergeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 12,
+            children: [
+              Text(label, style: style),
+              Text(value, style: style),
+            ],
+          ),
+        ),
+      );
+    }
     return MergeSemantics(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),

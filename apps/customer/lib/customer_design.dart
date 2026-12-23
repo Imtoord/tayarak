@@ -431,30 +431,27 @@ class ShopMeta extends StatelessWidget {
       if (deliveryFromText(branch) case final fee?)
         (Icons.delivery_dining_outlined, fee),
     ];
-    if (parts.isEmpty) return const SizedBox.shrink();
-    return Text.rich(
-      TextSpan(
-        style: const TextStyle(
-          color: tayarakMuted,
-          fontSize: 12.5,
-          height: 1.5,
-        ),
-        children: [
-          for (final (i, (icon, text)) in parts.indexed) ...[
-            if (i > 0) const TextSpan(text: '  •  '),
-            WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: ExcludeSemantics(
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 3),
-                  child: Icon(icon, size: 15, color: tayarakMuted),
-                ),
+    const style = TextStyle(color: tayarakMuted, fontSize: 12.5, height: 1.5);
+    // A part goes to the next line whole, its icon with it.
+    return Wrap(
+      children: [
+        for (final (i, (icon, text)) in parts.indexed)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ExcludeSemantics(
+                child: Icon(icon, size: 15, color: tayarakMuted),
               ),
-            ),
-            TextSpan(text: text),
-          ],
-        ],
-      ),
+              const SizedBox(width: 3),
+              Flexible(child: Text(text, style: style)),
+              if (i < parts.length - 1)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 7),
+                  child: ExcludeSemantics(child: Text('•', style: style)),
+                ),
+            ],
+          ),
+      ],
     );
   }
 }

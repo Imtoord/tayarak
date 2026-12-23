@@ -231,6 +231,36 @@ void main() {
     },
   );
 
+  testWidgets('on a narrow card the delivery price goes down with its sign', (
+    tester,
+  ) async {
+    Future<(Rect, Rect)> priceAndSign(double width) async {
+      await tester.pumpWidget(
+        page(
+          Scaffold(
+            body: Align(
+              alignment: Alignment.topRight,
+              child: SizedBox(
+                width: width,
+                child: ShopMeta(branch: Branch.fromJson(grill)),
+              ),
+            ),
+          ),
+        ),
+      );
+      return (
+        tester.getRect(find.textContaining('توصيل من')),
+        tester.getRect(find.byIcon(Icons.delivery_dining_outlined)),
+      );
+    }
+
+    final (wide, _) = await priceAndSign(700);
+    final (price, sign) = await priceAndSign(330);
+    expect(price.top, greaterThan(wide.top), reason: 'on the second line');
+    expect((sign.center.dy - price.center.dy).abs(), lessThan(4));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'the tracking says when the order arrives only when the service has an estimate',
     (tester) async {
