@@ -85,21 +85,21 @@ describe('One phone number holds a customer and a Rider account', { concurrency:
       const n = fakeInbox.filter(m => m.to === to).length, sent = await call('auth/recovery/code', { phone, ...(role ? { role } : {}) }); assert.equal(sent.status, 200, JSON.stringify(sent));
       return (await call('auth/code/verify', { challengeId: sent.body.challengeId, code: /\d{6}/.exec((await inbox(to, n + 1)).at(-1).subject)[0] })).body.ticket; };
     for (const role of ['RIDER', 'MERCHANT']) {
-      const phone = newPhone(), full = `+2${phone}`, own = secret() + 'long-enough', ownEmail = newEmail(), stranger = newEmail(), strangerPass = secret(), stolen = secret() + 'long-enough';
+      const phone = newPhone(), full = `+2${phone}`, own = secret() + 'long-enough', ownEmail = newEmail(), customerEmail = newEmail(), customerPass = secret(), changed = secret() + 'long-enough';
       const owner = await L.db.user.create({ data: { phone: full, displayName: 'Owner', role, email: ownEmail, passwordHash: await hashPassword(own) } });
-      assert.equal((await call('auth/customer/sign-up', { ticket: await ticketFor(stranger, 'auth/customer/sign-up/code'), displayName: 'x', phone, password: strangerPass })).status, 201);
-      const refused = await call('auth/recovery', { ticket: await codeFor(full, 'CUSTOMER', stranger), password: stolen, role: 'RIDER' });
+      assert.equal((await call('auth/customer/sign-up', { ticket: await ticketFor(customerEmail, 'auth/customer/sign-up/code'), displayName: 'x', phone, password: customerPass })).status, 201);
+      const refused = await call('auth/recovery', { ticket: await codeFor(full, 'CUSTOMER', customerEmail), password: changed, role: 'RIDER' });
       assert.equal(refused.status, 409, `${role}: the other side of the number is refused`);
       // An app that does not say a side changes the account the code went to.
-      assert.equal((await call('auth/recovery', { ticket: await codeFor(full, 'CUSTOMER', stranger), password: stolen })).status, 204);
-      assert.equal((await login(full, stolen, 'RIDER')).status, 401, `${role}: a stranger's code leaves this account alone`);
-      assert.equal(await roleOf((await login(full, stolen, 'CUSTOMER')).body.accessToken), 'CUSTOMER');
+      assert.equal((await call('auth/recovery', { ticket: await codeFor(full, 'CUSTOMER', customerEmail), password: changed })).status, 204);
+      assert.equal((await login(full, changed, 'RIDER')).status, 401, `${role}: the customer account's code leaves this one alone`);
+      assert.equal(await roleOf((await login(full, changed, 'CUSTOMER')).body.accessToken), 'CUSTOMER');
       assert.equal(await roleOf((await login(full, own, 'RIDER')).body.accessToken), role, `${role}: the owner's password still works`);
       // The owner still gets back in with a code to their own email, and the customer account is left alone.
       const next = secret() + 'long-enough';
       assert.equal((await call('auth/recovery', { ticket: await codeFor(full, null, ownEmail), password: next })).status, 204);
       assert.equal(await roleOf((await login(full, next, 'RIDER')).body.accessToken), role);
-      assert.equal(await roleOf((await login(full, stolen, 'CUSTOMER')).body.accessToken), 'CUSTOMER');
+      assert.equal(await roleOf((await login(full, changed, 'CUSTOMER')).body.accessToken), 'CUSTOMER');
       assert.equal(await L.db.auditLog.count({ where: { actorId: owner.id, action: 'PASSWORD_RECOVERED' } }), 1);
     }
   });

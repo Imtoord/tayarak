@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,6 +28,43 @@ class _Google implements GoogleAccounts {
 const client = '1-web.apps.googleusercontent.com';
 
 void main() {
+  group('asking the phone for an account', () {
+    // Each entry is what one press gets from Android; null is an account.
+    Future<(Object, int)> ask(List<GoogleSignInExceptionCode?> answers) async {
+      var asked = 0;
+      try {
+        final account = await askTwice(() async {
+          final code = answers[asked++];
+          if (code != null) throw GoogleSignInException(code: code);
+          return 'account';
+        });
+        return (account, asked);
+      } on GoogleSignInException catch (e) {
+        return (e.code, asked);
+      }
+    }
+
+    test('a slow first answer is asked again, once', () async {
+      const slow = GoogleSignInExceptionCode.unknownError;
+      const cut = GoogleSignInExceptionCode.interrupted;
+      expect(await ask([null]), ('account', 1));
+      expect(await ask([slow, null]), ('account', 2));
+      expect(await ask([cut, null]), ('account', 2));
+      expect(await ask([slow, slow, null]), (slow, 2));
+    });
+
+    test('a closed list or a wrong set-up is not asked again', () async {
+      for (final code in [
+        GoogleSignInExceptionCode.canceled,
+        GoogleSignInExceptionCode.clientConfigurationError,
+        GoogleSignInExceptionCode.providerConfigurationError,
+        GoogleSignInExceptionCode.uiUnavailable,
+      ]) {
+        expect(await ask([code, null]), (code, 1));
+      }
+    });
+  });
+
   late List<String> calls;
   late Map<String, Json> bodies;
   // How many of the next requests for a code find the Google token too old.
