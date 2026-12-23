@@ -1288,6 +1288,7 @@ class LiveCheckoutScreen extends StatefulWidget {
     this.actions,
     this.settling = false,
     this.onPlaced,
+    this.onStale,
   });
   final TayarakApi api;
   final Cart cart;
@@ -1305,6 +1306,10 @@ class LiveCheckoutScreen extends StatefulWidget {
 
   /// Called with the new order's id instead of closing the screen (when this screen is the cart itself).
   final ValueChanged<String>? onPlaced;
+
+  /// The service refused because the cart or its prices moved (409): the app reads its cart again and gives the new one
+  /// as [cart].
+  final Future<void> Function()? onStale;
 
   /// The region takes discount codes on real orders (LiveRegionStatus.promotionCodes): a code field shows under the
   /// price. Only a product discount a shop funds is accepted; the server checks it again with the order.
@@ -1357,11 +1362,20 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
       widget.cart.lines.map((l) => l.branchId).toSet().length == 1;
   bool get canPickup => widget.pickupAvailable && oneShop;
 
+  /// The customer collects this order at the shop.
+  bool get collecting => pickup && canPickup;
+
   @override
   void initState() {
     super.initState();
     // The delivery price shows with the goods at once (owner, 16 December 2026): no «احسب سعر التوصيل» first.
-    work(() => readPlaces()).then((_) => price());
+    start();
+  }
+
+  /// The saved addresses, then the price; again from «جرّب تاني» when they did not load.
+  Future<void> start() async {
+    await work(() => readPlaces());
+    await price();
   }
 
   /// Another cart (a quantity changed on this same screen): the old price is for other goods, so it is asked again.
@@ -1373,10 +1387,18 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
         quote = null;
         promotion = null;
       });
-      if (!pickup && !widget.settling) price();
+      if (!collecting && !widget.settling) priceSoon();
     } else if (old.settling && !widget.settling && quote == null) {
-      price();
+      priceSoon();
     }
+    // A cart that was read again («تحديث السلة») also tries the addresses that did not load.
+    if (places == null && !identical(old.cart, widget.cart)) start();
+  }
+
+  @override
+  void dispose() {
+    _soon?.cancel();
+    super.dispose();
   }
 
   /// Leaves with the new order: to the cart's own next screen, or back to the cart.
@@ -1596,48 +1618,97 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
         );
 
   bool _again = false, _opened = false;
+  Timer? _soon;
+
+  /// The price is on its way, or about to be asked.
+  bool get pricing => busy || _soon != null;
+
+  /// Asks the price a moment after the last cart change: a customer who sets several quantities asks one price, and the
+  /// service gives only so many a minute.
+  void priceSoon() {
+    _soon?.cancel();
+    setState(() {
+      _soon = Timer(const Duration(milliseconds: 600), price);
+    });
+  }
 
   /// Asks the delivery price for the chosen address and vehicle as soon as both are known, and again after either
   /// changes. A change while a price is on its way asks once more when it arrives; an old answer is never shown.
   Future<void> price() async {
+    if (_soon != null) {
+      _soon!.cancel();
+      setState(() => _soon = null);
+    }
     if (busy) {
       _again = true;
       return;
     }
-    final at = place, chosen = vehicle;
+    final at = place, chosen = vehicle, cart = widget.cart.version;
     if (at == null ||
-        (pickup && canPickup) ||
+        collecting ||
         quote != null ||
         widget.settling ||
         offered.isEmpty) {
       return;
     }
+    _again = false;
+    bool current() =>
+        !collecting &&
+        place?.id == at.id &&
+        place?.version == at.version &&
+        vehicle == chosen &&
+        widget.cart.version == cart;
+    var refused = false;
     await work(() async {
       if (!_opened) {
         _opened = true;
         unawaited(widget.api.funnelEvent(FunnelStep.checkoutOpened));
       }
-      final action = 'quote:${at.id}:$chosen';
-      final value = await widget.api.liveQuote(
-        cartVersion: widget.cart.version,
-        vehicle: chosen,
-        destination: at,
-        key: keyFor(action),
-      );
-      done(action);
-      if (mounted && place?.id == at.id && vehicle == chosen) {
-        setState(() => quote = value);
+      // Everything the price is for: a key is used again only for the very same question.
+      final action = 'quote:$cart:${at.id}:${at.version}:$chosen';
+      try {
+        final value = await widget.api.liveQuote(
+          cartVersion: cart,
+          vehicle: chosen,
+          destination: at,
+          key: keyFor(action),
+        );
+        done(action);
+        if (mounted && current()) setState(() => quote = value);
+      } on ApiException catch (e) {
+        refused = e.status == 409;
+        rethrow;
       }
     });
     if (!mounted) return;
-    final stale = quote == null && error == null;
-    if (_again || stale && (place?.id != at.id || vehicle != chosen)) {
-      _again = false;
-      await price();
-    }
+    if (_again || !current()) return price();
+    if (refused) await widget.onStale?.call();
   }
 
-  Future<void> orderPickup() => work(() async {
+  /// Sends the order. When the service refuses it as it stands (409: a price or stock that moved, a shop that closed),
+  /// the cart and the price are asked again and the reason stays, so the next tap never sends the same dead price.
+  Future<void> _place(Future<void> Function() send) async {
+    var refused = false;
+    await work(() async {
+      try {
+        await send();
+      } on ApiException catch (e) {
+        refused = e.status == 409;
+        rethrow;
+      }
+    });
+    if (!refused || !mounted) return;
+    final reason = error;
+    setState(() => quote = null);
+    await widget.onStale?.call();
+    // The cart that was just read reaches this screen with the next frame.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    await price();
+    if (mounted && error == null) setState(() => error = reason);
+  }
+
+  Future<void> orderPickup() => _place(() async {
     unawaited(widget.api.funnelEvent(FunnelStep.checkoutOpened));
     final action = 'order:pickup:${widget.cart.version}:$preference';
     final id = await widget.api.liveCheckout(
@@ -1656,7 +1727,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     children: [
       GroupTitle(tr('هتستلم إزاي؟')),
       RadioGroup<bool>(
-        groupValue: pickup && canPickup,
+        groupValue: collecting,
         onChanged: (v) {
           if (busy || v == null) return;
           setState(() {
@@ -1724,8 +1795,8 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     await _send();
   }
 
-  Future<void> _send() => work(() async {
-    final code = promotion?.code;
+  Future<void> _send() => _place(() async {
+    final code = promotion?.code, at = place;
     final action =
         'order:${quote!.id}:${slot ?? 'now'}:$preference:${code ?? ''}';
     final id = await widget.api.liveCheckout(
@@ -1738,6 +1809,10 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     );
     done(action);
     if (code != null) ChosenPromotion.forget(widget.api);
+    // Chosen first next time. The order exists already, so a failure here changes nothing.
+    if (at != null) {
+      unawaited(widget.api.addressUsed(at.id).catchError((Object _) {}));
+    }
     placed(id);
   });
 
@@ -1887,30 +1962,73 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     ],
   );
 
+  /// The red button's bar. Why the last step was refused is said right above the button that was tapped: the top of the
+  /// page is off the screen by then. A line that needs a decision first is why the button is off.
+  Widget _bar({required Widget child, String? note}) {
+    final review =
+        widget.settling &&
+        widget.cart.lines.any((l) => !l.available || l.priceChanged);
+    return BottomBar(
+      note: review
+          ? tr('في منتج في السلة محتاج مراجعة الأول.')
+          : error == null
+          ? note
+          : null,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // At a large text size a long reason scrolls instead of covering the page.
+          if (error != null)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * .3,
+              ),
+              child: SingleChildScrollView(child: Notice(error!)),
+            ),
+          child,
+        ],
+      ),
+    );
+  }
+
   /// The one next step, always at the bottom of the screen.
   Widget? nextStep() {
-    if (pickup && canPickup) {
-      return BottomBar(
+    if (collecting) {
+      return _bar(
         child: FilledButton(
           onPressed: busy || widget.settling ? null : orderPickup,
           child: _confirmLabel(tr('أكّد الطلب'), widget.cart.totalPiasters),
         ),
       );
     }
-    if (places == null || places!.isEmpty) return null;
+    if (places == null) {
+      return busy
+          ? null
+          : _bar(
+              child: FilledButton(
+                onPressed: start,
+                child: Text(tr('جرّب تاني')),
+              ),
+            );
+    }
+    if (places!.isEmpty) return null;
     if (quote == null) {
-      return BottomBar(
+      return _bar(
         child: FilledButton(
-          onPressed: busy || place == null ? null : price,
+          onPressed:
+              pricing || place == null || widget.settling || offered.isEmpty
+              ? null
+              : price,
           child: Text(
-            busy && place != null
+            pricing && place != null
                 ? tr('بنحسب سعر التوصيل…')
                 : tr('احسب سعر التوصيل'),
           ),
         ),
       );
     }
-    return BottomBar(
+    return _bar(
       note: tr('المحل هيأكد الطلب الأول، وبعدها المندوب يتحرك.'),
       child: FilledButton(
         onPressed: busy || widget.settling || (later && slot == null)
@@ -1926,17 +2044,19 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
 
   @override
   Widget build(BuildContext context) {
-    final collecting = pickup && canPickup;
+    final bar = nextStep();
     return Scaffold(
       appBar: tayarakBar(
         context,
         title: widget.title ?? tr('تأكيد الطلب'),
         actions: widget.actions ?? const [],
       ),
-      bottomNavigationBar: nextStep(),
+      bottomNavigationBar: bar,
       body: PageBody(
         children: [
-          ...notices(),
+          if (pricing)
+            LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
+          if (error != null && bar == null) Notice(error!),
           if (widget.items case final items?)
             items
           else if (widget.cart.lines.isNotEmpty)
@@ -2047,6 +2167,8 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
               const SizedBox(height: 10),
               DeliveryTimeChoice(
                 enabled: !busy,
+                later: later,
+                slot: slot,
                 load: widget.api.cartSlots,
                 onChanged: (choice) => setState(() {
                   later = choice.later;

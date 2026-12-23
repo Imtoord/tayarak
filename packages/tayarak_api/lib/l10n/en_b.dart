@@ -334,6 +334,8 @@ const enB = <String, String>{
   'التوصيل {amount}': 'Delivery {amount}',
   'أكّد الطلب في الميعاد ده': 'Confirm order for this time',
   'أكّد الطلب': 'Confirm order',
+  'في منتج في السلة محتاج مراجعة الأول.':
+      'A product in the cart needs your review first.',
   'اختار ميعاد تاني': 'Choose another time',
   'بنجيب المواعيد': 'Loading times',
   'تغيير الميعاد مش متاح دلوقتي.':
