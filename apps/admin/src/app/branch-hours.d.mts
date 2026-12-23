@@ -12,6 +12,7 @@ export function scheduleBody(form: ScheduleForm, expectedVersion: number): { exp
 export function scheduleForm(intervals: HoursRow[]): ScheduleForm;
 export function cairoIso(value: unknown, name?: string): string;
 export function cairoText(iso: string): string;
+export function cairoField(at: Date): string;
 export function closureBody(form: { startsAt: string; endsAt: string; reason: string }, now?: Date): { startsAt: string; endsAt: string; reason: string };
 export function parseHours(view: unknown): HoursView;
 export function openLine(view: HoursView): string;

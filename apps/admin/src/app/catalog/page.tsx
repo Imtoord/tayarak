@@ -16,6 +16,8 @@ import { optionsSummary, parseOptionGroups } from '../product-options.mjs';
 import SessionGate from '../session-gate';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton, Switch, TopBar } from '../ui';
 import CuisinePicker from '../cuisine-picker';
+import { cuisineLine } from '../cuisines.mjs';
+import { branchName } from '../names.mjs';
 import { availabilityChange, availabilityWord, inSection, matching, menuSections, offerState } from '../menu.mjs';
 import { pictureSrc } from '../picture.mjs';
 import { useSharedSession } from '../session-provider';
@@ -81,30 +83,30 @@ function Catalog({ session, expired }: { session: WebSession; expired: () => voi
     ? <img className="thumb" src={pictureSrc(row.thumbUrl) ?? `/api/product-images/${row.imageId}?size=small`} alt="" width={48} height={48} loading="lazy" />
     : <span className="thumb empty" aria-hidden="true"><Icon name="food" /></span>;
   return <><TopBar>
-      {branches.length > 1 && <label className="topbar-select"><span className="visually-hidden">{t('الفرع')}</span><Select value={branch} disabled={locked} onChange={event => { const id = event.target.value; setBranch(id); setSection(null); read(() => load(id)); }}>{vendors!.map(vendor => <optgroup key={vendor.id} label={vendor.name}>{vendor.branches.map(item => <option key={item.id} value={item.id}>{item.isActive ? item.label : t('{label} • مقفول', { label: item.label })}</option>)}</optgroup>)}</Select></label>}
+      {branches.length > 1 && <label className="topbar-select"><span className="visually-hidden">{t('الفرع')}</span><Select value={branch} disabled={locked} onChange={event => { const id = event.target.value; setBranch(id); setSection(null); read(() => load(id)); }}>{vendors!.map(vendor => <optgroup key={vendor.id} label={vendor.name}>{vendor.branches.map(item => <option key={item.id} value={item.id}>{item.isActive ? branchName(vendor.name, item.label) || item.label : t('{label} • مقفول', { label: branchName(vendor.name, item.label) || item.label })}</option>)}</optgroup>)}</Select></label>}
       {!!rows?.length && <label className="topbar-search"><Icon name="search" /><span className="visually-hidden">{t('بحث في المعروض')}</span><input type="search" value={find} onChange={event => setFind(event.target.value)} placeholder={t('دوّر على منتج…')} /></label>}
       <button className="icon-button" disabled={desk.busy || !branch} aria-label={t('تحديث')} onClick={() => read(() => load(branch))}><Icon name="refresh" /></button>
       <button className="primary" disabled={locked || !branch} aria-expanded={editing === 'new'} onClick={() => setEditing(editing === 'new' ? '' : 'new')}><Icon name="plus" /><span className="label">{t('منتج جديد')}</span></button></TopBar>
     {editing === 'new' && branch && <QuickProduct key={branch} session={session} expired={expired} branch={branch} staff={staff} category={shop?.category} sections={sections.map(row => row.name).filter(Boolean)} onSaved={() => setAdded(true)} onClose={() => setEditing('')} />}
-    <PageHead title={t('منتجات كل فرع')}>{staff ? t('راجع المنتجات الجديدة قبل ما العملاء يشوفوها.') : t('السعر والكمية بيتغيروا فورًا. الاسم والوزن والحجم بيرجعوا لمراجعة الإدارة.')}</PageHead>
-    {shop && shop.category !== 'PHARMACY' && <CuisinePicker key={shop.id} session={session} expired={expired} vendorId={shop.id} saved={shop.cuisines} reload={reloadVendors} />}
+    <PageHead title={staff ? t('منتجات كل فرع') : t('المنيو')}>{staff ? t('راجع المنتجات الجديدة قبل ما العملاء يشوفوها.') : t('السعر والكمية بيتغيروا فورًا. تغيير الاسم بيتراجع الأول.')}</PageHead>
     <RecoveryStatus {...desk} />
     {notice && <p role="status" className="portal-success">{t(notice)}</p>}
     {!rows && desk.busy && <Skeleton />}{vendors && !vendors.some(vendor => vendor.branches.length) && <Empty title={t('مفيش فروع مربوطة بحسابك')}>{t('كلّم مسؤول الخدمة علشان يربط حسابك بالفرع.')}</Empty>}
-    {rows && !rows.length && editing !== 'new' && <><Empty title={t('الفرع لسه مفيهوش منتجات')}>{t('صوّر أول منتج واكتب اسمه وسعره.')}</Empty><button type="button" className="primary first-product" disabled={locked} onClick={() => setEditing('new')}><Icon name="camera" />{t('ضيف أول منتج')}</button></>}
+    {rows && !rows.length && editing !== 'new' && <><Empty icon="camera" title={t('الفرع لسه مفيهوش منتجات')} action={<button type="button" className="primary first-product" disabled={locked} onClick={() => setEditing('new')}><Icon name="camera" />{t('ضيف أول منتج')}</button>}>{t('صوّر أول منتج واكتب اسمه وسعره.')}</Empty></>}
     {!!rows?.length && <div className="menu-layout">
       <nav className="menu-sections" aria-label={t('أقسام المنيو')}><h2>{t('أقسام المنيو')}</h2>
         <button type="button" aria-pressed={section === null} onClick={() => setSection(null)}><span>{t('كل المنتجات')}</span><span className="menu-count">{rows.length}</span></button>
         {sections.map(row => <button type="button" key={row.name} aria-pressed={section === row.name} onClick={() => setSection(row.name)}><span>{row.name || t('من غير قسم')}</span><span className="menu-count">{row.count}</span></button>)}
         <p className="small-note">{t('القسم بيتكتب في المنتج نفسه: عدّل المنتج واكتب اسم القسم.')}</p></nav>
       <div className="table-card">
-        {!shown.length ? <Empty title={t('مفيش منتج بالاسم ده في المعروض')} /> : <table className="data-table menu-table"><caption className="visually-hidden">{t('منتجات {section}', { section: section === null ? t('كل المنتجات') : section || t('من غير قسم') })}</caption>
+        {!shown.length ? <Empty icon="search" title={t('مفيش منتج بالاسم ده في المعروض')} /> : <table className="data-table menu-table"><caption className="visually-hidden">{t('منتجات {section}', { section: section === null ? t('كل المنتجات') : section || t('من غير قسم') })}</caption>
           <thead><tr><th scope="col"><span className="visually-hidden">{t('الصورة')}</span></th><th scope="col">{t('المنتج')}</th><th scope="col">{t('السعر')}</th><th scope="col">{t('الحالة')}</th><th scope="col"><span className="visually-hidden">{t('تعديل')}</span></th></tr></thead>
           <tbody>{shown.map(row => { const summary = optionsSummary(parseOptionGroups(row.optionGroups)), open = editing === row.id || options === row.id, offer = offerState(row); return <Fragment key={row.id}>
             <tr data-off={!row.isAvailable || undefined}><td className="cell-thumb">{thumb(row)}</td>
               <td className="cell-name"><strong>{row.name}</strong><small>{[row.description, summary && t('الأحجام والإضافات: {summary}', { summary }), t('الكمية: {count}', { count: row.stockQuantity })].filter(Boolean).join(' • ')}</small>
+                {offer === 'RUNNING' && <Badge tone="danger">{row.offerEndsAt ? t('عرض لحد {when}', { when: date(row.offerEndsAt, 'dayMonthTime') }) : t('عرض')}</Badge>}{offer === 'ENDED' && <Badge>{t('العرض خلص')}</Badge>}
                 {!row.isApproved && <Badge tone="warning">{t('مستني مراجعة الإدارة')}</Badge>}{(!row.weightGrams || !row.volumeCm3) && <Badge tone="warning">{t('الوزن أو الحجم ناقص')}</Badge>}</td>
-              <td className="cell-price"><bdi>{money(row.pricePiasters)}</bdi>{offer === 'RUNNING' && <> <s><bdi>{money(row.wasPricePiasters!)}</bdi></s> <Badge tone="danger">{row.offerEndsAt ? t('عرض لحد {when}', { when: date(row.offerEndsAt) }) : t('عرض')}</Badge></>}{offer === 'ENDED' && <> <Badge>{t('العرض خلص')}</Badge></>}</td>
+              <td className="cell-price"><bdi>{money(row.pricePiasters)}</bdi>{offer === 'RUNNING' && <> <s><bdi>{money(row.wasPricePiasters!)}</bdi></s></>}</td>
               <td className="cell-state"><Switch on={row.isAvailable} disabled={locked} label={t('{state} • {name}', { state: t(availabilityWord(row)), name: row.name })} onChange={on => available(row, on)}>{t(availabilityWord(row))}</Switch></td>
               <td className="cell-actions"><button className="icon-button" disabled={locked} aria-expanded={editing === row.id} aria-label={t('تعديل {name}', { name: row.name })} onClick={() => { setOptions(''); setEditing(editing === row.id ? '' : row.id); }}><Icon name="edit" /></button>
                 <button className="icon-button" disabled={locked} aria-expanded={options === row.id} aria-label={t('أحجام وإضافات {name}', { name: row.name })} onClick={() => { setNotice(''); setEditing(''); setOptions(options === row.id ? '' : row.id); }}><Icon name="more" /></button></td></tr>
@@ -116,6 +118,7 @@ function Catalog({ session, expired }: { session: WebSession; expired: () => voi
             </td></tr>}</Fragment>; })}</tbody></table>}</div>
     </div>}
     <div className="shop-tools">
+    {shop && shop.category !== 'PHARMACY' && <details className="panel"><summary>{t('أنواع الأكل في محلك')}<small className="summary-note">{cuisineLine(shop.cuisines, t) || t('لسه ماخترتش')}</small></summary><CuisinePicker key={shop.id} session={session} expired={expired} vendorId={shop.id} saved={shop.cuisines} reload={reloadVendors} compact /></details>}
     {shop && <details className="panel" open={[shop.pictures?.logo, shop.pictures?.cover].some(state => state?.refusedBecause) || undefined}><summary>{t('صور {name}', { name: shop.name })}</summary><div className="shop-pictures">{(['logo', 'cover'] as const).map(kind => <ShopPicture key={kind} session={session} vendor={shop} kind={kind} state={shop.pictures?.[kind]} staff={staff} desk={desk} reload={reloadVendors} />)}</div></details>}
     {branch && <ImportPanel key={branch} session={session} expired={expired} branch={branch} onDone={() => read(() => load(branch))} />}</div></>;
 }

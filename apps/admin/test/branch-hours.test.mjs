@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { cairoIso, cairoText, closureBody, minutesOf, openLine, parseHours, scheduleBody, scheduleForm } from '../src/app/branch-hours.mjs';
+import { cairoField, cairoIso, cairoText, closureBody, minutesOf, openLine, parseHours, scheduleBody, scheduleForm } from '../src/app/branch-hours.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
+import { open, service } from './screen.mjs';
 
 const refuses = (action, pattern) => assert.throws(action, error => error instanceof ApiError && pattern.test(error.message), String(pattern));
 
@@ -45,4 +46,36 @@ it('checks the answer and says when the branch is open', () => {
   assert.equal(openLine({ ...view, openNow: false, closedBecause: 'HOURS', nextOpensAt: '2026-01-04T08:00:00.000Z' }), 'مقفول دلوقتي – بيفتح 2026-01-04 10:00');
   assert.match(openLine({ ...view, openNow: false, closedBecause: 'CLOSURE', nextOpensAt: null }), /قفل مؤقت/);
   for (const broken of [null, {}, { ...view, version: 'x' }, { ...view, intervals: [{ weekday: 1 }] }, { ...view, closures: [{ id: 1 }] }]) assert.throws(() => parseHours(broken), ApiError);
+});
+it('writes an instant into a date field on Cairo\'s clock, and reads it back', () => {
+  assert.equal(cairoField(new Date('2026-07-04T07:00:00Z')), '2026-07-04T10:00'); assert.equal(cairoField(new Date('2026-01-04T22:30:00Z')), '2026-01-05T00:30');
+  assert.equal(cairoIso(cairoField(new Date('2026-12-23T12:05:00Z'))), '2026-12-23T12:05:00.000Z');
+});
+
+const hoursPage = async (change = {}) => {
+  const view = { branchId: 'b1', version: 3, timeZone: 'Africa/Cairo', intervals: [{ weekday: 6, openMinute: 600, closeMinute: 1320 }, { weekday: 0, openMinute: 60, closeMinute: 120 }], closures: [], openNow: true, closedBecause: null, nextOpensAt: null, nextClosesAt: null, ...change };
+  const session = service((path, { method }) => method !== 'GET' ? {} : path.endsWith('/hours') ? view : [{ id: 'v1', category: 'GROCERY', name: 'Synthetic shop', branches: [{ id: 'b1', regionId: 'r1', label: 'main', readyInSeconds: null, isActive: true }] }], 'MERCHANT');
+  return { session, screen: await open('app/merchant/hours.tsx', { session }) };
+};
+it('one day written once becomes the whole week, and is sent only when it is saved', async () => {
+  const { session, screen } = await hoursPage();
+  await screen.press('كرّر مواعيد السبت على كل الأيام'); assert.equal(session.sent('', 'PUT').length, 0);
+  await screen.press('حفظ المواعيد');
+  const [{ path, body }] = session.sent('', 'PUT'); assert.equal(path, 'branches/b1/hours'); assert.equal(body.expectedVersion, 3);
+  assert.deepEqual(body.intervals.map(row => row.weekday).sort(), [0, 1, 2, 3, 4, 5, 6]); assert.ok(body.intervals.every(row => row.openMinute === 600 && row.closeMinute === 1320));
+  screen.close();
+});
+it('a closed first day is not copied over the week by one press', async () => {
+  const { screen } = await hoursPage({ intervals: [{ weekday: 0, openMinute: 60, closeMinute: 120 }] });
+  assert.equal(screen.button('على كل الأيام'), undefined); screen.close();
+});
+it('a closure opens from now to the same time tomorrow, and still needs its reason', async () => {
+  const { session, screen } = await hoursPage();
+  await screen.press('ضيف إجازة أو قفل مؤقت');
+  const [from, to] = screen.all().filter(n => n.props.type === 'datetime-local').map(n => n.props.value);
+  assert.match(from, /^\d{4}-\d\d-\d\dT\d\d:\d\d$/); assert.ok(Math.abs(new Date(cairoIso(to)) - new Date(cairoIso(from)) - 86_400_000) <= 3_600_000);
+  await screen.press('سجّل القفل'); assert.equal(session.sent('closures').length, 0); assert.match(screen.words(), /اكتب سبب القفل/);
+  await screen.type('السبب', 'عيد'); await screen.press('سجّل القفل'); assert.equal(session.sent('closures')[0].body.reason, 'عيد');
+  await screen.settle(); assert.equal(screen.all().some(n => n.props.type === 'datetime-local'), false, 'the form is put away once it is saved');
+  screen.close();
 });

@@ -60,6 +60,8 @@ export function cairoIso(value, name = 'الوقت') {
 /** An instant as Cairo time for the people who read it: "2026-04-24 09:30". */
 export function cairoText(iso) { const d = new Date(wall(new Date(iso).getTime())); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; }
 
+/** An instant as a datetime field holds it, on Cairo's clock: 2026-12-23T14:05. */
+export const cairoField = at => new Date(at).toLocaleString('sv-SE', { timeZone: 'Africa/Cairo' }).slice(0, 16).replace(' ', 'T');
 export function closureBody(form, now = new Date()) {
   const startsAt = cairoIso(form.startsAt, 'بداية القفل'), endsAt = cairoIso(form.endsAt, 'نهاية القفل'), reason = String(form.reason ?? '').trim();
   if (new Date(endsAt) <= new Date(startsAt)) fail('نهاية القفل لازم تكون بعد البداية.');

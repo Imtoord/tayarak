@@ -27,7 +27,7 @@ function Shop({ session, expired }: { session: WebSession; expired: () => void }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
   return <><RecoveryStatus {...desk} />
-    {vendors?.map(vendor => <div className="settings-layout" key={vendor.id}>
+    {vendors?.map((vendor, index) => <div className="settings-layout" key={vendor.id}>
       <div className="screen-part">
         <section className="panel" aria-label={t('صور {name}', { name: vendor.name })}><h2>{vendor.name}</h2><p className="small-note">{t('الصور بتتراجع من الإدارة قبل ما تظهر للعملاء.')}</p>
           <div className="shop-pictures">{(['logo', 'cover'] as const).map(kind => <ShopPicture key={kind} session={session} vendor={vendor} kind={kind} state={vendor.pictures?.[kind]} staff={false} desk={desk} reload={load} />)}</div></section>
@@ -35,14 +35,14 @@ function Shop({ session, expired }: { session: WebSession; expired: () => void }
           <ul className="branch-list">{vendor.branches.map(branch => <li key={branch.id}><div><strong>{branch.label}</strong><span><Icon name="map" /> {branch.addressText}</span><span>{branch.readyInSeconds === null ? t('لسه مفيش وقت تجهيز') : t('بيجهز في {minutes} دقيقة', { minutes: Math.ceil(branch.readyInSeconds / 60) })}</span></div><Badge tone={branch.isActive ? 'success' : 'neutral'}>{branch.isActive ? t('فاتح') : t('مقفول')}</Badge><ShopPlace session={session} branch={branch} desk={desk} reload={load} /></li>)}</ul>
           <p className="small-note">{t('الاسم والعنوان بتغيّرهم الإدارة. كلّمها من «المساعدة».')} <Link href="/merchant/hours">{t('مواعيد الشغل ووقت التجهيز')}</Link></p></section></div>
       <div className="screen-part">
-        {vendor.category !== 'PHARMACY' && <CuisinePicker session={session} expired={expired} vendorId={vendor.id} saved={vendor.cuisines} reload={load} />}</div>
+        {vendor.category !== 'PHARMACY' && <CuisinePicker session={session} expired={expired} vendorId={vendor.id} saved={vendor.cuisines} reload={load} />}
+        {index === 0 && <Notifications session={session} expired={expired} />}</div>
     </div>)}
-    <Notifications session={session} expired={expired} /></>;
+    {vendors?.length === 0 && <Notifications session={session} expired={expired} />}</>;
 }
 export default function Page() {
   const t = useT();
   return <SessionGate title={t('إعدادات المحل')} roles={['MERCHANT']}>{(session, expired) => <>
     <Shop session={session} expired={expired} />
-    <Today session={session} expired={expired} />
-    <MerchantSummary session={session} expired={expired} /></>}</SessionGate>;
+    <MerchantSummary session={session} expired={expired}><Today session={session} expired={expired} /></MerchantSummary></>}</SessionGate>;
 }

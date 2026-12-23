@@ -7,7 +7,7 @@ import { ChatComposer, ChatMessages } from '../../chat-thread';
 import { chatTexts, closedNotice, conversationLine, onlyPharmacies, parseConversations, type PharmacyConversations } from '../../pharmacy-chat.mjs';
 import { preparePicture } from '../../picture.mjs';
 import SessionGate from '../../session-gate';
-import { Badge, Empty, Icon, PageHead, Skeleton } from '../../ui';
+import { Badge, Empty, Icon, PageHead, Refresh, Skeleton } from '../../ui';
 import { Select } from '../../select';
 import { ApiError, type WebSession } from '../../web-session.mjs';
 
@@ -79,11 +79,12 @@ function PharmacyChats({ session, expired }: { session: WebSession; expired: () 
   // The list every 15 seconds while the tab is in front.
   useEffect(() => { void load(); const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 15000); return () => clearInterval(timer); }, [load]);
   const closed = data ? closedNotice(data) : '';
-  return <><PageHead title={t('محادثات العملاء')} actions={<button onClick={() => void load()}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{data && !onlyPharmacies(data) ? t('عملاء بيسألوا المحل قبل ما يطلبوا، بالكلام والصور. الطلب نفسه بيتعمل من التطبيق.') : t('عملاء بيسألوا الصيدلية من غير طلب. للأسئلة بس: مفيش بيع أو حجز أو سعر دوا من هنا.')}</PageHead>
+  return <><Refresh busy={false} onClick={() => void load()} />
+    <PageHead title={t('محادثات العملاء')}>{data && !onlyPharmacies(data) ? t('عملاء بيسألوا المحل قبل ما يطلبوا، بالكلام والصور. الطلب نفسه بيتعمل من التطبيق.') : t('عملاء بيسألوا الصيدلية من غير طلب. للأسئلة بس: مفيش بيع أو حجز أو سعر دوا من هنا.')}</PageHead>
     {error && <p role="alert" className="portal-error">{error}</p>}
     {!data && !error && <Skeleton />}
     {closed && <p className="info-note" role="status">{t(closed)}</p>}
-    {data && data.branches.length > 0 && !data.items.length && <Empty title={t('لسه مفيش محادثات')}>{data && !onlyPharmacies(data) ? t('أول ما عميل يكتب للمحل هتظهر هنا، ويوصلك إشعار.') : t('أول ما عميل يكتب للصيدلية هتظهر هنا، ويوصلك إشعار.')}</Empty>}
+    {data && data.branches.length > 0 && !data.items.length && <Empty icon="chat" title={t('لسه مفيش محادثات')}>{data && !onlyPharmacies(data) ? t('أول ما عميل يكتب للمحل هتظهر هنا، ويوصلك إشعار.') : t('أول ما عميل يكتب للصيدلية هتظهر هنا، ويوصلك إشعار.')}</Empty>}
     {data && data.items.length > 0 && <div className="chat-desk" data-open={open ? true : undefined}>
       <section className="chat-list" aria-label={t('المحادثات')}><ul>{data.items.map(row => { const line = conversationLine(row); return <li key={row.id}>
         <button className="chat-row" aria-current={open === row.id || undefined} onClick={() => setOpen(row.id)}>
@@ -93,7 +94,7 @@ function PharmacyChats({ session, expired }: { session: WebSession; expired: () 
             <span className="chat-row-meta">{line.branch}{row.last?.createdAtCairo && <> • {row.last.createdAtCairo}</>} {row.closed && <Badge>{t('مقفولة')}</Badge>}</span></span>
         </button></li>; })}</ul></section>
       <section className="chat-pane" aria-label={t('المحادثة المفتوحة')}>
-        {open ? <><button className="chat-back" onClick={() => setOpen('')}>{t('رجوع للقايمة')}</button><Thread key={open} session={session} id={open} days={data.retentionDays} category={data.items.find(row => row.id === open)?.category ?? 'PHARMACY'} expired={expired} onRead={() => void load()} /></> : <Empty title={t('اختار محادثة علشان ترد')} />}
+        {open ? <><button className="chat-back" onClick={() => setOpen('')}>{t('رجوع للقايمة')}</button><Thread key={open} session={session} id={open} days={data.retentionDays} category={data.items.find(row => row.id === open)?.category ?? 'PHARMACY'} expired={expired} onRead={() => void load()} /></> : <Empty icon="chat" title={t('اختار محادثة علشان ترد')} />}
       </section>
     </div>}
   </>;
