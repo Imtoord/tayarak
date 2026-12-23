@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { RoadRouting } from '../dist/logistics/routing.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
@@ -279,6 +279,17 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     assert.deepEqual([a.status, b.status, b.body.id], [201, 201, a.body.id], JSON.stringify([a.body, b.body]));
     assert.equal(await L.db.order.count({ where: { customerId: two.customer.id } }), 1);
     open();
+  });
+
+  it('leaves room for prices while a cart is edited, then asks to wait instead of saying the service is off', async () => {
+    const { customer, cart: c } = await cart(1);
+    const price = n => L.api(customer, '/quotes', 'POST', { cartVersion: c.version, vehicleType: 'MOTORCYCLE', destinationText: `Synthetic place ${n}`, destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
+    for (let n = 0; n < 12; n++) assert.equal((await price(n)).status, 201, `price ${n + 2} of the minute`);
+    // The count is moved on instead of asking until it is full.
+    const keyHash = createHash('sha256').update(`quote:create\u0000${customer.id}`).digest('hex');
+    await L.db.attemptCounter.update({ where: { scope_keyHash: { scope: 'quote:create', keyHash } }, data: { count: 30 } });
+    const refused = await price(99);
+    assert.deepEqual([refused.status, refused.body.message], [429, 'Quote rate limit; retry later']);
   });
 
   it('a customer who cancels from «طلباتي» is not locked out of ordering again', async () => {

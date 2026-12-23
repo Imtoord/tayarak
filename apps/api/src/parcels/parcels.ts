@@ -123,7 +123,7 @@ function senderView(o: ParcelRow) {
 
 @Injectable()
 export class ParcelService {
-  private readonly quoteAttempts = new AttemptLimit('parcel:quote', 10, 'Too many parcel price requests; retry later', 503);
+  private readonly quoteAttempts = new AttemptLimit('parcel:quote', 10, 'Too many parcel price requests; retry later');
   private readonly photoUploads = new AttemptLimit('parcel:photo', 20, 'Too many pictures; try again later', 429, 3600);
   constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations) {}
 
