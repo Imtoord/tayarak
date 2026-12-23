@@ -1,12 +1,14 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Put, Req } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Put, Query, Req } from '@nestjs/common';
 import { Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import { AuthRequest, isAdmin, Principal } from '../identity/identity';
+import { AttemptLimit, AuthRequest, isAdmin, Principal } from '../identity/identity';
 import { Boundary, BoundaryError, pointInBoundary, validateBoundary } from '../domain/region-geometry';
-import { integer, object, text } from '../validation';
+import { insideRegion } from '../commerce/service-area';
+import { coordinate, integer, object, text } from '../validation';
 import { Mutations } from './mutations';
 import { requestOrigin } from '../request-context';
 
+const checks = new AttemptLimit('region:covers', 60, 'Too many checks; retry shortly');
 const vertices = (boundary: unknown): number => {
   const b = boundary as Boundary | null; if (!b) return 0;
   const rings = b.type === 'Polygon' ? [b.coordinates] : b.coordinates;
@@ -31,6 +33,17 @@ export class RegionBoundaryService {
       box: region.boundary ? { minLng: region.boundaryMinLng, minLat: region.boundaryMinLat, maxLng: region.boundaryMaxLng, maxLat: region.boundaryMaxLat } : null,
       history: history.map(row => ({ version: row.version, removed: row.boundary === null, vertices: vertices(row.boundary), reason: row.reason, at: row.createdAt, by: row.actor.displayName })),
     };
+  }
+  /** Whether a shop may stand at a point, for the people who place shops: the region's admins and the shops already in it. */
+  async covers(user: Principal, rawId: string, query: unknown) {
+    const id = text(rawId, 'regionId', 64), input = object(query, ['lat', 'lng']);
+    if (!isAdmin(user) && user.role !== UserRole.MERCHANT) throw new ForbiddenException();
+    if (typeof input.lat !== 'string' || typeof input.lng !== 'string' || !input.lat.trim() || !input.lng.trim()) throw new BadRequestException('Invalid coordinates');
+    const lat = coordinate(Number(input.lat), 'lat', 90), lng = coordinate(Number(input.lng), 'lng', 180);
+    await checks.hit(this.db, user.id);
+    const mine: Prisma.RegionWhereInput = user.role === UserRole.SUPER_ADMIN ? {} : user.role === UserRole.MERCHANT ? { branches: { some: { members: { some: { userId: user.id } } } } } : { members: { some: { userId: user.id } } };
+    if (!await this.db.region.count({ where: { id, ...mine } })) throw new NotFoundException();
+    return { inside: await insideRegion(this.db, id, lat, lng) };
   }
   async write(user: Principal, rawId: string, key: unknown, body: unknown) {
     const regionId = text(rawId, 'regionId', 64);
@@ -63,5 +76,6 @@ export class RegionBoundaryService {
 export class RegionBoundaryController {
   constructor(private readonly service: RegionBoundaryService) {}
   @Get('admin/regions/:id/boundary') read(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.read(r.principal, id); }
+  @Get('regions/:id/covers') covers(@Req() r: AuthRequest, @Param('id') id: string, @Query() query: unknown) { return this.service.covers(r.principal, id, query); }
   @Put('admin/regions/:id/boundary') write(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.service.write(r.principal, id, r.headers['idempotency-key'], body); }
 }

@@ -137,7 +137,7 @@ export function dayLabel(date, locale = 'ar') {
 }
 
 export const auditLabels = {
-  VENDOR_CREATED: 'إضافة محل', BRANCH_CREATED: 'إضافة فرع', BRANCH_UPDATED: 'تعديل فرع', BRANCH_OPENED: 'فتح فرع', BRANCH_CLOSED: 'قفل فرع',
+  VENDOR_CREATED: 'إضافة محل', BRANCH_CREATED: 'إضافة فرع', BRANCH_UPDATED: 'تعديل فرع', BRANCH_OPENED: 'فتح فرع', BRANCH_CLOSED: 'قفل فرع', BRANCH_PLACE_SET: 'تغيير مكان فرع',
   PRODUCT_CREATED: 'إضافة منتج', PRODUCT_UPDATED: 'تعديل منتج', PRODUCT_IMAGE_UPLOADED: 'رفع صورة منتج', PRODUCT_IMAGE_APPROVED: 'قبول صورة منتج', PRODUCT_IMAGE_REJECTED: 'رفض صورة منتج', PRODUCT_IMAGE_REMOVED: 'حذف صورة منتج',
   SHOP_IMAGE_UPLOADED: 'رفع صورة لمحل', SHOP_IMAGE_APPROVED: 'قبول صورة لمحل', SHOP_IMAGE_REJECTED: 'رفض صورة لمحل', SHOP_IMAGE_REMOVED: 'حذف صورة لمحل', BANNER_CREATED: 'إضافة بانر', BANNER_EDITED: 'تعديل بانر', BANNER_REMOVED: 'حذف بانر',
   RIDER_PHOTO_TAKEN: 'تصوير مندوب', RIDER_PHOTO_SUBMITTED: 'مندوب بعت صورته', RIDER_PHOTO_APPROVED: 'قبول صورة لمندوب', RIDER_PHOTO_REJECTED: 'رفض صورة لمندوب', RIDER_PHOTO_REMOVED: 'حذف صورة لمندوب',

@@ -39,10 +39,13 @@ The HTML report goes to `apps/admin/playwright-report/`, failure screenshots and
 - `apps/admin/e2e/seed.mjs` writes one fresh synthetic world with a random `e2e-xxxxxx` prefix: a region, a grocery
   shop with one branch and one approved product, a super admin and a merchant (random `+1998…` test phones, one random
   password generated per run, never printed), a customer without a password, and two confirmed orders (one per
-  viewport). It writes only to the database it is given explicitly in `E2E_DATABASE_URL` (never the ambient
+  viewport); a second region with real orders; and a third with a boundary and one new shop without products per
+  viewport. It writes only to the database it is given explicitly in `E2E_DATABASE_URL` (never the ambient
   `DATABASE_URL`), and refuses a database that is not on loopback or whose name does not end in `_dev` or `_e2e`, and
   any run with `NODE_ENV=production` or `TAYARAK_ENVIRONMENT` set to `staging` or `production`. It also clears the `login:*` attempt counters, because
   every portal sign-in reaches the API from the same loopback address and the limit is 10 a minute.
+- The build has the street map on. `support.ts` answers `/api/map/*` with empty tiles in the browser, and the API runs
+  without a map key, so a run asks the map company for nothing.
 - The seeded rows are **not** deleted afterwards (the shared tables have audit and order history); each run adds a
   few `e2e-…` rows to the development database. Reset that database yourself if it matters.
 - The portal keeps the session in memory only, so each journey signs in once and moves between screens with the
@@ -72,7 +75,15 @@ WCAG 2.0/2.1 A and AA rules and must have no violations.
 | Narrow screens and large text | Super admin and merchant: every screen and tab at 320 px in Arabic and English, and at 1280 px with text at 200%: no sideways page scroll, and no button outside the screen |
 | Keyboard | Sign in, open and close the menu, type a region's name of two words in the drop-down; focus comes back each time |
 
-Not covered yet: chat sending, a held conversation and a report decision, picture upload, the inline questions with the
+`e2e/shops.spec.ts` (both projects) is about a shop's own work. The browser's place is a made-up point:
+
+| Test | Steps and assertions |
+|---|---|
+| Staff add a shop | No field for a number; saving without a place, or with one outside the region's boundary, is refused in the form; «خد مكاني الحالي» fills it; the arrow keys and a pasted Google Maps link move the pin; *axe*; the shop appears in the list |
+| A new shop | A refused permission and a rough reading (340 m) are explained; the place is saved from the settings (*axe*); the first product from a picture (*axe*), the next one keeps the section and starts at the picture; three pictures at once with one incomplete row (*axe*); 320 px in Arabic and English |
+| Open orders | A shop with open orders cannot move its place |
+
+Not covered yet: chat sending, a held conversation and a report decision, the inline questions with the
 keyboard, and screen-reader output.
 
 The first run found one real accessibility problem, fixed in the same change: the numbered stop markers on the landing

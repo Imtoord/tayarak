@@ -19,6 +19,9 @@ import { RegionBoundaryController, RegionBoundaryService } from './region-bounda
 import { requestOrigin } from '../request-context';
 import { shopImageRows, shopImageState } from '../media/shop-images';
 
+type Place = { latitude: number; longitude: number };
+/** The audit log keeps both places, so a wrong move can be put back. */
+const moved = (from: { latitude: Prisma.Decimal; longitude: Prisma.Decimal }, to: Place) => ({ from: [Number(from.latitude), Number(from.longitude)], to: [to.latitude, to.longitude] });
 const branchSelect = { id: true, vendorId: true, regionId: true, label: true, addressText: true, latitude: true, longitude: true, isActive: true, closedByStaff: true, readyInSeconds: true } as const;
 type Db = Prisma.TransactionClient;
 
@@ -106,10 +109,11 @@ export class ManagementService {
     });
   }
   private preparation(value: unknown) { const seconds = integer(value, 'readyInSeconds'); if (seconds > 86400) throw new BadRequestException('Invalid readyInSeconds'); return seconds; }
+  private place(input: Record<string, unknown>) { return { latitude: coordinate(input.latitude, 'latitude', 90), longitude: coordinate(input.longitude, 'longitude', 180) }; }
   private parseBranch(body: unknown) {
     const input = object(body, ['regionId', 'label', 'addressText', 'latitude', 'longitude', 'readyInSeconds']);
     // Without a preparation time no customer can get a delivery price from this branch.
-    return { ...(input.readyInSeconds === undefined ? {} : { readyInSeconds: this.preparation(input.readyInSeconds) }), regionId: text(input.regionId, 'regionId', 64), label: text(input.label, 'label'), addressText: text(input.addressText, 'addressText', 500), latitude: coordinate(input.latitude, 'latitude', 90), longitude: coordinate(input.longitude, 'longitude', 180) };
+    return { ...(input.readyInSeconds === undefined ? {} : { readyInSeconds: this.preparation(input.readyInSeconds) }), regionId: text(input.regionId, 'regionId', 64), label: text(input.label, 'label'), addressText: text(input.addressText, 'addressText', 500), ...this.place(input) };
   }
   async addBranch(user: Principal, vendorId: string, key: unknown, body: unknown) {
     this.admin(user);
@@ -134,8 +138,9 @@ export class ManagementService {
   }
   async updateBranch(user: Principal, id: string, key: unknown, body: unknown) {
     this.admin(user);
-    const input = object(body, ['label', 'addressText', 'isActive', 'reason','readyInSeconds']);
-    const data: Prisma.VendorBranchUpdateInput = {};
+    const input = object(body, ['label', 'addressText', 'latitude', 'longitude', 'isActive', 'reason', 'readyInSeconds']);
+    const data: Prisma.VendorBranchUpdateInput = {}, place = input.latitude === undefined && input.longitude === undefined ? null : this.place(input);
+    if (place) Object.assign(data, place);
     if (input.readyInSeconds !== undefined) data.readyInSeconds = this.preparation(input.readyInSeconds);
     if (input.label !== undefined) data.label = text(input.label, 'label');
     if (input.addressText !== undefined) data.addressText = text(input.addressText, 'addressText', 500);
@@ -150,8 +155,28 @@ export class ManagementService {
       if (!current) throw new NotFoundException();
       // Only a real change is a staff decision. A form that repeats the state must not lock a shop that closed itself.
       if (input.isActive !== undefined && input.isActive !== current.isActive) { data.isActive = input.isActive as boolean; data.closedByStaff = !input.isActive; }
+      if (place) await this.withinBoundary(tx, { regionId: current.regionId, ...place });
       const branch = await tx.vendorBranch.update({ where: { id }, data, select: branchSelect });
-      await this.audit(tx, user, 'BRANCH_UPDATED', 'VendorBranch', id, reason);
+      await this.audit(tx, user, 'BRANCH_UPDATED', 'VendorBranch', id, reason, place ? moved(current, place) : {});
+      return branch;
+    });
+  }
+  /**
+   * The shop's own place on the map, set by a member of the branch who is standing in it. Always inside the region's
+   * boundary. A Rider on the way to the branch follows the old pin, so the open orders finish first; staff can correct
+   * it at any time (updateBranch).
+   */
+  async setPlace(user: Principal, id: string, key: unknown, body: unknown) {
+    if (user.role !== UserRole.MERCHANT) throw new ForbiddenException();
+    const place = this.place(object(body, ['latitude', 'longitude']));
+    await this.branch(user, id);
+    return this.mutations.run(user, key, `branch:${id}:place`, body, async tx => {
+      const current = await tx.vendorBranch.findFirst({ where: { AND: [{ id }, this.branchWhere(user)] }, select: branchSelect });
+      if (!current) throw new NotFoundException();
+      await this.withinBoundary(tx, { regionId: current.regionId, ...place });
+      if (await tx.vendorOrder.count({ where: { branchId: id, status: { in: ['PENDING', 'ACCEPTED', 'PREPARING', 'READY'] }, order: { status: { notIn: ['CANCELLED', 'DELIVERED'] } } } })) throw new ConflictException('Finish the open orders before moving the shop');
+      const branch = await tx.vendorBranch.update({ where: { id }, data: place, select: branchSelect });
+      await this.audit(tx, user, 'BRANCH_PLACE_SET', 'VendorBranch', id, 'Shop place', moved(current, place));
       return branch;
     });
   }
@@ -195,8 +220,8 @@ export class ManagementService {
     const { order: parent, ...child } = order;
     return { ...child, masterStatus: parent.status, isSandbox: parent.isSandbox, cancellationRequested: cancelling(parent, parent._count.cancellations) };
   }
-  private audit(tx: Db, user: Principal, action: string, entityKind: string, entityId: string, reason: string) {
-    return tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action, entityKind, entityId, detailJson: { reason } } });
+  private audit(tx: Db, user: Principal, action: string, entityKind: string, entityId: string, reason: string, more: Record<string, Prisma.InputJsonValue> = {}) {
+    return tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action, entityKind, entityId, detailJson: { reason, ...more } } });
   }
 }
 
@@ -215,6 +240,7 @@ class ManagementController {
   @Post('vendors/:id/branches') addBranch(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.service.addBranch(r.principal, id, r.headers['idempotency-key'], body); }
   @Get('branches/:id') branch(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.branch(r.principal, id); }
   @Patch('branches/:id/opening') setOpening(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.service.setOpening(r.principal, id, r.headers['idempotency-key'], body); }
+  @Patch('branches/:id/place') setPlace(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.service.setPlace(r.principal, id, r.headers['idempotency-key'], body); }
   @Patch('branches/:id') updateBranch(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.service.updateBranch(r.principal, id, r.headers['idempotency-key'], body); }
   @Get('orders/:id') order(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.order(r.principal, id); }
   @Get('vendor-orders/:id') vendorOrder(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.vendorOrder(r.principal, id); }

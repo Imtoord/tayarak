@@ -74,7 +74,8 @@ A region may carry a boundary: a GeoJSON `Polygon` or `MultiPolygon` (longitude,
 **Edge behaviour:** a point exactly on an edge or vertex is inside; a point inside a hole is outside.
 
 **What is enforced once a region has a boundary:**
-- Branches can only be created inside it (vendor creation and adding a branch: 409).
+- Branches can only be created inside it (vendor creation and adding a branch: 409), and moved inside it: by staff, or by the shop itself while it has no open orders (`PATCH /api/branches/:id/place`). `GET /api/regions/:id/covers?lat=&lng=` tells the portal inside or outside before saving; only staff see the outline.
+- Nobody types coordinates in the portal: one press takes the place of the phone, the pin moves by finger, tap or arrow keys, and a link or a pair of numbers copied from Google Maps is read in the browser (Google is never asked). Without the street map the press alone is enough when the reading is within 100 m.
 - A quote (live and sandbox) and the order that follows refuse a destination outside the cart's region: 409 "This address is outside the delivery area". The order checks again, so a boundary moved after the quote still applies.
 - A customer's saved address (create and update) must be inside some active region's boundary. While any active region has no boundary, nothing is refused. The customer app shows "العنوان ده برّه منطقة التوصيل" and does not save it.
 - `GET /api/catalog/regions/:id/serviceable?lat=&lng=` (customers, 60 a minute) returns only `{ "inside": true|false }`; the polygon is never sent to apps.

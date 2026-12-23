@@ -72,9 +72,20 @@ try {
   };
   const live = { regionId: liveRegion.id, merchant: { phone: liveMerchant.phone, name: liveMerchant.displayName }, open: {}, stuck: {} };
   for (const viewport of ['desktop', 'mobile']) { live.open[viewport] = await liveOrder(`open-${viewport}`, 'CONFIRMED', 'ACCEPTED'); live.stuck[viewport] = await liveOrder(`stuck-${viewport}`, 'CANCELLATION_REQUESTED', 'PENDING'); }
+  // A region with a boundary, and for each browser a shop that opened today: no products yet, and no orders.
+  const box = { minLng: 30.65, minLat: 28, maxLng: 30.85, maxLat: 28.2 };
+  const shopsRegion = await db.region.create({ data: { name: `منطقة محلات تجريبية ${run}`, slug: `${run}-shops`, boundaryVersion: 1, boundaryMinLng: box.minLng, boundaryMinLat: box.minLat, boundaryMaxLng: box.maxLng, boundaryMaxLat: box.maxLat,
+    boundary: { type: 'Polygon', coordinates: [[[box.minLng, box.minLat], [box.maxLng, box.minLat], [box.maxLng, box.maxLat], [box.minLng, box.maxLat], [box.minLng, box.minLat]]] } } });
+  const shops = { region: { id: shopsRegion.id, name: shopsRegion.name } };
+  for (const viewport of ['desktop', 'mobile']) {
+    const shop = await db.vendor.create({ data: { name: `مطعم جديد ${run}-${viewport}`, category: 'RESTAURANT' } });
+    const place = await db.vendorBranch.create({ data: { vendorId: shop.id, regionId: shopsRegion.id, label: `فرع جديد ${run}-${viewport}`, addressText: 'عنوان مصطنع للاختبار', latitude: 28.1, longitude: 30.75 } });
+    const owner = await user('MERCHANT', `صاحب مطعم ${viewport}`, { branches: { create: { branchId: place.id } } });
+    shops[viewport] = { phone: owner.phone, name: owner.displayName, vendor: shop.name, branch: place.label };
+  }
   process.stdout.write(JSON.stringify({
     run, password, region: { id: region.id, name: region.name }, vendor: vendor.name, branch: branch.label, product: product.name,
     superAdmin: { phone: superAdmin.phone, name: superAdmin.displayName }, merchant: { phone: merchant.phone, name: merchant.displayName },
-    staff, orders, live,
+    staff, orders, live, shops,
   }));
 } finally { await db.$disconnect(); }
