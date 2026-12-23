@@ -3,6 +3,7 @@ import { keepArabic } from '../../l10n/text.mjs';
 import { useI18n } from '../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
 import { accepted, parseWaiting, type WaitingProduct, unscaled } from '../management.mjs';
+import { placeName } from '../names.mjs';
 import ProductPicture from '../product-picture';
 import RecoveryStatus from '../recovery-status';
 import { Badge, Empty, Skeleton } from '../ui';
@@ -21,8 +22,8 @@ export default function ReviewQueue({ session, expired, region }: { session: Web
   }, [session, region]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(() => load()); }, [load]);
-  return <><RecoveryStatus {...desk} />{!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title={t('مفيش حاجة مستنية المراجعة')}>{t('المنتجات والصور الجديدة بتظهر هنا أول ما المحلات تضيفها.')}</Empty>}
-    <div className="case-grid">{rows?.map(row => <article className="case-card" key={`${row.id}:${row.version}:${row.pendingImageId}`}><header><div><h3>{row.name}</h3><p>{row.vendorName} • {row.branchLabel}</p></div><Badge tone="warning">{row.isApproved ? t('صورة جديدة') : t('منتج جديد أو اتعدّل')}</Badge></header>
+  return <><RecoveryStatus {...desk} />{!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty icon="check" title={t('مفيش حاجة مستنية المراجعة')}>{t('المنتجات والصور الجديدة بتظهر هنا أول ما المحلات تضيفها.')}</Empty>}
+    <div className="case-grid">{rows?.map(row => <article className="case-card" key={`${row.id}:${row.version}:${row.pendingImageId}`}><header><div><h3>{row.name}</h3><p>{placeName(row.vendorName, row.branchLabel)}</p></div><Badge tone="warning">{row.isApproved ? t('صورة جديدة') : t('منتج جديد أو اتعدّل')}</Badge></header>
       <p className="case-total"><span>{t('السعر')}</span><bdi>{money(row.pricePiasters)}</bdi></p><p>{row.weightGrams ? t('{weight} كجم', { weight: unscaled(row.weightGrams, 1000) }) : t('الوزن ناقص')} • {row.volumeCm3 ? t('{volume} لتر', { volume: unscaled(row.volumeCm3, 1000) }) : t('الحجم ناقص')}</p>
       <ProductPicture session={session} product={row} staff desk={desk} reload={() => load()} />
       {!row.isApproved && <button className="primary" disabled={locked || !row.weightGrams || !row.volumeCm3} onClick={() => desk.send(`products/${row.id}`, { isApproved: true, expectedVersion: row.version, reason: keepArabic('اتراجع من قايمة المراجعة') }, t('المنتج ظهر للعملاء.'), () => load(), 'PATCH')}>{t('الموافقة على {name}', { name: row.name })}</button>}

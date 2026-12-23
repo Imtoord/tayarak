@@ -35,8 +35,8 @@ it('mirrors the two-person rule and one active campaign per region', () => {
 
 it('says what each step does, in Egyptian Arabic, and keeps credits apart from cash', () => {
   assert.match(describeCampaign(row), /25\.00/); assert.match(describeCampaign(row), /30 يوم/);
-  assert.match(campaignConsequence('activate', row, false), /D13/);
-  assert.doesNotMatch(campaignConsequence('activate', row, true), /D13/);
+  assert.match(campaignConsequence('activate', row, false), /الرصيد لسه مقفول لحد قرار صاحب المشروع/);
+  assert.doesNotMatch(campaignConsequence('activate', row, true), /مقفول/);
   assert.match(campaignConsequence('end', row, false), /نهائيًا/);
   assert.match(statsLine(row), /كان هيستحق 2/); assert.match(rewardsLine(row), /اتستخدم 1/);
 });

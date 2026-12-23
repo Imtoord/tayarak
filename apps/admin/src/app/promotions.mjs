@@ -113,8 +113,8 @@ export function consequence(action, p) {
   const who = p.funding === 'MERCHANT' ? fill('المحل ({branch}) هو اللي هيتحمل الخصم', { branch: p.branchLabel ?? 'الفرع' }) : 'طيارك هي اللي هتتحمل الخصم';
   const budget = p.budgetPiasters !== null ? egp(p.budgetPiasters) : null;
   if (action === 'activate') return budget === null
-    ? fill('العرض {code} هيشتغل للعملاء: {rule}. {who}. لحد {total} مرة. الطلبات الحقيقية مش هتستخدمه لحد قرار الحسابات (D12).', { code: p.code, rule: describeRule(p), who, total: p.totalLimit })
-    : fill('العرض {code} هيشتغل للعملاء: {rule}. {who}. لحد {total} مرة وميزانية {budget}. الطلبات الحقيقية مش هتستخدمه لحد قرار الحسابات (D12).', { code: p.code, rule: describeRule(p), who, total: p.totalLimit, budget });
+    ? fill('العرض {code} هيشتغل للعملاء: {rule}. {who}. لحد {total} مرة. الطلبات الحقيقية مش هتستخدمه لحد قرار الحسابات.', { code: p.code, rule: describeRule(p), who, total: p.totalLimit })
+    : fill('العرض {code} هيشتغل للعملاء: {rule}. {who}. لحد {total} مرة وميزانية {budget}. الطلبات الحقيقية مش هتستخدمه لحد قرار الحسابات.', { code: p.code, rule: describeRule(p), who, total: p.totalLimit, budget });
   if (action === 'pause') return fill('العرض {code} هيقف للطلبات الجديدة. الطلبات اللي اتعملت بيه بتفضل بخصمها، وتقدر ترجّعه بموافقة زميل تاني.', { code: p.code });
   if (action === 'end') return fill('العرض {code} هيخلص نهائيًا ومش هيرجع تاني. الطلبات اللي اتعملت بيه بتفضل بخصمها.', { code: p.code });
   return budget === null

@@ -57,7 +57,7 @@ function Banners({ session, expired, region }: { session: WebSession; expired: (
     catch (error) { setProblem(error instanceof Error ? error.message : t('البانر مااتحفظش.')); }
   };
   return <><TopBar><button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(() => load())}><Icon name="refresh" /></button><button className="primary" disabled={locked} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="plus" /><span>{t('بانر جديد')}</span></button></TopBar>
-    <PageHead title={t('بانرات الصفحة الرئيسية')}>{t('بتظهر فوق الصفحة الرئيسية لعملاء المنطقة بالترتيب وبتتقلب لوحدها كل ثانيتين، لحد 10 بانرات. البانر اللي بيفتح محل بيختفي لوحده لما المحل يقفل.')}</PageHead>
+    <PageHead title={t('بانرات الصفحة الرئيسية')} more={<><p>{t('البانرات بتتقلب لوحدها كل ثانيتين. البانر اللي بيفتح محل بيختفي لوحده لما المحل يقفل.')}</p><p>{t('التشغيل والإيقاف والتعديل من صفحة «العروض والكوبونات»، وكل عرض محتاج زميل تاني يشغّله.')}</p></>}>{t('بتظهر فوق الرئيسية للعملاء بالترتيب، لحد 10 بانرات.')}</PageHead>
     <RecoveryStatus {...desk} />
     {open && <section className="panel"><h3>{t('بانر جديد')}</h3>
       <form className="edit-form" onSubmit={event => { event.preventDefault(); void create(event.currentTarget); }}>
@@ -66,7 +66,7 @@ function Banners({ session, expired, region }: { session: WebSession; expired: (
         {problem && <p role="alert" className="portal-error">{t(problem)}</p>}
         <div className="button-row"><button className="primary" disabled={locked}>{t('حفظ البانر')}</button><button type="button" onClick={() => setOpen(false)}>{t('رجوع')}</button></div>
       </form></section>}
-    {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title={t('مفيش بانرات في المنطقة')}>{t('العملاء بيشوفوا الصورة الثابتة لحد ما تضيف بانر.')}</Empty>}
+    {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty icon="picture" title={t('مفيش بانرات في المنطقة')}>{t('العملاء بيشوفوا الصورة الثابتة لحد ما تضيف بانر.')}</Empty>}
     <div className="banner-grid">{rows && [...rows].sort((one, two) => one.sortOrder - two.sortOrder).map(banner => <article className="case-card banner-card" key={banner.id}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <div className="banner-preview">
@@ -80,8 +80,7 @@ function Banners({ session, expired, region }: { session: WebSession; expired: (
         : <div className="card-actions"><button disabled={locked} aria-label={t('عدّل بانر {title}', { title: banner.title })} onClick={() => { setRemoving(''); setProblem(''); setEditing(banner.id); }}><Icon name="edit" /><span>{t('عدّل')}</span></button><button disabled={locked} aria-label={t('شيل بانر {title}', { title: banner.title })} onClick={() => { setEditing(''); setRemoving(banner.id); }}>{t('شيل')}</button></div>}
     </article>)}</div>
     {coupons && <section aria-labelledby="coupons-title"><div className="section-head"><h2 id="coupons-title">{t('كوبونات الخصم')}</h2><Link className="button outline" href="/promotions">{t('إدارة الكوبونات')}</Link></div>
-      {coupons.length ? <CouponTable rows={coupons} caption={t('كوبونات الخصم')} /> : <Empty title={t('مفيش كوبونات في المنطقة')} />}
-      <p className="small-note">{t('التشغيل والإيقاف والتعديل من صفحة «العروض والكوبونات»، وكل عرض محتاج زميل تاني يشغّله.')}</p></section>}</>;
+      {coupons.length ? <CouponTable rows={coupons} caption={t('كوبونات الخصم')} /> : <Empty icon="price" title={t('مفيش كوبونات في المنطقة')} />}</section>}</>;
 }
 export default function Page() {
   const t = useT(); return <SessionGate title={t('البانرات')} roles={['ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <RegionScope session={session} expired={expired}>{region => <Banners session={session} expired={expired} region={region} />}</RegionScope>}</SessionGate>; }

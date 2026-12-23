@@ -31,5 +31,7 @@ export function arrivedSince(before, after) {
   if (!before) return [];
   return after.items.filter(row => { const old = before.items.find(item => item.key === row.key); return !old || row.count > old.count || (row.latest && old.latest && Date.parse(row.latest) > Date.parse(old.latest)); }).map(row => row.key);
 }
+/** A count as it is drawn on the bell and beside the menu's links: past 99 there is no room for the number. */
+export const shownCount = count => count > 99 ? '99+' : String(count);
 /** What waits, added up by the screen that handles it: { '/support': 3, … }. */
 export const countsByHref = inbox => inbox.items.reduce((all, row) => ({ ...all, [row.href]: (all[row.href] ?? 0) + row.count }), {});

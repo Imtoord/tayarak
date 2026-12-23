@@ -69,11 +69,15 @@ test('parcel photos are listed with when they were taken; a row without them has
 });
 
 test('a cancelled parcel leaves the running ones: the list is read again after the action', async () => {
-  let stage = 'AWAITING_RIDER'; globalThis.window = { prompt: () => 'the sender asked' };
+  let stage = 'AWAITING_RIDER';
   const session = service((path, { method }) => { if (method === 'POST') { stage = 'CANCELLED'; return {}; } return [row({ id: 'parcel-one', stage, feeCollected: false, collectedPiasters: 0 })]; }, 'ADMIN');
   const screen = await open('app/parcels/page.tsx', { session });
   await screen.press('افتح'); await screen.press('إلغاء الطرد');
+  assert.deepEqual(session.sent('').length, 0, 'the reason is asked on the page first');
+  await screen.press('أيوه، الغي الطرد'); assert.deepEqual(session.sent('').length, 0, 'and it is required');
+  await screen.type('سبب إلغاء الطرد', ' the sender asked '); await screen.press('أيوه، الغي الطرد');
+  assert.equal(session.sent('cancel')[0].body.reason, 'the sender asked');
   assert.deepEqual(session.calls.map(c => [c.method, c.path]), [['GET', 'parcels/staff?regionId=r1'], ['POST', 'parcels/parcel-one/cancel'], ['GET', 'parcels/staff?regionId=r1']]);
   assert.match(screen.words(), /مفيش طرود هنا/); assert.equal(screen.button('إلغاء الطرد'), undefined);
-  screen.close(); delete globalThis.window;
+  screen.close();
 });

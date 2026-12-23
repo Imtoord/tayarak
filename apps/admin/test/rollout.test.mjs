@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { it } from 'node:test';
-import ts from 'typescript';
 import { canPause, closedReasons, closedText, parseRollout, serviceLabels, serviceOrder, stateLabel, switchAction } from '../src/app/rollout.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
+import { open, service as service2 } from './screen.mjs';
 
 const service = (name, extra = {}) => ({ service: name, open: false, closedBy: 'NOT_IN_SERVER_SETTINGS', serverOpen: false, switch: { enabled: true, reason: null, version: 0, updatedAt: null, updatedBy: null }, ...extra });
 const body = () => ({ canSwitch: true, cacheSeconds: 5, regions: [{ id: 'r1', name: 'المنيا', slug: 'minya', isActive: true, paused: false, services: serviceOrder.map(s => service(s)) }] });
@@ -64,26 +62,21 @@ it('offers the pause of a region whenever there is something to stop or to resum
   assert.equal(canPause(region({ paused: true })), true, 'never a pause nobody can lift');
 });
 
-it('the pause button posts the change, then reads the services again in the same task', async t => {
-  // One render of the real component with one-shot hooks: enough to press its button.
-  const react = { useState: value => [value, () => {}], useRef: current => ({ current }), useCallback: f => f, useEffect: () => {} }, element = (type, props) => ({ type, props });
-  const load = path => { const file = new URL(`../src/app/${path}`, import.meta.url), module = { exports: {} };
-    new Function('require', 'module', 'exports', ts.transpileModule(readFileSync(file, 'utf8'), { compilerOptions: { module: 'commonjs', target: 'es2022', jsx: 'react-jsx' } }).outputText)(name => name === 'react' ? react : name === 'react/jsx-runtime' ? { jsx: element, jsxs: element }
-      : name.endsWith('provider') ? { useT: () => text => text } : name.endsWith('ui') ? { Badge: 'badge' } : name.endsWith('portal-task') ? load('portal-task.ts') : createRequire(file)(name), module, module.exports);
-    return module.exports; };
-  const show = (region, extra) => load('regions/live-pause.tsx').default({ session: null, expired: () => {}, region, reload: async () => {}, ...extra }), parts = screen => [screen.props.children].flat(3);
+it('the pause button asks why on the page, posts the change, then reads the services again in the same task', async () => {
+  const calls = [], session = service2((path, { method, body: sent }) => { calls.push([method, path, sent]); return {}; });
+  const show = region => open('app/regions/live-pause.tsx', { session, props: { region, reload: async () => { calls.push('reload'); } } });
   // The badge says whether anything new comes in, not only whether the region is paused.
-  const says = change => { const b = body(); for (const [name, extra] of Object.entries(change)) b.regions[0].services[serviceOrder.indexOf(name)] = service(name, extra); return parts(show(parseRollout(b).regions[0])).find(node => node?.type === 'badge').props.children; };
+  const says = async change => { const b = body(); for (const [name, extra] of Object.entries(change)) b.regions[0].services[serviceOrder.indexOf(name)] = service(name, extra); const screen = await show(parseRollout(b).regions[0]), words = screen.words(); screen.close(); return ['موقوفة', 'مقفولة', 'شغالة'].find(word => words.includes(word)); };
   const off = { closedBy: 'STAFF_SWITCH', serverOpen: true, switch: { enabled: false, reason: 'x', version: 1, updatedAt: null, updatedBy: null } }, on = { open: true, closedBy: null, serverOpen: true };
-  assert.deepEqual([says({ SHOP_ORDERS: off, CHAT: on }), says({ SHOP_ORDERS: off, PARCELS: on }), says({ SHOP_ORDERS: on })], ['مقفولة', 'شغالة', 'شغالة']);
+  assert.deepEqual([await says({ SHOP_ORDERS: off, CHAT: on }), await says({ SHOP_ORDERS: off, PARCELS: on }), await says({ SHOP_ORDERS: on })], ['مقفولة', 'شغالة', 'شغالة']);
   const b = body(); b.regions[0].paused = true;
-  const calls = [], had = globalThis.window; globalThis.window = { prompt: () => ' خلصنا ' }; t.after(() => { if (had) globalThis.window = had; else delete globalThis.window; });
-  const session = { request: async (path, { method, body: sent }) => { calls.push([method, path, sent]); } };
-  const screen = show(parseRollout(b).regions[0], { session, expired: () => assert.fail(), reload: async () => { calls.push('reload'); } });
-  assert.equal(parts(screen).find(node => node?.type === 'badge').props.children, 'موقوفة');
-  const button = parts(screen).find(node => node?.type === 'button'); assert.equal(button.props.children, 'رجّع الطلبات الجديدة');
-  button.props.onClick(); await new Promise(done => setImmediate(done));
+  const screen = await show(parseRollout(b).regions[0]);
+  assert.match(screen.words(), /موقوفة/);
+  await screen.press('رجّع الطلبات الجديدة'); await screen.press('رجّع الطلبات الجديدة');
+  assert.deepEqual(calls, [], 'without a reason nothing is sent');
+  await screen.type('ليه هترجّع الطلبات الجديدة', ' خلصنا '); await screen.press('رجّع الطلبات الجديدة');
   assert.deepEqual(calls, [['POST', 'live/regions/r1/pause', { paused: false, reason: 'خلصنا' }], 'reload']);
+  assert.equal(screen.expired(), false); screen.close();
 });
 
 it('names the service another one depends on when that is what closed it', () => {

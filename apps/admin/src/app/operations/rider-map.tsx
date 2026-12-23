@@ -4,6 +4,7 @@ import { useT } from '../../l10n/provider';
 import { useEffect, useRef, useState } from 'react';
 import * as libre from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { Empty } from '../ui';
 import { basemapStyle, mapProvider } from '../basemap.mjs';
 import type { WebSession } from '../web-session.mjs';
 import { ApiError } from '../web-session.mjs';
@@ -60,11 +61,11 @@ export default function RiderMap({ session, expired, regionId, compact = false }
     } catch { setError(msg('تعذّر تشغيل الخريطة. القايمة تحت.')); }
   }, [data, t]);
   useEffect(() => close, []);
-  return <section className="map-card" aria-labelledby="rider-map-title"><div className="map-heading"><h3 id="rider-map-title">{t('المندوبين المتصلين دلوقتي')}</h3><span className="notice">{t('بيتحدث كل 30 ثانية')}</span></div>
+  return <section className="map-card" aria-labelledby="rider-map-title"><div className="map-heading"><h3 id="rider-map-title">{t('المندوبين المتصلين دلوقتي')}</h3><small className="muted">{t('بيتحدث كل 30 ثانية')}</small></div>
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
-    {data && !data.riders.length && <p className="route-status">{t('مفيش مندوب متصل بموقع حديث في المنطقة.')}</p>}
+    {data && !data.riders.length && <Empty icon="map" title={t('مفيش مندوب متصل بموقع حديث في المنطقة.')} />}
     {!!data?.riders.length && <div ref={container} onPointerDownCapture={hold} onWheelCapture={hold} onKeyDownCapture={hold} className="map-frame" style={{ height: compact ? 420 : 360 }} />}
     {!compact && !!data?.riders.length && <ul className="line-items">{data.riders.map(r => <li key={r.riderId}><span>{r.name} • {t(vehicles[r.vehicleType] ?? r.vehicleType)}{r.frozen ? t(' • متوقف') : ''}</span><span>{t('{count} طلب • من {seconds} ثانية', { count: r.activeOrders, seconds: r.ageSeconds })}</span></li>)}</ul>}
-    {data && data.hiddenStaleOrNoConsent > 0 && <p className="hint">{t('{count} مندوب متصل من غير موقع حديث مش ظاهرين على الخريطة.', { count: data.hiddenStaleOrNoConsent })}</p>}
-    <p className="hint">{t('المواقع مقرّبة لحوالي 11 متر، وكل فتح للخريطة بيتسجل.')}</p></section>;
+    <div className="map-notes">{data && data.hiddenStaleOrNoConsent > 0 && <p className="hint">{t('{count} مندوب متصل من غير موقع حديث مش ظاهرين على الخريطة.', { count: data.hiddenStaleOrNoConsent })}</p>}
+    <p className="hint">{t('المواقع مقرّبة لحوالي 11 متر، وكل فتح للخريطة بيتسجل.')}</p></div></section>;
 }

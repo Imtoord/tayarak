@@ -5,7 +5,7 @@ import { type AuditRow, auditLabels, entityLabels, parseAudit } from '../insight
 import AuditLine from './audit-line';
 import RecoveryStatus from '../recovery-status';
 import SessionGate from '../session-gate';
-import { Empty, Icon, PageHead, Skeleton, TopBar } from '../ui';
+import { Empty, PageHead, Refresh, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
 import { Select } from '../select';
@@ -27,8 +27,8 @@ function Explorer({ session, expired }: { session: WebSession; expired: () => vo
   useEffect(() => { read(async () => { setRegions(await session.request<{ id: string; name: string }[]>('regions')); await fetchPage(none); }); }, [session]);
   const apply = () => { setApplied(form); setRows(null); setBefore(null); read(() => fetchPage(form)); };
   const set = (key: keyof Filters) => (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value });
-  return <><TopBar><button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(() => { setRows(null); return fetchPage(applied); })}><Icon name="refresh" /></button></TopBar>
-    <PageHead title={t('سجل المراجعة')}>{t('مين عمل إيه ومتى بتوقيت القاهرة. بنعرض السبب اللي الموظف كتبه بس، من غير بيانات شخصية. فتح السجل نفسه بيتسجل.')}</PageHead>
+  return <><Refresh busy={desk.busy} onClick={() => read(() => { setRows(null); return fetchPage(applied); })} />
+    <PageHead title={t('سجل المراجعة')} more={t('بنعرض السبب اللي الموظف كتبه بس، من غير بيانات شخصية. فتح السجل نفسه بيتسجل.')}>{t('مين عمل إيه ومتى بتوقيت القاهرة.')}</PageHead>
     <form className="portal-controls audit-filters" onSubmit={event => { event.preventDefault(); apply(); }}>
       {regions.length > 1 && <label>{t('المنطقة')}<Select value={form.regionId} onChange={set('regionId')}><option value="">{t('كل المناطق')}</option>{regions.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</Select></label>}
       <label>{t('نوع الحدث')}<Select value={form.action} onChange={set('action')}><option value="">{t('الكل')}</option>{choices.actions.map(code => <option key={code} value={code}>{t(auditLabels[code] ?? code)}</option>)}</Select></label>
@@ -36,7 +36,7 @@ function Explorer({ session, expired }: { session: WebSession; expired: () => vo
       <label>{t('كود الموظف')}<input value={form.actorId} onChange={set('actorId')} maxLength={64} pattern="[A-Za-z0-9_\-]{1,64}" dir="ltr" autoComplete="off" /></label>
       <button type="submit" disabled={desk.busy}>{t('بحث')}</button></form>
     <RecoveryStatus {...desk} />{!rows && desk.busy && <Skeleton />}
-    {rows && !rows.length && <Empty title={t('مفيش أحداث بالفلاتر دي')} />}
+    {rows && !rows.length && <Empty icon="search" title={t('مفيش أحداث بالفلاتر دي')} />}
     {rows && rows.length > 0 && <section className="case-card" aria-label={t('سجل المراجعة')}><ul className="audit-rows">{rows.map(row => <AuditLine key={row.id} row={row} code />)}</ul></section>}
     {before && <button disabled={desk.busy} onClick={() => read(() => fetchPage(applied, before))}>{t('أحداث أقدم')}</button>}</>;
 }

@@ -165,26 +165,35 @@ export function tariffExample(tariff, vendors, km) {
   const commission = Number((BigInt(fee) * BigInt(tariff.commissionBps)) / 10000n);
   return { fee, commission, rider: fee - commission };
 }
+/** The limits as staff think of them: what a Rider carries, joining orders on one trip, the offer, and the search circle. */
+export const policyGroups = [{ key: 'LOAD', label: 'اللي المندوب يشيله' }, { key: 'JOIN', label: 'ضم الطلبات والوقت' }, { key: 'OFFER', label: 'العرض والصلاحية' }, { key: 'SEARCH', label: 'دايرة البحث عن مندوب' }];
 export const policyFields = [
-  { name: 'maxOrders', label: 'أقصى طلبات مع المندوب', unit: 'طلبات', scale: 1, min: 1 },
-  { name: 'maxWeightGrams', label: 'أقصى وزن', unit: 'كجم', scale: 1000, min: 1 },
-  { name: 'maxVolumeCm3', label: 'أقصى حجم', unit: 'لتر', scale: 1000, min: 1 },
-  { name: 'maxCashPiasters', label: 'أقصى كاش مع المندوب', unit: 'ج.م', scale: 100 },
-  { name: 'maxDetourSeconds', label: 'أقصى زيادة وقت لضم طلب', unit: 'ثانية', scale: 1 },
-  { name: 'maxDetourBps', label: 'أقصى زيادة مسار لضم طلب', unit: '%', scale: 100, max: 10000 },
-  { name: 'maxReadyWaitSeconds', label: 'أقصى انتظار عند المحل', unit: 'ثانية', scale: 1 },
-  { name: 'maxDeliverySeconds', label: 'أقصى وقت للتوصيل', unit: 'ثانية', scale: 1, min: 1, max: 86400 },
-  { name: 'offerTtlSeconds', label: 'مهلة عرض الإدارة لمندوب بعينه', unit: 'ثانية', scale: 1, min: 1, max: 300 },
-  { name: 'groupSize', label: 'مندوبين في العرض الجماعي', unit: 'مندوبين', scale: 1, min: 1, max: 10 },
-  { name: 'quoteTtlSeconds', label: 'صلاحية السعر للعميل', unit: 'ثانية', scale: 1, min: 1, max: 300 },
-  { name: 'locationMaxAgeSeconds', label: 'أقدم موقع مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
-  { name: 'routeMaxAgeSeconds', label: 'أقدم مسار مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
+  { name: 'maxOrders', group: 'LOAD', label: 'أقصى طلبات مع المندوب', unit: 'طلبات', scale: 1, min: 1 },
+  { name: 'maxWeightGrams', group: 'LOAD', label: 'أقصى وزن', unit: 'كجم', scale: 1000, min: 1 },
+  { name: 'maxVolumeCm3', group: 'LOAD', label: 'أقصى حجم', unit: 'لتر', scale: 1000, min: 1 },
+  { name: 'maxCashPiasters', group: 'LOAD', label: 'أقصى كاش مع المندوب', unit: 'ج.م', scale: 100 },
+  { name: 'maxDetourSeconds', group: 'JOIN', label: 'أقصى زيادة وقت لضم طلب', unit: 'ثانية', scale: 1 },
+  { name: 'maxDetourBps', group: 'JOIN', label: 'أقصى زيادة مسار لضم طلب', unit: '%', scale: 100, max: 10000 },
+  { name: 'maxReadyWaitSeconds', group: 'JOIN', label: 'أقصى انتظار عند المحل', unit: 'ثانية', scale: 1 },
+  { name: 'maxDeliverySeconds', group: 'JOIN', label: 'أقصى وقت للتوصيل', unit: 'ثانية', scale: 1, min: 1, max: 86400 },
+  { name: 'offerTtlSeconds', group: 'OFFER', label: 'مهلة عرض الإدارة لمندوب بعينه', unit: 'ثانية', scale: 1, min: 1, max: 300 },
+  { name: 'groupSize', group: 'OFFER', label: 'مندوبين في العرض الجماعي', unit: 'مندوبين', scale: 1, min: 1, max: 10 },
+  { name: 'quoteTtlSeconds', group: 'OFFER', label: 'صلاحية السعر للعميل', unit: 'ثانية', scale: 1, min: 1, max: 300 },
+  { name: 'locationMaxAgeSeconds', group: 'OFFER', label: 'أقدم موقع مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
+  { name: 'routeMaxAgeSeconds', group: 'OFFER', label: 'أقدم مسار مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
   // Expanding search: the order goes to the Riders inside a circle around the shop (or the ride's pickup) that grows.
-  { name: 'searchStartMeters', label: 'دايرة البحث في الأول', unit: 'متر', scale: 1, min: 100, max: 50000 },
-  { name: 'searchStepMeters', label: 'الدايرة بتكبر كل مرة', unit: 'متر', scale: 1, min: 1, max: 50000 },
-  { name: 'searchStepSeconds', label: 'الدايرة بتكبر كل', unit: 'ثانية', scale: 1, min: 1, max: 600 },
-  { name: 'searchMaxMeters', label: 'أكبر دايرة بحث', unit: 'متر', scale: 1, min: 100, max: 50000 },
+  { name: 'searchStartMeters', group: 'SEARCH', label: 'دايرة البحث في الأول', unit: 'متر', scale: 1, min: 100, max: 50000 },
+  { name: 'searchStepMeters', group: 'SEARCH', label: 'الدايرة بتكبر كل مرة', unit: 'متر', scale: 1, min: 1, max: 50000 },
+  { name: 'searchStepSeconds', group: 'SEARCH', label: 'الدايرة بتكبر كل', unit: 'ثانية', scale: 1, min: 1, max: 600 },
+  { name: 'searchMaxMeters', group: 'SEARCH', label: 'أكبر دايرة بحث', unit: 'متر', scale: 1, min: 100, max: 50000 },
 ];
+/** A saved limit in the unit people say: 1800 seconds are 30 minutes, 15000 metres are 15 km. The form still takes the unit it names. */
+export function limitText(field, stored) {
+  const plain = { value: unscaled(stored, field.scale), unit: field.unit };
+  if (field.unit === 'ثانية' && stored >= 60 && stored % 60 === 0) return { value: String(stored / 60), unit: 'دقيقة' };
+  if (field.unit === 'متر' && stored >= 1000 && stored % 100 === 0) return { value: String(stored / 1000), unit: 'كم' };
+  return plain;
+}
 export function policyFrom(current, form, reason) {
   return { expectedVersion: current?.version ?? 0, ...Object.fromEntries(policyFields.map(field => [field.name, scaled(form[field.name], field.scale, field.label, field)])), cargoClasses: current?.cargoClasses?.length ? current.cargoClasses : ['GENERAL'], incompatibleCargoPairs: current?.incompatibleCargoPairs ?? [], reason };
 }

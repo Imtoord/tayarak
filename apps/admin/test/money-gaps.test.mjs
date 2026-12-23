@@ -160,6 +160,30 @@ test('the finance desk comes back after the service was closed for a moment', as
   assert.match(screen.words(), /الطلبات الحقيقية مش مفتوحة في المنطقة دي/);
   lost = true; await screen.press('تحديث'); assert.match(screen.words(), /no connection/, 'a press that did not get through says so'); lost = false;
   closed = false; await screen.press('تحديث');
-  assert.match(screen.words(), /دفعات عمولة مستنية تأكيد تاني/);
+  assert.match(screen.words(), /مفيش فلوس مستنية تأكيد أو قرار/); assert.match(screen.words(), /كشف حساب مندوب/); assert.doesNotMatch(screen.words(), /مش مفتوحة في المنطقة دي/);
+  screen.close();
+});
+
+test('the money desk is one calm line when nothing waits, and an empty list never shows its heading', async () => {
+  const { screen } = await desk();
+  assert.match(screen.words(), /مفيش فلوس مستنية تأكيد أو قرار/);
+  for (const heading of ['دفعات عمولة مستنية تأكيد تاني', 'طلبات إلغاء قيود', 'خطأ المندوب • مستني قرار', 'رسوم توصيل لازم ترجع للعميل']) assert.doesNotMatch(screen.words(), new RegExp(heading));
+  screen.close();
+});
+
+test('one waiting row in the lower panel is enough to take the calm line away', async () => {
+  const { screen } = await desk({ gaps: { ...emptyGaps, feeRefundsToPay: [{ id: 'f2', feePiasters: 1100, riderName: 'Synthetic Rider', reason: 'late' }] } });
+  assert.doesNotMatch(screen.words(), /مفيش فلوس مستنية تأكيد أو قرار/); assert.match(screen.words(), /رسوم توصيل لازم ترجع للعميل/); assert.doesNotMatch(screen.words(), /خطأ المندوب • مستني قرار/);
+  screen.close();
+});
+
+test('an administrator chooses the Rider by name; a month and an older week go out as asked, this week as the default', async () => {
+  const session = service(path => path.startsWith('admin/riders') ? [{ id: 'rider1', displayName: 'Synthetic Rider' }] : path.includes('finance-queue') ? { reversals: [], unconfirmedCommissionPayments: [{ id: 'p1', riderId: 'rider1', amountPiasters: 500, evidenceReference: 'box', actorId: 'a', recordedAt: '2026-12-20T10:00:00.000Z' }] } : path.includes('money-queue') ? emptyGaps : statement(), 'ADMIN');
+  const screen = await open('app/finance/live/page.tsx', { session });
+  assert.match(screen.words(), /مندوب Synthetic Rider •/, 'a waiting payment names its Rider');
+  await screen.type('المندوب', 'rider1'); await screen.press('اعرض الكشف');
+  await screen.type('أي يوم في الأسبوع', '2026-12-01'); await screen.press('اعرض الكشف');
+  await screen.press('شهر'); await screen.type('الشهر', '2026-11'); await screen.press('اعرض الكشف');
+  assert.deepEqual(session.calls.map(c => c.path).filter(path => path.includes('/statement')), ['live/riders/rider1/statement', 'live/riders/rider1/statement?weekOf=2026-12-01', 'live/riders/rider1/statement?monthOf=2026-11']);
   screen.close();
 });

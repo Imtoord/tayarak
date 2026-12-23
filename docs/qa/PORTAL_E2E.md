@@ -62,7 +62,7 @@ WCAG 2.0/2.1 A and AA rules and must have no violations.
 |---|---|
 | Landing page | `lang="ar"`, `dir="rtl"`, Arabic heading and the "synthetic data" notice, five entry links; *axe*. Language switch: `lang="en"`, `dir="ltr"`, English heading; *axe* in English; back to Arabic (`rtl`, Arabic heading) |
 | Wrong password | Sign-in form in Arabic; *axe*; a wrong password shows an alert and no portal navigation appears |
-| Super admin | Sign in → overview (choose the seeded region, "محتاج تدخّل" and metrics; *axe*) → English from the header: title "Overview", open "Regions" from the English sidebar, still `lang="en"`, "Service regions"; *axe* in English; back to Arabic → regions (seeded region listed, add a region through the form with an audit reason; *axe*) → orders (seeded order card with status "اتأكد", open its shops and products; *axe*) → support chats (region chosen; *axe*) → finance "عمولات الطلبات الحقيقية" (ledger sections present, statement button disabled until a Rider is entered; *axe*) → sign out back to the sign-in form |
+| Super admin | Sign in → overview (choose the seeded region, "محتاج تدخّل" and metrics; *axe*) → English from the header: title "Overview", open "Regions" from the English sidebar, still `lang="en"`, "Service regions"; *axe* in English; back to Arabic → regions (the region chosen on the overview is still chosen, with its boundary and services; add a region through the form with an audit reason; *axe*) → orders (seeded order card with status "اتأكد", open its shops and products; *axe*) → support chats (region chosen; *axe*) → finance "عمولات الطلبات الحقيقية" (one line says that nothing waits, the statement and the period report are there, the statement button is off until a Rider is chosen; *axe*) → sign out back to the sign-in form |
 | Merchant | Sign in → branch orders (own order with product and "طلب جديد"; only shop screens in the sidebar; *axe*) → theme "ألوان داكنة": `data-theme="dark"`; *axe* in dark mode. Pressing "قبول الطلب" is **refused** with "الخدمة دي غير مفعّلة حاليًا." because real orders are not open in any region by default; the test asserts that honest refusal → catalog (opened from the sidebar, still `data-theme="dark"`): add a product (goes to "مستني مراجعة الإدارة"; *axe* in dark mode), change the seeded product's price (shown at once) → sign out |
 | Cancellation | Support finds a real order by its code, must give a reason, cancels it (*axe*) → the shop sees an old stuck order without «قبول الطلب» or «مش هقدر أجهّزه» (*axe*), closes it with «البضاعة رجعت الفرع», and neither cancelled order offers any action |
 
@@ -73,7 +73,7 @@ WCAG 2.0/2.1 A and AA rules and must have no violations.
 | Support staff, finance staff | The address of another role's page opens their own first screen and asks the service for none of its data; every screen and tab of their menu opens, and no answer is 403 or 5xx (except 503 of a closed service) |
 | Two-step sign-in | Set up with a password and an app code; the emergency codes must be kept first; then an app code and an emergency code open the portal, each one once |
 | Narrow screens and large text | Super admin and merchant: every screen and tab at 320 px in Arabic and English, and at 1280 px with text at 200%: no sideways page scroll, and no button outside the screen |
-| Keyboard | Sign in, open and close the menu, type a region's name of two words in the drop-down; focus comes back each time |
+| Keyboard | Sign in, open and close the menu, type a region's name of two words in the drop-down, open and close the bell; focus comes back each time. With 120 things waiting the bell shows «99+» and is read out the same way |
 
 `e2e/shops.spec.ts` (both projects) is about a shop's own work. The browser's place is a made-up point:
 
@@ -100,8 +100,18 @@ After the English/dark-mode portal (#194) was merged, two more real problems sho
 
 ## Last local run
 
-2026-12-23, the same computer: `corepack pnpm e2e` **16 passed, 0 failed** (the six tests of `roles.spec.ts` are skipped in the
-mobile project).
+2026-12-23, the same computer, after the design pass of every screen: `corepack pnpm e2e` **21 passed, 0 failed, 7 skipped**
+(the six tests of `roles.spec.ts` and the one of a shop with open orders run in the desktop project only), 3.6 minutes with the
+portal build. `corepack pnpm test` 390/390, lint, build, `node test/l10n-scan.mjs` and `python scripts/check_repo.py` passed.
+
+The runs before it found three things, fixed in the same change:
+
+- A main button that had just become ready faded from grey to red, and for a moment its words could not be read (axe
+  `color-contrast`). It now shows its red at once; only the pointer fades it.
+- With more than 99 things waiting the bell showed «99+» but was read out with the full number (axe
+  `label-content-name-mismatch`, WCAG 2.5.3). Both now say the same.
+- The menu's money link opens the real money page once the portal knows that real cash is on, so the walk through every
+  screen first waits for the badge that says it.
 
 Earlier: 2026-12-12, Windows 11, Node 24.16.0, Microsoft Edge, PostgreSQL on loopback (worktree development database), on
 the branch after merging main (English + dark mode):

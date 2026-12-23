@@ -7,7 +7,7 @@ import { offerPercent, offerState } from '../../menu.mjs';
 import { consequence, describeRule, merchantAnswers, parseMerchantPromotions, type Promotion, promotionStates, usageLine } from '../../promotions.mjs';
 import RecoveryStatus from '../../recovery-status';
 import SessionGate from '../../session-gate';
-import { Badge, Empty, Icon, PageHead, Skeleton } from '../../ui';
+import { Badge, Empty, PageHead, Refresh, Skeleton } from '../../ui';
 import { useRecovery } from '../../use-recovery';
 import { readAllPages, type WebSession } from '../../web-session.mjs';
 
@@ -20,9 +20,10 @@ function ShopPromotions({ session, expired }: { session: WebSession; expired: ()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
   const answer = (row: Promotion, accept: boolean) => { desk.send(`merchant/promotions/${encodeURIComponent(row.id)}/decision`, { expectedVersion: row.version, accept, ...(note.trim() ? { note: note.trim() } : {}) }, accept ? t('وافقت على العرض. الإدارة هتشغّله.') : t('رفضت العرض، ومش هيشتغل على فرعك.'), load); setNote(''); };
-  return <><PageHead title={t('عروض فروعك')} actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('العروض اللي فرعك بيتحمل خصمها. مفيش عرض بيشتغل على حسابك من غير موافقتك.')}</PageHead>
+  return <><Refresh busy={desk.busy} onClick={() => read(load)} />
+    <PageHead title={t('عروض فروعك')}>{t('العروض اللي فرعك بيتحمل خصمها. مفيش عرض بيشتغل على حسابك من غير موافقتك.')}</PageHead>
     <RecoveryStatus {...desk} />{!rows && desk.busy && <Skeleton />}
-    {rows && !rows.length && <Empty title={t('مفيش عروض على حساب فروعك')} />}
+    {rows && !rows.length && <Empty icon="megaphone" title={t('مفيش عروض على حساب فروعك')}>{t('لما الإدارة تقترح عرض هيظهر هنا علشان توافق أو ترفض.')}</Empty>}
     <section className="statement-layout" aria-label={t('العروض')}>{rows?.map(row => { const state = promotionStates[row.status]; return <article className="case-card" key={row.id}>
       <header><div><h3 dir="ltr">{row.code}</h3><p>{row.branchLabel} • {t(describeRule(row))}</p></div><Badge tone={state.tone}>{t(state.label)}</Badge></header>
       <p>{t('من {from} لحد {to} • {perCustomer} مرة للعميل • لحد {total} طلب', { from: date(row.startsAt, 'dateTime'), to: date(row.endsAt, 'dateTime'), perCustomer: row.perCustomerLimit, total: row.totalLimit })}</p>
@@ -54,7 +55,7 @@ function ProductDeals({ session, expired }: { session: WebSession; expired: () =
   useEffect(() => { read(load); }, [load]);
   return <section className="screen-part" aria-labelledby="product-deals"><div className="section-head"><h2 id="product-deals">{t('منتجات عليها عرض')}</h2><Link className="button outline" href="/catalog">{t('عدّل العروض من المنيو')}</Link></div>
     <RecoveryStatus {...desk} />
-    {rows && !rows.length && <Empty title={t('مفيش منتجات عليها عرض')}>{t('من «المنيو» اكتب للمنتج «السعر قبل العرض».')}</Empty>}
+    {rows && !rows.length && <Empty icon="price" title={t('مفيش منتجات عليها عرض')}>{t('من «المنيو» اكتب للمنتج «السعر قبل العرض».')}</Empty>}
     {!!rows?.length && <div className="table-card"><table className="data-table stack"><thead><tr><th scope="col">{t('المنتج')}</th><th scope="col">{t('السعر قبل')}</th><th scope="col">{t('السعر دلوقتي')}</th><th scope="col">{t('الخصم')}</th><th scope="col">{t('بينتهي')}</th><th scope="col">{t('الحالة')}</th></tr></thead>
       <tbody>{rows.map(row => <tr key={row.id}><td className="cell-wide"><strong>{row.name}</strong><small>{row.branch}</small></td><td><s className="muted"><bdi>{money(row.wasPricePiasters!)}</bdi></s></td><td><strong className={offerState(row) === 'ENDED' ? undefined : 'red-text'}><bdi>{money(row.pricePiasters)}</bdi></strong></td>
         <td>{offerState(row) === 'ENDED' ? <Badge>{t('العرض خلص')}</Badge> : <Badge tone="danger">{t('{percent}%', { percent: offerPercent(row.wasPricePiasters!, row.pricePiasters) })}</Badge>}</td><td>{row.offerEndsAt ? date(row.offerEndsAt, 'dateTime') : t('مفتوح')}</td>

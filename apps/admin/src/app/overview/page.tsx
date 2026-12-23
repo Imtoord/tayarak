@@ -13,7 +13,7 @@ import InsightsSection from '../insights-section';
 import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
-import { Badge, Empty, Icon, PageHead, Segments, ShopNames, Skeleton, TopBar } from '../ui';
+import { Badge, Empty, Icon, PageHead, Refresh, Segments, ShopNames, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
 
@@ -45,7 +45,7 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
   const open = counts ? attention.filter(row => (counts[row.key] ?? 0) > 0) : [];
   const listed = active?.filter(row => status === 'ALL' || row.status === status) ?? [];
   const byStatus = (state: Moving) => state === 'ALL' ? active?.length ?? 0 : active?.filter(row => row.status === state).length ?? 0;
-  return <><TopBar><button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(load)}><Icon name="refresh" /></button></TopBar>
+  return <><Refresh busy={desk.busy} onClick={() => read(load)} />
     <PageHead title={t('المنطقة دلوقتي')}>{t('الأرقام وقت آخر تحديث، واليوم بيبدأ 12 بالليل بتوقيت القاهرة.')}</PageHead>
     <RecoveryStatus {...desk} />{!counts && desk.busy && <Skeleton />}
     {counts && <><section className="kpis" aria-label={t('أرقام دلوقتي')}>

@@ -27,7 +27,7 @@ export default function DeleteAccount() {
     } catch { setError(t('مفيش اتصال. جرّب تاني.')); }
     setState('idle');
   }
-  return <main className="portal-main"><section className="stops-card" style={{ maxWidth: 520, margin: '40px auto' }}><Preferences />
+  return <main className="portal-main"><section className="stops-card public-card"><Preferences />
     <h1>{t('امسح حسابك في طيارك')}</h1>
     <p>{t('ده للعملاء والمندوبين. تقدر كمان تمسحه من التطبيق: «حسابي» ← «امسح حسابي».')}</p>
     <ul>
@@ -35,7 +35,7 @@ export default function DeleteAccount() {
       <li>{t('الطلبات القديمة وحركات الفلوس بتفضل من غير اسمك أو رقمك، للمدة اللي القانون والمحاسبة محتاجينها.')}</li>
       <li>{t('لو عندك طلب مفتوح أو فلوس مع طيارك، لازم تخلّصهم الأول.')}</li>
     </ul>
-    {state === 'done' ? <p role="status">{t('اتمسح حسابك.')}</p> :
+    {state === 'done' ? <p role="status" className="portal-success">{t('اتمسح حسابك.')}</p> :
       <form onSubmit={event => { event.preventDefault(); void submit(event.currentTarget); }}>
         {/* One number may hold a customer and a Rider account: the person says which one goes. */}
         <label>{t('الحساب')}<Select name="role" required defaultValue=""><option value="" disabled>{t('اختار الحساب')}</option><option value="CUSTOMER">{t('حساب العميل')}</option><option value="RIDER">{t('حساب المندوب')}</option></Select></label>

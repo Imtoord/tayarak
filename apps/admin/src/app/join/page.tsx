@@ -2,8 +2,11 @@
 import Preferences from '../../l10n/preferences';
 import { useT } from '../../l10n/provider';
 import { useEffect, useState } from 'react';
+import { msg } from '../../l10n/text.mjs';
 import { Select } from '../select';
 
+/** Sent as the same words the staff's list of requests reads. */
+const vehicles: Record<string, string> = { MOTORCYCLE: msg('موتوسيكل'), BICYCLE: msg('عجلة'), TUKTUK: msg('توك توك'), CAR: msg('عربية') };
 /** "Join Tayarak" for shops and Riders (Phase 6). Staff call back; nothing here makes an account or asks for documents. */
 export default function Join() {
   const t = useT();
@@ -20,18 +23,19 @@ export default function Join() {
     } catch { setError(t('مفيش اتصال. جرّب تاني.')); }
     setState('idle');
   }
-  return <main className="portal-main"><section className="stops-card" style={{ maxWidth: 560, margin: '40px auto' }}><Preferences />
+  return <main className="portal-main"><section className="stops-card public-card"><Preferences />
     <h1>{t('انضم لطيارك')}</h1>
     <p>{t('عندك محل وعايز توصّل لعملاء أكتر، أو عايز تشتغل مندوب توصيل؟ سيب بياناتك وفريق طيارك هيكلمك.')}</p>
-    {state === 'done' ? <p role="status">{t('وصلنا طلبك. هنكلمك على رقمك قريب.')}</p> :
+    {state === 'done' ? <p role="status" className="portal-success">{t('وصلنا طلبك. هنكلمك على رقمك قريب.')}</p> :
     <form onSubmit={e => { e.preventDefault(); void submit(e.currentTarget); }}>
-      <fieldset><legend>{t('إنت')}</legend>
+      <fieldset className="choice-pair"><legend>{t('إنت')}</legend>
         <label className="check"><input type="radio" name="kind" checked={kind === 'SHOP'} onChange={() => setKind('SHOP')} />{t('صاحب محل')}</label>
         <label className="check"><input type="radio" name="kind" checked={kind === 'RIDER'} onChange={() => setKind('RIDER')} />{t('مندوب توصيل')}</label></fieldset>
       <label>{t('المنطقة')}<Select name="regionId" required defaultValue=""><option value="" disabled>{t('اختار')}</option>{regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></label>
       <label>{t('الاسم')}<input name="name" required maxLength={80} autoComplete="name" /></label>
       <label>{t('رقم الموبايل')}<input name="phone" type="tel" dir="ltr" required maxLength={20} autoComplete="tel" placeholder="01…" /></label>
-      <label>{kind === 'SHOP' ? t('اسم المحل ونوعه') : t('بتوصّل بإيه؟ (عجلة، موتوسيكل، توك توك، عربية)')}<input name="detail" maxLength={120} /></label>
+      {kind === 'SHOP' ? <label key="shop">{t('اسم المحل ونوعه')}<input name="detail" maxLength={120} /></label>
+        : <label key="rider">{t('بتوصّل بإيه؟')}<Select name="detail" required defaultValue=""><option value="" disabled>{t('اختار')}</option>{Object.entries(vehicles).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</Select></label>}
       <label>{t('حاجة عايز تقولها (اختياري)')}<textarea name="note" maxLength={500} rows={3} /></label>
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: 'absolute', insetInlineStart: 0, width: 1, height: 1, opacity: 0, overflow: 'hidden', clipPath: 'inset(50%)', pointerEvents: 'none' }} />
       <p className="hint">{t('بنستخدم اسمك ورقمك علشان نكلمك بس.')} <a href="/privacy">{t('سياسة الخصوصية')}</a>.</p>

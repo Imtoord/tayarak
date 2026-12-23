@@ -2,6 +2,8 @@ import { fill, keepArabic } from '../l10n/text.mjs';
 import { refusalText } from './refusals.mjs';
 
 /** `explained`: the message is the service's own reason in clear words (refusals.mjs), so no screen should replace it. */
+/** What a service that is switched off on this server answers with (503). A screen that knows it shows the way on instead of an error. */
+export const serviceOff = 'الخدمة دي غير مفعّلة حاليًا.';
 export class ApiError extends Error {
   constructor(status, message, explained = false) { super(message); this.status = status; this.explained = explained; }
 }
@@ -33,7 +35,7 @@ export class WebSession {
     if (response.status === 401) { this.clear(); throw new ApiError(401, 'الجلسة انتهت. سجّل دخولك من جديد.'); }
     const reason = response.ok ? null : await refusalText(response);
     if (reason) throw new ApiError(response.status, reason, true);
-    if (!response.ok) throw new ApiError(response.status, ({ 403: 'الحساب مش مسموح له بالخطوة دي.', 404: 'البيانات مش متاحة للحساب.', 409: 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.', 429: 'محاولات كتير. استنى شوية وجرب تاني.', 503: 'الخدمة دي غير مفعّلة حاليًا.' })[response.status] ?? 'تعذّر تنفيذ الخطوة.');
+    if (!response.ok) throw new ApiError(response.status, ({ 403: 'الحساب مش مسموح له بالخطوة دي.', 404: 'البيانات مش متاحة للحساب.', 409: 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.', 429: 'محاولات كتير. استنى شوية وجرب تاني.', 503: serviceOff })[response.status] ?? 'تعذّر تنفيذ الخطوة.');
     if (response.status === 204) return null;
     let data;
     try { data = asPicture ? await response.blob() : await response.json(); } catch { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); }
