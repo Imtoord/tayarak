@@ -4,7 +4,7 @@ import 'l10n.dart';
 import 'rider_kit.dart';
 import 'tayarak_api.dart';
 import 'funding_money.dart';
-import 'ui.dart' show serverMoment;
+import 'ui.dart' show latinDigits, serverMoment;
 
 class _RiderCommand {
   _RiderCommand(
@@ -317,6 +317,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
+                inputFormatters: [latinDigits],
                 decoration: InputDecoration(
                   labelText: tr('المبلغ اللي دفعته بالجنيه'),
                 ),

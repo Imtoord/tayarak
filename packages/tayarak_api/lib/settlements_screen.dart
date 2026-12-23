@@ -536,6 +536,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
     TextField(
       controller: amount,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [latinDigits],
       textDirection: TextDirection.ltr,
       maxLength: 12,
       decoration: InputDecoration(

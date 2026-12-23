@@ -636,7 +636,10 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
         child: TextField(
           controller: customLimit,
           keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          inputFormatters: [
+            latinDigits,
+            FilteringTextInputFormatter.digitsOnly,
+          ],
           maxLength: 7,
           onChanged: (_) => changed(),
           decoration: InputDecoration(

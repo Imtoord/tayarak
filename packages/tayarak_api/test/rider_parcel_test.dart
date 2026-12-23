@@ -209,7 +209,8 @@ void main() {
         find.text('الكود غلط. اتأكد منه مع المستلم وجرّب تاني.'),
         findsOneWidget,
       );
-      await tester.enterText(find.byType(TextField), '0427');
+      // An Arabic keyboard writes other digits; the same code is sent.
+      await tester.enterText(find.byType(TextField), '٠٤٢٧');
       await tester.tap(find.text('سلّم الطرد'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('أيوه'));

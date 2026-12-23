@@ -377,7 +377,8 @@ void main() {
         t.widget<TextField>(find.byType(TextField)).controller!.text.length,
         lessThanOrEqualTo(4),
       );
-      await t.enterText(find.byType(TextField), '4821');
+      // The digits of an Arabic keyboard are the same code.
+      await t.enterText(find.byType(TextField), '٤٨٢١');
       await t.pump();
       await t.tap(find.widgetWithText(FilledButton, 'ابدأ المشوار'));
       await t.pumpAndSettle();

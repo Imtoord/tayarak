@@ -106,12 +106,8 @@ extension AccountCalls on TayarakApi {
       return await call;
     } on ApiException catch (e) {
       final known = texts[e.status];
-      // The delivery-area refusal is a 409 too, but it has its own clear text.
-      if (known == null ||
-          e.message == outsideDeliveryAreaMessage ||
-          _isAccountRefusal(e.message)) {
-        rethrow;
-      }
+      // A refusal whose reason is known already has its own clear text.
+      if (known == null || e.known) rethrow;
       throw ApiException(e.status, known);
     }
   }
@@ -136,7 +132,7 @@ extension AccountCalls on TayarakApi {
       400: googleToken == null
           ? tr('كلمة المرور الحالية غلط.')
           : tr('أكّد بنفس حساب جوجل اللي بتدخل بيه.'),
-      409: tr('ضيف إيميل لحسابك الأول، أو كلّم خدمة العملاء.'),
+      409: tr('حسابك مفيهوش إيميل نبعت عليه الكود. كلّم خدمة العملاء.'),
       429: tr('اتبعت كود قريب. استنى دقيقة وجرّب تاني.'),
       503: tr('الأكواد بالإيميل مش مفعّلة حاليًا.'),
     },
@@ -249,7 +245,7 @@ extension AccountCalls on TayarakApi {
     ];
   }
 
-  /// Makes the Rider's account and signs in. Offers start once staff accept it.
+  /// Makes the Rider's account and signs in, staying signed in like [login]. Offers start once staff accept it.
   Future<Identity> riderSignUp(
     String ticket, {
     required String name,
@@ -283,7 +279,7 @@ extension AccountCalls on TayarakApi {
     return _open(jsonObject(login), 'RIDER');
   }
 
-  /// Makes the customer's account and signs in.
+  /// Makes the customer's account and signs in, staying signed in like [login].
   Future<Identity> customerSignUp(
     String ticket, {
     required String name,

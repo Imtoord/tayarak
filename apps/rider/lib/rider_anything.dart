@@ -81,7 +81,10 @@ Future<String?> _ask(
             ? const TextInputType.numberWithOptions(decimal: true)
             : TextInputType.text,
         inputFormatters: number
-            ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))]
+            ? [
+                latinDigits,
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+              ]
             : null,
         decoration: InputDecoration(hintText: hint),
       ),
@@ -580,7 +583,10 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
     TextField(
       controller: amount,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+      inputFormatters: [
+        latinDigits,
+        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+      ],
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
         labelText: tr('مبلغ الفاتورة بالجنيه'),
