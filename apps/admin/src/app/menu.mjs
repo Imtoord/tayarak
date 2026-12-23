@@ -32,6 +32,14 @@ export function offerPercent(was, now) {
   return Math.round(((was - now) * 100) / was);
 }
 /**
+ * A product's offer as customers see it (the service's liveOffer): 'RUNNING', 'ENDED', or null when they never see one,
+ * also for a product priced by its sizes. The staff list carries the stored fields, so an ended offer is still in them.
+ */
+export function offerState(row, now = new Date()) {
+  if (!row.wasPricePiasters || row.wasPricePiasters <= row.pricePiasters || row.optionGroups?.some(group => group.kind === 'SIZE')) return null;
+  return row.offerEndsAt && Date.parse(row.offerEndsAt) <= now.getTime() ? 'ENDED' : 'RUNNING';
+}
+/**
  * The quick form's idempotency keys after one of its fields changed. A new picture is a new request for the same product;
  * any other change is the next product, also when the last one was saved and only its picture did not arrive.
  */

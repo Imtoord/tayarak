@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { availabilityChange, availabilityWord, inSection, keysAfterChange, matching, menuSections, offerPercent, optionsVersion } from '../src/app/menu.mjs';
+import { availabilityChange, availabilityWord, inSection, keysAfterChange, matching, menuSections, offerPercent, offerState, optionsVersion } from '../src/app/menu.mjs';
 
 const rows = [{ name: 'كشري كبير', section: 'كشري' }, { name: 'Pepsi', section: 'مشروبات' }, { name: 'كشري وسط', section: ' كشري ' }, { name: 'سلطة', section: null }];
 test('sections keep the order they first appear in, with their counts; no section is its own group', () => {
@@ -24,6 +24,13 @@ test('the switch sends only the availability, the version read and a reason', ()
 test('the offer badge says how much is taken off, rounded', () => {
   assert.equal(offerPercent(8500, 7000), 18); assert.equal(offerPercent(7500, 6000), 20); assert.equal(offerPercent(2000, 1500), 25);
   for (const [was, now] of [[0, 0], [100, 100], [100, 120], [1.5, 1]]) assert.equal(offerPercent(was, now), 0);
+});
+test('an offer is shown as the customer sees it: running, ended, or none', () => {
+  const now = new Date('2026-12-20T12:00:00Z'), row = { pricePiasters: 6000, wasPricePiasters: 7500, offerEndsAt: null };
+  assert.equal(offerState(row, now), 'RUNNING'); assert.equal(offerState({ ...row, offerEndsAt: '2026-12-20T12:00:01Z' }, now), 'RUNNING');
+  for (const offerEndsAt of ['2026-12-13T12:00:00Z', '2026-12-20T12:00:00Z']) assert.equal(offerState({ ...row, offerEndsAt }, now), 'ENDED');
+  for (const other of [{ wasPricePiasters: null }, { wasPricePiasters: undefined }, { wasPricePiasters: 6000 }, { optionGroups: [{ kind: 'SIZE' }] }]) assert.equal(offerState({ ...row, ...other }, now), null, 'customers never see one here');
+  assert.equal(offerState({ ...row, optionGroups: [{ kind: 'ADDONS' }] }, now), 'RUNNING');
 });
 test('quick add: after a saved product only its picture may use its keys; anything else typed is the next product', () => {
   const newKey = () => 'k9', saved = { product: 'k1', picture: 'k2', id: 'p1' }, sent = { product: 'k1', picture: 'k2' };
