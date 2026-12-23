@@ -66,7 +66,7 @@ The customer answers with `POST /api/substitutions/:id/decision` `{ "approve": t
 The parent order is locked `FOR UPDATE` inside a SERIALIZABLE mutation, and every row is written with an optimistic version check.
 
 1. **The original line stays.** Its `removedQty` grows by the missing units. A trigger allows it only to grow, with `0 ≤ removedQty ≤ qty`.
-2. **Stock of the missing units** goes back to the shelf once.
+2. **Stock of the missing units** goes back to the shelf once. A scheduled order that has not taken its goods yet (`stockReserved` false) moves no stock here, for the replacement either: its dispatch start takes what the order holds then.
 3. **The replacement** becomes a new `OrderItem` with its own price snapshot, `replacesItemId` and `substitutionId`. Its stock is reserved once, with the same version check as checkout.
 4. **The totals are recomputed** in integer piasters:
    - `VendorOrder.itemTotalPiasters = Σ (qty − removedQty) × unitPrice`;
