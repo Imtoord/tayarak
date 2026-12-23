@@ -112,6 +112,38 @@ String? _knownRefusal(http.Response response) {
       'Another Rider already took this order' => tr(
         'الطلب ده اتقبل من مندوب تاني.',
       ),
+      // A customer paused after a refused purchase (owner decision D19).
+      'New orders are paused on this account; contact support' => tr(
+        'الطلبات الجديدة موقوفة على حسابك. كلّم خدمة العملاء.',
+      ),
+      'The sending rules changed; read them again' => tr(
+        'شروط الإرسال اتغيّرت. اقفل الصفحة وافتحها تاني علشان تقراها.',
+      ),
+      // «اطلب أي حاجة» (anything-orders.ts): each refusal says its own reason.
+      'Nothing to answer' => tr('مفيش حاجة مستنية ردّك دلوقتي. حدّث الصفحة.'),
+      'Another Rider took this request, or it changed' => tr(
+        'مندوب تاني سبقك، أو الطلب اتغيّر. حدّث الصفحة.',
+      ),
+      'Go online to take requests' => tr('اتصل الأول علشان تقدر تاخد طلبات.'),
+      'This request needs another region or vehicle' => tr(
+        'الطلب ده لمنطقة أو مركبة تانية.',
+      ),
+      'Finish your current order-anything request first' => tr(
+        'معاك طلب «اطلب أي حاجة» شغال. خلّصه الأول.',
+      ),
+      'Finish the ride you are on first' => tr('معاك مشوار شغال. خلّصه الأول.'),
+      'Commission overdue' => tr(
+        'عليك عمولة متأخرة. سددها علشان تقدر تاخد طلبات.',
+      ),
+      'Cash exposure limit' => tr(
+        'الطلب ده محتاج كاش أكتر من المسموح ليك دلوقتي.',
+      ),
+      "The receipt is above the customer's limit; ask the customer first" => tr(
+        'الفاتورة أكبر من حد العميل. اطلب منه يزوّد الحد الأول.',
+      ),
+      'This request is cancelled' => tr(
+        'الطلب ده اتلغى. لو كنت اشتريت حاجة، كلّم الدعم.',
+      ),
       // The road server is down, or no road plan fits the orders in hand (logistics/routing.ts).
       'No safe route meets precedence, capacity, readiness and deadlines' ||
       'Reliable road routing is unavailable for this vehicle' ||
@@ -1816,8 +1848,13 @@ class TayarakApi {
   Future<Json> myChats({String? orderId}) async =>
       jsonObject(await _request('GET', 'chats', query: {'orderId': ?orderId}));
 
+  /// `anything=1` adds the «اطلب أي حاجة» notices, which name a request instead of an order.
   Future<Json> notifications({String? before}) async => jsonObject(
-    await _request('GET', 'notifications', query: {'before': ?before}),
+    await _request(
+      'GET',
+      'notifications',
+      query: {'before': ?before, 'anything': '1'},
+    ),
   );
   Future<void> readNotification(String id) async {
     await _request('POST', 'notifications/${Uri.encodeComponent(id)}/read');

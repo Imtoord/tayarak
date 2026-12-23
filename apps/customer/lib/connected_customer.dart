@@ -200,6 +200,12 @@ Future<void> openNotifications(
           builder: (_) => CustomerRideScreen(api: api, rideId: id),
         ),
       ),
+      onAnything: (context, id) => Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => AnythingOrderScreen(api: api, id: id),
+        ),
+      ),
     ),
   ),
 );

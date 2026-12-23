@@ -1026,4 +1026,182 @@ void main() {
       }
     });
   });
+
+  group('a price or a read that did not work out', () {
+    Json price(String id) => {
+      'id': id,
+      'expiresAt': '2026-12-10T10:05:00.000Z',
+      'regionId': 'region1',
+      'vehicleType': 'MOTORCYCLE',
+      'size': 'SMALL',
+      'currency': 'EGP',
+      'deliveryFeePiasters': id.endsWith('1') ? 3200 : 3400,
+      'returnFeePiasters': 3200,
+      'routeMeters': 2400,
+      'routeSeconds': 400,
+      'paymentMethod': 'CASH_ON_DELIVERY',
+    };
+
+    /// A sender at the last step, with the price on the button; [refuse] answers each parcel sent.
+    Future<List<http.Request>> atTheEnd(
+      WidgetTester tester,
+      http.Response Function(String quoteId) refuse, {
+      Size size = const Size(420, 2600),
+    }) async {
+      tall(tester);
+      final posts = <http.Request>[];
+      final api = await signedIn((r) async {
+        if (r.url.path.endsWith('customer/addresses')) {
+          return json({
+            'items': [address('home', 'البيت'), address('work', 'الشغل')],
+          });
+        }
+        if (r.method == 'POST') posts.add(r);
+        if (r.url.path.endsWith('parcels/quotes')) {
+          final asked = posts.where((p) => p.url.path.endsWith('quotes'));
+          return json(price('cquote0000000000000000${asked.length}'));
+        }
+        if (r.url.path.endsWith('/parcels') && r.method == 'POST') {
+          return refuse((jsonDecode(r.body) as Json)['quoteId'] as String);
+        }
+        return json({'message': 'unexpected'}, 404);
+      });
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        app(
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.push<Parcel>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => SendParcelScreen(
+                      api: api,
+                      availability: availability,
+                      addAddress: (_) async => null,
+                    ),
+                  ),
+                ),
+                child: const Text('افتح'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('افتح'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('اختار عنوان'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الشغل').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'اسم المستلم'),
+        'منى',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'موبايل المستلم'),
+        '01000000999',
+      );
+      await tester.tap(find.text('التالي'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, 'ورق');
+      await tester.tap(find.text('موافق على شروط الإرسال'));
+      await tester.tap(find.text('التالي'));
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      return posts;
+    }
+
+    testWidgets(
+      'a price that ran out is asked for again, and the sender sees the new one before sending',
+      (tester) async {
+        final posts = await atTheEnd(
+          tester,
+          (quote) => quote.endsWith('1')
+              ? json({
+                  'message': 'Price expired or already used; ask again',
+                }, 409)
+              : json(parcelJson()),
+          // A short phone: what went wrong is written at the top of the page.
+          size: const Size(420, 560),
+        );
+        await tester.tap(find.text('اطلب مندوب • ${egp(3200)}'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('السعر اتحدّث. راجعه وابعت تاني.').hitTestable(),
+          findsOneWidget,
+        );
+        List<String> quotesSent() => [
+          for (final p in posts.where((p) => p.url.path.endsWith('/parcels')))
+            (jsonDecode(p.body) as Json)['quoteId'] as String,
+        ];
+        expect(quotesSent(), [
+          'cquote00000000000000001',
+        ], reason: 'the new price is never sent by itself');
+        await tester.tap(find.text('اطلب مندوب • ${egp(3400)}'));
+        await tester.pumpAndSettle();
+        expect(quotesSent(), [
+          'cquote00000000000000001',
+          'cquote00000000000000002',
+        ]);
+        expect(find.byType(SendParcelScreen), findsNothing, reason: 'sent');
+      },
+    );
+
+    testWidgets('a refusal that is not about the price gives its own reason', (
+      tester,
+    ) async {
+      final posts = await atTheEnd(
+        tester,
+        (_) => json({
+          'message': 'New orders are paused on this account; contact support',
+        }, 409),
+      );
+      await tester.tap(find.text('اطلب مندوب • ${egp(3200)}'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('الطلبات الجديدة موقوفة على حسابك. كلّم خدمة العملاء.'),
+        findsOneWidget,
+      );
+      expect(
+        posts.where((p) => p.url.path.endsWith('quotes')),
+        hasLength(1),
+        reason: 'a new price would not help',
+      );
+    });
+
+    testWidgets('addresses that did not load can be asked for again', (
+      tester,
+    ) async {
+      tall(tester);
+      var down = true;
+      final api = await signedIn((r) async {
+        if (!r.url.path.endsWith('customer/addresses')) return json({}, 404);
+        return down
+            ? json({'message': 'x'}, 502)
+            : json({
+                'items': [address('home', 'البيت'), address('work', 'الشغل')],
+              });
+      });
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        app(
+          SendParcelScreen(
+            api: api,
+            availability: availability,
+            addAddress: (_) async => null,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      down = false;
+      await tester.tap(find.text('جرّب تاني'));
+      await tester.pumpAndSettle();
+      expect(find.text('جرّب تاني'), findsNothing);
+      await tester.tap(find.text('اختار عنوان').first);
+      await tester.pumpAndSettle();
+      expect(find.text('الشغل'), findsWidgets);
+    });
+  });
 }

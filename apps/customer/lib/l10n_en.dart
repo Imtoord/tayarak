@@ -517,6 +517,8 @@ const customerEnglish = <String, String>{
       "We cannot price this ride. Change the pickup point or the destination.",
   'المشاوير مش متاحة دلوقتي للمركبة دي. جرّب كمان شوية.': "Rides are not available for this vehicle right now. Try again in a while.",
   'مفيش اتصال. جرّب تاني.': "No connection. Try again.",
+  'السعر اتحدّث. راجعه وأكّد تاني.':
+      "The price was updated. Check it and confirm again.",
   'السعر اتحدّث. راجعه واطلب تاني.':
       "The fare was updated. Check it and ask again.",
   'رايح فين؟': "Where are you going?",

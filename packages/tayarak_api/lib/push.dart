@@ -43,6 +43,9 @@ class PushTarget {
       (kind == 'CHAT_MESSAGE' ||
           kind == 'ANYTHING_CHAT_MESSAGE' ||
           kind == 'PHARMACY_CHAT_MESSAGE');
+
+  /// About an «اطلب أي حاجة» request itself, not a message in it.
+  bool get isAnything => channel == anythingChatChannel && !isChat;
 }
 
 /// Push notifications on Android (docs/production/PUSH.md, owner decision D9), with firebase_core 5.2.0 and

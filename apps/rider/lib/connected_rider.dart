@@ -1273,6 +1273,23 @@ class _ConnectedRiderState extends State<ConnectedRider>
         await perform(read);
         if (context.mounted) Navigator.popUntil(context, (r) => r.isFirst);
       },
+      // The request itself while it is this Rider's; otherwise the page with the nearby ones.
+      onAnything: (context, id) async {
+        AnythingOrder? order;
+        try {
+          order = await api.anythingOrder(id);
+        } on ApiException catch (_) {}
+        if (!context.mounted) return;
+        final held = order == null || order.status == 'OPEN' ? null : order;
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => held == null
+                ? RiderAnythingScreen(api: api)
+                : RiderAnythingOrderScreen(api: api, order: held),
+          ),
+        );
+      },
     ),
   );
 

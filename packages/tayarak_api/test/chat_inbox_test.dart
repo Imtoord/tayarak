@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 
+import 'english_check.dart';
+
 http.Response _json(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
   status,
@@ -272,4 +274,159 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  group('older messages and stopped conversations', () {
+    /// A conversation answered by [page], which gets the `before` that was asked for.
+    Future<TayarakApi> conversation(Json Function(String? before) page) =>
+        _signedIn('CUSTOMER', (request) {
+          if (request.method == 'POST') return _json({'acknowledged': true});
+          return _json({
+            'kind': 'CUSTOMER_RIDER',
+            'closed': false,
+            'isSandbox': false,
+            'unreadCount': 0,
+            'peerReadSequence': 0,
+            'nextBefore': null,
+            ...page(request.url.queryParameters['before']),
+          });
+        });
+
+    Widget screen(TayarakApi api) => MaterialApp(
+      home: ChatScreen(
+        api: api,
+        orderId: 'order-1',
+        channel: 'rider',
+        title: 'كلّم المندوب',
+      ),
+    );
+
+    testWidgets('older messages stay on the screen when new ones are read', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(420, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var newest = [3, 4];
+      final asked = <String?>[];
+      final api = await conversation((before) {
+        asked.add(before);
+        return before == null
+            ? {
+                'items': [for (final n in newest) _message(n, 'رسالة رقم $n')],
+                'nextBefore': newest.first,
+              }
+            : {
+                'items': [
+                  for (final n in [1, 2]) _message(n, 'رسالة رقم $n'),
+                ],
+              };
+      });
+      addTearDown(api.close);
+      await tester.pumpWidget(screen(api));
+      await tester.pumpAndSettle();
+      expect(find.text('رسالة رقم 1'), findsNothing);
+      await tester.tap(find.text('رسائل أقدم'));
+      await tester.pumpAndSettle();
+      expect(asked, [null, '3']);
+      expect(find.text('رسالة رقم 1'), findsOneWidget);
+      // The page of the next refresh starts one message later: a new one came.
+      newest = [4, 5];
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(asked.length, greaterThan(2));
+      for (final n in [1, 2, 3, 4, 5]) {
+        expect(find.text('رسالة رقم $n'), findsOneWidget, reason: '$n');
+      }
+      expect(
+        find.text('رسائل أقدم'),
+        findsNothing,
+        reason: 'the first message is already here',
+      );
+      // So many new ones that the page does not reach the old ones: it stands alone, and older ones can be asked for.
+      newest = [8, 9];
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('رسالة رقم 5'), findsNothing);
+      expect(find.text('رسالة رقم 9'), findsOneWidget);
+      expect(find.text('رسائل أقدم'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('only the side that stopped the messages can bring them back', (
+      tester,
+    ) async {
+      for (final (mine, back, said) in [
+        (true, findsOneWidget, 'الرسايل متوقفة في المحادثة دي.'),
+        (false, findsNothing, 'الطرف التاني وقّف الرسايل في المحادثة دي.'),
+        // An older service does not say whose block it is.
+        (null, findsOneWidget, 'الرسايل متوقفة في المحادثة دي.'),
+      ]) {
+        final api = await conversation(
+          (_) => {
+            'items': <Object>[],
+            'closed': true,
+            'blocked': true,
+            'blockedByMe': ?mine,
+          },
+        );
+        await tester.pumpWidget(screen(api));
+        await tester.pumpAndSettle();
+        expect(find.text(said), findsOneWidget, reason: '$mine');
+        expect(find.text('رجّع الرسايل'), back, reason: '$mine');
+        expect(find.byTooltip('خيارات المحادثة'), back, reason: '$mine');
+        await tester.pumpWidget(const SizedBox());
+        api.close();
+      }
+    });
+  });
+
+  testWidgets('in English the days, times and pictures hold no Arabic', (
+    tester,
+  ) async {
+    useEnglish();
+    final photo = {..._message(2, 'صورة', role: 'RIDER'), 'kind': 'PHOTO'};
+    final api = await _signedIn('CUSTOMER', (request) {
+      if (request.method == 'POST') return _json({'acknowledged': true});
+      if (request.url.path.endsWith('/chats')) {
+        return _json({
+          'items': [
+            {
+              'orderId': 'cabcdef123456',
+              'channel': 'rider',
+              'kind': 'CUSTOMER_RIDER',
+              'shopName': null,
+              'closed': false,
+              'isSandbox': false,
+              'unread': 0,
+              'last': photo,
+            },
+          ],
+          'unreadTotal': 0,
+        });
+      }
+      return _json({
+        'items': [_message(1, 'on my way', role: 'RIDER')],
+        'closed': false,
+        'isSandbox': false,
+        'unreadCount': 0,
+        'nextBefore': null,
+      });
+    });
+    addTearDown(api.close);
+    await showEnglish(tester, ChatInboxScreen(api: api));
+    expect(find.textContaining('12:02 PM'), findsOneWidget);
+    expect(arabicLeft(tester), isEmpty);
+    await showEnglish(
+      tester,
+      ChatScreen(
+        api: api,
+        orderId: 'order-1',
+        channel: 'rider',
+        title: 'Rider',
+      ),
+    );
+    expect(find.text('12:01 PM'), findsOneWidget);
+    expect(arabicLeft(tester), isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

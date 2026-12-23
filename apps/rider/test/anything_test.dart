@@ -599,4 +599,91 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('كلّم العميل'), findsNothing);
   });
+
+  testWidgets('a refused request or receipt gives the Rider its own reason', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(420, 1800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    for (final (message, shown) in [
+      (
+        'Another Rider took this request, or it changed',
+        'مندوب تاني سبقك، أو الطلب اتغيّر. حدّث الصفحة.',
+      ),
+      ('Go online to take requests', 'اتصل الأول علشان تقدر تاخد طلبات.'),
+      (
+        'This request needs another region or vehicle',
+        'الطلب ده لمنطقة أو مركبة تانية.',
+      ),
+      (
+        'Finish your current order-anything request first',
+        'معاك طلب «اطلب أي حاجة» شغال. خلّصه الأول.',
+      ),
+      ('Finish the ride you are on first', 'معاك مشوار شغال. خلّصه الأول.'),
+      ('Commission overdue', 'عليك عمولة متأخرة. سددها علشان تقدر تاخد طلبات.'),
+      ('Cash exposure limit', 'الطلب ده محتاج كاش أكتر من المسموح ليك دلوقتي.'),
+    ]) {
+      final api = await rider((r) async {
+        if (r.url.path.endsWith('/anything/rider/board')) {
+          return reply({
+            'reason': null,
+            'mine': [],
+            'open': [request('OPEN')],
+          });
+        }
+        if (r.url.path.endsWith('/accept')) {
+          return reply({'message': message}, 409);
+        }
+        return reply({});
+      }, []);
+      await t.pumpWidget(
+        host(
+          RiderAnythingScreen(
+            key: ValueKey(message),
+            api: api,
+            photo: () async => null,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('اقبل الطلب'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('أيوه'));
+      await t.pumpAndSettle();
+      expect(find.text(shown), findsOneWidget, reason: message);
+      await t.pumpWidget(const SizedBox());
+      api.close();
+    }
+  });
+
+  test('a refused purchase says why: above the limit, or cancelled', () async {
+    for (final (message, shown) in [
+      (
+        "The receipt is above the customer's limit; ask the customer first",
+        'الفاتورة أكبر من حد العميل. اطلب منه يزوّد الحد الأول.',
+      ),
+      (
+        'This request is cancelled',
+        'الطلب ده اتلغى. لو كنت اشتريت حاجة، كلّم الدعم.',
+      ),
+    ]) {
+      final api = await rider(
+        (_) async => reply({'message': message}, 409),
+        [],
+      );
+      addTearDown(api.close);
+      await expectLater(
+        api.anythingPurchase(
+          'any-1',
+          receiptPiasters: 18000,
+          imageId: 'img-1',
+          unavailable: const [],
+          key: 'k' * 24,
+        ),
+        throwsA(isA<ApiException>().having((e) => e.message, 'message', shown)),
+        reason: message,
+      );
+    }
+  });
 }

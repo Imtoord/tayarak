@@ -747,4 +747,391 @@ void main() {
       expect(find.text('كلّم المندوب'), findsNothing, reason: status);
     }
   });
+
+  testWidgets(
+    'a price that ran out is asked for again, and confirmed only after a new look',
+    (t) async {
+      // A short phone: the button is at the bottom, and what went wrong is written at the top.
+      t.view.physicalSize = const Size(400, 560);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      // One key is one answer for ever, as in the service.
+      final byKey = <String, Map<String, dynamic>>{};
+      final confirms = <http.Request>[];
+      String? popped;
+      final api = await logged((r) async {
+        final path = r.url.path;
+        if (path.endsWith('/anything/quotes')) {
+          final key = r.headers['Idempotency-Key']!;
+          return response(
+            byKey[key] ??= anythingJson(
+              extra: {
+                'id': 'quote-${byKey.length + 1}',
+                'feePiasters': 1100 + byKey.length * 100,
+              },
+            ),
+            201,
+          );
+        }
+        if (path.endsWith('/confirm')) {
+          confirms.add(r);
+          return path.contains('quote-1')
+              ? response({'statusCode': 404, 'message': 'Not Found'}, 404)
+              : response(anythingJson(status: 'OPEN', version: 1), 201);
+        }
+        return common(r);
+      });
+      addTearDown(api.close);
+      await t.pumpWidget(host(_opener(api, (id) => popped = id)));
+      await _toPrice(t);
+      expect(byKey, hasLength(1));
+      await _confirm(t);
+      expect(byKey, hasLength(2), reason: 'a new question, so a new price');
+      expect(
+        find.text('السعر اتحدّث. راجعه وأكّد تاني.').hitTestable(),
+        findsOneWidget,
+        reason: 'the page jumped up to say so',
+      );
+      expect(
+        t.widget<FilledButton>(_confirmButton).onPressed,
+        isNull,
+        reason: 'the new price waits for a new check',
+      );
+      expect(popped, isNull);
+      await t.scrollUntilVisible(
+        find.text(egp(1200)),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await _confirm(t);
+      expect(popped, 'any-1');
+      expect(confirms.map((r) => r.url.path), [
+        '/api/anything/orders/quote-1/confirm',
+        '/api/anything/orders/quote-2/confirm',
+      ]);
+      expect(
+        confirms.map((r) => r.headers['Idempotency-Key']).toSet(),
+        hasLength(2),
+      );
+    },
+  );
+
+  testWidgets(
+    'without a new price the customer is back at «احسب سعر التوصيل»',
+    (t) async {
+      _phone(t);
+      var quotes = 0;
+      final api = await logged((r) async {
+        if (r.url.path.endsWith('/anything/quotes')) {
+          return ++quotes == 1
+              ? response(anythingJson(), 201)
+              : response({'message': 'x'}, 503);
+        }
+        if (r.url.path.endsWith('/confirm')) {
+          return response({'message': 'Price changed'}, 409);
+        }
+        return common(r);
+      });
+      addTearDown(api.close);
+      await t.pumpWidget(host(AnythingRequestScreen(api: api)));
+      await _toPrice(t);
+      await _confirm(t);
+      expect(t.takeException(), isNull);
+      expect(quotes, 2);
+      expect(
+        find.byType(Notice),
+        findsWidgets,
+        reason: 'it says what happened',
+      );
+      expect(_confirmButton, findsNothing, reason: 'the old price is gone');
+      expect(
+        t.widget<FilledButton>(_priceButton).onPressed,
+        isNotNull,
+        reason: 'the list is kept and can be priced again',
+      );
+    },
+  );
+
+  testWidgets('a refusal that is not about the price gives its own reason', (
+    t,
+  ) async {
+    for (final (message, shown) in [
+      (
+        'New orders are paused on this account; contact support',
+        'الطلبات الجديدة موقوفة على حسابك. كلّم خدمة العملاء.',
+      ),
+      ('Too many open requests', openOrdersLimitMessage),
+    ]) {
+      _phone(t);
+      var quotes = 0;
+      final api = await logged((r) async {
+        if (r.url.path.endsWith('/anything/quotes')) {
+          quotes++;
+          return response(anythingJson(), 201);
+        }
+        if (r.url.path.endsWith('/confirm')) {
+          return response({'message': message}, 409);
+        }
+        return common(r);
+      });
+      await t.pumpWidget(
+        host(AnythingRequestScreen(key: ValueKey(message), api: api)),
+      );
+      await _toPrice(t);
+      await _confirm(t);
+      expect(find.text(shown), findsOneWidget, reason: message);
+      expect(quotes, 1, reason: 'a new price would not help');
+      expect(_confirmButton, findsOneWidget);
+      api.close();
+    }
+  });
+
+  testWidgets(
+    'the phone\'s back button goes one step back and keeps the list',
+    (t) async {
+      _phone(t);
+      var left = 0;
+      final api = await logged((r) async {
+        if (r.url.path.endsWith('/anything/quotes')) {
+          return response(anythingJson(), 201);
+        }
+        return common(r);
+      });
+      addTearDown(api.close);
+      await t.pumpWidget(host(_opener(api, (_) => left++)));
+      await _toPrice(t);
+      expect(_confirmButton, findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(_priceButton, findsOneWidget, reason: 'step 3 back to step 2');
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(
+        find.text('عيش بلدي'),
+        findsOneWidget,
+        reason: 'step 1, as written',
+      );
+      expect(left, 0);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(left, 1, reason: 'the first step leaves the page');
+      expect(find.byType(AnythingRequestScreen), findsNothing);
+    },
+  );
+
+  testWidgets('a vehicle with a lower limit brings the chosen amount down', (
+    t,
+  ) async {
+    for (final (most, chosen) in [(30000, 20000), (5000, 5000)]) {
+      _phone(t);
+      Map? sent;
+      final api = await logged((r) async {
+        if (r.url.path.endsWith('/anything/quotes')) {
+          sent = jsonDecode(r.body) as Map;
+          return response(anythingJson(), 201);
+        }
+        return common(
+          r,
+          status: {
+            ..._status,
+            'vehicles': [
+              {'vehicleType': 'CAR', 'maxGoodsPiasters': 200000},
+              {'vehicleType': 'BICYCLE', 'maxGoodsPiasters': most},
+            ],
+          },
+        );
+      });
+      await t.pumpWidget(
+        host(AnythingRequestScreen(key: ValueKey(most), api: api)),
+      );
+      await _toStepTwo(t);
+      await t.tap(find.text(egp(50000)));
+      await t.pump();
+      await t.tap(find.text(liveVehicles['BICYCLE']!));
+      await t.pumpAndSettle();
+      expect(find.text(egp(50000)), findsNothing, reason: 'above the limit');
+      final chip = find.widgetWithText(ChoiceChip, egp(chosen));
+      expect(t.widget<ChoiceChip>(chip).selected, isTrue);
+      await t.tap(_priceButton);
+      await t.pumpAndSettle();
+      expect(sent?['maxGoodsPiasters'], chosen);
+      expect(sent?['vehicleType'], 'BICYCLE');
+      api.close();
+    }
+  });
+
+  testWidgets('a first read that failed can be tried again', (t) async {
+    _phone(t);
+    var down = true;
+    final api = await logged(
+      (r) async => down ? response({'message': 'x'}, 502) : common(r),
+    );
+    addTearDown(api.close);
+    await t.pumpWidget(host(AnythingRequestScreen(api: api)));
+    await t.pumpAndSettle();
+    expect(find.text('التالي'), findsNothing);
+    down = false;
+    await t.tap(find.text('جرّب تاني'));
+    await t.pumpAndSettle();
+    expect(find.text('التالي'), findsOneWidget);
+    expect(find.text('جرّب تاني'), findsNothing);
+  });
+
+  testWidgets('a request that staff cancelled shows the reason they wrote', (
+    t,
+  ) async {
+    _phone(t);
+    for (final (by, reason, shown) in [
+      ('STAFF', 'المحل قفل بدري', true),
+      ('RESTRICTED', 'restricted goods', false),
+      ('CUSTOMER', 'غيّرت رأيي', false),
+      ('STAFF', 'Customer refused the bought goods: رد الأسعار', false),
+    ]) {
+      final api = await logged((r) async {
+        if (r.url.path.endsWith('/anything/orders/any-1')) {
+          return response(
+            anythingJson(
+              status: 'CANCELLED',
+              version: 4,
+              extra: {'cancelledBy': by, 'cancelReason': reason},
+            ),
+          );
+        }
+        return common(r);
+      });
+      await t.pumpWidget(
+        host(AnythingOrderScreen(key: ValueKey(reason), api: api, id: 'any-1')),
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.text('السبب: \u2068$reason\u2069'),
+        shown ? findsOneWidget : findsNothing,
+        reason: '$by $reason',
+      );
+      expect(find.textContaining('refused'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      api.close();
+    }
+  });
+
+  test('a price that was never confirmed is not one of the requests', () async {
+    final api = await logged(
+      (_) async => response([
+        anythingJson(),
+        anythingJson(status: 'OPEN', version: 1, extra: {'id': 'any-2'}),
+      ]),
+    );
+    addTearDown(api.close);
+    expect((await api.anythingOrders()).map((o) => o.id), ['any-2']);
+  });
+
+  testWidgets('a notice about a request opens the request', (t) async {
+    _phone(t);
+    final read = <String>[];
+    final api = await logged((r) async {
+      if (r.url.path.endsWith('/notifications')) {
+        expect(r.url.queryParameters['anything'], '1');
+        return response({
+          'items': [
+            {
+              'id': 'n1',
+              'kind': 'ANYTHING_BUDGET_REQUEST',
+              'resourceType': 'ANYTHING',
+              'anythingOrderId': 'any-1',
+              'title': 'المندوب بيطلب يزوّد حد المشتريات',
+              'channel': 'anything',
+              'read': false,
+              'createdAt': '2026-12-17T13:05:00.000Z',
+            },
+          ],
+          'nextBefore': null,
+        });
+      }
+      if (r.url.path.endsWith('/read')) {
+        read.add(r.url.path);
+        return response({'read': true}, 201);
+      }
+      if (r.url.path.endsWith('/anything/orders/any-1')) {
+        return response(anythingJson(status: 'OPEN', version: 1));
+      }
+      return common(r);
+    });
+    await t.pumpWidget(
+      host(
+        Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => openNotifications(context, api),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('المندوب بيطلب يزوّد حد المشتريات'));
+    await t.pumpAndSettle();
+    expect(find.byType(AnythingOrderScreen), findsOneWidget);
+    expect(find.textContaining('ABC123'), findsWidgets);
+    expect(read, ['/api/notifications/n1/read']);
+    await t.pumpWidget(const SizedBox());
+    api.close();
+  });
 }
+
+void _phone(WidgetTester t) {
+  t.view.physicalSize = const Size(420, 1600);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+}
+
+final _priceButton = find.widgetWithText(FilledButton, 'احسب سعر التوصيل');
+final _confirmButton = find.widgetWithText(FilledButton, 'أكّد الطلب');
+
+/// Writes one item and goes to the second step; opens the request first when [_opener] is on the screen.
+Future<void> _toStepTwo(WidgetTester t) async {
+  await t.pumpAndSettle();
+  if (find.text('open').evaluate().isNotEmpty) {
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+  }
+  await t.enterText(find.byType(TextField).first, 'عيش بلدي');
+  await t.pump();
+  await t.tap(find.widgetWithText(FilledButton, 'التالي'));
+  await t.pumpAndSettle();
+}
+
+Future<void> _toPrice(WidgetTester t) async {
+  await _toStepTwo(t);
+  await t.tap(_priceButton);
+  await t.pumpAndSettle();
+}
+
+Future<void> _confirm(WidgetTester t) async {
+  await t.scrollUntilVisible(
+    find.byType(Checkbox),
+    150,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await t.pumpAndSettle();
+  await t.tap(find.byType(Checkbox));
+  await t.pump();
+  await t.tap(_confirmButton);
+  await t.pumpAndSettle();
+}
+
+/// A page that opens the request screen over itself, and says when it is left.
+Widget _opener(TayarakApi api, void Function(String?) onLeft) => Builder(
+  builder: (context) => Scaffold(
+    body: TextButton(
+      onPressed: () async => onLeft(
+        await Navigator.push<String>(
+          context,
+          MaterialPageRoute(builder: (_) => AnythingRequestScreen(api: api)),
+        ),
+      ),
+      child: const Text('open'),
+    ),
+  ),
+);
