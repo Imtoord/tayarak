@@ -469,7 +469,6 @@ const enA = <String, String>{
   '{n} دقيقة': '{n} min',
   'ساعة': '1 hour',
   '{n} ساعات': '{n} hours',
-  '{hours} و{minutes} دقيقة': '{hours} {minutes} min',
   'حصلت مشكلة. جرّب تاني.': 'Something went wrong. Try again.',
   'طلبات اتسلّمت': 'Orders delivered',
   'عدد الطلبات الحقيقية اللي سلّمتها للعميل في الفترة دي.':

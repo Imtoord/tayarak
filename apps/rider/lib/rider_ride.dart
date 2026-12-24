@@ -27,7 +27,7 @@ import 'rider_design.dart' show mapRiderBlue;
 typedef RideStep = Future<void> Function(Future<void> Function() action);
 
 String rideMin(int seconds) =>
-    tr('{n} دقيقة', {'n': (seconds / 60).ceil().clamp(1, 9999)});
+    minutesText((seconds / 60).ceil().clamp(1, 9999));
 
 String _clock(DateTime instant) {
   final local = cairoClock(instant),

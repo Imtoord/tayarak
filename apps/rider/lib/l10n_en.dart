@@ -89,7 +89,6 @@ const riderEnglish = <String, String>{
   'الإدارة موقفة حسابك عن استقبال العروض. كلّمهم.': "The admin team has stopped your account from receiving offers. Contact them.",
   'تحديث الرحلة والعروض': "Refresh trip and offers",
   'عرض طلب جديد': "New order offer",
-  'متبقي {seconds} ثانية': "{seconds} seconds left",
   'مستني ردك': "Waiting for your answer",
   'العرض انتهى • حدّث القائمة': "Offer expired • Refresh the list",
   'نصيبك': "Your share",
@@ -195,7 +194,6 @@ const riderEnglish = <String, String>{
   'اختبار موقع قديم': "Test an out-of-date location",
   'محاكاة طلب إلغاء أ': "Simulate cancellation request A",
   'لا سعر أو ETA حقيقي. الخط مسار مخترع داخل شبكة مخترعة، وليس ناتج مزوّد طرق. المتبقي هو خطوات محاكاة فقط.': "No real price or ETA. The line is a made-up route in a made-up network, not output from a routing provider. What remains is simulation steps only.",
-  'آخر موقع وصل من {n} دقيقة. لو فضل كده مش هتجيلك عروض: اتأكد من النت والـ GPS.': "Your last position arrived {n} min ago. If this goes on you will get no offers: check the internet and the GPS.",
   'موقعك لسه ماوصلش للخدمة، فمش هتجيلك عروض. اتأكد من النت والـ GPS، وجرّب في مكان مكشوف.': "Your position has not reached us yet, so you will get no offers. Check the internet and the GPS, and try in an open place.",
   'الموبايل شغّال بموقع وهمي، فموقعك مش بيتبعت ومش هتجيلك عروض. اقفل برنامج الموقع الوهمي.': "The phone is using a mock location, so your position is not sent and you will get no offers. Turn the mock-location app off.",
   '{first} و{n} حاجات تانية': "{first} and {n} more",
@@ -394,10 +392,6 @@ const riderEnglish = <String, String>{
   'مستني طلب': "Waiting for an order",
   'إنت متصل، أول ما يجي عرض هيظهر هنا على طول.':
       "You're online. An offer shows here as soon as it comes.",
-  'الموقع بيتبعت • آخر تحديث من {n} ثانية':
-      "Location is being sent • last update {n} s ago",
-  'الموقع بيتبعت • آخر تحديث من {n} دقيقة':
-      "Location is being sent • last update {n} min ago",
   'لو النت قطع، العروض هتظهر أول ما يرجع.':
       "If the internet drops, offers show as soon as it's back.",
   'أرباحي': "My earnings",
@@ -511,8 +505,6 @@ const riderEnglish = <String, String>{
   "رسوم التوصيل": "Delivery fee",
   "رسوم التوصيل اللي حصّلتها": "Delivery fee you collected",
   'سدّدها للمالية قبل {date}': 'Pay it to finance before {date}',
-  "سدّدها للمالية خلال {days} يوم من التوصيلة":
-      "Settle it with finance within {days} days of the delivery",
   "شوفهم": "See them",
   "صورتك": "Your photo",
   "صورتك بتتراجع": "Your photo is in review",
@@ -552,4 +544,9 @@ const riderEnglish = <String, String>{
   'رايح لنقطة الركوب': 'Going to the pickup point',
   'عند نقطة الركوب': 'At the pickup point',
   'رايح للوجهة': 'Going to the destination',
+  'آخر موقع وصل من {time}. لو فضل كده مش هتجيلك عروض: اتأكد من النت والـ GPS.': 'Your last position arrived {time} ago. If this goes on you will get no offers: check the internet and the GPS.',
+  'الموقع بيتبعت • آخر تحديث من {time}':
+      'Location is being sent • last update {time} ago',
+  'سدّدها للمالية خلال {time} من التوصيلة':
+      'Settle it with finance within {time} of the delivery',
 };

@@ -94,7 +94,7 @@ String _clock(DateTime instant) {
 String _ago(DateTime instant, DateTime now) {
   final minutes = now.difference(instant).inMinutes;
   if (minutes < 1) return tr('من أقل من دقيقة');
-  if (minutes < 60) return tr('من {n} دقيقة', {'n': minutes});
+  if (minutes < 60) return tr('من {time}', {'time': minutesText(minutes)});
   return tr('الساعة {time}', {'time': _clock(instant)});
 }
 

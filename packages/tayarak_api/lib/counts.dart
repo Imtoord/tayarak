@@ -41,7 +41,9 @@ String shopPlace(String shop, String? label) => [
 /// A distance as people say it: under a kilometre in metres, to the nearest ten.
 String distanceText(int meters) {
   final near = (meters / 10).round() * 10;
-  return near < 1000
+  return near == 0
+      ? tr('أقل من 10 متر')
+      : near < 1000
       ? tr('{n} متر', {'n': near})
       : tr('{km} كم', {'km': (meters / 1000).toStringAsFixed(1)});
 }
@@ -72,6 +74,36 @@ String itemsText(Iterable<({int qty, String label})> lines, {int more = 0}) {
           many: tr('{items} و{n} صنف كمان', {'items': items, 'n': left}),
         );
 }
+
+/// A length of time as people say it («دقيقتين», «5 دقايق», «12 دقيقة»), for a sentence that says how long.
+String secondsText(int n) => counted(
+  n,
+  one: tr('ثانية'),
+  two: tr('ثانيتين'),
+  few: tr('{n} ثواني', {'n': n}),
+  many: tr('{n} ثانية', {'n': n}),
+);
+String minutesText(int n) => counted(
+  n,
+  one: tr('دقيقة'),
+  two: tr('دقيقتين'),
+  few: tr('{n} دقايق', {'n': n}),
+  many: tr('{n} دقيقة', {'n': n}),
+);
+String hoursText(int n) => counted(
+  n,
+  one: tr('ساعة'),
+  two: tr('ساعتين'),
+  few: tr('{n} ساعات', {'n': n}),
+  many: tr('{n} ساعة', {'n': n}),
+);
+String daysText(int n) => counted(
+  n,
+  one: tr('يوم'),
+  two: tr('يومين'),
+  few: tr('{n} أيام', {'n': n}),
+  many: tr('{n} يوم', {'n': n}),
+);
 
 String ordersText(int n) => counted(
   n,
