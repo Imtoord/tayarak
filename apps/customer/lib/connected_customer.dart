@@ -37,7 +37,6 @@ import 'package:tayarak_api/recently_viewed.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
-import 'package:tayarak_api/live_return_screen.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/pickup_card.dart';
 
@@ -3308,7 +3307,8 @@ class CustomerOrders extends StatefulWidget {
 }
 
 /// «طلباتي»: every order on its way on top, each with its progress and «تابع الطلب»; the earlier ones under them with
-/// their status, «اطلب تاني» and «قيّم»; «اطلب أي حاجة» requests and parcels in their own parts.
+/// their status, «اطلب تاني» and «قيّم»; «اطلب أي حاجة» requests and parcels in their own parts. Each card says whose
+/// goods they are, what was ordered and what it comes to, and opens the order's one page (owner, 24 December 2026).
 class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   List<OrderSummary> orders = [];
 
@@ -3396,6 +3396,8 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
       });
     }
   });
+
+  /// Asks to cancel a practice order. A real one is cancelled at the end of its own page.
   Future<void> cancel(OrderSummary order) async {
     var reason = '';
     final form = GlobalKey<FormState>();
@@ -3441,13 +3443,9 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                   ),
                   const SizedBox(height: 4),
                   Notice(
-                    order.sandbox
-                        ? tr(
-                            'الطلب ده يشمل كل المحلات. طلب الإلغاء مش تأكيد استرداد فلوس؛ المرتجعات والمبالغ بتتراجع بشكل منفصل.',
-                          )
-                        : tr(
-                            'الإلغاء بيشمل كل المحلات. لو المندوب لسه ما استلمش حاجة، الطلب بيتلغى. لو استلم، طلبك بيروح لخدمة العملاء.',
-                          ),
+                    tr(
+                      'الطلب ده يشمل كل المحلات. طلب الإلغاء مش تأكيد استرداد فلوس؛ المرتجعات والمبالغ بتتراجع بشكل منفصل.',
+                    ),
                     tone: Tone.info,
                   ),
                   const SizedBox(height: 8),
@@ -3486,13 +3484,8 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     final value = reason.trim();
     if (confirmed == true && mounted) {
       await work(() async {
-        Json? answer;
         try {
-          answer = await widget.api.requestCancellation(
-            order.id,
-            value,
-            mutationKey(),
-          );
+          await widget.api.requestCancellation(order.id, value, mutationKey());
         } finally {
           // Refused or done, the list shows the order as it is now (the shop or support may have been first).
           try {
@@ -3506,11 +3499,6 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
           } on ApiException {
             // The cancellation's own answer matters more; pulling down reads the list again.
           }
-        }
-        if (mounted && !order.sandbox) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(cancellationOutcome(answer))));
         }
       });
     }
@@ -3553,7 +3541,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
       ? tr('رقم {code}', {'code': code})
       : tr('{day} • رقم {code}', {'day': cairoListDay(at), 'code': code});
 
-  /// The top of an order's card: what it is over the card's whole width, then its state beside a quiet [note].
+  /// The top of an order's card: what it is, with the sign that the card opens, then its state beside a quiet [note].
   Widget cardHead(IconData icon, String title, Widget state, String note) =>
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3564,15 +3552,31 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 15.5,
-                    height: 1.5,
-                    fontWeight: FontWeight.w800,
-                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          height: 1.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.chevron_right,
+                        size: 20,
+                        color: tayarakMuted,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 2),
                 Wrap(
@@ -3593,7 +3597,30 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
         ],
       );
 
-  /// An order on its way: its shops, what is paid, its progress and «تابع الطلب».
+  /// What was ordered, in one short line under the card's top; nothing when it is not known.
+  Widget itemsRow(String items) => items.isEmpty
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text(
+            items,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 14, height: 1.6),
+          ),
+        );
+
+  /// What an order comes to. The delivery is in it, and the words say so.
+  Widget totalText(int piasters, {bool delivery = true, String after = ''}) =>
+      Text(
+        (delivery
+                ? tr('{amount} بالتوصيل', {'amount': egp(piasters)})
+                : egp(piasters)) +
+            after,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+      );
+
+  /// An order on its way: its shops, its goods, what is paid, its progress and «تابع الطلب».
   Widget movingCard(LiveCustomerOrder order) => frame(
     edge: tayarakRed,
     onTap: () => openTracking(order.id),
@@ -3601,13 +3628,16 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         cardHead(
-          Icons.delivery_dining,
+          order.isPickup ? Icons.storefront_outlined : Icons.delivery_dining,
           order.shopsLine.isEmpty ? tr('طلبك') : order.shopsLine,
           StatusChip(customerOrderState(order), tone: Tone.info),
-          tr('{amount} كاش', {'amount': egp(order.toPayPiasters)}),
+          dayAndCode(order.createdAt, orderCode(order.id)),
         ),
+        itemsRow(order.itemsLine),
+        const SizedBox(height: 6),
+        totalText(order.totalPiasters, delivery: !order.isPickup),
         if (stepsReached(order) case final done?) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           StepBars(
             steps: order.isPickup ? pickupSteps : deliverySteps,
             done: done,
@@ -3624,14 +3654,14 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     ),
   );
 
+  /// The order's one page; the list then shows what changed there.
   Future<void> openTracking(String id) async {
-    await openOrderTracking(context, widget.api, id);
-    if (mounted) unawaited(loadReal());
-  }
-
-  /// A delivered real order's own page: the receipt, a problem or a return. The list shows what changed there.
-  Future<void> openDelivered(String id) async {
-    await openLiveOrder(context, widget.api, id);
+    await openOrderTracking(
+      context,
+      widget.api,
+      id,
+      known: real.where((o) => o.id == id).firstOrNull,
+    );
     if (mounted) await quietRefresh();
   }
 
@@ -3671,29 +3701,15 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                         'n': '$more',
                       })
                     : first,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: tayarakMuted),
+                style: const TextStyle(fontSize: 14, height: 1.6),
               ),
             ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  tr('توصيل {amount}', {'amount': egp(request.feePiasters)}),
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: tayarakDeepRed),
-                onPressed: open,
-                child: Text(tr('تفاصيل الطلب')),
-              ),
-            ],
+          const SizedBox(height: 6),
+          Text(
+            tr('توصيل {amount}', {'amount': egp(request.feePiasters)}),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
           ),
         ],
       ),
@@ -3701,14 +3717,28 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   }
 
   Widget orderCard(OrderSummary order) {
-    void details() => Navigator.push(
-      context,
-      // A placed order is not the cart: no floating cart over it (owner, 15 December 2026).
-      MaterialPageRoute<void>(
-        settings: withoutFloatingCart,
-        builder: (_) => CustomerOrderDetail(api: widget.api, orderId: order.id),
-      ),
-    );
+    void open() {
+      if (!order.sandbox) return unawaited(openTracking(order.id));
+      Navigator.push(
+        context,
+        // A placed order is not the cart: no floating cart over it (owner, 15 December 2026).
+        MaterialPageRoute<void>(
+          settings: withoutFloatingCart,
+          builder: (_) =>
+              CustomerOrderDetail(api: widget.api, orderId: order.id),
+        ),
+      );
+    }
+
+    // An older service names neither the goods nor the whole price: the order's own page has them.
+    final own = real.where((o) => o.id == order.id).firstOrNull;
+    final shops = order.shops.isEmpty ? own?.shopsLine ?? '' : order.shops;
+    final items = order.itemsLine.isEmpty
+        ? own?.itemsLine ?? ''
+        : order.itemsLine;
+    final total = order.totalPiasters ?? own?.totalPiasters;
+    final pickup = order.isPickup || (own?.isPickup ?? false);
+    final trial = order.sandbox ? tr(' • تجريبي') : '';
     final small = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(Size(48, 44)),
       tapTargetSize: MaterialTapTargetSize.padded,
@@ -3752,22 +3782,23 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
       label: Text(tr('قيّم')),
     );
     return frame(
-      onTap: details,
+      onTap: open,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           cardHead(
             orderStatusIcon(order.status),
-            order.shops.isEmpty
+            shops.isEmpty
                 ? tr('طلب من {shops}', {'shops': shopsText(order.vendors)})
-                : order.shops,
+                : shops,
             StatusChip(
               statusLabel(order.status),
               tone: statusTone(order.status),
             ),
             dayAndCode(order.createdAt, order.code),
           ),
-          if (order.cancellation != null)
+          itemsRow(items),
+          if (order.sandbox && order.cancellation != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
@@ -3785,14 +3816,18 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(
-                tr('منتجات {amount}', {'amount': egp(order.goodsPiasters)}) +
-                    (order.sandbox ? tr(' • تجريبي') : ''),
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+              total == null
+                  ? Text(
+                      tr('منتجات {amount}', {
+                            'amount': egp(order.goodsPiasters),
+                          }) +
+                          trial,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    )
+                  : totalText(total, delivery: !pickup, after: trial),
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
@@ -3800,41 +3835,20 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
               ),
             ],
           ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Wrap(
-              spacing: 4,
-              children: [
-                TextButton(
-                  style: TextButton.styleFrom(foregroundColor: tayarakInk),
-                  onPressed: details,
-                  child: Text(tr('تفاصيل الطلب')),
-                ),
-                if (real.where((o) => o.id == order.id).firstOrNull
-                    case final done?
-                    when done.returnsOpen || awaitingReceipt(done))
-                  TextButton(
-                    style: TextButton.styleFrom(foregroundColor: tayarakInk),
-                    onPressed: () => openDelivered(order.id),
-                    child: Text(
-                      done.returnsOpen
-                          ? tr('مشكلة أو مرتجع؟')
-                          : tr('في مشكلة؟'),
-                    ),
-                  ),
-                if (order.cancellable &&
-                    !const [
-                      'REQUESTED',
-                      'PROCESSING',
-                      'DISPUTED',
-                    ].contains(order.cancellation))
-                  TextButton(
-                    onPressed: busy ? null : () => cancel(order),
-                    child: Text(tr('طلب إلغاء الطلب بالكامل')),
-                  ),
-              ],
+          if (order.sandbox &&
+              order.cancellable &&
+              !const [
+                'REQUESTED',
+                'PROCESSING',
+                'DISPUTED',
+              ].contains(order.cancellation))
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: busy ? null : () => cancel(order),
+                child: Text(tr('طلب إلغاء الطلب بالكامل')),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -3843,18 +3857,31 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   /// A parcel: it opens on its own page.
   Widget parcelCard(OrderSummary order) => frame(
     onTap: () => openParcel(context, widget.api, order.id),
-    child: cardHead(
-      Icons.local_shipping_outlined,
-      tr('طرد'),
-      StatusChip(
-        parcelOrderStatusLabel(order.status),
-        tone: switch (order.status) {
-          'DELIVERED' => Tone.success,
-          'CANCELLED' => Tone.neutral,
-          _ => Tone.info,
-        },
-      ),
-      dayAndCode(order.createdAt, order.code),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        cardHead(
+          Icons.local_shipping_outlined,
+          tr('طرد'),
+          StatusChip(
+            parcelOrderStatusLabel(order.status),
+            tone: switch (order.status) {
+              'DELIVERED' => Tone.success,
+              'CANCELLED' => Tone.neutral,
+              _ => Tone.info,
+            },
+          ),
+          dayAndCode(order.createdAt, order.code),
+        ),
+        if (order.totalPiasters case final fee?)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              tr('توصيل {amount}', {'amount': egp(fee)}),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+          ),
+      ],
     ),
   );
 
@@ -4022,6 +4049,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   }
 }
 
+/// The page of a practice order (sandbox). A real order has its own page, [CustomerOrderTracking].
 class CustomerOrderDetail extends StatefulWidget {
   const CustomerOrderDetail({
     super.key,
@@ -4037,10 +4065,6 @@ class CustomerOrderDetail extends StatefulWidget {
 class _CustomerOrderDetailState extends State<CustomerOrderDetail>
     with ApiWork {
   Json? order;
-
-  /// This order after its delivery as its own page has it (a real order only): whether the customer confirmed it, and
-  /// whether returns are open. A help only: without it the details still show.
-  LiveCustomerOrder? delivered;
   int deliveryRefresh = 0, readEpoch = 0;
   late final TayarakApi pageApi;
   late final String? pageActor;
@@ -4056,7 +4080,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
       widget.api.sessionRevision == pageRevision;
   void clearPrivate() {
     order = null;
-    delivered = null;
     deliveryRefresh = 0;
     readEpoch++;
   }
@@ -4093,7 +4116,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
         order = result;
         if (changed) deliveryRefresh++;
       });
-      if (changed || delivered == null) await readDelivered(result);
     } on ApiException catch (e) {
       if (mounted && const [401, 403, 404].contains(e.status)) {
         setState(clearPrivate);
@@ -4119,31 +4141,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
         deliveryRefresh++;
       });
     }
-    await readDelivered(result);
   });
-
-  Future<void> readDelivered(Json value) async {
-    if (value['isSandbox'] == true ||
-        !const ['DELIVERED', 'DISPUTED'].contains(value['status'])) {
-      return;
-    }
-    final epoch = readEpoch;
-    try {
-      final rows = await widget.api.liveCustomerOrders();
-      if (!mounted || !currentPage || epoch != readEpoch) return;
-      setState(
-        () => delivered = rows.where((o) => o.id == pageOrder).firstOrNull,
-      );
-    } catch (_) {
-      // The next refresh asks again.
-    }
-  }
-
-  /// The order's own page, or its return; the details show what changed there.
-  Future<void> openAndReload(Future<void> Function() open) async {
-    await open();
-    if (mounted) await load();
-  }
 
   @override
   void dispose() {
@@ -4209,35 +4207,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       ),
                       tone: Tone.warning,
                     ),
-                  if (delivered case final done?) ...[
-                    if (awaitingReceipt(done))
-                      receiptPrompt(
-                        () => openAndReload(
-                          () => openLiveOrder(
-                            context,
-                            widget.api,
-                            widget.orderId,
-                          ),
-                        ),
-                      ),
-                    if (done.returnsOpen)
-                      LinkRow(
-                        icon: Icons.assignment_return_outlined,
-                        title: tr('رجّع منتجات'),
-                        onTap: () => openAndReload(
-                          () => Navigator.push<void>(
-                            context,
-                            MaterialPageRoute(
-                              settings: withoutFloatingCart,
-                              builder: (_) => LiveReturnScreen(
-                                api: widget.api,
-                                orderId: widget.orderId,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
                   if (sandbox)
                     DeliveryEntry(
                       api: widget.api,

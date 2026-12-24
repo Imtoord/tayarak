@@ -16,6 +16,8 @@ import 'package:tayarak_api/rider_custody_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'order_page.dart';
+
 final _arabic = RegExp(r'[\u0600-\u06FF]');
 
 http.Response json(Object body, [int status = 200]) => http.Response(
@@ -298,7 +300,7 @@ void main() {
       return json({'message': 'off'}, 503);
     });
     addTearDown(api.close);
-    await tester.pumpWidget(app(CustomerLiveOrdersScreen(api: api)));
+    await tester.pumpWidget(app(OrderPage(api: api)));
     await tester.pumpAndSettle();
     expect(find.text('The shop suggests a substitute'), findsOneWidget);
     expect(find.text('Accept the substitute'), findsOneWidget);
@@ -354,7 +356,7 @@ void main() {
       return json({'message': 'off'}, 503);
     });
     addTearDown(api.close);
-    await tester.pumpWidget(app(CustomerLiveOrdersScreen(api: api)));
+    await tester.pumpWidget(app(OrderPage(api: api)));
     await tester.pumpAndSettle();
     expect(
       find.text(

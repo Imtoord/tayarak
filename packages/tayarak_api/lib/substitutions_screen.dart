@@ -232,8 +232,16 @@ class SubstitutionCard extends StatelessWidget {
 
 /// A shop's lines: removed units struck out, replacements marked, each with what it still costs.
 class OrderLinesList extends StatelessWidget {
-  const OrderLinesList({super.key, required this.lines, this.onRemove});
+  const OrderLinesList({
+    super.key,
+    required this.lines,
+    this.onRemove,
+    this.refused = false,
+  });
   final List<OrderLine> lines;
+
+  /// The shop refused its part: none of these come, and nothing is paid for them. They stay, struck out.
+  final bool refused;
 
   /// The customer's «شيل» action on each line still in the order (owner, 17 December 2026); null hides it.
   final void Function(OrderLine line)? onRemove;
@@ -252,7 +260,8 @@ class OrderLinesList extends StatelessWidget {
       style: TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w700,
-        color: l.gone ? tayarakMuted : null,
+        color: l.gone || refused ? tayarakMuted : null,
+        decoration: refused ? TextDecoration.lineThrough : null,
       ),
     );
     return Column(
@@ -329,8 +338,8 @@ class OrderLinesList extends StatelessWidget {
                             fontSize: 14,
                             height: 1.5,
                             fontWeight: FontWeight.w700,
-                            color: l.gone ? tayarakMuted : null,
-                            decoration: l.gone
+                            color: l.gone || refused ? tayarakMuted : null,
+                            decoration: l.gone || refused
                                 ? TextDecoration.lineThrough
                                 : null,
                           ),

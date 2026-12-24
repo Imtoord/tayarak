@@ -204,7 +204,12 @@ class _HomeLiveBarState extends State<HomeLiveBar> {
         onTap: others > 0
             ? widget.onOrders
             : () async {
-                await openOrderTracking(context, widget.api, order.id);
+                await openOrderTracking(
+                  context,
+                  widget.api,
+                  order.id,
+                  known: order,
+                );
                 if (mounted) unawaited(load());
               },
       ),

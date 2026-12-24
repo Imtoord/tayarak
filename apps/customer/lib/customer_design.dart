@@ -877,6 +877,9 @@ class StepBars extends StatelessWidget {
                     Text(
                       step,
                       textAlign: TextAlign.center,
+                      // A word of a step never breaks in its narrow place; the state is in big words over it.
+                      textScaler: MediaQuery.textScalerOf(context)
+                          .clamp(maxScaleFactor: 1.6),
                       style: TextStyle(
                         fontSize: 12.5,
                         height: 1.35,
@@ -1245,18 +1248,6 @@ class LiveBar extends StatelessWidget {
     ),
   );
 }
-
-/// What the service did with a real order's cancellation, in the customer's words.
-String cancellationOutcome(Map<String, dynamic> answer) =>
-    answer['needsSupport'] == true
-    ? tr(
-        'المندوب استلم حاجات من المحل، فطلب الإلغاء راح لخدمة العملاء. الطلب مكمّل لحد ما يردّوا عليك.',
-      )
-    : answer['status'] == 'CANCELLED'
-    ? tr('الطلب اتلغى، ومفيش حاجة تدفعها.')
-    : tr(
-        'الإلغاء اتسجّل ومفيش حاجة تدفعها. الطلب هيتقفل لما المحل يرجّع للمندوب فلوسه.',
-      );
 
 /// The groups of «طلباتي»'s filter.
 enum OrderFilter { all, active, delivered, cancelled }

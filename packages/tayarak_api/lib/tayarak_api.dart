@@ -625,11 +625,16 @@ class OrderSummary {
       status = text(value['status']),
       sandbox = value['isSandbox'] == true,
       kind = value['kind'] == 'PARCEL' ? 'PARCEL' : 'STORE',
+      isPickup = value['fulfilment'] == 'PICKUP',
       goodsPiasters = integer(
         value['goodsPiasters'] ?? value['productsTotalPiasters'],
       ),
       vendors = integer(value['vendorOrderCount']),
       shops = _names(value['shops']),
+      totalPiasters = value['totalPiasters'] is int
+          ? value['totalPiasters'] as int
+          : null,
+      itemsLine = _items(value['items'], value['moreItems']),
       createdAt = DateTime.parse(text(value['createdAt'])),
       cancellation = value['latestCancellation'] == null
           ? null
@@ -652,12 +657,34 @@ class OrderSummary {
   final DateTime createdAt;
   final bool sandbox;
 
+  /// «استلام من المحل»: collected at the shop, without a delivery.
+  final bool isPickup;
+
   /// Enough to tell two similar orders apart on the phone or with support.
   String get code => orderCode(id);
 
   /// The goods the order comes to, without a shop that refused its part; an older service only knows the whole.
   final int goodsPiasters;
   final int vendors;
+
+  /// What the customer pays in all, delivery included; for a cancelled order, what it was for. Null from an older
+  /// service, which only knows the goods.
+  final int? totalPiasters;
+
+  /// What was ordered, in one line («5× كشري كبير»); empty from an older service.
+  final String itemsLine;
+  static String _items(Object? items, Object? more) => itemsText([
+    for (final item in items is List ? items : const [])
+      if (item case {'name': final String name, 'qty': final int qty})
+        (
+          qty: qty,
+          label: switch (item['options']) {
+            final List<Object?> chosen when chosen.isNotEmpty =>
+              '$name (${chosen.join(' + ')})',
+            _ => name,
+          },
+        ),
+  ], more: more is int ? more : 0);
 
   /// Whose goods they are, as the customer knows it («كشري أبو علي + فرن الأمل»); empty from an older service, which
   /// only counts the shops.

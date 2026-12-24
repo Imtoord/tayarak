@@ -576,125 +576,75 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
   );
 }
 
-/// The customer's real orders: what they will pay at the door, cancel before pickup, confirm or report a problem.
-class CustomerLiveOrdersScreen extends StatefulWidget {
-  const CustomerLiveOrdersScreen({
+/// One real order of the customer, whole, under its state (owner, 24 December 2026: one page, without a second one for
+/// the details): what needs an answer now, every shop with its goods and their prices, the bill, who to write to, and at
+/// the very end the cancellation. The page around it reads the order.
+class LiveOrderDetails extends StatefulWidget {
+  const LiveOrderDetails({
     super.key,
     required this.api,
+    required this.order,
+    required this.onChanged,
     this.openMap,
-    this.onlyOrderId,
+    this.rider,
+    this.links = const [],
   });
   final TayarakApi api;
+  final LiveCustomerOrder order;
 
-  /// Right after checkout: only the order just placed, with a way to all of them (owner, 16 December 2026).
-  final String? onlyOrderId;
+  /// Reads the order again after each step, also one that was refused. What goes wrong there is the page's to say.
+  final Future<void> Function() onChanged;
 
   /// Opens a pickup shop's point in the phone's maps app (the app owns the launcher).
   final void Function(Uri uri)? openMap;
+
+  /// The Rider on the way, under what needs an answer.
+  final Widget? rider;
+
+  /// The app's own rows over «كلّم المحل», such as the rating.
+  final List<Widget> links;
   @override
-  State<CustomerLiveOrdersScreen> createState() =>
-      _CustomerLiveOrdersScreenState();
+  State<LiveOrderDetails> createState() => _LiveOrderDetailsState();
 }
 
-class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
-    with _LiveWork {
-  List<LiveCustomerOrder>? orders;
-  final answered = <String>{};
+class _LiveOrderDetailsState extends State<LiveOrderDetails> with _LiveWork {
+  LiveCustomerOrder get order => widget.order;
 
-  /// Orders whose after-pickup cancellation went to support in this visit.
-  final askedSupport = <String>{};
-  late final KeepFresh fresh;
+  /// The customer said in this visit that everything came.
+  bool confirmed = false;
 
-  @override
-  void initState() {
-    super.initState();
-    load();
-    // The order's progress shows without pulling down, also after the app was in the background (B10).
-    fresh = KeepFresh(this, quiet, idle: () => !busy);
-  }
+  /// The cancellation after a pickup went to support in this visit.
+  bool askedSupport = false;
 
-  @override
-  void dispose() {
-    fresh.dispose();
-    super.dispose();
-  }
+  /// The cancellation is on its way: its button shows it.
+  bool cancelling = false;
 
-  Future<void> load() => work(() async {
-    final rows = await widget.api.liveCustomerOrders();
-    if (mounted) setState(() => orders = rows);
-  });
+  /// Where a refusal is written.
+  final refusal = GlobalKey();
 
-  /// The same read without the spinner; a failure keeps what is shown.
-  Future<void> quiet() async {
-    final rows = await widget.api.liveCustomerOrders();
-    if (mounted && !busy) setState(() => orders = rows);
-  }
-
-  /// The amount line: what to pay at the door, what was paid, or nothing to pay on a cancelled order (B6).
-  String amountLine(LiveCustomerOrder o) => switch (o.status) {
-    'CANCELLED' => tr('الطلب اتلغى، مفيش حاجة تدفعها'),
-    'CANCELLATION_REQUESTED' => tr('الطلب بيتلغى، مفيش حاجة تدفعها'),
-    // «استلام من المحل»: the shop is paid at the counter, and there is no delivery.
-    'DELIVERED' || 'DISPUTED' when o.isPickup => tr('دفعت للمحل {amount}', {
-      'amount': egp(o.toPayPiasters),
-    }),
-    _ when o.isPickup => tr('هتدفع للمحل {amount}', {
-      'amount': egp(o.toPayPiasters),
-    }),
-    'DELIVERED' || 'DISPUTED' => tr('دفعت عند الاستلام {amount}', {
-      'amount': egp(o.toPayPiasters),
-    }),
-    _ => tr('هتدفع عند الاستلام {amount}', {'amount': egp(o.toPayPiasters)}),
-  };
-
-  /// "I received it all" and "there is a problem": once per order. Hidden when the service says it was confirmed,
-  /// or after a confirmation in this visit (B8).
-  bool awaitingReceipt(LiveCustomerOrder o) =>
-      o.status == 'DELIVERED' &&
-      o.receivedConfirmedAt == null &&
-      !answered.contains(o.id);
-
-  /// Moves a scheduled order to another free slot, before a shop accepts it or its preparation starts.
-  Future<void> reschedule(LiveCustomerOrder o) async {
-    final chosen = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (context) => _RescheduleSheet(api: widget.api, order: o),
-    );
-    if (chosen == null) return;
+  /// One step of the customer: it is sent, and then the order is read again whatever the answer was. The button may
+  /// stand at the end of a long page, so a refusal comes in front of the eyes.
+  Future<void> step(Future<void> Function() send) async {
     await work(() async {
-      await widget.api.reschedule(
-        o.id,
-        scheduledFor: chosen,
-        expectedVersion: o.version,
-        key: keyFor('reschedule:${o.id}:$chosen'),
-      );
-      done('reschedule:${o.id}:$chosen');
+      try {
+        await send();
+      } finally {
+        await widget.onChanged();
+      }
     });
-    await reread(load);
-  }
-
-  /// Takes a line (or one unit of it) out of the order after the customer confirms; the totals come back from the service.
-  Future<void> removeLine(
-    LiveCustomerOrder o,
-    LiveShop shop,
-    OrderLine line,
-  ) async {
-    final qty = await confirmLineRemoval(context, line);
-    if (qty == null || !mounted) return;
-    final action = 'remove:${line.id}:${line.removedQty}:$qty';
-    await work(() async {
-      await widget.api.removeOrderItem(
-        o.id,
-        line.id,
-        qty: qty,
-        expectedVersion: shop.version,
-        key: keyFor(action),
+    if (!mounted || error == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final at = refusal.currentContext;
+      if (at == null) return;
+      Scrollable.ensureVisible(
+        at,
+        // Clear of the bar that stays at the top of the page.
+        alignment: 0.2,
+        duration: MediaQuery.disableAnimationsOf(at)
+            ? Duration.zero
+            : const Duration(milliseconds: 250),
       );
-      done(action);
     });
-    await reread(load);
   }
 
   static const _ended = [
@@ -703,69 +653,96 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
     'CANCELLATION_REQUESTED',
     'DISPUTED',
   ];
+  bool get open => !_ended.contains(order.status);
+  bool get pickedUp => order.shops.any((s) => s.status == 'PICKED_UP');
 
-  /// What the order is called on its card: its shop, or how many shops it has.
-  String orderTitle(LiveCustomerOrder o) => switch (o.shops.length) {
-    0 => tr('طلبك'),
-    1 => isolate(o.shops.single.name),
-    final count => tr('طلب من {shops}', {'shops': shopsText(count)}),
+  /// The amount line: what to pay at the door, what was paid, or nothing to pay on a cancelled order (B6).
+  String get amountLine => switch (order.status) {
+    'CANCELLED' => tr('الطلب اتلغى، مفيش حاجة تدفعها'),
+    'CANCELLATION_REQUESTED' => tr('الطلب بيتلغى، مفيش حاجة تدفعها'),
+    // «استلام من المحل»: the shop is paid at the counter, and there is no delivery.
+    'DELIVERED' || 'DISPUTED' when order.isPickup => tr('دفعت للمحل {amount}', {
+      'amount': egp(order.toPayPiasters),
+    }),
+    _ when order.isPickup => tr('هتدفع للمحل {amount}', {
+      'amount': egp(order.toPayPiasters),
+    }),
+    'DELIVERED' || 'DISPUTED' => tr('دفعت عند الاستلام {amount}', {
+      'amount': egp(order.toPayPiasters),
+    }),
+    _ => tr('هتدفع عند الاستلام {amount}', {
+      'amount': egp(order.toPayPiasters),
+    }),
   };
 
-  Tone statusTone(String status) => switch (status) {
-    'PENDING_CONFIRMATION' => Tone.warning,
-    'DELIVERED' => Tone.success,
-    'CANCELLED' || 'CANCELLATION_REQUESTED' => Tone.neutral,
-    'DISPUTED' => Tone.danger,
-    _ => Tone.info,
-  };
+  /// "I received it all" and "there is a problem": once per order. Hidden when the service says it was confirmed,
+  /// or after a confirmation in this visit (B8).
+  bool get awaitingReceipt =>
+      order.status == 'DELIVERED' &&
+      order.receivedConfirmedAt == null &&
+      !confirmed;
 
-  /// The order's real stages as bars: how many have passed, and their names. Null once the order was cancelled or
-  /// is under review: there is no next step to show.
-  ({int done, List<String> labels})? stages(LiveCustomerOrder o) {
-    if (o.pickup case final pickup?) {
-      final done = switch (o.status) {
-        'PENDING_CONFIRMATION' => 0,
-        'DELIVERED' => 3,
-        'CONFIRMED' ||
-        'PICKING_UP' ||
-        'OUT_FOR_DELIVERY' => pickup.status == 'READY' ? 2 : 1,
-        _ => -1,
-      };
-      return done < 0
-          ? null
-          : (
-              done: done,
-              labels: [
-                liveStatusLabel('CONFIRMED', 1),
-                liveShopStatusLabels['READY']!,
-                liveShopStatusLabels['PICKED_UP']!,
-              ],
-            );
-    }
-    const flow = ['CONFIRMED', 'PICKING_UP', 'OUT_FOR_DELIVERY', 'DELIVERED'];
-    final at = flow.indexOf(o.status);
-    if (at < 0 && o.status != 'PENDING_CONFIRMATION') return null;
-    return (
-      done: at + 1,
-      labels: [for (final s in flow) liveStatusLabel(s, o.shops.length)],
+  /// Moves a scheduled order to another free slot, before a shop accepts it or its preparation starts.
+  Future<void> reschedule() async {
+    final o = order;
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => _RescheduleSheet(api: widget.api, order: o),
     );
+    if (chosen == null) return;
+    final action = 'reschedule:$chosen';
+    await step(() async {
+      await widget.api.reschedule(
+        o.id,
+        scheduledFor: chosen,
+        expectedVersion: o.version,
+        key: keyFor(action),
+      );
+      done(action);
+    });
   }
 
-  /// A chip that may wrap inside its own share of a row at large text sizes.
-  Widget capped(Widget chip) => ConstrainedBox(
-    constraints: BoxConstraints(
-      maxWidth: MediaQuery.sizeOf(context).width * 0.38,
-    ),
-    child: chip,
-  );
+  /// Takes a line (or one unit of it) out of the order after the customer confirms; the totals come back from the service.
+  Future<void> removeLine(LiveShop shop, OrderLine line) async {
+    final qty = await confirmLineRemoval(context, line);
+    if (qty == null || !mounted) return;
+    final action = 'remove:${line.id}:${line.removedQty}:$qty';
+    await step(() async {
+      await widget.api.removeOrderItem(
+        order.id,
+        line.id,
+        qty: qty,
+        expectedVersion: shop.version,
+        key: keyFor(action),
+      );
+      done(action);
+    });
+  }
 
-  Future<void> cancel(LiveCustomerOrder o) async {
+  Future<void> answer(Substitution change, bool approve) {
+    final action = 'substitution:${change.id}:$approve';
+    return step(() async {
+      await widget.api.decideSubstitution(
+        change,
+        approve: approve,
+        key: keyFor(action),
+      );
+      done(action);
+    });
+  }
+
+  /// What the order is called in a sheet: its shops.
+  String get title => order.shopsLine.isEmpty ? tr('طلبك') : order.shopsLine;
+
+  Future<void> cancel() async {
     final reason = await _askReason(
       context,
       title: tr('ليه عايز تلغي؟'),
-      about: orderTitle(o),
+      about: title,
       label: tr('اكتب السبب'),
-      rule: o.isPickup
+      rule: order.isPickup
           ? tr(
               'بعد ما المحل يقبل طلبك، الإلغاء بيبقى من المحل أو خدمة العملاء.',
             )
@@ -776,32 +753,14 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
       send: tr('إلغاء الطلب'),
     );
     if (reason == null || reason.isEmpty) return;
-    await sendCancel(o, reason);
+    await sendCancel(reason);
   }
 
-  /// Both ways to cancel are one request, and the service decides: goods the Rider already carries turn it into a
-  /// support request (`needsSupport`), and the order's card then says so. Another reason is another request.
-  Future<void> sendCancel(LiveCustomerOrder o, String reason) async {
-    final action = 'cancel:${o.id}:$reason';
-    await work(() async {
-      final answer = await widget.api.liveCancel(
-        o.id,
-        reason: reason,
-        key: keyFor(action),
-      );
-      done(action);
-      if (answer['needsSupport'] == true && mounted) {
-        setState(() => askedSupport.add(o.id));
-      }
-    });
-    await reread(load);
-  }
-
-  Future<void> askSupportToCancel(LiveCustomerOrder o) async {
+  Future<void> askSupportToCancel() async {
     final reason = await _askReason(
       context,
       title: tr('طلب إلغاء بعد الاستلام'),
-      about: orderTitle(o),
+      about: title,
       label: tr('اكتب السبب'),
       rule: tr(
         'المندوب استلم حاجات من المحل، فالإلغاء محتاج الدعم. ليه عايز تلغي؟',
@@ -810,226 +769,186 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
       send: tr('إرسال'),
     );
     if (reason == null || reason.isEmpty) return;
-    await sendCancel(o, reason);
+    await sendCancel(reason);
   }
 
-  Future<void> reportProblem(LiveCustomerOrder o) async {
+  /// Both ways to cancel are one request, and the service decides: goods the Rider already carries turn it into a
+  /// support request (`needsSupport`), and the page then says so. Another reason is another request.
+  Future<void> sendCancel(String reason) async {
+    final action = 'cancel:$reason';
+    setState(() => cancelling = true);
+    await step(() async {
+      final answer = await widget.api.liveCancel(
+        order.id,
+        reason: reason,
+        key: keyFor(action),
+      );
+      done(action);
+      if (mounted) askedSupport = answer['needsSupport'] == true;
+    });
+    if (mounted) setState(() => cancelling = false);
+  }
+
+  Future<void> confirmReceipt() => step(() async {
+    await widget.api.liveReceipt(
+      order.id,
+      confirmed: true,
+      key: keyFor('receipt'),
+    );
+    done('receipt');
+    confirmed = true;
+  });
+
+  Future<void> reportProblem() async {
     final note = await _askReason(
       context,
       title: tr('في مشكلة في الطلب'),
-      about: orderTitle(o),
+      about: title,
       label: tr('إيه اللي ناقص أو غلط؟'),
       keep: tr('رجوع'),
       send: tr('إرسال'),
     );
     if (note == null || note.isEmpty) return;
-    await work(() async {
+    await step(() async {
       await widget.api.liveReceipt(
-        o.id,
+        order.id,
         confirmed: false,
         note: note,
-        key: keyFor('receipt:${o.id}'),
+        key: keyFor('receipt'),
       );
-      done('receipt:${o.id}');
+      done('receipt');
     });
-    await reread(load);
   }
 
-  /// The top of an order: its shop, when it was placed, where it stands, and what needs the customer now.
-  List<Widget> head(LiveCustomerOrder o, {required bool alone}) {
-    final bars = stages(o);
-    final onSoft = !alone && !_ended.contains(o.status);
-    final single = o.shops.length == 1 ? o.shops.single : null;
-    final part = single == null ? null : o.shopState(single);
-    final status = liveStatusLabel(o.status, o.shops.length);
-    return [
+  Future<void> openReturn() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LiveReturnScreen(api: widget.api, orderId: order.id),
+      ),
+    );
+    await widget.onChanged();
+  }
+
+  /// What the customer has to know or to answer before anything else.
+  List<Widget> get now => [
+    if (error != null) Notice(key: refusal, error!),
+    if (order.isScheduled)
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PicBox(
-            icon: o.isPickup
-                ? Icons.storefront_outlined
-                : Icons.receipt_long_outlined,
-            size: 46,
-            radius: 12,
-            fill: onSoft ? tayarakSurface : tayarakTint,
+          const Padding(
+            padding: EdgeInsets.only(top: 2),
+            child: Icon(Icons.schedule, size: 18, color: tayarakMuted),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 6),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  orderTitle(o),
-                  style: const TextStyle(
-                    fontSize: 15,
-                    height: 1.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  // The shop's own step when it says more than the order's («بيتجهز», «جاهز»).
-                  part == null || part == status
-                      ? cairoMoment(o.createdAt)
-                      : '${cairoMoment(o.createdAt)} • $part',
-                  style: const TextStyle(
-                    color: tayarakMuted,
-                    fontSize: 12.5,
-                    height: 1.5,
-                  ),
-                ),
-              ],
+            child: Text(
+              scheduledLabel(order.scheduledDay!, order.scheduledTime!),
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-          const SizedBox(width: 8),
-          capped(StatusChip(status, tone: statusTone(o.status))),
         ],
       ),
-      if (bars != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: ProgressBars(
-            total: bars.labels.length,
-            done: bars.done,
-            labels: alone ? bars.labels : null,
-            semanticsLabel: tr('{done} من {total} خطوات خلصت', {
-              'done': bars.done,
-              'total': bars.labels.length,
-            }),
-          ),
+    if (order.scheduleIssue == 'STOCK_UNAVAILABLE')
+      Notice(
+        tr(
+          'منتج في طلبك خلص قبل الميعاد، فالطلب واقف. خدمة العملاء هتكلمك، وتقدر تلغيه.',
         ),
-      if (o.isScheduled)
-        Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 2),
-                child: Icon(Icons.schedule, size: 18, color: tayarakMuted),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  scheduledLabel(o.scheduledDay!, o.scheduledTime!),
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
+        tone: Tone.warning,
+      ),
+    if (order.pickup case final pickup?)
+      PickupCard(
+        pickup: pickup,
+        orderStatus: order.status,
+        toPayPiasters: order.toPayPiasters,
+        openMap: widget.openMap,
+      ),
+    for (final change in order.waiting)
+      SubstitutionCard(
+        change: change,
+        newTotalPiasters: order.toPayPiasters + change.differencePiasters,
+        busy: busy,
+        onAnswer: (approve) => answer(change, approve),
+      ),
+    if (awaitingReceipt) ...[
+      Text(
+        tr('وصلك الطلب كله؟'),
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 8),
+      ButtonRow(
+        children: [
+          FilledButton(
+            onPressed: busy ? null : confirmReceipt,
+            child: Text(tr('استلمت طلبي كله')),
           ),
-        ),
-      if (o.scheduleIssue == 'STOCK_UNAVAILABLE')
-        Notice(
-          tr(
-            'منتج في طلبك خلص قبل الميعاد، فالطلب واقف. خدمة العملاء هتكلمك، وتقدر تلغيه.',
+          OutlinedButton(
+            onPressed: busy ? null : reportProblem,
+            child: Text(tr('في مشكلة')),
           ),
-          tone: Tone.warning,
-        ),
-      if (o.pickup case final pickup?)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: PickupCard(
-            pickup: pickup,
-            orderStatus: o.status,
-            toPayPiasters: o.toPayPiasters,
-            openMap: widget.openMap,
-          ),
-        ),
-      for (final change in o.waiting)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: SubstitutionCard(
-            change: change,
-            newTotalPiasters: o.toPayPiasters + change.differencePiasters,
-            busy: busy,
-            onAnswer: (approve) async {
-              final action = 'substitution:${change.id}:$approve';
-              await work(() async {
-                await widget.api.decideSubstitution(
-                  change,
-                  approve: approve,
-                  key: keyFor(action),
-                );
-                done(action);
-              });
-              await reread(load);
-            },
-          ),
-        ),
-      if (awaitingReceipt(o))
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: ButtonRow(
-            children: [
-              FilledButton(
-                onPressed: busy
-                    ? null
-                    : () =>
-                          work(() async {
-                            await widget.api.liveReceipt(
-                              o.id,
-                              confirmed: true,
-                              key: keyFor('receipt:${o.id}'),
-                            );
-                            done('receipt:${o.id}');
-                            if (mounted) setState(() => answered.add(o.id));
-                          }).then(
-                            // A second phone may have answered first: show the order as the service has it.
-                            (_) => quiet().catchError((Object _) {}),
-                          ),
-                child: Text(tr('استلمت طلبي كله')),
-              ),
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: tayarakSurface,
-                ),
-                onPressed: busy ? null : () => reportProblem(o),
-                child: Text(tr('في مشكلة')),
-              ),
-            ],
-          ),
-        ),
-      if (o.status == 'DELIVERED' && !awaitingReceipt(o))
-        Notice(tr('أكّدت إنك استلمت طلبك كله.'), tone: Tone.success),
-    ];
+        ],
+      ),
+    ] else if (order.status == 'DELIVERED')
+      Notice(tr('أكّدت إنك استلمت طلبك كله.'), tone: Tone.success),
+    if (widget.rider case final rider?)
+      Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: rider),
+  ];
+
+  /// The shops whose goods come, then any that refused its part.
+  List<LiveShop> get shops {
+    final billed = order.billed.toList();
+    return [...billed, ...order.shops.where((s) => !billed.contains(s))];
   }
 
-  /// What was ordered, shop by shop, and what changed in it.
-  List<Widget> goods(LiveCustomerOrder o, {required bool open}) => [
-    for (final s in o.shops) ...[
-      if (o.shops.length > 1)
-        Padding(
-          padding: EdgeInsets.only(top: s == o.shops.first ? 0 : 10, bottom: 2),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  isolate(s.name),
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+  /// Every shop with its goods and their prices, and what changed in them.
+  List<Widget> get goods => [
+    for (final s in shops) ...[
+      if (s != shops.first) const Divider(height: 25),
+      Row(
+        children: [
+          const PicBox(icon: Icons.storefront_outlined, size: 40, radius: 12),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              isolate(s.name),
+              style: const TextStyle(
+                fontSize: 15.5,
+                height: 1.4,
+                fontWeight: FontWeight.w800,
               ),
-              const SizedBox(width: 8),
-              capped(StatusChip(o.shopState(s))),
-            ],
+            ),
+          ),
+          // One shop's state is the order's own, in big words above.
+          if (order.shops.length > 1) ...[
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              // It may wrap inside its own share of the row at large text sizes.
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * 0.38,
+              ),
+              child: StatusChip(order.shopState(s)),
+            ),
+          ],
+        ],
+      ),
+      if (s.lines.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: OrderLinesList(
+            lines: s.lines,
+            refused: !order.billed.contains(s),
+            // Owner, 17 December 2026: an item can leave the order while the shop still prepares it.
+            onRemove: open && s.canRemoveItems && !busy
+                ? (line) => removeLine(s, line)
+                : null,
           ),
         ),
-      if (s.lines.isNotEmpty)
-        OrderLinesList(
-          lines: s.lines,
-          // Owner, 17 December 2026: an item can leave the order while the shop still prepares it.
-          onRemove: open && s.canRemoveItems && !busy
-              ? (line) => removeLine(o, s, line)
-              : null,
-        ),
     ],
-    for (final change in o.substitutions.where((c) => !c.needsCustomer))
+    for (final change in order.substitutions.where((c) => !c.needsCustomer))
       Padding(
         padding: const EdgeInsets.only(top: 4),
         child: Text(
@@ -1040,10 +959,10 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
   ];
 
   /// The bill: each shop's goods, the delivery on its own line, then the one sentence about the cash.
-  List<Widget> bill(LiveCustomerOrder o) => [
-    for (final s in o.billed) ...[
+  List<Widget> get bill => [
+    for (final s in order.billed) ...[
       KvRow(
-        o.shops.length == 1 ? tr('المنتجات') : isolate(s.name),
+        order.shops.length == 1 ? tr('المنتجات') : isolate(s.name),
         egp(s.goodsPiasters),
       ),
       if (s.discountPiasters > 0)
@@ -1056,196 +975,116 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
           ),
         ),
     ],
-    if (!o.isPickup &&
-        !['CANCELLED', 'CANCELLATION_REQUESTED'].contains(o.status))
-      KvRow(tr('التوصيل'), egp(o.feePiasters)),
+    if (!order.isPickup &&
+        !['CANCELLED', 'CANCELLATION_REQUESTED'].contains(order.status))
+      KvRow(tr('التوصيل'), egp(order.feePiasters)),
     const DashedLine(space: 6),
-    TotalLine(amountLine(o), amount: egp(o.toPayPiasters)),
+    TotalLine(amountLine, amount: egp(order.toPayPiasters)),
+    Text(
+      '${tr('طلب رقم {code}', {'code': isolate(orderCode(order.id))})} • ${cairoMoment(order.createdAt)}',
+      style: const TextStyle(color: tayarakMuted, fontSize: 12.5, height: 1.6),
+    ),
   ];
 
   /// What the customer can still do with the order, as plain rows.
-  List<Widget> actions(LiveCustomerOrder o, {required bool open}) {
-    final pickedUp = o.shops.any((s) => s.status == 'PICKED_UP');
-    return [
-      if (open && o.canReschedule)
-        LinkTile(
-          icon: Icons.schedule,
-          title: tr('غيّر الميعاد'),
-          onTap: busy ? null : () => reschedule(o),
-        ),
-      if (open && o.isPickup && !o.canCancel)
-        Notice(
-          tr(
-            'المحل قبل طلبك وبيجهّزه. لو عايز تلغي، كلّم المحل أو خدمة العملاء.',
-          ),
-          tone: Tone.info,
-        ),
-      if (open && pickedUp && askedSupport.contains(o.id))
-        Notice(
-          tr(
-            'طلب الإلغاء اتبعت للدعم. الطلب مكمّل لحد ما الدعم يرد عليك، ومفيش فلوس اتحركت.',
-          ),
-          tone: Tone.info,
-        ),
-      if (o.deliveryPhotos.isNotEmpty)
-        PhotoRow(
-          api: widget.api,
-          photos: o.deliveryPhotos,
-          title: tr('صور التسليم من المندوب'),
-        ),
-      if (o.returnsOpen)
-        LinkTile(
-          icon: Icons.assignment_return_outlined,
-          title: tr('رجّع منتجات'),
-          onTap: () async {
-            await Navigator.push<void>(
-              context,
-              MaterialPageRoute(
-                builder: (_) =>
-                    LiveReturnScreen(api: widget.api, orderId: o.id),
-              ),
-            );
-            await reread(load);
-          },
-        ),
-      // Owner, 16 December 2026: the shop and the Rider together; the Rider's opens once a Rider took it.
-      if (o.chatAvailable)
-        ..._customerContact(
-          context,
-          widget.api,
-          orderId: o.id,
-          shops: [
-            for (final shop in o.shops.where(
-              (s) => !['CANCELLED', 'RETURNED'].contains(s.status),
-            ))
-              (id: shop.id, name: shop.name),
-          ],
-          pickup: o.isPickup,
-          riderAssigned: o.riderAssigned,
-        ),
-      _supportLink(
+  List<Widget> get rows => [
+    ...widget.links,
+    if (open && order.canReschedule)
+      LinkTile(
+        icon: Icons.schedule,
+        title: tr('غيّر الميعاد'),
+        onTap: busy ? null : reschedule,
+      ),
+    if (order.deliveryPhotos.isNotEmpty)
+      PhotoRow(
+        api: widget.api,
+        photos: order.deliveryPhotos,
+        title: tr('صور التسليم من المندوب'),
+      ),
+    if (order.returnsOpen)
+      LinkTile(
+        icon: Icons.assignment_return_outlined,
+        title: tr('رجّع منتجات'),
+        onTap: openReturn,
+      ),
+    // Owner, 16 December 2026: the shop and the Rider together; the Rider's opens once a Rider took it.
+    if (order.chatAvailable)
+      ..._customerContact(
         context,
         widget.api,
-        orderId: o.id,
-        title: tr('اسأل خدمة العملاء عن الطلب ده'),
+        orderId: order.id,
+        shops: [
+          for (final shop in order.shops.where(
+            (s) => !['CANCELLED', 'RETURNED'].contains(s.status),
+          ))
+            (id: shop.id, name: shop.name),
+        ],
+        pickup: order.isPickup,
+        riderAssigned: order.riderAssigned,
       ),
-      if (open && !pickedUp && o.canCancel)
-        LinkTile(
-          icon: Icons.cancel_outlined,
-          title: tr('إلغاء الطلب'),
-          danger: true,
-          onTap: busy ? null : () => cancel(o),
-        ),
-      if (open && pickedUp && !askedSupport.contains(o.id))
-        LinkTile(
-          icon: Icons.cancel_outlined,
-          title: tr('اطلب إلغاء من الدعم'),
-          danger: true,
-          onTap: busy ? null : () => askSupportToCancel(o),
-        ),
-    ];
-  }
+    _supportLink(
+      context,
+      widget.api,
+      orderId: order.id,
+      title: tr('محتاج مساعدة في الطلب؟'),
+    ),
+  ];
 
-  /// One order. In the list it is a card (the running one soft red with a red edge); alone after checkout it is the
-  /// whole screen, its groups divided by grey bands.
-  Widget card(LiveCustomerOrder o) {
-    final open = !_ended.contains(o.status);
-    final alone = widget.onlyOrderId != null;
-    final groups = [
-      head(o, alone: alone),
-      goods(o, open: open),
-      bill(o),
-      actions(o, open: open),
-    ].where((group) => group.isNotEmpty).toList();
-    final children = [
-      for (final group in groups) ...[
-        if (group != groups.first)
-          alone
-              ? const Band()
-              : Divider(
-                  height: 25,
-                  color: open
-                      ? tayarakRed.withValues(alpha: 0.18)
-                      : tayarakLine,
-                ),
-        ...group,
-      ],
-    ];
-    if (alone) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
+  /// The end of the page: the cancellation, or why it is not here.
+  Widget? get ending {
+    if (!open) return null;
+    if (pickedUp && askedSupport) {
+      return Notice(
+        tr(
+          'طلب الإلغاء اتبعت للدعم. الطلب مكمّل لحد ما الدعم يرد عليك، ومفيش فلوس اتحركت.',
+        ),
+        tone: Tone.info,
       );
     }
-    return Panel(
-      color: open ? tayarakRedSoft : tayarakSurface,
-      edge: open ? tayarakRed : tayarakLine,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
+    if (!pickedUp && !order.canCancel) {
+      return order.isPickup
+          ? Notice(
+              tr(
+                'المحل قبل طلبك وبيجهّزه. لو عايز تلغي، كلّم المحل أو خدمة العملاء.',
+              ),
+              tone: Tone.info,
+            )
+          : null;
+    }
+    return OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: tayarakDeepRed,
+        side: const BorderSide(color: tayarakRed, width: 1.5),
+        minimumSize: const Size.fromHeight(52),
       ),
+      onPressed: busy
+          ? null
+          : pickedUp
+          ? askSupportToCancel
+          : cancel,
+      icon: cancelling
+          ? const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.close_rounded, size: 20),
+      label: Text(pickedUp ? tr('اطلب إلغاء من الدعم') : tr('إلغاء الطلب')),
     );
   }
 
-  /// Every order, or only [CustomerLiveOrdersScreen.onlyOrderId] right after checkout.
-  List<LiveCustomerOrder> get shown => [
-    for (final o in orders ?? <LiveCustomerOrder>[])
-      if (widget.onlyOrderId == null || o.id == widget.onlyOrderId) o,
-  ];
-
   @override
   Widget build(BuildContext context) {
-    final running = [
-      for (final o in shown)
-        if (!_ended.contains(o.status)) o,
-    ];
-    final earlier = [
-      for (final o in shown)
-        if (_ended.contains(o.status)) o,
-    ];
-    return Scaffold(
-      appBar: tayarakBar(
-        context,
-        title: widget.onlyOrderId == null ? tr('طلباتك') : tr('طلبك'),
-      ),
-      body: PageBody(
-        onRefresh: load,
-        children: [
-          ...notices(),
-          if (orders != null && shown.isEmpty)
-            EmptyState(
-              icon: Icons.receipt_long_outlined,
-              title: tr('مفيش طلبات لسه'),
-              message: tr('طلباتك بالدفع عند الاستلام هتظهر هنا.'),
-            ),
-          for (final o in running) card(o),
-          if (widget.onlyOrderId == null &&
-              running.isNotEmpty &&
-              earlier.isNotEmpty)
-            GroupTitle(tr('طلبات قبل كده'), small: true),
-          for (final o in earlier) card(o),
-          if (widget.onlyOrderId != null && orders != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Center(
-                child: TextButton.icon(
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  onPressed: () => Navigator.pushReplacement<void, void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => CustomerLiveOrdersScreen(
-                        api: widget.api,
-                        openMap: widget.openMap,
-                      ),
-                    ),
-                  ),
-                  icon: const Icon(Icons.receipt_long_outlined),
-                  label: Text(tr('كل طلباتي')),
-                ),
-              ),
-            ),
-        ],
-      ),
+    final asked = now;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (asked.isNotEmpty) const SizedBox(height: 14),
+        ...asked,
+        for (final group in [goods, bill, rows])
+          if (group.isNotEmpty) ...[const Band(), ...group],
+        if (ending case final end?)
+          Padding(padding: const EdgeInsets.only(top: 12), child: end),
+      ],
     );
   }
 }

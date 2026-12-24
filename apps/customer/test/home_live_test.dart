@@ -174,7 +174,7 @@ void main() {
       // The tracking shows the state, the third of four steps, and what is paid in cash.
       expect(find.text('في الطريق ليك'), findsWidgets);
       expect(find.bySemanticsLabel(RegExp('الخطوة 3 من 4')), findsOneWidget);
-      expect(find.text('هتدفع كاش للمندوب'), findsOneWidget);
+      expect(find.text('هتدفع عند الاستلام'), findsOneWidget);
       expect(find.textContaining('25.00'), findsWidgets);
       await t.pumpWidget(const SizedBox());
       api.close();

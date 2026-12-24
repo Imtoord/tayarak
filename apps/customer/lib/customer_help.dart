@@ -2,6 +2,8 @@
 /// the returns and reports, and short answers to the usual questions.
 library;
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/returns_screen.dart';
@@ -9,38 +11,95 @@ import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'connected_customer.dart';
 import 'customer_design.dart';
+import 'order_tracking.dart';
 
-List<(String, String)> get helpTopics => [
+/// Which of the customer's orders an answer is about: it opens them itself.
+enum HelpOrders { none, moving, returnable }
+
+List<({String question, String answer, HelpOrders orders})> get helpTopics => [
   (
-    tr('عايز ألغي طلبي'),
-    tr(
-      'افتح «طلباتي» ودوس «تابع الطلب»، وبعدين «التفاصيل»، واختار «إلغاء الطلب». الإلغاء بيشمل كل المحلات. لو المندوب استلم حاجة من المحل، خدمة العملاء بتراجع طلبك.',
+    question: tr('عايز ألغي طلبي'),
+    answer: tr(
+      'افتح «طلباتي» ودوس على الطلب، وانزل لآخر الصفحة هتلاقي «إلغاء الطلب». الإلغاء بيشمل كل المحلات. لو المندوب استلم حاجة من المحل، هتلاقي مكانه «اطلب إلغاء من الدعم»، وخدمة العملاء بتراجع طلبك.',
     ),
+    orders: HelpOrders.moving,
   ),
   (
-    tr('المنتج وصل تالف أو ناقص'),
-    tr(
-      'افتح «طلباتي» ودوس «تفاصيل الطلب» عند الطلب اللي وصل، واختار «رجّع منتجات». خدمة العملاء هتراجع وتقولك إزاي البضاعة وفلوسك يرجعوا. لو مش لاقيها، كلّم طيارك من هنا.',
+    question: tr('المنتج وصل تالف أو ناقص'),
+    answer: tr(
+      'افتح «طلباتي» ودوس على الطلب اللي وصل، واختار «رجّع منتجات». خدمة العملاء هتراجع وتقولك إزاي البضاعة وفلوسك يرجعوا. لو مش لاقيها، كلّم طيارك من هنا.',
     ),
+    orders: HelpOrders.returnable,
   ),
   (
-    tr('إزاي أكلم المحل أو المندوب؟'),
-    tr(
-      'افتح «طلباتي» ودوس «تابع الطلب». لو المحادثة مفتوحة في منطقتك، هتلاقي «كلّم المحل»، و«كلّم المندوب» بعد ما ياخد الطلب.',
+    question: tr('إزاي أكلم المحل أو المندوب؟'),
+    answer: tr(
+      'افتح «طلباتي» ودوس على الطلب. لو المحادثة مفتوحة في منطقتك، هتلاقي «كلّم المحل»، و«كلّم المندوب» بعد ما ياخد الطلب.',
     ),
+    orders: HelpOrders.moving,
   ),
   (
-    tr('سعر التوصيل بيتحسب إزاي؟'),
-    tr(
+    question: tr('سعر التوصيل بيتحسب إزاي؟'),
+    answer: tr(
       'السعر بيطلع من عنوانك والمحلات ووسيلة التوصيل، وبيظهر لك قبل أي تأكيد.',
     ),
+    orders: HelpOrders.none,
   ),
 ];
 
-class CustomerHelpScreen extends StatelessWidget {
+class CustomerHelpScreen extends StatefulWidget {
   const CustomerHelpScreen({super.key, required this.api});
   final TayarakApi api;
+  @override
+  State<CustomerHelpScreen> createState() => _CustomerHelpScreenState();
+}
+
+class _CustomerHelpScreenState extends State<CustomerHelpScreen> {
+  TayarakApi get api => widget.api;
+
+  /// The customer's own orders, so an answer about an order can open it. The answers stand without them.
+  List<LiveCustomerOrder> orders = const [];
+  @override
+  void initState() {
+    super.initState();
+    unawaited(load());
+  }
+
+  Future<void> load() async {
+    if (!api.authenticated) return;
+    try {
+      final rows = await api.liveCustomerOrders();
+      if (mounted) setState(() => orders = rows);
+    } catch (_) {
+      // The answers say where to press.
+    }
+  }
+
+  List<LiveCustomerOrder> about(HelpOrders kind) => switch (kind) {
+    HelpOrders.none => const [],
+    HelpOrders.moving => movingOrders(orders),
+    HelpOrders.returnable =>
+      orders.where((order) => order.returnsOpen).take(3).toList(),
+  };
+
+  /// One of the customer's orders under an answer: a press opens its page.
+  Widget orderRow(LiveCustomerOrder order) => LinkTile(
+    icon: Icons.receipt_long_outlined,
+    title: order.shopsLine.isEmpty
+        ? tr('طلبك')
+        : tr('طلبك من {shop}', {'shop': order.shopsLine}),
+    subtitle: tr('{state} • رقم {code}', {
+      'state': customerOrderState(order),
+      'code': orderCode(order.id),
+    }),
+    onTap: () async {
+      await openOrderTracking(context, api, order.id, known: order);
+      if (mounted) unawaited(load());
+    },
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(tr('الدعم'))),
@@ -129,7 +188,7 @@ class CustomerHelpScreen extends StatelessWidget {
             tr('أسئلة بتتكرر'),
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
           ),
-          for (final (question, answer) in helpTopics)
+          for (final topic in helpTopics)
             Theme(
               data: Theme.of(context)
                   .copyWith(dividerColor: Colors.transparent),
@@ -140,14 +199,15 @@ class CustomerHelpScreen extends StatelessWidget {
                 iconColor: tayarakInk,
                 collapsedIconColor: tayarakMuted,
                 title: Text(
-                  question,
+                  topic.question,
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 children: [
-                  Text(answer, style: const TextStyle(color: tayarakInk)),
+                  Text(topic.answer, style: const TextStyle(color: tayarakInk)),
+                  for (final order in about(topic.orders)) orderRow(order),
                 ],
               ),
             ),

@@ -275,7 +275,6 @@ const enB = <String, String>{
   'عليك عمولة عدّى عليها أكتر من {days} يوم. مش هتوصلك عروض جديدة لحد ما تسدد للمالية. الطلبات اللي معاك كمّلها عادي.': 'Some of your commission is more than {days} days old. You will get no new offers until you pay finance. Finish the orders you already have as usual.',
   'في مشكلة في التوصيل؟ بلّغ خدمة العملاء':
       'A problem with this delivery? Tell customer support',
-  'اسأل خدمة العملاء عن الطلب ده': 'Ask customer support about this order',
   'رجّع منتجات': 'Return products',
   'تالف': 'Damaged',
   'منتهي الصلاحية': 'Expired',
@@ -321,10 +320,6 @@ const enB = <String, String>{
   'في مشكلة في الطلب': "There's a problem with the order",
   'إيه اللي ناقص أو غلط؟': "What's missing or wrong?",
   'في مشكلة': "There's a problem",
-  'طلباتك': 'Your orders',
-  'مفيش طلبات لسه': 'No orders yet',
-  'طلباتك بالدفع عند الاستلام هتظهر هنا.':
-      'Your cash on delivery orders will show here.',
   'تأكيد الطلب': 'Confirm order',
   'هتدفع كاش للمندوب لما الطلب يوصلك: البضاعة والتوصيل. مفيش دفع دلوقتي.': "You'll pay the Rider cash when the order arrives: goods and delivery. No payment now.",
   'ضيف عنوان الأول من «عناويني».': 'Add an address first from "My addresses".',
@@ -779,7 +774,6 @@ const enB = <String, String>{
   'مسح': 'Remove',
   'بنحسب سعر التوصيل…': 'Working out the delivery price…',
   'كلّم {shop}': 'Message {shop}',
-  'كل طلباتي': 'All my orders',
   '«كلّم المندوب» بيفتح لما مندوب ياخد الطلب.':
       '«Message the Rider» opens once a Rider takes the order.',
   'كاش للمندوب لما الطلب يوصلك. مفيش دفع دلوقتي.':
@@ -805,4 +799,11 @@ const enB = <String, String>{
       "Your account has no email to send the code to. Contact support.",
   'الأكواد بالإيميل مش مفعّلة حاليًا.':
       "Email codes are not available right now.",
+  'طلب رقم {code}': 'Order no. {code}',
+  'محتاج مساعدة في الطلب؟': 'Need help with the order?',
+  '{items} وصنف كمان': '{items} and 1 more item',
+  '{items} وصنفين كمان': '{items} and 2 more items',
+  '{items} و{n} أصناف كمان': '{items} and {n} more items',
+  '{items} و{n} صنف كمان': '{items} and {n} more items',
+  'وصلك الطلب كله؟': 'Did you get the whole order?',
 };
