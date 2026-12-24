@@ -64,9 +64,9 @@ final _themes = <AppLanguage, vtr.Theme>{};
 vtr.Theme protomapsTheme(AppLanguage language, {vtr.Logger? logger}) {
   vtr.Theme read() => vtr.ThemeReader(logger: logger).read({
     // Drawn tiles are kept on the phone under this name, so each language has its own; raise the version with the
-    // style (map/protomaps_style.g.dart) or phones keep showing the old one.
+    // style (map/protomaps_style.g.dart) or the way it is drawn (map/streets.dart), or phones keep the old pictures.
     'id': 'tayarak-${language.name}',
-    'metadata': {'version': 1},
+    'metadata': {'version': 2},
     'version': 8,
     'sources': {
       'protomaps': {'type': 'vector'},

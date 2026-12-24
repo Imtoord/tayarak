@@ -337,6 +337,23 @@ void main() {
     expect(quote?['maxGoodsPiasters'], 35000);
   });
 
+  testWidgets('the next step stays over the keyboard', (t) async {
+    t.view.physicalSize = const Size(360, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final api = await logged(common);
+    await t.pumpWidget(host(AnythingRequestScreen(api: api)));
+    await t.pumpAndSettle();
+    t.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await t.enterText(find.byType(TextField).first, 'عيش بلدي');
+    await t.pumpAndSettle();
+    final next = find.widgetWithText(FilledButton, 'التالي');
+    expect(t.getRect(next).bottom, lessThanOrEqualTo(640 - 280));
+    await t.tap(next);
+    await t.pumpAndSettle();
+    expect(find.text('احسب سعر التوصيل'), findsOneWidget);
+  });
+
   testWidgets('the shop is marked where the customer touches, not before', (
     t,
   ) async {

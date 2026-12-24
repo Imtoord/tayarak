@@ -322,7 +322,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
     return run;
   }
 
-  /// Moves the map only when the Rider has left what it shows, keeping the zoom the Rider chose.
+  /// The map was last fitted with the Rider's own place in it.
+  bool fittedAround = false;
+
+  /// Moves the map only when the Rider has left what it shows, keeping the zoom the Rider chose. Their first place
+  /// after the map opened without one shows the whole way instead: the stops and the Rider together.
   void followRider(Coordinate? at) {
     if (at == null || panMap) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -330,9 +334,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
       try {
         final camera = map.camera;
         if (camera.nonRotatedSize == MapCamera.kImpossibleSize) return;
-        if (!camera.visibleBounds.contains(point(at))) {
-          map.move(point(at), camera.zoom);
-        }
+        if (camera.visibleBounds.contains(point(at))) return;
+        fittedAround ? map.move(point(at), camera.zoom) : fit();
       } catch (_) {
         // The map is not on screen yet.
       }
@@ -508,6 +511,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         ),
       );
     }
+    fittedAround = ownPlace != null;
   }
 
   /// The card on top of the trip's map, with the offers waiting under it.

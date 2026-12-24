@@ -167,6 +167,23 @@ void main() {
   });
 
   testWidgets(
+    'opened on the way, the map shows the customer and the Rider together',
+    (tester) async {
+      // Only the customer is left, and the service has no place of this phone yet: the map starts at their door.
+      final s = RiderService()
+        ..offerOpen = false
+        ..paid = true;
+      final gps = await onTheWay(tester, s);
+      await read(tester, gps, reading(27.560, 30.810));
+      final seen = MapCamera.of(tester.element(find.byIcon(Icons.navigation)))
+          .visibleBounds;
+      expect(seen.contains(const LatLng(27.560, 30.810)), isTrue);
+      expect(seen.contains(const LatLng(27.57, 30.82)), isTrue);
+      await s.close(tester);
+    },
+  );
+
+  testWidgets(
     'the road starts at the Rider and stays while the service has none',
     (tester) async {
       // North by the shop (27.556, 30.8085), then on to the customer.

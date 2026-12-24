@@ -789,31 +789,23 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
       1 => (tr('احسب سعر التوصيل'), stepTwoDone ? price : null),
       _ => (tr('أكّد الطلب'), consent ? confirm : null),
     };
-    return SafeArea(
-      top: false,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: tayarakLine)),
-        ),
-        child: Row(
-          children: [
-            if (step > 0) ...[
-              OutlinedButton(
-                onPressed: busy ? null : back,
-                child: Text(tr('رجوع')),
-              ),
-              const SizedBox(width: 10),
-            ],
-            Expanded(
-              child: FilledButton(
-                onPressed: busy || action == null ? null : action,
-                child: Text(label),
-              ),
+    return BottomBar(
+      child: Row(
+        children: [
+          if (step > 0) ...[
+            OutlinedButton(
+              onPressed: busy ? null : back,
+              child: Text(tr('رجوع')),
             ),
+            const SizedBox(width: 10),
           ],
-        ),
+          Expanded(
+            child: FilledButton(
+              onPressed: busy || action == null ? null : action,
+              child: Text(label),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -832,7 +824,7 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
       },
       child: Scaffold(
         appBar: AppBar(title: Text(tr('اطلب أي حاجة'))),
-        bottomNavigationBar: ready ? OwnsFoot(child: bottomBar()) : null,
+        bottomNavigationBar: ready ? bottomBar() : null,
         body: !widget.api.authenticated
             ? sessionLost(context)
             : PageBody(
