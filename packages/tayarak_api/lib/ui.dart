@@ -3,11 +3,13 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
 
+export 'counts.dart';
 export 'select.dart';
 
 // ---- The one palette (owner, 17 December 2026: one set of colours for every app; 19 December 2026: the white,
@@ -47,6 +49,17 @@ const infoInk = Color(0xFF264A7D),
     infoBorder = Color(0xFFC5D7EF);
 const errorInk = Color(0xFF8F000C), errorBorder = Color(0xFFEFB9BD);
 const tayarakFocus = Color(0xFFA66B00);
+
+/// The phone's own bars around both apps: its clock line over the page with nothing behind it, and a white strip with
+/// dark buttons under the page. Without it Android up to 14 lays a grey strip over every page that has no app bar and
+/// leaves the lower one black. From 15 on Android draws both over the page and reads only which signs are dark.
+const tayarakSystemBars = SystemUiOverlayStyle(
+  statusBarColor: Colors.transparent,
+  statusBarIconBrightness: Brightness.dark,
+  statusBarBrightness: Brightness.light,
+  systemNavigationBarColor: tayarakSurface,
+  systemNavigationBarIconBrightness: Brightness.dark,
+);
 
 ThemeData tayarakTheme() {
   final scheme = ColorScheme.fromSeed(
@@ -145,8 +158,9 @@ ThemeData tayarakTheme() {
       backgroundColor: tayarakCanvas,
       selectedColor: tayarakRedSoft,
       disabledColor: tayarakTint,
-      checkmarkColor: tayarakDeepRed,
-      side: BorderSide.none,
+      // The red edge and the red words say what is chosen; a tick would push the words or cover the icon.
+      showCheckmark: false,
+      side: tayarakChipEdge,
       shape: const StadiumBorder(),
       labelStyle: const TextStyle(
         fontFamily: 'Cairo',
@@ -197,14 +211,56 @@ ThemeData tayarakTheme() {
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      titleTextStyle: const TextStyle(
+        fontFamily: 'Cairo',
+        color: tayarakInk,
+        fontSize: 19,
+        height: 1.4,
+        fontWeight: FontWeight.w800,
+      ),
+      contentTextStyle: const TextStyle(
+        fontFamily: 'Cairo',
+        color: tayarakInk,
+        fontSize: 15,
+        height: 1.6,
+      ),
     ),
     dividerTheme: const DividerThemeData(color: tayarakLine, space: 24),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
+      backgroundColor: tayarakInk,
+      contentTextStyle: const TextStyle(
+        fontFamily: 'Cairo',
+        color: Colors.white,
+        fontSize: 14,
+        height: 1.5,
+        fontWeight: FontWeight.w600,
+      ),
       shape: shape,
     ),
   );
 }
+
+/// A chip's edge: red when it is the chosen one, none otherwise.
+final tayarakChipEdge = WidgetStateBorderSide.resolveWith(
+  (states) => states.contains(WidgetState.selected)
+      ? const BorderSide(color: tayarakRed, width: 1.5)
+      : BorderSide.none,
+);
+
+/// The counter of a limited field (`buildCounter:`): nothing until four fifths of the room is used, then how much is
+/// left. A «0/400» under every empty field only adds noise.
+Widget? lateCounter(
+  BuildContext context, {
+  required int currentLength,
+  required bool isFocused,
+  required int? maxLength,
+}) => maxLength == null || currentLength * 5 < maxLength * 4
+    ? null
+    : Text(
+        tr('باقي {n} حرف', {'n': maxLength - currentLength}),
+        style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+      );
 
 /// The clock in Egypt, with its winter (+2) and summer (+3) time.
 DateTime cairoClock(DateTime instant) {
@@ -246,6 +302,24 @@ String cairoDay(DateTime instant) {
   return '${local.day} ${months[local.month - 1]} ${local.year}';
 }
 
+/// A day in a list: the year is written only when it is not this one («23 ديسمبر», «23 ديسمبر 2025»).
+String cairoListDay(DateTime instant, {DateTime? now}) {
+  final year = cairoClock(instant).year, day = cairoDay(instant);
+  return year == cairoClock(now ?? DateTime.now()).year
+      ? day.replaceFirst(' $year', '')
+      : day;
+}
+
+/// From one day to another in one short line: the month and the year are written once when they are the same
+/// («5 – 11 ديسمبر 2026»).
+String cairoDays(DateTime first, DateTime last) {
+  final a = cairoClock(first), b = cairoClock(last);
+  final end = cairoDay(last);
+  if (a.year != b.year) return '${cairoDay(first)} – $end';
+  if (a.month == b.month) return a.day == b.day ? end : '${a.day} – $end';
+  return '${cairoDay(first).replaceFirst(' ${a.year}', '')} – $end';
+}
+
 /// The day and the time, the way people say them.
 String cairoMoment(DateTime instant) {
   final local = cairoClock(instant),
@@ -263,6 +337,14 @@ String cairoMoment(DateTime instant) {
 String serverMoment(Object? raw, String label) {
   final at = raw is String ? DateTime.tryParse(raw) : null;
   return at == null ? label : cairoMoment(at);
+}
+
+/// The day of a period's edge. A period ends at the midnight after its last day, so its [end] names the day before.
+String serverDay(Object? raw, String label, {bool end = false}) {
+  var at = raw is String ? DateTime.tryParse(raw) : null;
+  if (at == null) return label;
+  if (end) at = at.subtract(const Duration(milliseconds: 1));
+  return cairoDay(at);
 }
 
 enum Tone { neutral, info, success, warning, danger }
@@ -335,14 +417,8 @@ class EmptyState extends StatelessWidget {
   final String? message;
   final Widget? action;
   @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.symmetric(vertical: 8),
-    padding: const EdgeInsets.fromLTRB(18, 26, 18, 20),
-    decoration: BoxDecoration(
-      color: tayarakSurface,
-      border: Border.all(color: tayarakLine),
-      borderRadius: BorderRadius.circular(16),
-    ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 34, 18, 28),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -493,7 +569,31 @@ class Hint extends StatelessWidget {
                   message,
                   style: TextStyle(color: ink, fontSize: 13.5, height: 1.6),
                 ),
-                if (action != null) ...[const SizedBox(height: 8), action!],
+                if (action != null) ...[
+                  const SizedBox(height: 8),
+                  TextButtonTheme(
+                    data: TextButtonThemeData(
+                      style: TextButton.styleFrom(
+                        backgroundColor: tayarakSurface,
+                        foregroundColor: ink == tayarakMuted ? tayarakInk : ink,
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        minimumSize: const Size(48, 48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: action,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -501,6 +601,165 @@ class Hint extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A figure or a short word that stays whole on one line («16.00 ج.م», «موتوسيكل»): in a narrow place it gets smaller
+/// instead of breaking in the middle.
+class OneLine extends StatelessWidget {
+  const OneLine(
+    this.text, {
+    super.key,
+    this.style,
+    this.alignment = AlignmentDirectional.centerStart,
+  });
+  final String text;
+  final TextStyle? style;
+  final AlignmentGeometry alignment;
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: alignment,
+    child: Text(text, maxLines: 1, softWrap: false, style: style),
+  );
+}
+
+/// Buttons that answer one question («موافق» / «لأ»): the same width side by side, the main one first. When one of
+/// them does not fit its share on a line (a narrow phone, large text) they go one under the other, full width.
+class ButtonRow extends MultiChildRenderObjectWidget {
+  const ButtonRow({super.key, this.gap = 10, required super.children});
+  final double gap;
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderButtonRow(gap, Directionality.of(context));
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderButtonRow).update(
+        gap,
+        Directionality.of(context),
+      );
+}
+
+class _ButtonRowPlace extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderButtonRow extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _ButtonRowPlace>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _ButtonRowPlace> {
+  _RenderButtonRow(this.gap, this.direction);
+  double gap;
+  TextDirection direction;
+  void update(double newGap, TextDirection newDirection) {
+    if (newGap == gap && newDirection == direction) return;
+    gap = newGap;
+    direction = newDirection;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _ButtonRowPlace) {
+      child.parentData = _ButtonRowPlace();
+    }
+  }
+
+  /// Each button's width on one line, or null when they must go one under the other.
+  double? _share(double width) {
+    final buttons = getChildrenAsList();
+    if (buttons.length < 2) return null;
+    final share = (width - gap * (buttons.length - 1)) / buttons.length;
+    return buttons.every(
+          (b) => b.getMaxIntrinsicWidth(double.infinity) <= share,
+        )
+        ? share
+        : null;
+  }
+
+  double _height(double width, double Function(RenderBox, double) heightOf) {
+    final share = _share(width);
+    var total = 0.0;
+    for (final button in getChildrenAsList()) {
+      final height = heightOf(button, share ?? width);
+      total = share != null
+          ? math.max(total, height)
+          : total + height + (button == firstChild ? 0 : gap);
+    }
+    return total;
+  }
+
+  double _width(double Function(RenderBox) widthOf) =>
+      getChildrenAsList().fold(0, (w, b) => math.max(w, widthOf(b)));
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _width((b) => b.getMinIntrinsicWidth(double.infinity));
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _width((b) => b.getMaxIntrinsicWidth(double.infinity)) * childCount +
+      gap * math.max(0, childCount - 1);
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _height(width, (b, w) => b.getMinIntrinsicHeight(w));
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _height(width, (b, w) => b.getMaxIntrinsicHeight(w));
+
+  double _wide(BoxConstraints given) => given.hasBoundedWidth
+      ? given.maxWidth
+      : computeMaxIntrinsicWidth(double.infinity);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final width = _wide(constraints);
+    return constraints.constrain(
+      Size(
+        width,
+        _height(
+          width,
+          (b, w) => b.getDryLayout(BoxConstraints.tightFor(width: w)).height,
+        ),
+      ),
+    );
+  }
+
+  @override
+  void performLayout() {
+    final width = _wide(constraints), share = _share(width);
+    final buttons = getChildrenAsList();
+    for (final button in buttons) {
+      button.layout(
+        BoxConstraints.tightFor(width: share ?? width),
+        parentUsesSize: true,
+      );
+    }
+    final tallest = buttons.fold<double>(
+      0,
+      (h, b) => math.max(h, b.size.height),
+    );
+    var at = 0.0;
+    for (final button in buttons) {
+      final place = button.parentData! as _ButtonRowPlace;
+      if (share == null) {
+        place.offset = Offset(0, at);
+        at += button.size.height + gap;
+      } else {
+        place.offset = Offset(
+          direction == TextDirection.rtl ? width - at - share : at,
+          (tallest - button.size.height) / 2,
+        );
+        at += share + gap;
+      }
+    }
+    size = constraints.constrain(
+      Size(width, share == null ? math.max(0, at - gap) : tallest),
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }
 
 /// A whole-row destination with an icon, title and plain explanation: one line of a clean list, no card.
@@ -593,10 +852,12 @@ class PageBody extends StatelessWidget {
         MediaQuery.paddingOf(context).horizontal;
     final list = ListView(
       controller: controller,
-      padding: EdgeInsets.symmetric(
-        horizontal: 16 + ((width - 720) / 2).clamp(0.0, double.infinity),
-        vertical: 10,
-      ),
+      padding:
+          EdgeInsets.symmetric(
+            horizontal: 16 + ((width - 720) / 2).clamp(0.0, double.infinity),
+            vertical: 10,
+          ) +
+          EdgeInsets.only(bottom: FootBarScope.roomOf(context)),
       physics: const AlwaysScrollableScrollPhysics(),
       children: children,
     );
@@ -650,6 +911,9 @@ AppBar tayarakBar(
   String? subtitle,
   Widget? beforeTitle,
   Widget? besideTitle,
+
+  /// A small chip before the subtitle, so the title keeps its whole line.
+  Widget? besideSubtitle,
   List<Widget> actions = const [],
   PreferredSizeWidget? bottom,
   bool line = false,
@@ -657,7 +921,12 @@ AppBar tayarakBar(
   final back = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
   // Room for the title (and the line under it) at the person's text size.
   final scale = MediaQuery.textScalerOf(context).scale(18) / 18;
-  final height = (18 * 1.45 + (subtitle == null ? 0 : 12.5 * 1.4)) * scale + 12;
+  final under = besideSubtitle != null
+      ? 20.0
+      : subtitle != null
+      ? 12.5 * 1.4
+      : 0.0;
+  final height = (18 * 1.45 + under) * scale + 12;
   return AppBar(
     automaticallyImplyLeading: false,
     toolbarHeight: math.max(kToolbarHeight, height),
@@ -704,17 +973,27 @@ AppBar tayarakBar(
                   ],
                 ],
               ),
-              if (subtitle != null)
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: tayarakMuted,
-                    fontSize: 12.5,
-                    height: 1.3,
-                    fontWeight: FontWeight.w500,
-                  ),
+              if (subtitle != null || besideSubtitle != null)
+                Row(
+                  children: [
+                    ?besideSubtitle,
+                    if (subtitle != null && besideSubtitle != null)
+                      const SizedBox(width: 6),
+                    if (subtitle != null)
+                      Flexible(
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: tayarakMuted,
+                            fontSize: 12.5,
+                            height: 1.3,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
             ],
           ),
@@ -840,10 +1119,12 @@ class ProgressBars extends StatelessWidget {
   final List<String>? labels;
   final String? semanticsLabel;
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: semanticsLabel,
-    container: semanticsLabel != null,
-    child: Row(
+  Widget build(BuildContext context) {
+    // Four names side by side have no room for large words, so only the step being done now is written, under the bars.
+    final large =
+        labels != null && MediaQuery.textScalerOf(context).scale(10) > 14;
+    final named = large ? null : labels;
+    final bars = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (var i = 0; i < total; i++) ...[
@@ -858,11 +1139,11 @@ class ProgressBars extends StatelessWidget {
                   ),
                   child: const SizedBox(height: 5, width: double.infinity),
                 ),
-                if (labels != null && i < labels!.length)
+                if (named != null && i < named.length)
                   Padding(
                     padding: const EdgeInsets.only(top: 5),
                     child: Text(
-                      labels![i],
+                      named[i],
                       textAlign: TextAlign.center,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -881,9 +1162,39 @@ class ProgressBars extends StatelessWidget {
           ),
         ],
       ],
-    ),
-  );
+    );
+    return Semantics(
+      label: semanticsLabel,
+      container: semanticsLabel != null,
+      child: !large || done < 1 || done > labels!.length
+          ? bars
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                bars,
+                const SizedBox(height: 5),
+                Text(
+                  labels![done - 1],
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: tayarakDeepRed,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
 }
+
+/// The picture beside a delivery vehicle's name, by its API name.
+const vehicleIcons = <String, IconData>{
+  'MOTORCYCLE': Icons.two_wheeler,
+  'TUKTUK': Icons.electric_rickshaw_outlined,
+  'CAR': Icons.directions_car_outlined,
+  'BICYCLE': Icons.pedal_bike,
+};
 
 /// One choice among a few, as a pill: grey, and soft red with a red edge when chosen. 48 high to the finger.
 class ChoicePill extends StatelessWidget {
@@ -1011,9 +1322,9 @@ class ViewSwitch<T> extends StatelessWidget {
                               horizontal: 6,
                               vertical: 4,
                             ),
-                            child: Text(
+                            child: OneLine(
                               label,
-                              textAlign: TextAlign.center,
+                              alignment: Alignment.center,
                               style: TextStyle(
                                 fontSize: 13.5,
                                 height: 1.4,
@@ -1078,14 +1389,103 @@ class Panel extends StatelessWidget {
   }
 }
 
+/// A bar the app lays over the foot of its pages (the customer's red cart bar). It stays off a page that has something
+/// of its own down there, which the page says with [OwnsFoot]; a page that only scrolls leaves it room at the end.
+abstract interface class FootBar implements Listenable {
+  /// [page] has something of its own at its foot, until the same number of [release] calls.
+  void own(Route<dynamic> page);
+  void release(Route<dynamic> page);
+
+  /// Whether the bar may lie over the end of [page].
+  bool covers(Route<dynamic>? page);
+}
+
+/// Puts the app's [FootBar] above its pages. The Rider app has none.
+class FootBarScope extends InheritedNotifier<FootBar> {
+  const FootBarScope({super.key, required FootBar bar, required super.child})
+    : super(notifier: bar);
+
+  /// How much of the foot the bar takes, with the gap under it; it grows with the text.
+  static double heightOf(BuildContext context) =>
+      math.max(64, 26 + 1.9 * MediaQuery.textScalerOf(context).scale(16));
+
+  /// What a scrolling page adds at its end, so that its last button can be scrolled clear of the bar.
+  static double roomOf(BuildContext context) {
+    final bar = context
+        .dependOnInheritedWidgetOfExactType<FootBarScope>()
+        ?.notifier;
+    return bar == null || !bar.covers(ModalRoute.of(context))
+        ? 0
+        : heightOf(context);
+  }
+}
+
+/// Around what a page keeps at its own foot (a button, a chat's message box): while it is there, the app's own bar
+/// stays off the page.
+class OwnsFoot extends StatefulWidget {
+  const OwnsFoot({super.key, this.child = const SizedBox.shrink()});
+  final Widget child;
+  @override
+  State<OwnsFoot> createState() => _OwnsFootState();
+}
+
+class _OwnsFootState extends State<OwnsFoot> {
+  FootBar? bar;
+  Route<dynamic>? page;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextBar = context
+        .getInheritedWidgetOfExactType<FootBarScope>()
+        ?.notifier;
+    final nextPage = ModalRoute.of(context);
+    if (nextBar == bar && nextPage == page) return;
+    release();
+    bar = nextBar;
+    page = nextPage;
+    if (nextPage != null) nextBar?.own(nextPage);
+  }
+
+  void release() {
+    if (page case final page?) bar?.release(page);
+  }
+
+  @override
+  void dispose() {
+    release();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// The foot of a screen: the one main button, held at the bottom above the keyboard, with an optional line of
-/// explanation under it. Give it to `Scaffold.bottomNavigationBar`.
+/// explanation under it. Give it to `Scaffold.bottomNavigationBar`. No other bar lies over it ([OwnsFoot]).
 class BottomBar extends StatelessWidget {
-  const BottomBar({super.key, required this.child, this.note});
+  const BottomBar({super.key, required this.child, this.note, this.problem});
   final Widget child;
   final String? note;
+
+  /// Why the button's last press was refused. It shows over the button, where the person is looking, also while the
+  /// keyboard is open. Long words in large text scroll there, so that the button and some of the page stay.
+  final String? problem;
   @override
-  Widget build(BuildContext context) => DecoratedBox(
+  Widget build(BuildContext context) => OwnsFoot(child: _bar(context));
+
+  /// At most two fifths of what the keyboard leaves of the screen.
+  Widget _problem(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxHeight:
+          (MediaQuery.sizeOf(context).height -
+              MediaQuery.viewInsetsOf(context).bottom) *
+          .4,
+    ),
+    child: SingleChildScrollView(child: Notice(problem!)),
+  );
+
+  Widget _bar(BuildContext context) => DecoratedBox(
     decoration: const BoxDecoration(
       color: tayarakSurface,
       border: Border(top: BorderSide(color: tayarakLine)),
@@ -1104,6 +1504,7 @@ class BottomBar extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (problem != null) _problem(context),
                   child,
                   if (note != null)
                     Padding(
@@ -1364,6 +1765,22 @@ class KvRow extends StatelessWidget {
             color: color,
             fontWeight: color == null ? FontWeight.w400 : FontWeight.w700,
           );
+    // Large words leave no room for two columns: the amount goes under its name, and neither is cut.
+    if (MediaQuery.textScalerOf(context).scale(10) > 15) {
+      return MergeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 12,
+            children: [
+              Text(label, style: style),
+              Text(value, style: style),
+            ],
+          ),
+        ),
+      );
+    }
     return MergeSemantics(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1384,6 +1801,23 @@ class KvRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The heavy last line of a bill from one written sentence («هتدفع عند الاستلام 185.00 ج.م»): the words at the start and
+/// the amount at the end, under the amounts above it. A sentence without the amount («مفيش حاجة تدفعها») stays whole.
+class TotalLine extends StatelessWidget {
+  const TotalLine(this.sentence, {super.key, required this.amount});
+  final String sentence, amount;
+  @override
+  Widget build(BuildContext context) => sentence.contains(amount)
+      ? KvRow(sentence.replaceFirst(amount, '').trim(), amount, total: true)
+      : Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text(
+            sentence,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+        );
 }
 
 class _DashPainter extends CustomPainter {
@@ -1584,6 +2018,22 @@ class PersonRow extends StatelessWidget {
   );
 }
 
+/// First in the formatters of every code and amount field, before any filter: the digits of an Arabic keyboard (٠-٩ and
+/// ۰-۹) become 0-9 and ٫ becomes the decimal point, so nobody has to change the keyboard.
+final latinDigits = TextInputFormatter.withFunction(
+  (_, typed) => typed.copyWith(
+    // One character for one, so the cursor stays where it is.
+    text: typed.text.replaceAllMapped(
+      RegExp('[\u0660-\u0669\u06f0-\u06f9\u066b]'),
+      (m) => m[0] == '\u066b' ? '.' : '${m[0]!.codeUnitAt(0) & 0xf}',
+    ),
+  ),
+);
+
+/// For every field with a rule: once it was refused it is checked again as it changes, so its red words go as soon as it
+/// is right. A field nobody was told about stays quiet while it is typed in.
+const recheck = AutovalidateMode.onUserInteractionIfError;
+
 /// A code typed one digit to a box (six by default). It is one text field to the keyboard, to autofill and to a
 /// screen reader; give that field a key with [fieldKey]. It joins the [Form] around it like any other field.
 class CodeBoxes extends StatefulWidget {
@@ -1596,6 +2046,7 @@ class CodeBoxes extends StatefulWidget {
     this.fieldKey,
     this.autofocus = true,
     this.enabled = true,
+    this.onDone,
   });
   final TextEditingController controller;
   final int length;
@@ -1603,12 +2054,16 @@ class CodeBoxes extends StatefulWidget {
   final String? Function(String? value)? validator;
   final Key? fieldKey;
   final bool autofocus, enabled;
+
+  /// The keyboard's «تم».
+  final VoidCallback? onDone;
   @override
   State<CodeBoxes> createState() => _CodeBoxesState();
 }
 
 class _CodeBoxesState extends State<CodeBoxes> {
   final focus = FocusNode();
+  final field = GlobalKey<FormFieldState<String>>();
   @override
   void initState() {
     super.initState();
@@ -1633,7 +2088,10 @@ class _CodeBoxesState extends State<CodeBoxes> {
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    final typed = widget.controller.text, state = field.currentState;
+    if (state != null && state.value != typed) state.didChange(typed);
   }
 
   @override
@@ -1641,6 +2099,8 @@ class _CodeBoxesState extends State<CodeBoxes> {
     final text = widget.controller.text;
     const none = InputBorder.none;
     return FormField<String>(
+      key: field,
+      autovalidateMode: recheck,
       validator: (_) => widget.validator?.call(widget.controller.text),
       builder: (field) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1719,9 +2179,11 @@ class _CodeBoxesState extends State<CodeBoxes> {
                       keyboardType: TextInputType.number,
                       autofillHints: const [AutofillHints.oneTimeCode],
                       inputFormatters: [
+                        latinDigits,
                         FilteringTextInputFormatter.digitsOnly,
                         LengthLimitingTextInputFormatter(widget.length),
                       ],
+                      onSubmitted: (_) => widget.onDone?.call(),
                       showCursor: false,
                       enableInteractiveSelection: false,
                       expands: true,

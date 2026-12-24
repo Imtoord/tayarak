@@ -422,12 +422,15 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
+                    inputFormatters: [latinDigits],
                     maxLength: 12,
+                    buildCounter: lateCounter,
                     decoration: InputDecoration(
                       labelText: tr('المبلغ بالجنيه'),
                       prefixIcon: const Icon(Icons.payments_outlined),
                     ),
                   ),
+                  const SizedBox(height: 10),
                   FilledButton(
                     onPressed: locked ? null : validateAndClaim,
                     child: Text(tr('أنا دفعت المبلغ ده')),
@@ -465,12 +468,10 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          tr('القاهرة: {time}', {
-                            'time': serverMoment(
-                              row['createdAt'],
-                              text(row['createdAtCairo']),
-                            ),
-                          }),
+                          serverMoment(
+                            row['createdAt'],
+                            text(row['createdAtCairo']),
+                          ),
                           style: const TextStyle(
                             color: tayarakMuted,
                             fontSize: 12.5,

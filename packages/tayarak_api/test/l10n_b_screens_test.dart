@@ -16,6 +16,8 @@ import 'package:tayarak_api/rider_custody_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'order_page.dart';
+
 final _arabic = RegExp(r'[\u0600-\u06FF]');
 
 http.Response json(Object body, [int status = 200]) => http.Response(
@@ -298,7 +300,7 @@ void main() {
       return json({'message': 'off'}, 503);
     });
     addTearDown(api.close);
-    await tester.pumpWidget(app(CustomerLiveOrdersScreen(api: api)));
+    await tester.pumpWidget(app(OrderPage(api: api)));
     await tester.pumpAndSettle();
     expect(find.text('The shop suggests a substitute'), findsOneWidget);
     expect(find.text('Accept the substitute'), findsOneWidget);
@@ -307,7 +309,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('decided substitutions read in English, arrow in reading order', (
+  testWidgets('decided substitutions read in English, the new item first', (
     tester,
   ) async {
     tall(tester);
@@ -354,16 +356,16 @@ void main() {
       return json({'message': 'off'}, 503);
     });
     addTearDown(api.close);
-    await tester.pumpWidget(app(CustomerLiveOrdersScreen(api: api)));
+    await tester.pumpWidget(app(OrderPage(api: api)));
     await tester.pumpAndSettle();
     expect(
       find.text(
-        '${isolate('Full cream milk')} → ${isolate('Skimmed milk')} • Applied',
+        '${isolate('Skimmed milk')} instead of ${isolate('Full cream milk')} • Order updated',
       ),
       findsOneWidget,
     );
     expect(
-      find.text('${isolate('Bread')}: 2 missing • Applied'),
+      find.text('${isolate('Bread')}: 2 missing • Order updated'),
       findsOneWidget,
     );
     expectEnglishOnly(tester);

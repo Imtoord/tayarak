@@ -8,7 +8,7 @@ import SessionGate from '../session-gate';
 import { useSharedSession } from '../session-provider';
 import { NewPassword } from '../sign-in';
 import { Badge, Skeleton } from '../ui';
-import { ApiError, type WebSession } from '../web-session.mjs';
+import { explain, type WebSession } from '../web-session.mjs';
 
 type Account = { phone: string; displayName: string; role: string; mfa: Mfa; sessions: { createdAt: string; current: boolean }[] };
 function MyAccount({ session, expired }: { session: WebSession; expired: () => void }) {
@@ -23,13 +23,13 @@ function MyAccount({ session, expired }: { session: WebSession; expired: () => v
   };
   if (!view) return error ? <p role="alert" className="portal-error">{t(error)}</p> : <Skeleton />;
   return <>{error && <p role="alert" className="portal-error">{t(error)}</p>}{done && <p role="status" className="portal-success">{done}</p>}
-    <div className="account-grid"><section className="panel"><h3>{t('بياناتك')}</h3><p><bdi dir="ltr">{view.phone}</bdi> • {t(roleLabels[view.role])}</p>
-      <form className="edit-form" onSubmit={submit(t('الاسم اتغير.'), async value => { const saved = await session.request<Account>('auth/account', { method: 'PATCH', body: { displayName: value('displayName').trim() } }); setActor(session.renamed(saved.displayName)); })}><label>{t('الاسم')}<input name="displayName" defaultValue={view.displayName} key={view.displayName} maxLength={80} autoComplete="name" required /></label><button className="primary" disabled={busy}>{t('حفظ الاسم')}</button></form></section>
-      <section className="panel"><h3>{t('كلمة المرور')}</h3><form className="edit-form" onSubmit={submit(t('كلمة المرور اتغيرت، والأجهزة التانية خرجت.'), async value => { try { await session.request('auth/password', { method: 'POST', body: { currentPassword: value('current'), newPassword: value('password') } }); } catch (problem) { throw problem instanceof ApiError && problem.status === 400 ? new ApiError(400, t('كلمة المرور الحالية غلط، أو الجديدة زي القديمة.')) : problem; } })}>
+    <div className="account-grid"><div className="account-column"><section className="panel"><h3>{t('بياناتك')}</h3><p><bdi dir="ltr">{view.phone}</bdi> • {t(roleLabels[view.role])}</p>
+      <form className="edit-form" onSubmit={submit(t('الاسم اتغير.'), async value => { const saved = await session.request<Account>('auth/account', { method: 'PATCH', body: { displayName: value('displayName').trim() } }); setActor(session.renamed(saved.displayName)); })}><label>{t('الاسم')}<input name="displayName" defaultValue={view.displayName} key={view.displayName} maxLength={80} autoComplete="name" required /></label><button disabled={busy}>{t('حفظ الاسم')}</button></form></section>
+      {view.mfa.available && <SecondStep session={session} expired={expired} mfa={view.mfa} onChange={() => void run(load)} />}</div>
+      <div className="account-column">      <section className="panel"><h3>{t('كلمة المرور')}</h3><form className="edit-form" onSubmit={submit(t('كلمة المرور اتغيرت، والأجهزة التانية خرجت.'), async value => { await explain(session.request('auth/password', { method: 'POST', body: { currentPassword: value('current'), newPassword: value('password') } }), { 400: t('كلمة المرور الحالية غلط، أو الجديدة زي القديمة.') }); })}>
         <label>{t('كلمة المرور الحالية')}<input name="current" type="password" autoComplete="current-password" minLength={15} maxLength={128} required /></label><NewPassword /><button className="primary" disabled={busy}>{t('تغيير كلمة المرور')}</button></form></section>
-      {view.mfa.available && <SecondStep session={session} expired={expired} mfa={view.mfa} onChange={() => void run(load)} />}
       <section className="panel"><h3>{t('الأجهزة المفتوح عليها حسابك')}</h3><ul className="branch-list">{view.sessions.map((row, index) => <li key={index}><div><strong>{row.current ? t('الجهاز ده') : t('جهاز تاني')}</strong><span>{t('دخل {at}', { at: date(row.createdAt) })}</span></div>{row.current && <Badge tone="success">{t('دلوقتي')}</Badge>}</li>)}</ul>
-        {view.sessions.length > 1 && <button className="danger" disabled={busy} onClick={() => { setDone(''); void run(async () => { await session.request('auth/sessions/end-others', { method: 'POST' }); await load(); setDone(t('الأجهزة التانية خرجت.')); }); }}>{t('خروج من الأجهزة التانية')}</button>}</section></div></>;
+        {view.sessions.length > 1 && <button className="danger" disabled={busy} onClick={() => { setDone(''); void run(async () => { await session.request('auth/sessions/end-others', { method: 'POST' }); await load(); setDone(t('الأجهزة التانية خرجت.')); }); }}>{t('خروج من الأجهزة التانية')}</button>}</section></div></div></>;
 }
 export default function Page() {
   const t = useT(); return <SessionGate title={t('حسابي')} roles={['MERCHANT', 'SUPPORT', 'FINANCE', 'ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <MyAccount session={session} expired={expired} />}</SessionGate>; }

@@ -113,6 +113,20 @@ String anythingChatTitle(ChatParty peer, String code) =>
   return (label.substring(0, at).trim(), label.substring(at + 1).trim());
 }
 
+/// The day and the time of a message, in the app's own language and digits. The service's label is in Arabic, so it is
+/// used only when the instant is missing.
+(String, String) _messageMoment(Map<String, Object?> row) {
+  final at = DateTime.tryParse('${row['createdAt']}');
+  if (at == null) return splitCairo(text(row['createdAtCairo']));
+  final local = cairoClock(at),
+      hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+  final minute = local.minute.toString().padLeft(2, '0');
+  return (
+    '${local.day}/${local.month}/${local.year}',
+    '$hour:$minute ${local.hour < 12 ? tr('ص') : tr('م')}',
+  );
+}
+
 /// A conversation about one order. It refreshes only while it is open and in
 /// front, and keeps no drafts.
 
@@ -127,11 +141,15 @@ class ChatScreen extends StatefulWidget {
     required this.orderId,
     required this.channel,
     required this.title,
+    this.place,
     this.shop = false,
     this.quickReplies = const [],
   });
   final TayarakApi api;
   final String orderId, channel, title;
+
+  /// The branch of the shop in the title, for the line under it.
+  final String? place;
 
   /// A conversation with a shop that is not a pharmacy, known before the service says so (the page shows it at once).
   final bool shop;
@@ -174,8 +192,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ? shopChatChannel
       : widget.channel;
 
-  /// Somebody stopped messages in this conversation.
-  bool blocked = false;
+  /// Somebody stopped messages in this conversation; only the side that did can bring them back.
+  bool blocked = false, blockedByMe = false;
 
   ChatParty get peer => peerOf(widget.channel, widget.api.identity?.role);
   ChatParty get me {
@@ -242,10 +260,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final rows = objects(page['items']);
       if (!mounted) return;
       setState(() {
-        messages = older ? [...rows, ...messages] : rows;
-        before = page['nextBefore'] as int?;
+        final next = page['nextBefore'] as int?;
+        if (older) {
+          messages = [...rows, ...messages];
+          before = next;
+        } else {
+          // The newest page: the older messages already on the screen stay above it, with their own way further back.
+          // When it does not reach them (many came at once) it stands alone, so nothing is missing in between.
+          final first = next == null
+              ? 0
+              : messages.indexWhere((m) => m['id'] == rows.first['id']);
+          final kept = first < 0 ? <Json>[] : messages.sublist(0, first);
+          messages = [...kept, ...rows];
+          if (kept.isEmpty) before = next;
+        }
         closed = page['closed'] == true;
         blocked = page['blocked'] == true;
+        // An older service does not say whose block it is: the button stays, as before.
+        blockedByMe = blocked && page['blockedByMe'] != false;
         held = page['held'] == true;
         moderated = page['moderated'] == true;
         staffCanRead = page['staffCanRead'] == true;
@@ -522,7 +554,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       : moderated
       ? tr('المحادثة متوقفة لحد ما الدعم يراجع بلاغ.')
       : blocked
-      ? tr('الرسايل متوقفة في المحادثة دي.')
+      ? blockedByMe
+            ? tr('الرسايل متوقفة في المحادثة دي.')
+            : tr('الطرف التاني وقّف الرسايل في المحادثة دي.')
       : tr('المحادثة مقفولة دلوقتي. لو محتاج حاجة، كلّم المساعدة.');
 
   @override
@@ -530,7 +564,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final rows = <Widget>[];
     String? day;
     for (final row in messages) {
-      final (date, time) = splitCairo(text(row['createdAtCairo']));
+      final (date, time) = _messageMoment(row);
       if (date.isNotEmpty && date != day) {
         day = date;
         rows.add(_DayDivider(date));
@@ -553,9 +587,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   height: 200,
                 )
               : null,
-          time: time.isEmpty
-              ? serverMoment(row['createdAt'], text(row['createdAtCairo']))
-              : time,
+          time: time,
           author: row['fromStaff'] == true
               ? tr('دعم طيارك')
               : mine
@@ -582,12 +614,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         title: widget.title,
         // Which order, unless the title the app gave already says it.
         subtitle: asking
-            ? tr('سؤال من غير طلب')
+            ? widget.place ?? tr('سؤال من غير طلب')
             : widget.title.contains(code)
             ? null
             : tr('طلب {code}', {'code': code}),
-        // Who is on the other side, unless the title is exactly that.
-        besideTitle: widget.title == role
+        // Who is on the other side, unless the title is exactly that. Under the title: a shop's name needs its line.
+        besideSubtitle: widget.title == role
             ? null
             : Semantics(
                 label: asking
@@ -606,7 +638,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             tooltip: tr('تحديث الرسايل'),
             onPressed: busy ? null : load,
           ),
-          if (allowed && !held && !moderated)
+          if (allowed && !held && !moderated && blocked == blockedByMe)
             PopupMenuButton<bool>(
               tooltip: tr('خيارات المحادثة'),
               enabled: !busy,
@@ -625,6 +657,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
       body: Column(
         children: [
+          // The message box is at the foot: the app's own bar stays off, however the page was opened.
+          const OwnsFoot(),
           if (busy) const LinearProgressIndicator(minHeight: 2),
           Expanded(
             child: ListView(
@@ -675,7 +709,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (allowed && closed)
             _ClosedBar(
               text: closedReason(),
-              action: blocked && !held && !moderated
+              action: blockedByMe && !held && !moderated
                   ? TextButton(
                       onPressed: busy ? null : () => setBlocked(false),
                       child: Text(tr('رجّع الرسايل')),
@@ -1472,10 +1506,9 @@ class _InboxTile extends StatelessWidget {
         : '';
     final preview = last == null
         ? tr('لسه مفيش رسايل.')
-        : '$who${text(last['body'])}';
-    final (_, time) = last == null
-        ? ('', '')
-        : splitCairo(text(last['createdAtCairo']));
+        // The word the service keeps for a picture is Arabic; the app writes its own.
+        : '$who${last['kind'] == 'PHOTO' ? tr('صورة') : text(last['body'])}';
+    final (_, time) = last == null ? ('', '') : _messageMoment(last);
     final (ink, fill) = switch (peer) {
       ChatParty.rider => (infoInk, infoSoft),
       ChatParty.shop => (warningInk, tayarakGoldSoft),

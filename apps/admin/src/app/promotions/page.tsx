@@ -3,16 +3,18 @@ import { msg } from '../../l10n/text.mjs';
 import { useI18n, useT } from '../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
 import EditForm, { Field } from '../edit-form';
+import { showOpened } from '../into-view';
 import { accepted, parseVendors } from '../management.mjs';
 import { consequence, fundingLabels, parsePromotions, type Promotion, promotionActions, promotionForm, promotionFrom, promotionKinds, type Totals, usageLine } from '../promotions.mjs';
 import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
 import { useSharedSession } from '../session-provider';
+import { placeName } from '../names.mjs';
 import { Empty, Icon, PageHead, Segments, Skeleton, TopBar } from '../ui';
 import CouponTable from './coupon-table';
 import { useRecovery } from '../use-recovery';
-import type { WebSession } from '../web-session.mjs';
+import { readAllPages, type WebSession } from '../web-session.mjs';
 import { Select } from '../select';
 
 type Branch = { id: string; label: string; vendor: string };
@@ -32,7 +34,7 @@ function Terms({ branches, start }: { branches: Branch[]; start?: Record<string,
       : <Field name="amount" label={t('قيمة الخصم بالجنيه')} value={start?.amount} />}
     <Field name="minGoods" label={t('أقل قيمة منتجات بالجنيه')} value={start?.minGoods ?? '0'} />
     <label>{t('مين يتحمل الخصم')}<Select name="funding" value={funding} onChange={event => setFunding(event.target.value)}>{Object.entries(fundingLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</Select></label>
-    <label>{funding === 'MERCHANT' ? t('الفرع') : t('الفرع (اختياري)')}<Select name="branchId" defaultValue={start?.branchId ?? ''} required={funding === 'MERCHANT'}><option value="">{funding === 'MERCHANT' ? t('اختار الفرع') : t('كل المحلات في المنطقة')}</option>{branches.map(b => <option key={b.id} value={b.id}>{b.vendor} • {b.label}</option>)}</Select></label>
+    <label>{funding === 'MERCHANT' ? t('الفرع') : t('الفرع (اختياري)')}<Select name="branchId" defaultValue={start?.branchId ?? ''} required={funding === 'MERCHANT'}><option value="">{funding === 'MERCHANT' ? t('اختار الفرع') : t('كل المحلات في المنطقة')}</option>{branches.map(b => <option key={b.id} value={b.id}>{placeName(b.vendor, b.label)}</option>)}</Select></label>
     <label>{t('يبدأ (بتوقيت القاهرة)')}<input type="datetime-local" name="startsAt" defaultValue={start?.startsAt} required /></label>
     <label>{t('ينتهي (بتوقيت القاهرة)')}<input type="datetime-local" name="endsAt" defaultValue={start?.endsAt} required /></label>
     <Field name="perCustomer" label={t('مرات العميل الواحد')} value={start?.perCustomer ?? '1'} />
@@ -48,22 +50,21 @@ function Promotions({ session, expired, region, actorRole }: { session: WebSessi
   const [view, setView] = useState<'LIVE' | 'DRAFT' | 'ENDED'>('LIVE'), [open, setOpen] = useState(''), [editing, setEditing] = useState(''), [confirm, setConfirm] = useState<{ action: Action; row: Promotion } | null>(null), [reason, setReason] = useState('');
   const load = useCallback(async () => {
     setOpen(''); setEditing(''); setConfirm(null); setData(parsePromotions(await session.request(`admin/promotions?regionId=${encodeURIComponent(region)}`)));
-    if (canWrite) setBranches(parseVendors(await session.request(`vendors?regionId=${encodeURIComponent(region)}`)).flatMap(v => v.branches.filter(b => b.regionId === region).map(b => ({ id: b.id, label: b.label, vendor: v.name }))));
+    if (canWrite) setBranches(parseVendors(await readAllPages(session, `vendors?regionId=${encodeURIComponent(region)}`)).flatMap(v => v.branches.filter(b => b.regionId === region).map(b => ({ id: b.id, label: b.label, vendor: v.name }))));
   }, [session, region, canWrite]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
   const shown = data?.items.filter(p => view === 'LIVE' ? ['ACTIVE', 'PAUSED'].includes(p.status) : p.status === view) ?? [];
   const act = () => { if (!confirm) return; const { action, row } = confirm; desk.send(`admin/promotions/${encodeURIComponent(row.id)}/${action}`, { expectedVersion: row.version, ...(action === 'activate' ? {} : { reason: reason.trim() }) }, action === 'activate' ? t('العرض اشتغل.') : action === 'pause' ? t('العرض وقف مؤقتًا.') : t('العرض خلص.'), load); setReason(''); };
   return <><TopBar><button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(load)}><Icon name="refresh" /></button>{canWrite && <button className="primary" disabled={locked} onClick={() => setOpen('new')}><Icon name="plus" /><span>{t('عرض جديد')}</span></button>}</TopBar>
-    <PageHead title={t('العروض والكوبونات')}>
-      {t('كل عرض بيبدأ مسودة، وزميل تاني لازم يشغّله. خصم المنتجات وخصم التوصيل بيتحسبوا لوحدهم، ومش بيغيّروا فلوس المحل أو رسوم المندوب أو العمولة.')}</PageHead>
-    {data && !data.realOrdersEnabled && <p className="portal-error" role="note">{t('الطلبات الحقيقية مش بتقبل أكواد لحد ما صاحب المشروع والمحاسب يقرروا مين يتحمل الخصم وإزاي يتسجل (قرار D12). العروض شغالة على الطلبات التجريبية بس.')}</p>}
+    <PageHead title={t('العروض والكوبونات')} more={<p>{t('خصم المنتجات وخصم التوصيل بيتحسبوا لوحدهم، ومش بيغيّروا فلوس المحل أو رسوم المندوب أو العمولة.')}</p>}>{t('كل عرض بيبدأ مسودة، وزميل تاني لازم يشغّله.')}</PageHead>
+    {data && !data.realOrdersEnabled && <p className="info-note" role="note">{t('العروض شغالة على الطلبات التجريبية بس. الطلبات الحقيقية مستنية قرار صاحب المشروع والمحاسب: مين يتحمل الخصم وإزاي يتسجل.')}</p>}
     <RecoveryStatus {...desk} />{!data && desk.busy && <Skeleton />}
-    {open === 'new' && <article className="case-card"><header><h3>{t('عرض جديد (مسودة)')}</h3></header>
-      <EditForm submit={t('حفظ المسودة')} busy={locked} onCancel={() => setOpen('')} onSave={(values, why) => desk.send('admin/promotions', { regionId: region, ...promotionFrom(values, why) }, t('المسودة اتحفظت. زميل تاني يقدر يشغّلها.'), load)}><Terms branches={branches} /></EditForm></article>}
-    {data && <><section className="kpis" aria-label={t('الخصم اللي اتدى')}>{(Object.keys(fundingLabels) as (keyof Totals)[]).map(f => <article className="kpi" key={f}><span>{t(fundingLabels[f])}</span><strong>{data.totals[f].redemptions} <small>{t('طلب')}</small></strong><span>{t('منتجات {goods} • توصيل {delivery}', { goods: money(data.totals[f].goodsDiscountPiasters), delivery: money(data.totals[f].deliveryDiscountPiasters) })}</span></article>)}</section>
+    {open === 'new' && <article ref={showOpened} className="case-card"><header><h3>{t('عرض جديد (مسودة)')}</h3></header>
+      <EditForm submit={t('حفظ المسودة')} busy={locked} onCancel={() => setOpen('')} onSave={(values, why) => desk.send('admin/promotions', { regionId: region, ...promotionFrom(values, why) }, t('المسودة اتحفظت. زميل تاني يقدر يشغّلها.'), { done: load })}><Terms branches={branches} /></EditForm></article>}
+    {data && <>{data.items.length > 0 && <section className="kpis" aria-label={t('الخصم اللي اتدى')}>{(Object.keys(fundingLabels) as (keyof Totals)[]).map(f => <article className="kpi" key={f}><span>{t(fundingLabels[f])}</span><strong>{data.totals[f].redemptions} <small>{t('طلب')}</small></strong><span>{t('منتجات {goods} • توصيل {delivery}', { goods: money(data.totals[f].goodsDiscountPiasters), delivery: money(data.totals[f].deliveryDiscountPiasters) })}</span></article>)}</section>}
       <div className="filter-row"><Segments label={t('العروض')} value={view} disabled={locked} onChange={setView} options={[{ value: 'LIVE', label: t('شغالة أو متوقفة') }, { value: 'DRAFT', label: t('مسودات') }, { value: 'ENDED', label: t('خلصت') }]} /></div>
-      {!shown.length && <Empty title={t('مفيش عروض هنا')} />}
+      {!shown.length && <Empty icon="price" title={t('مفيش عروض هنا')} />}
       {shown.length > 0 && <CouponTable rows={shown} caption={t('العروض')} opened={open} onToggle={id => { setConfirm(null); setOpen(open === id ? '' : id); }} detail={row => { const can = promotionActions(row, canWrite); return <div className="coupon-detail">
         <p>{t('من {from} لحد {to} • {perCustomer} مرة للعميل • {used} من {total}', { from: date(row.startsAt, 'dateTime'), to: date(row.endsAt, 'dateTime'), perCustomer: row.perCustomerLimit, used: row.redeemedCount, total: row.totalLimit })}</p>
         <p>{t(usageLine(row))}{row.usage.released ? ` ${t('• {released} اتلغى ورجع', { released: row.usage.released })}` : ''}</p>

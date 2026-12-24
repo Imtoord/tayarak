@@ -20,10 +20,10 @@ it('refuses what the server refuses, in Arabic', () => {
   for (const bad of [null, 'x', [], {}, { type: 'Point', coordinates: [1, 2] }, { type: 'Polygon', coordinates: [] }, { type: 'MultiPolygon', coordinates: [[]] }]) assert.throws(() => validateBoundary(bad), ApiError);
   refuses(poly([[0, 0], [1, 0], [0, 0]]), /4 نقط/);
   refuses(poly([[0, 0], [1, 0], [1, 1], [0, 1]]), /تتقفل/);
-  refuses(poly(square(181, 0, 182, 1)), /خط الطول/);
-  refuses(poly(square(0, 0, 1, 91)), /خط العرض/);
-  refuses(poly([[0, 0], [1, 0], [1, NaN], [0, 1], [0, 0]]), /أرقام/);
-  refuses(poly([[0, 0, 5], [1, 0], [1, 1], [0, 0]]), /أرقام/);
+  refuses(poly(square(181, 0, 182, 1)), /رقمها الأول بره الخريطة/);
+  refuses(poly(square(0, 0, 1, 91)), /رقمها التاني بره الخريطة/);
+  refuses(poly([[0, 0], [1, 0], [1, NaN], [0, 1], [0, 0]]), /لازم تبقى رقمين/);
+  refuses(poly([[0, 0, 5], [1, 0], [1, 1], [0, 0]]), /لازم تبقى رقمين/);
   refuses(poly([[170, 0], [-170, 0], [-170, 10], [170, 10], [170, 0]]), /تغيير التاريخ/);
   refuses(poly([[0, 0], [0, 0], [0, 0], [0, 0]]), /متكررة/);
   refuses({ type: 'Polygon', coordinates: square(0, 0, 1, 1), note: 'x'.repeat(200_001) }, /كبير/);

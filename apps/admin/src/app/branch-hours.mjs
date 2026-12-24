@@ -1,4 +1,4 @@
-import { fill, keepArabic } from '../l10n/text.mjs';
+import { fill } from '../l10n/text.mjs';
 import { ApiError } from './web-session.mjs';
 
 /** Weekly hours and closures of a branch (roadmap F11). Times are Africa/Cairo wall-clock, whatever the browser's zone. */
@@ -9,17 +9,22 @@ export const maxPerDay = 3;
 
 const fail = message => { throw new ApiError(400, message); };
 const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
-const digits = value => String(value ?? '').replace(/[٠-٩]/g, d => String(keepArabic('٠١٢٣٤٥٦٧٨٩').indexOf(d))).trim();
+const digits = value => String(value ?? '').replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).trim();
 
-/** "10:30" (or Arabic digits, or "24:00" for midnight at the end of the day) to minutes after midnight. */
+/**
+ * A time as people type it, to minutes after midnight: "10", "930", "1030" or "10:30", also with a point, a comma
+ * (\u060c and \u066b are the Arabic ones), a hyphen or a space, and with Arabic or Persian digits. "24" is midnight at the end of the day.
+ */
 export function minutesOf(value, name = 'الوقت') {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(digits(value));
-  if (!match) fail(fill('{name} لازم يكون بالشكل 10:30.', { name }));
-  const h = Number(match[1]), m = Number(match[2]), total = h * 60 + m;
+  const match = /^(\d{1,2})(?:[:.,\u060c\u066b -]?(\d{2}))?$/.exec(digits(value));
+  if (!match) fail(fill('{name} مش مكتوب صح. اكتبه بالأرقام، زي 10 أو 2230.', { name }));
+  const h = Number(match[1]), m = Number(match[2] ?? 0), total = h * 60 + m;
   if (m > 59 || total > 1440) fail(fill('{name} لازم يكون جوه اليوم.', { name }));
   return total;
 }
 export const timeOf = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+/** What a time field shows once the person leaves it: the time in full when it can be read, otherwise what was typed. */
+export function fullTime(value) { try { return timeOf(minutesOf(value)); } catch { return value; } }
 
 /** The editor's rows, { [weekday]: [{ open, close }] }, to the list the server takes. Every refusal says why, in Arabic. */
 export function scheduleBody(form, expectedVersion) {
@@ -60,6 +65,8 @@ export function cairoIso(value, name = 'الوقت') {
 /** An instant as Cairo time for the people who read it: "2026-04-24 09:30". */
 export function cairoText(iso) { const d = new Date(wall(new Date(iso).getTime())); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; }
 
+/** An instant as a datetime field holds it, on Cairo's clock: 2026-12-23T14:05. */
+export const cairoField = at => new Date(at).toLocaleString('sv-SE', { timeZone: 'Africa/Cairo' }).slice(0, 16).replace(' ', 'T');
 export function closureBody(form, now = new Date()) {
   const startsAt = cairoIso(form.startsAt, 'بداية القفل'), endsAt = cairoIso(form.endsAt, 'نهاية القفل'), reason = String(form.reason ?? '').trim();
   if (new Date(endsAt) <= new Date(startsAt)) fail('نهاية القفل لازم تكون بعد البداية.');

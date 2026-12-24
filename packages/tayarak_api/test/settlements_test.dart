@@ -44,7 +44,9 @@ Json statement([Json change = const {}]) => {
   'cycle': 'WEEKLY',
   'version': 1,
   'deliveries': 2,
+  'periodStart': '2026-11-27T22:00:00.000Z',
   'periodStartCairo': '2026-11-28 00:00',
+  'periodEnd': '2026-12-04T22:00:00.000Z',
   'periodEndCairo': '2026-12-05 00:00',
   'adjustmentsPiasters': 0,
   'paidPiasters': 0,
@@ -60,7 +62,9 @@ Json accrual() => {
   'accrual': {
     ...money,
     'cycle': 'WEEKLY',
+    'periodStart': '2026-12-04T22:00:00.000Z',
     'periodStartCairo': '2026-12-05 00:00',
+    'periodEnd': '2026-12-11T22:00:00.000Z',
     'periodEndCairo': '2026-12-12 00:00',
     'periodEnded': false,
     'deliveries': 1,
@@ -257,6 +261,7 @@ void main() {
     final submit = find.widgetWithText(FilledButton, 'تسجيل السداد');
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
     await tester.enterText(find.byType(TextField), '٢٠٫٠١');
+    expect(find.text('20.01'), findsOneWidget);
     await press(tester, find.text('إنستا باي'));
     await press(tester, find.byType(CheckboxListTile));
     await press(tester, submit);

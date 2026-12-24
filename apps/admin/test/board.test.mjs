@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ageText, answerText, boardColumns, columnCount, columnOf, isLate, ratingText, readyText } from '../src/app/board.mjs';
+import { ApiError } from '../src/app/web-session.mjs';
+import { open, service } from './screen.mjs';
 
 const now = Date.parse('2026-12-19T12:00:00.000Z'), before = minutes => new Date(now - minutes * 60_000).toISOString(), after = minutes => new Date(now + minutes * 60_000).toISOString();
 test('each waiting status has one column; finished orders have none', () => {
@@ -18,7 +20,8 @@ test('the age of an order reads as a shop says it', () => {
   assert.equal(ageText(before(25), now), 'من 25 دقيقة');
   assert.equal(ageText(before(61), now), 'من ساعة');
   assert.equal(ageText(before(185), now), 'من 3 ساعات');
-  assert.equal(ageText(before(60 * 30), now), 'من يوم'.replace('يوم', '1 يوم'));
+  assert.equal(ageText(before(60 * 30), now), 'من يوم واحد'); assert.equal(ageText(before(60 * 50), now), 'من يومين');
+  assert.equal(ageText(before(60 * 24 * 5), now), 'من 5 أيام'); assert.equal(ageText(before(60 * 24 * 12), now), 'من 12 يوم');
   assert.equal(ageText(after(5), now), 'دلوقتي', 'a clock a little ahead is not a negative age');
   assert.equal(ageText(null, now), ''); assert.equal(ageText('soon', now), '');
 });
@@ -42,4 +45,34 @@ test('a rating reads as average and count, and not at all before the first one',
   assert.equal(ratingText({ average: 4.66, count: 230 }), '4.7 (230)');
   assert.equal(ratingText({ average: null, count: 0 }), '');
   assert.equal(ratingText(null), ''); assert.equal(ratingText({ average: 5, count: 0 }), '');
+});
+
+// ---- the board itself, on /merchant ----------------------------------------------------------------------------------
+
+const waiting = (id, change = {}) => ({ id, orderCode: id.toUpperCase(), branchId: 'b1', branchLabel: 'Synthetic branch', createdAt: new Date().toISOString(), status: 'PENDING', version: 1, isSandbox: false, cancellationRequested: false, itemTotalPiasters: 5000, items: [], ...change });
+const nothing = { default: () => null };
+/** The shop's board over a small service that knows `orders`; `write` answers the shop's steps. */
+async function shopBoard(t, orders, write) {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const session = service((path, options) => { if (path === 'custody-capabilities') throw new ApiError(404, 'closed'); return options.method === 'PATCH' ? write(path) : path === 'chats' ? { items: [] } : { items: orders().filter(order => order.status === new URLSearchParams(path.split('?')[1]).get('status')), pageInfo: { nextCursor: null } }; }, 'MERCHANT');
+  const screen = await open('app/merchant/page.tsx', { session, stubs: { opening: nothing, notifications: nothing, 'live-cash': nothing, 'pickup-desk': nothing, chat: nothing, substitutions: nothing } });
+  return { session, screen };
+}
+test('a refused step reads the board again: the reason shows, and the other orders stay and can be answered', async t => {
+  for (const status of [409, 503]) {
+    t.mock.timers.reset();
+    let orders = [waiting('aaaaaa'), waiting('bbbbbb'), waiting('cccccc', { status: 'PICKED_UP' })], refuse = true;
+    const { session, screen } = await shopBoard(t, () => orders, () => { if (!refuse) return {}; orders = orders.slice(1); throw new ApiError(status, 'the customer cancelled'); });
+    await screen.press('اقبل الطلب');
+    assert.match(screen.words(), /the customer cancelled/); assert.doesNotMatch(screen.words(), /AAAAAA/, 'the order that ended is gone'); assert.match(screen.words(), /BBBBBB/); assert.match(screen.words(), /CCCCCC/);
+    refuse = false; await screen.press('اقبل الطلب');
+    assert.deepEqual(session.sent('', 'PATCH').map(call => call.path), ['vendor-orders/aaaaaa/status', 'vendor-orders/bbbbbb/status']); assert.doesNotMatch(screen.words(), /the customer cancelled/, 'the reason leaves with the next step');
+    screen.close();
+  }
+});
+test('a board that could not be read says so, and never that nothing is waiting', async t => {
+  const { screen } = await shopBoard(t, () => [waiting('aaaaaa'), waiting('cccccc', { status: 'PICKED_UP' })], () => { throw new ApiError(0, 'no connection'); });
+  await screen.press('اقبل الطلب');
+  assert.match(screen.words(), /no connection/); assert.doesNotMatch(screen.words(), /مفيش طلبات/);
+  screen.close();
 });

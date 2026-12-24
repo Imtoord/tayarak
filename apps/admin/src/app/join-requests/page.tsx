@@ -5,32 +5,33 @@ import { useCallback, useEffect, useState } from 'react';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
 import { usePortalTask } from '../portal-task';
-import { Badge, Empty, Icon, PageHead, Segments, TopBar } from '../ui';
+import { Badge, Empty, Icon, PageHead, Refresh, Segments, Skeleton } from '../ui';
 import { AskForm, useAsk } from '../inline-ask';
 import type { WebSession } from '../web-session.mjs';
 
 /** Shops and Riders who asked to join from /join. Staff call back and record the outcome (Phase 6). */
 type Request = { id: string; kind: 'SHOP' | 'RIDER'; name: string; phone: string; detail: string | null; note: string | null; status: string; staffNote: string | null; createdAt: string; email?: string | null; hasAccount?: boolean };
 const vehicles: Record<string, string> = { MOTORCYCLE: msg('موتوسيكل'), BICYCLE: msg('عجلة'), TUKTUK: msg('توك توك'), CAR: msg('عربية') };
-const labels: Record<string, string> = { NEW: msg('جديد'), CONTACTED: msg('اتكلمنا معاه'), ACCEPTED: msg('اتقبل'), DECLINED: msg('اتعتذرنا') };
+const labels: Record<string, string> = { NEW: msg('جديد'), CONTACTED: msg('اتكلمنا معاه'), ACCEPTED: msg('اتقبل'), DECLINED: msg('اعتذرنا') };
 
 type Kind = 'ALL' | 'SHOP' | 'RIDER';
 function Requests({ session, expired, regionId }: { session: WebSession; expired: () => void; regionId: string }) {
   const { t, date } = useI18n();
   const { busy, error, run } = usePortalTask(expired), [rows, setRows] = useState<Request[] | null>(null), [kind, setKind] = useState<Kind>('ALL'), asking = useAsk();
-  const load = useCallback(() => run(async () => setRows(await session.request<Request[]>(`admin/join-requests?regionId=${encodeURIComponent(regionId)}`))), [run, session, regionId]);
-  useEffect(() => { void load(); }, [load]);
+  // Not wrapped in run() itself: inside another run() (after an answer) it would be dropped and the list would stay old.
+  const load = useCallback(async () => setRows(await session.request<Request[]>(`admin/join-requests?regionId=${encodeURIComponent(regionId)}`)), [session, regionId]);
+  useEffect(() => { void run(load); }, [run, load]);
   // The note is asked under the card (design v5), not in the browser's prompt(); it stays optional.
   const set = (row: Request, status: string, submit: string) => asking.open({ id: row.id, field: 'note', required: false, danger: status === 'DECLINED', submit,
     label: row.hasAccount && status === 'ACCEPTED' ? t('المندوب هيقدر يستقبل طلبات ويشيل كاش. اتأكدت من رقمه وشخصيته؟ اكتب ملاحظة (اختياري)') : row.hasAccount && status === 'DECLINED' ? t('حساب المندوب هيتقفل. ملاحظة للفريق (اختياري)') : status === 'DECLINED' ? t('سبب الاعتذار (اختياري)') : t('ملاحظة (اختياري)'),
     send: staffNote => void run(async () => { await session.request(`admin/join-requests/${row.id}`, { method: 'PATCH', body: { status, staffNote } }); await load(); }) });
   const count = (value: Kind) => rows?.filter(row => value === 'ALL' || row.kind === value).length ?? 0, shown = rows?.filter(row => kind === 'ALL' || row.kind === kind) ?? [];
   const dial = (phone: string) => /^\+?[0-9]{6,15}$/.test(phone) ? `tel:${phone}` : undefined;
-  return <><TopBar><button className="icon-button" disabled={busy} aria-label={t('تحديث')} onClick={() => void load()}><Icon name="refresh" /></button></TopBar>
+  return <><Refresh busy={busy} onClick={() => void run(load)} />
     {busy && <div className="progress" aria-hidden="true" />}
     {rows && rows.length > 0 && <div className="filter-row"><Segments<Kind> label={t('نوع الطلب')} value={kind} onChange={setKind} options={[{ value: 'ALL', label: t('الكل ({count})', { count: count('ALL') }) }, { value: 'SHOP', label: t('محلات ({count})', { count: count('SHOP') }) }, { value: 'RIDER', label: t('مندوبين ({count})', { count: count('RIDER') }) }]} /></div>}
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
-    {rows && !shown.length && <Empty title={t('مفيش طلبات انضمام مفتوحة')} />}
+    {busy && !rows && <Skeleton />}{rows && !shown.length && <Empty icon="people" title={t('مفيش طلبات انضمام مفتوحة')}>{t('أول ما محل أو مندوب يطلب ينضم هيظهر هنا.')}</Empty>}
     <div className="join-grid">{shown.map(r => { const staffOnly = r.hasAccount && session.actor?.role === 'SUPPORT', accept = r.hasAccount ? t('فعّل الحساب') : t('اتقبل'); return <article className="case-card join-card" key={r.id}>
       <header><span className="figure-icon" aria-hidden="true"><Icon name={r.kind === 'SHOP' ? 'store' : 'rider'} /></span><div><h3>{r.name} <Badge>{r.kind === 'SHOP' ? t('محل') : t('مندوب')}{r.kind === 'RIDER' && r.detail && vehicles[r.detail] ? <> • {t(vehicles[r.detail])}</> : null}</Badge></h3>
         <p>{dial(r.phone) ? <a className="phone-link" href={dial(r.phone)}><Icon name="phone" /><bdi dir="ltr">{r.phone}</bdi></a> : <bdi dir="ltr">{r.phone}</bdi>} • {date(r.createdAt)}</p></div><Badge tone={r.status === 'NEW' ? 'warning' : 'neutral'}>{t(labels[r.status] ?? r.status)}</Badge></header>

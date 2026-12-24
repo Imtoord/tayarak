@@ -2,7 +2,7 @@
 
 A customer asks for a Rider to take them from a pickup point to a destination, sees the fare first, and pays the Rider in cash at the end. No shop and no goods are involved.
 
-**Status:** built in five pull requests (parts 1–5 below), verified locally, not CI verified (GitHub Actions has not run, billing). The service is **off everywhere** until the owner turns it on, and it must stay off until counsel confirms what licence passenger transport needs (decision D18 in [OWNER_DECISIONS.md](OWNER_DECISIONS.md)).
+**Status:** built in five pull requests (parts 1–5 below), verified locally and by GitHub's checks. The setting is empty by default. On 24 December 2026 the owner asked for the service back on the customer's home, working: it opens on the test server for the pilot area. A public launch still waits for the licence passenger transport needs and the insurance (decision D18 in [OWNER_DECISIONS.md](OWNER_DECISIONS.md)).
 
 | Part | What | State |
 |---|---|---|
@@ -38,10 +38,9 @@ The audit actions are `RIDE_REQUESTED`, `RIDE_ACCEPTED`, `RIDE_STARTED`, `RIDE_C
 | A road provider answers | `ROUTES_PROVIDER` ([ROUTING.md](ROUTING.md)). There is no straight-line fare. |
 | The vehicle has limits in the region | The existing vehicle policy (quote lifetime, position age, staff offer lifetime, search circle) |
 | The vehicle has a ride tariff | `POST /api/admin/regions/:id/vehicles/:vehicle/ride-tariffs` |
-
 | Rides are offered to Riders | `LOGISTICS_DISPATCH_ENABLED=true`, and `DISPATCH_WORKER_ENABLED=true` for the search round (the same two switches as shop orders) |
 
-The API refuses to start in staging or production when a region in `LIVE_RIDE_REGIONS` is not in `LIVE_COD_REGIONS`. While any step is missing, ride routes answer 503 and the apps show the service as not available.
+The API refuses to start in staging or production when a region in `LIVE_RIDE_REGIONS` is not in `LIVE_COD_REGIONS`. While any step is missing, ride routes answer 503, and the customer app says, when «مشوار شخصي» is pressed, that rides do not work in the area yet.
 
 Two more settings are owner decisions with no default (D18):
 
@@ -86,7 +85,7 @@ SEARCHING → ASSIGNED → ARRIVED → STARTED → COMPLETED        any open sta
 | Ask | Customer | `POST /api/live/rides` `{ quoteId }` | The fare must be the customer's own, unused, unexpired and real. One open ride per customer. |
 | Follow | Customer | `GET /api/live/rides/active`, `GET /api/live/rides/:id`, `GET /api/live/rides` | Stage, fare, the Rider's name and vehicle, their position (about 11 m, only while fresh), the planned arrival, and the start code while a Rider is coming. Polled every 5 seconds. |
 | See offers | Rider | `GET /api/live/rides/rider` | The two points, the road distance, the fare and the Rider's share. Nothing about the customer. |
-| Accept or refuse | Rider | `POST /api/live/rides/offers/:id/accept`, `…/reject` | The first Rider to accept gets it. The route is timed on real roads or the accept is refused. |
+| Accept or refuse | Rider | `POST /api/live/rides/offers/:id/accept`, `…/reject` | The first Rider to accept gets it. The route is timed on real roads or the accept is refused. Accepting again by the Rider who has the ride answers the same as the first time. |
 | Arrived | Rider | `POST /api/live/rides/:id/arrived` | |
 | Start | Rider | `POST /api/live/rides/:id/start` `{ code }` | The four digits the customer reads out. Five tries a minute. |
 | End | Rider | `POST /api/live/rides/:id/complete` `{ farePiasters }` | Exactly the quoted fare. Writes the cash rows below. |
@@ -99,7 +98,7 @@ Every write takes an `Idempotency-Key`; a repeated request returns the first ans
 
 ### Who is asked
 
-A ride is offered only to a Rider of the same region and vehicle who is active, online, has a fresh position, is not behind on commission, and carries nothing: no order, no other ride, no goods waiting to go back to a shop.
+A ride is offered only to a Rider of the same region and vehicle who is active, online, has a fresh position, is not behind on commission, and carries nothing: no order, no «اطلب أي حاجة» request, no other ride, no goods waiting to go back to a shop. It holds the other way round too: a Rider on a ride cannot take a request ("Finish the ride you are on first").
 
 1. Nearest first, in a circle around the customer's pickup point that grows every second (owner, 16 December 2026): the same four settings as shop orders, from the vehicle policy of the ride's region and vehicle (`searchStartMeters` 1000, `searchStepMeters` 1000, `searchStepSeconds` 1, `searchMaxMeters` 15000 by default; `apps/api/src/logistics/search-radius.ts`). Every free Rider inside the circle is asked at once, ranked by road time; nobody is asked twice.
 2. The offer waits for an answer: it does not run out (set about ten years ahead). It ends when a Rider accepts, the Rider says no (never asked again for this ride), the ride is cancelled, or it is given to someone else. Staff's own offer keeps the policy's offer lifetime (`offerTtlSeconds`).
@@ -137,11 +136,12 @@ Written in-app, and pushed when push is on: to the customer when a Rider accepte
 
 | Screen | What the customer does |
 |---|---|
-| Home tile «مشوار شخصي» | A guest is asked to sign in. A signed-in customer in a region where rides are closed sees "not available yet", as before. Where they are open the request opens; an open ride opens instead, also while new requests are paused. |
-| Ask for a ride | Chooses the pickup point and the destination, the vehicle when there is more than one, and agrees to share the two points. Only then is the fare asked for and shown, with the road distance, the time and "cash to the Rider at the end". One button asks for the ride. |
-| Choose a point | A tap on the map, the phone's position once (Android, with permission), or a saved address; plus a short description for the Rider. |
+| Home tile «مشوار شخصي» | Always on the home. A guest is asked to sign in, and a customer without an area to choose it. The area is the cart's, or the one kept on the phone after an order emptied the cart. Where rides are closed a sheet says so; a read that failed says so too and offers another try. Where they are open the request opens; an open ride opens instead, also while new requests are paused. |
+| Ask for a ride | Chooses the pickup point and the destination, the vehicle when there is more than one, and agrees to share the two points. Only then is the fare asked for and shown, with the road distance, the time and "cash to the Rider at the end". Where rides have a motorcycle it is the one chosen first. One button asks for the ride: it stays at the foot of the page and says what is still missing. |
+| Choose a point | The phone's position once (Android, with permission), a saved address, or a tap on the map. A rough position says how far off it may be, and a place in another town is said before anything is priced. Words for the Rider are optional; without them the Rider reads that the place is marked on the map. |
 | Your ride | Read from the service every 5 seconds. Shows the stage, the four steps, the start code while a Rider is coming or waiting, the Rider's name and vehicle, the map with their position while it is fresh, the planned arrival marked as an estimate, the fare, chat when it is on, and "cancel" while cancelling is free. A finished ride offers "rate the Rider"; a cancelled one says who cancelled and that nothing is charged. |
-| My rides | In the account page once the customer has taken a ride: the last 30, newest first. |
+| Bar on the home | While a ride is in hand the home says what is happening («المندوب وصل ومستنيك») and opens it. It is read every 20 seconds and on the way back from any page, so it goes when the ride is over. |
+| My rides | In «طلباتي» under «المشاوير» once the customer has taken a ride: the last 30, newest first. |
 
 Rules the screens keep:
 
@@ -155,12 +155,12 @@ Rules the screens keep:
 
 ## Rider app
 
-`apps/rider/lib/rider_ride.dart`, shown on the Rider's "رحلتي" page above the shop-order offers.
+`apps/rider/lib/rider_ride.dart`, shown on the Rider's "الطلبات" page above the shop-order offers.
 
 | Part | What the Rider sees and does |
 |---|---|
-| Ride offer | «مشوار شخصي», «مستني ردك» (or the time left of a staff offer), their share, how far the pickup point is, the ride's length, both places, and the cash the customer will pay. No name or phone. Accept or decline; an expired offer cannot be pressed. |
-| Ride in hand | One step at a time with one big button: go to the pickup point → "I reached the pickup point" → "Start the ride with the code" (a four-digit entry) → "We arrived • I got <fare>", which first asks to confirm the cash and says the commission. The customer's name, both places, the fare and the share; chat when it is on. |
+| Ride offer | «مشوار شخصي», «مستني ردك» (or the time left of a staff offer), their share, how far the pickup point is, the ride's length, both places, and the cash the customer will pay. No name or phone. With a basemap, a small still map shows both points and where the Rider is. Accept or decline; an expired offer cannot be pressed. |
+| Ride in hand | One step at a time with one big button: go to the pickup point → "I reached the pickup point" → "Start the ride with the code" (a four-digit entry) → "We arrived • I got <fare>", which first asks to confirm the cash and says the commission. The customer's name, both places, the fare and the share; chat when it is on. With a basemap the ride opens by itself on the same full-screen map as a shop order, and a notice about it leads there: the way to the pickup point and on to the destination, the Rider's own place, «وجّهني», and the steps on the sheet at the foot. The Rider can go back to the list and open the map again with «افتح الخريطة». |
 | Give back | "I cannot do this ride", before the trip starts, with a reason. |
 | No-show | Only when the owner set `LIVE_RIDE_PICKUP_WAIT_MINUTES`: disabled with the time it becomes possible, then enabled, with a confirmation. |
 | My rides | In "فلوسي": the last 30 finished and cancelled rides, the Rider's share and the commission on them. |
@@ -178,7 +178,7 @@ While a ride is in hand the shop-order trip buttons are hidden, because a ride h
 
 ## Turning it on for a test, step by step
 
-1. Owner and counsel decide D18. Until then `LIVE_RIDE_REGIONS` stays empty.
+1. A test server only: the owner's word is enough (given on 24 December 2026). For the public, the owner and counsel decide D18 first.
 2. The region is a real-order region (`LIVE_COD_REGIONS` and its four rules), has a road provider and a vehicle policy.
 3. An admin sets a ride fare for each vehicle in «المشاوير» → «أجرة المشاوير».
 4. `LIVE_RIDE_REGIONS=<region id>`, `LOGISTICS_DISPATCH_ENABLED=true`, `DISPATCH_WORKER_ENABLED=true`; optionally `LIVE_RIDE_PICKUP_WAIT_MINUTES` and `LIVE_RIDE_SEARCH_MINUTES`. Restart the API.
@@ -188,9 +188,9 @@ While a ride is in hand the shop-order trip buttons are hidden, because a ride h
 
 `apps/api/test/rides-quote.test.mjs` runs against a real PostgreSQL test database: closed by default, start-up checks, tariff permissions and immutability, the fare arithmetic, replays, input validation, the region boundary, a paused or inactive region, the cash limit, a failing road provider, and the rate limit.
 
-`apps/api/test/rides.test.mjs` (19 tests, same database): closed by default; the ride's order and what the answer hides; one open ride per customer under a race; a used, expired or foreign fare; nearest first in a growing circle, staff after ten minutes while the search goes on; a restarted service continues and offers never run out; Riders who must not be asked; two Riders accepting at once; the Rider's route and the customer's view; the start code and its try limit; the exact fare and the two ledger rows; replays of every step; cancelling by the customer, the Rider (no-show), staff and the system; a Rider giving the ride back; permissions for every role; rides absent from shop-order lists, counts, metrics and referrals; a region closed mid-ride; the worker round and the purge of unused fares.
+`apps/api/test/rides.test.mjs` (23 tests, same database): closed by default; the ride's order and what the answer hides; one open ride per customer under a race; a used, expired or foreign fare; nearest first in a growing circle, staff after ten minutes while the search goes on; a restarted service continues and offers never run out; Riders who must not be asked; two Riders accepting at once; the Rider's route and the customer's view; the start code and its try limit; the exact fare and the two ledger rows; replays of every step; cancelling by the customer, the Rider (no-show), staff and the system; a Rider giving the ride back; permissions for every role; rides absent from shop-order lists, counts, metrics and referrals; a region closed mid-ride; the worker round and the purge of unused fares.
 
-Customer app: `packages/tayarak_api/test/rides_test.dart` (7 tests: what the client sends and how it reads answers, including malformed ones), `apps/customer/test/customer_ride_test.dart` (16 tests: the fare only after consent, vehicle and swap, expiry, a refused request, the point picker, every stage, cancelling, a lost connection, a ride that is no longer the customer's, my rides, the home tile for a guest, a closed, a paused and an open region, and English), plus the ride screens in the accessibility and tour tests. The API test also checks that the Rider of a finished ride can be rated with the ordinary reviews.
+Customer app: `packages/tayarak_api/test/rides_test.dart` (7 tests: what the client sends and how it reads answers, including malformed ones), `apps/customer/test/customer_ride_test.dart` (the fare only after consent, vehicle and swap, expiry, a refused request, the point picker, every stage, cancelling, a lost connection, a ride that is no longer the customer's, my rides, the home tile for a guest, a customer without an area, an emptied cart, a failed read, a closed, a paused and an open region, and English), plus the ride screens in the accessibility and tour tests. The API test also checks that the Rider of a finished ride can be rated with the ordinary reviews.
 
 Rider app: `apps/rider/test/rider_ride_test.dart` (13 tests: an offer and what it hides, accept, decline, a taken and an expired offer, the four steps with the exact fare and one key per step, a wrong code and a new key for the next one, giving back with a reason, the no-show rule, a failing rides answer, the history totals, text at twice the size on a narrow phone, and English).
 

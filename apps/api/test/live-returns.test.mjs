@@ -126,6 +126,10 @@ describe('Real orders after delivery: returns, reports, overdue commission', { c
     assert.ok(report.totals.CUSTOMER_GOODS_COLLECTION >= a.itemTotalPiasters + b.itemTotalPiasters);
     assert.ok(report.days.every(d => d.day === today));
     assert.equal((await L.api(L.admin, `/live/regions/${L.region.id}/report?from=2026-01-01&to=2026-12-31`)).status, 400, 'at most 92 days');
+    for (const days of ['from=2026-02-30&to=2026-03-01', 'from=2026-02-01&to=2026-02-30', 'from=0000-01-01&to=0000-01-02']) {
+      for (const path of [`/live/regions/${L.region.id}/report`, `/live/regions/${L.region.id}/ledger`]) assert.equal((await L.api(L.admin, `${path}?${days}`)).status, 400, `${path} ${days}`);
+      assert.equal((await L.api(L.merchantOf(a.branchId), `/live/merchant/statement?${days}`)).status, 400, `shop statement ${days}`);
+    }
     const ledger = await L.ok(L.admin, `/live/regions/${L.region.id}/ledger${q}`);
     assert.ok(ledger.rows.some(r => r.orderId === o.id && r.kind === 'CUSTOMER_FEE_COLLECTION'));
     assert.equal(ledger.truncated, false);

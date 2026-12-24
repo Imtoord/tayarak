@@ -3,6 +3,7 @@ import { Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { object, text } from '../validation';
+import { shopPlace } from './shop-place';
 
 /**
  * Sales by branch, day, product category and product (V4 phase 5, F11.6, docs/production/MERCHANT_REPORTS.md).
@@ -17,6 +18,7 @@ import { object, text } from '../validation';
  * - Who sees it: a merchant, for the branches they are a member of; staff (FINANCE, ADMIN, SUPER_ADMIN) for the branches
  *   of a region they belong to (SUPER_ADMIN: any region). Only staff also get the delivery fees and the commission fixed
  *   at checkout on the same delivered orders, as separate totals: they are the Rider's and the platform's, not the shop's.
+ *   A problem the customer reports after the delivery (DISPUTED) moves no money, so the order still counts.
  * - Real and test orders are never mixed: `mode=LIVE` (default) or `mode=SANDBOX`.
  * - It is a report of what was sold, not a tax invoice and not a statement of money received (see the goods statement).
  */
@@ -78,7 +80,7 @@ export class SalesReports {
       if (!p.branchId) {
         const [row] = await tx.$queryRaw<{ orders: number; fees: bigint; commission: bigint }[]>`
           SELECT count(*)::int AS orders, COALESCE(sum(o."deliveryFeePiasters"), 0)::bigint AS fees, COALESCE(sum(o."commissionPiasters"), 0)::bigint AS commission
-          FROM "Order" o WHERE o."regionId" = ${regionId} AND o.status = 'DELIVERED' AND o."isSandbox" = ${p.mode === 'SANDBOX'}
+          FROM "Order" o WHERE o."regionId" = ${regionId} AND o.status IN ('DELIVERED', 'DISPUTED') AND o."isSandbox" = ${p.mode === 'SANDBOX'}
             AND o."createdAt" >= ${report.range.start} AND o."createdAt" < ${report.range.end}
             AND EXISTS (SELECT 1 FROM "VendorOrder" v WHERE v."orderId" = o.id AND v.status = 'DELIVERED')`;
         delivery = { orders: row.orders, deliveryFeesPiasters: Number(row.fees), commissionPiasters: Number(row.commission) };
@@ -124,7 +126,7 @@ export class SalesReports {
       WHERE e.kind = 'MERCHANT_GOODS_REFUND' AND ${scope} AND e."occurredAt" >= ${range.start} AND e."occurredAt" < ${range.end}
         AND NOT EXISTS (SELECT 1 FROM "CashLedgerEntry" x WHERE x."reversalOfId" = e.id)`;
     const n = (value: bigint) => Number(value);
-    const branchRows = branches.map(b => { const row = byBranch.find(r => r.branchId === b.id); return { branchId: b.id, branch: b.vendor.name === b.label ? b.label : `${b.vendor.name} • ${b.label}`, orders: row?.orders ?? 0, units: n(row?.units ?? 0n), goodsPiasters: n(row?.goods ?? 0n) }; });
+    const branchRows = branches.map(b => { const row = byBranch.find(r => r.branchId === b.id); return { branchId: b.id, branch: shopPlace(b), orders: row?.orders ?? 0, units: n(row?.units ?? 0n), goodsPiasters: n(row?.goods ?? 0n) }; });
     const state = (name: string) => { const r = returnRows.find(x => x.state === name); return { cases: r?.cases ?? 0, goodsPiasters: n(r?.goods ?? 0n) }; };
     return {
       range,

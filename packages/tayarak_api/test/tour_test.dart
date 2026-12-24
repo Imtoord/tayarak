@@ -22,6 +22,7 @@ import 'package:tayarak_api/settlements_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/tracking_screen.dart';
 
+import 'order_page.dart';
 import 'returns_test.dart' show page, row;
 import 'rider_performance_test.dart' show figures;
 import 'settlements_test.dart' as settlements;
@@ -438,7 +439,7 @@ void main() {
     'favorites': ('CUSTOMER', (api) => FavoritesScreen(api: api)),
     'referral': ('CUSTOMER', (api) => ReferralScreen(api: api)),
     'credits': ('CUSTOMER', (api) => CreditsScreen(api: api)),
-    'live-orders': ('CUSTOMER', (api) => CustomerLiveOrdersScreen(api: api)),
+    'live-orders': ('CUSTOMER', (api) => OrderPage(api: api)),
     'tracking': (
       'CUSTOMER',
       (api) => OrderTrackingScreen(

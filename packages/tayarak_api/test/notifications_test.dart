@@ -1,11 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:tayarak_api/chat_screen.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/notifications_screen.dart';
+
+import 'english_check.dart';
 
 /// The tappable part of one notice row; its `onTap` is null when the notice opens nothing here.
 InkWell _row(WidgetTester tester, String id) => tester.widget<InkWell>(
@@ -505,4 +511,257 @@ void main() {
       api.close();
     },
   );
+
+  group('«اطلب أي حاجة» and older notices', () {
+    Json notice(int n, {Json change = const {}}) => {
+      'id': 'n$n',
+      'kind': 'ORDER_CREATED',
+      'resourceType': 'ORDER',
+      'isSandbox': true,
+      'title': 'تحديث رقم $n',
+      'orderId': 'order-$n',
+      'channel': 'order',
+      'read': true,
+      'createdAt': '2026-12-17T13:05:00.000Z',
+      ...change,
+    };
+
+    /// A signed-in customer whose notices are answered by [page]; every address asked for is kept in [asked]. The
+    /// answer to a notice that was read waits for [reading].
+    Future<TayarakApi> customer(
+      List<Uri> asked,
+      Json Function(Uri url) page, {
+      Future<void>? reading,
+    }) async {
+      http.Response json(Object value) => http.Response(
+        jsonEncode(value),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('login')) {
+            return json({
+              'accessToken': 'A' * 43,
+              'expiresAt': DateTime.now()
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+            });
+          }
+          if (path.endsWith('me')) {
+            return json({
+              'id': 'synthetic',
+              'displayName': 'تجريبي',
+              'role': 'CUSTOMER',
+            });
+          }
+          asked.add(request.url);
+          if (request.method == 'POST') {
+            await reading;
+            return json({'read': true});
+          }
+          if (path.endsWith('/chat')) {
+            return json({
+              'items': <Object>[],
+              'kind': 'ANYTHING',
+              'closed': false,
+              'isSandbox': false,
+              'unreadCount': 0,
+              'nextBefore': null,
+            });
+          }
+          return json(page(request.url));
+        }),
+      );
+      await api.login(
+        '+10000000000',
+        'synthetic password only',
+        requiredRole: 'CUSTOMER',
+      );
+      return api;
+    }
+
+    Widget screen(Widget home) => MaterialApp(
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: home,
+    );
+
+    testWidgets(
+      'a notice opens its request, a message its conversation, and neither needs an order',
+      (tester) async {
+        final asked = <Uri>[], opened = <String>[];
+        final api = await customer(
+          asked,
+          (_) => {
+            'items': [
+              for (final (n, kind) in [
+                (1, 'ANYTHING_BUDGET_REQUEST'),
+                (2, 'ANYTHING_CHAT_MESSAGE'),
+              ])
+                notice(
+                  n,
+                  change: {
+                    'kind': kind,
+                    'resourceType': 'ANYTHING',
+                    'anythingOrderId': 'any-$n',
+                    'channel': 'anything',
+                    'read': false,
+                  },
+                )..remove('orderId'),
+            ],
+            'nextBefore': null,
+          },
+        );
+        await tester.pumpWidget(
+          screen(
+            NotificationsScreen(
+              api: api,
+              onAnything: (context, id) async => opened.add(id),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        // The service sends these rows only to an app that asks for them.
+        expect(asked.single.queryParameters['anything'], '1');
+        await tester.tap(find.text('تحديث رقم 1'));
+        await tester.pumpAndSettle();
+        expect(opened, ['any-1']);
+        expect(asked.map((u) => u.path), contains(endsWith('/n1/read')));
+        await tester.tap(find.text('تحديث رقم 2'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ChatScreen), findsOneWidget);
+        expect(
+          asked.map((u) => u.path),
+          contains(endsWith('anything/orders/any-2/chat')),
+        );
+        expect(opened, hasLength(1));
+        await tester.pumpWidget(const SizedBox());
+        // A screen without a way to open requests shows the notice and does nothing with it.
+        await tester.pumpWidget(screen(NotificationsScreen(api: api)));
+        await tester.pumpAndSettle();
+        expect(_row(tester, 'n1').onTap, isNull);
+        await tester.pumpWidget(const SizedBox());
+        api.close();
+      },
+    );
+
+    testWidgets(
+      'a notice tapped twice on a slow network opens once, and the line says that it is on its way',
+      (tester) async {
+        final asked = <Uri>[], opened = <String>[];
+        final answer = Completer<void>();
+        final api = await customer(
+          asked,
+          (_) => {
+            'items': [
+              for (final n in [1, 2]) notice(n, change: {'read': false}),
+            ],
+            'nextBefore': null,
+          },
+          reading: answer.future,
+        );
+        await tester.pumpWidget(
+          screen(
+            NotificationsScreen(
+              api: api,
+              onOrder: (context, id) async => opened.add(id),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+        await tester.tap(find.text('تحديث رقم 1'));
+        await tester.tap(find.text('تحديث رقم 1'));
+        await tester.pump();
+        final line = find.byType(LinearProgressIndicator).evaluate().length;
+        await tester.tap(find.text('تحديث رقم 2'));
+        await tester.pump();
+        expect(opened, isEmpty);
+        answer.complete();
+        await tester.pumpAndSettle();
+        expect(opened, ['order-1']);
+        expect(line, 1);
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+        // The next notice opens as usual.
+        await tester.tap(find.text('تحديث رقم 2'));
+        await tester.pumpAndSettle();
+        expect(opened, ['order-1', 'order-2']);
+        await tester.pumpWidget(const SizedBox());
+        api.close();
+      },
+    );
+
+    testWidgets('older notices stay on the screen after one is opened', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(420, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final asked = <Uri>[], opened = <String>[];
+      final api = await customer(asked, (url) {
+        final older = url.queryParameters['before'] != null;
+        return {
+          'items': [
+            for (final n in older ? [3, 4] : [1, 2]) notice(n),
+          ],
+          'nextBefore': older ? null : 'n2',
+        };
+      });
+      await tester.pumpWidget(
+        screen(
+          NotificationsScreen(
+            api: api,
+            onOrder: (context, id) async => opened.add(id),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إشعارات أقدم'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تحديث رقم 4'));
+      await tester.pumpAndSettle();
+      expect(opened, ['order-4']);
+      for (final n in [1, 2, 3, 4]) {
+        expect(find.text('تحديث رقم $n'), findsOneWidget, reason: '$n');
+      }
+      expect(find.text('إشعارات أقدم'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    });
+
+    test('every title the service writes has its English words', () {
+      final titles = <String>{};
+      // The notice files hold no other Arabic than their titles; in the chat files the titles start with these words.
+      for (final (file, start) in [
+        ('commerce/order-notices.ts', ''),
+        ('logistics/dispatch-notices.ts', ''),
+        ('anything/anything-notices.ts', ''),
+        ('chat/chat.ts', 'عندك تحديث'),
+        ('chat/pharmacy-chat.ts', 'رسالة جديدة'),
+      ]) {
+        final source = File('../../apps/api/src/$file')
+            .readAsStringSync()
+            .replaceAll(RegExp(r'/\*[\s\S]*?\*/|(?<!:)//.*'), '');
+        final found = RegExp("'($start[^'\n]*[\u0600-\u06FF][^'\n]*)'")
+            .allMatches(source)
+            .map((m) => m[1]!)
+            .toSet();
+        expect(found, isNotEmpty, reason: file);
+        titles.addAll(found);
+      }
+      useEnglish();
+      expect(
+        [
+          for (final title in titles)
+            if (tr(title).contains(RegExp(r'[\u0600-\u06FF]'))) title,
+        ],
+        isEmpty,
+        reason: 'add them to lib/l10n/en_d.dart',
+      );
+    });
+  });
 }

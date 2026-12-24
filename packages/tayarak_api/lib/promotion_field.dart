@@ -141,10 +141,11 @@ class _PromotionCodeFieldState extends State<PromotionCodeField> {
                 maxLength: 32,
                 autocorrect: false,
                 enableSuggestions: false,
+                inputFormatters: [latinDigits],
                 onSubmitted: (_) => apply(),
                 decoration: InputDecoration(
                   labelText: tr('كود الخصم'),
-                  hintText: tr('لو معاك كود اكتبه هنا'),
+                  hintText: tr('اكتب الكود'),
                   prefixIcon: const Icon(Icons.local_offer_outlined),
                   counterText: '',
                 ),

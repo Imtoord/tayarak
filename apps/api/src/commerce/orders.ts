@@ -1,11 +1,13 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { OrderStatus, Prisma, VendorOrderStatus } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
+import { putBack } from './stock';
 import { PrismaService } from '../database/prisma.service';
 import { Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { coordinate, integer, object, text } from '../validation';
 import { QuoteService } from '../logistics/quotes';
+import type { Plan, Stop } from '../logistics/routing';
 import { freezeForCancellation } from '../logistics/safety';
 import { assertOrderingOpen, branchScope, currentCustomer, customer } from './access';
 import { assertInsideRegion } from './service-area';
@@ -70,12 +72,17 @@ export class OrdersService {
     try { testDatabase = new URL(process.env.DATABASE_URL ?? '').pathname.endsWith('_test'); } catch { /* closed by default */ }
     let rules: ReturnType<typeof assertLiveRegion> | null = null;
     if (live) {
+      // A repeat of a placed order (its answer was lost) gets that order back, whatever closed or filled up since, also
+      // because of the order itself. Counted before the stored answer is read, so a repeat that races its own first try
+      // finds the order, and never one order too many.
+      const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, ride: null, status: { notIn: endedOrderStatuses } } });
+      const placed = await this.mutations.replay(user, key, 'order:create:live', body);
+      if (placed) { await currentCustomer(this.db, user); return placed; }
       const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, select: { regionId: true } });
       if (!cart) throw new ConflictException('Cart empty or changed; reload it');
       rules = assertLiveRegion(cart.regionId);
       await assertOrderingOpen(this.db, user.id);
       await assertSwitchedOn(this.db, cart.regionId, 'SHOP_ORDERS', 'Real orders are not open in this region');
-      const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, ride: null, status: { notIn: endedOrderStatuses } } });
       if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
     } else if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout remains blocked pending verified routing and operational safeguards');
     const input = object(body, [...(live ? ['cartVersion', 'quoteId', 'fulfilment'] : funded ? ['cartVersion','quoteId','reviewVersion','termsVersion','consent','branches'] : ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId']), 'promotionCode', 'substitutionPreference', 'scheduledFor']);
@@ -141,6 +148,9 @@ export class OrdersService {
         // The server prices the choice again now; the snapshot below keeps what was chosen and at what price.
         const choice = priced(product, line.optionIds);
         if (choice.unitPricePiasters !== line.observedUnitPricePiasters) throw new ConflictException('Product price changed; update the cart to acknowledge it');
+        // The Rider pays each shop its goods in cash, so a shop part worth 0 could never be picked up. New prices start at
+        // one piaster (catalog.ts, options.ts); this stops a product saved at 0 before that rule.
+        if (live && choice.unitPricePiasters < 1) throw new ConflictException('Product has no price yet');
         const amount = checkedMoney(choice.unitPricePiasters * line.qty);
         total = checkedMoney(total + amount);
         const version = versions.get(product.id) ?? product.version;
@@ -161,7 +171,7 @@ export class OrdersService {
       // The discount is its own amount: goods, shop totals, fee and commission stay exactly as quoted.
       if (promotionCode !== undefined && live && !promotionsApproved()) throw new ConflictException('Promotions are not enabled for real orders');
       const goodsByBranch: CartGoods = { total, byBranch: new Map([...groups].map(([branchId, group]) => [branchId, group.itemTotalPiasters as number])) };
-      const claim = promotionCode === undefined ? null : await claimPromotion(tx, user.id, cart.regionId, promotionCode, goodsByBranch, bound?.quote.feePiasters ?? 0, new Date());
+      const claim = promotionCode === undefined ? null : await claimPromotion(tx, user.id, cart.regionId, promotionCode, goodsByBranch, bound?.quote.feePiasters ?? 0, new Date(), live);
       // A real order takes only a product discount its shop funds (promotions/gate.ts). That shop's part carries it:
       // the Rider pays the shop, and collects from the customer, the shop's goods minus the discount.
       if (claim && live) {
@@ -341,7 +351,7 @@ export async function refuseVendorOrder(tx: Prisma.TransactionClient, user: Prin
   // Only what the line still holds: units removed by a substitution were restocked when it was applied.
   // A scheduled order whose goods were never taken (SCHEDULED_HOLD_STOCK=false) has nothing to put back.
   const { stockReserved } = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { stockReserved: true } });
-  if (stockReserved) for (const item of child.items) if (item.productId && item.qty > item.removedQty) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.qty - item.removedQty }, version: { increment: 1 } } });
+  if (stockReserved) await putBack(tx, child.items.map(item => ({ productId: item.productId, qty: item.qty - item.removedQty })));
   await closeOpenSubstitutions(tx, user, vendorOrderId);
   const left = await tx.vendorOrder.findMany({ where: { orderId, status: { notIn: ['CANCELLED', 'RETURNED'] } }, select: { status: true } });
   if (!left.length) {
@@ -369,6 +379,23 @@ export async function dropStops(tx: Prisma.TransactionClient, orderId: string, m
   if (!Array.isArray(plan?.stops)) return;
   const stops = plan.stops.filter(stop => !(stop.orderId === orderId && match(stop)));
   if (stops.length !== plan.stops.length) await tx.dispatchRoute.update({ where: { id: assignment.routeId }, data: { plan: JSON.parse(JSON.stringify({ ...plan, stops })), version: { increment: 1 } } });
+}
+
+/**
+ * Puts a shop back first on its Rider's route when its payment is undone: the goods wait there again. The worker times
+ * the route afresh (dispatch.ts retimeRoutes); until then the arrival at the customer is the old one.
+ */
+export async function restorePickupStop(tx: Prisma.TransactionClient, vendorOrderId: string) {
+  const shop = await tx.vendorOrder.findUniqueOrThrow({ where: { id: vendorOrderId }, select: { orderId: true, branchId: true, items: true, order: { select: { quote: { select: { snapshot: true } }, dispatchAssignment: { include: { route: true } } } } } });
+  const { quote, dispatchAssignment: assignment } = shop.order;
+  if (!assignment?.active) return;
+  const plan = assignment.route.plan as unknown as Plan, drop = plan?.stops?.find(stop => stop.orderId === shop.orderId && stop.kind === 'DROPOFF');
+  // The point the customer's delivery was priced with, as dispatch itself plans it.
+  const point = (quote?.snapshot as unknown as { plan?: Plan } | undefined)?.plan?.stops.find(stop => stop.kind === 'PICKUP' && stop.key === shop.branchId);
+  if (!drop || !point || plan.stops.some(stop => stop.key === vendorOrderId)) return;
+  const load = (unit: 'weightGramsSnapshot' | 'volumeCm3Snapshot') => shop.items.reduce((sum, item) => sum + (item.qty - item.removedQty) * (item[unit] ?? 0), 0);
+  const stop: Stop = { key: vendorOrderId, vendorOrderId, orderId: shop.orderId, kind: 'PICKUP', lat: point.lat, lng: point.lng, weightGrams: load('weightGramsSnapshot'), volumeCm3: load('volumeCm3Snapshot'), readyAt: Date.now(), deadline: drop.deadline };
+  await tx.dispatchRoute.update({ where: { id: assignment.routeId }, data: { plan: JSON.parse(JSON.stringify({ ...plan, stops: [stop, ...plan.stops] })), version: { increment: 1 } } });
 }
 
 /**

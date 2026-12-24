@@ -24,4 +24,9 @@ Which test covers which requirement, by role. API tests run against a real local
 | Portal pages | page checks in `scripts/capture-portal.mjs`; browser journeys in `apps/admin/e2e` (`corepack pnpm e2e`, [PORTAL_E2E.md](PORTAL_E2E.md)) with axe WCAG A/AA checks | | | Keyboard order, screen reader, e2e not yet in CI |
 | Infrastructure | `scripts/local-ci.test.mjs`, repo checks | | | Docker images, compose, restore drill (no Docker here) |
 
-Counts of the last full run are in [LOCAL_CI_REPORT.md](LOCAL_CI_REPORT.md).
+| Who may call each registered route, and staff routes closed to customers, Riders and shops | `route-guards` | | | |
+| A lost answer, then the same request again: order, offer, payment, ride step | `live-cod`, `dispatch-retry`, `money-gaps` | `money-gaps`, `recovery` | `one_screen_cart_test`, `resilience_test`, `rider_ride_test` | A real weak network |
+| A cash row reversed by two people and recorded again | `money-gaps` | `money-gaps` | | |
+| Backup that lost its place in the database log | `scripts/backup.test.mjs` (stand-ins for the PostgreSQL programs) | | | A real PostgreSQL server |
+
+The 350 cases of the full test, each with its test, are in [TEST_CASES.md](TEST_CASES.md). The results of the last full run are in [FULL_TEST_2026-12-23.md](FULL_TEST_2026-12-23.md); older counts are in [LOCAL_CI_REPORT.md](LOCAL_CI_REPORT.md).

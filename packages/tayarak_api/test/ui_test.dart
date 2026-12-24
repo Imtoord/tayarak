@@ -1,4 +1,5 @@
 // The design-v5 parts every screen shares (lib/ui.dart): what they do, not how they look.
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/ui.dart';
@@ -41,6 +42,18 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('code')), '12345678');
       await tester.pump();
       expect(code.text, '123456');
+      expect(
+        find.text('الكود 6 أرقام'),
+        findsNothing,
+        reason: 'the red words leave with the last digit',
+      );
+      // Whatever digits the keyboard writes.
+      for (final typed in ['١٢٣٤٥٦', '۱۲۳۴۵۶']) {
+        await tester.enterText(find.byKey(const ValueKey('code')), '');
+        await tester.enterText(find.byKey(const ValueKey('code')), typed);
+        await tester.pump();
+        expect(code.text, '123456');
+      }
       expect(form.currentState!.validate(), isTrue);
       await tester.pump();
       expect(find.text('الكود 6 أرقام'), findsNothing);
@@ -48,6 +61,19 @@ void main() {
       for (final digit in ['1', '2', '3', '4', '5', '6']) {
         expect(find.text(digit), findsOneWidget);
       }
+    },
+  );
+
+  test(
+    'typed Arabic digits become 0-9, ٫ the decimal point, and the cursor stays',
+    () {
+      const typed = TextEditingValue(
+        text: 'A٠٩۰۹٫5',
+        selection: TextSelection.collapsed(offset: 3),
+      );
+      final value = latinDigits.formatEditUpdate(TextEditingValue.empty, typed);
+      expect(value.text, 'A0909.5');
+      expect(value.selection, typed.selection);
     },
   );
 
@@ -137,6 +163,28 @@ void main() {
     },
   );
 
+  testWidgets('large words put an amount under its name, both whole', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const label = 'المنتجات', amount = '185.00 ج.م';
+    Offset at(String text) => tester.getTopLeft(find.text(text));
+    await tester.pumpWidget(_app(const KvRow(label, amount)));
+    expect(at(label).dy, at(amount).dy);
+    await tester.pumpWidget(_app(const KvRow(label, amount), scale: 2));
+    expect(at(amount).dy, greaterThan(at(label).dy));
+    final word = tester.renderObject<RenderParagraph>(find.text(label));
+    expect(
+      word.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: label.length),
+      ),
+      hasLength(1),
+    );
+  });
+
   testWidgets('the shared parts do not overflow at twice the text size', (
     tester,
   ) async {
@@ -161,7 +209,7 @@ void main() {
               besideTitle: const RatingBeside(average: '4.7', count: 12345),
             ),
             bottomNavigationBar: BottomBar(
-              note: 'المحل هيأكد الطلب الأول، وبعدها المندوب يتحرك.',
+              note: 'المحل هيأكّد الطلب الأول، وبعدها المندوب يتحرك.',
               child: FilledButton(onPressed: () {}, child: const Text('أكّد')),
             ),
             body: PageBody(

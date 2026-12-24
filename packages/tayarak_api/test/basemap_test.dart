@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/basemap.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/map/protomaps_style.g.dart';
-import 'package:vector_map_tiles/vector_map_tiles.dart';
+import 'package:tayarak_api/map/streets.dart';
 import 'package:vector_tile_renderer/vector_tile_renderer.dart' as vtr;
 
 class _Warnings implements vtr.Logger {
@@ -103,14 +103,28 @@ void main() {
           ),
         ),
       );
-      final layer = tester.widget<VectorTileLayer>(
-        find.byType(VectorTileLayer),
-      );
+      final layer = tester.widget<StreetLayer>(find.byType(StreetLayer));
       expect(layer.key, ValueKey('protomaps-${language.name}'));
       expect(find.text(protomapsAttribution), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       // The layer's delayed tile loading ends once it is gone.
       await tester.pump(const Duration(seconds: 5));
+    }
+  });
+
+  testWidgets('the credit stays above a page that lies over the map’s foot', (
+    tester,
+  ) async {
+    for (final covered in [0.0, 16.0]) {
+      final layers = basemap(
+        provider: '',
+        rasterUrl: 'https://t.example/{z}/{x}/{y}.png',
+        coveredFoot: covered,
+      );
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: layers.last)));
+      final map = tester.getRect(find.byType(MapAttribution));
+      final credit = tester.getRect(find.text('© OpenStreetMap contributors'));
+      expect(map.bottom - credit.bottom, covered + 6);
     }
   });
 

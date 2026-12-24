@@ -1,9 +1,10 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal, Public } from '../identity/identity';
-import { object, text } from '../validation';
+import { egyptianMobile, object, plainPhone, text } from '../validation';
 import { requestOrigin } from '../request-context';
 import { tryEmail } from '../identity/email';
+import { dropRiderPhotos } from '../media/rider-photos';
 
 /**
  * "Join Tayarak" for shops and Riders (Phase 6). Anyone may send a request from the public /join page; staff of the
@@ -16,10 +17,12 @@ const perAddress = new AttemptLimit('join:address', 5, 'Too many requests from h
 const perPhone = new AttemptLimit('join:phone', 3, 'This number has sent enough requests today', 429, 86_400);
 const statuses = ['NEW', 'CONTACTED', 'ACCEPTED', 'DECLINED'];
 const optional = (value: unknown, name: string, max: number) => value === undefined || value === null || (typeof value === 'string' && !value.trim()) ? null : text(value, name, max);
-/** Egyptian mobiles as people write them (01…, +20…, Arabic digits) into +20…; other countries only with a +. */
+/**
+ * Egyptian mobiles as people write them (01…, 201…, +20…, 0020…, Arabic digits) into +20…; other countries only with a +.
+ * The 0 kept after the country code (+20 010…) goes: stored as typed, it never matched the 010… of the next sign-in.
+ */
 export function joinPhone(raw: unknown): string {
-  const value = text(raw, 'phone', 20).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[\s-]/g, '');
-  const phone = /^01[0125]\d{8}$/.test(value) ? `+2${value}` : value;
+  const value = plainPhone(text(raw, 'phone', 20)), phone = egyptianMobile(value) ?? value;
   if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw new BadRequestException('Write a mobile number like 01012345678');
   return phone;
 }
@@ -92,9 +95,10 @@ export class JoinRequests {
       } else {
         // The phone was never proved to be theirs, so it must not stay taken: it and the email are free again.
         await tx.rider.update({ where: { id: rider.id }, data: { status: 'INACTIVE', online: false, operationVersion: { increment: 1 } } });
+        await dropRiderPhotos(tx, rider.id, user.id, 'Sign-up declined');
         await tx.authSession.deleteMany({ where: { userId } });
         await tx.deviceToken.deleteMany({ where: { userId } });
-        await tx.user.update({ where: { id: userId }, data: { phone: `declined:${userId}`, email: null, isActive: false, version: { increment: 1 } } });
+        await tx.user.update({ where: { id: userId }, data: { phone: `declined:${userId}`, email: null, googleSub: null, isActive: false, version: { increment: 1 } } });
       }
       const updated = await tx.joinRequest.update({ where: { id }, data: { status, staffNote, decidedById: user.id }, select: { id: true, status: true, staffNote: true } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: `JOIN_REQUEST_${status}`, entityKind: 'JoinRequest', entityId: id, detailJson: { riderUserId: userId } } });

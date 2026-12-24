@@ -22,14 +22,24 @@ http.Response response(dynamic value, [int status = 200]) => http.Response(
 class Service {
   Service({this.me = 'customer-1', this.store});
   final SessionStore? store;
+  bool offline = false;
+
+  /// The areas alone cannot be read; [areaReads] counts the requests for them.
+  bool areasDown = false;
+  int areaReads = 0;
   String me;
   String? regionOfCart;
+  List<Map<String, String>> areas = const [
+    {'id': 'r1', 'name': 'منطقة أولى'},
+    {'id': 'r2', 'name': 'منطقة تانية'},
+  ];
   final created = <Object?>[];
 
   late final api = TayarakApi(
     base: Uri.parse('https://api.example.com/api/'),
     store: store,
     transport: MockClient((request) async {
+      if (offline) throw http.ClientException('offline');
       final path = request.url.path;
       if (path.endsWith('auth/refresh')) {
         return response({
@@ -52,10 +62,9 @@ class Service {
         return response({'id': me, 'displayName': 'عميل', 'role': 'CUSTOMER'});
       }
       if (path.endsWith('/regions')) {
-        return response([
-          {'id': 'r1', 'name': 'منطقة أولى'},
-          {'id': 'r2', 'name': 'منطقة تانية'},
-        ]);
+        areaReads++;
+        if (areasDown) throw http.ClientException('offline');
+        return response(areas);
       }
       if (path.endsWith('/cart') && request.method == 'POST') {
         final region = (jsonDecode(request.body) as Map)['regionId'];
@@ -182,6 +191,40 @@ void main() {
       expect(find.textContaining('منطقة تانية'), findsWidgets);
       expect(find.text('اختار منطقة التوصيل'), findsNothing);
       expect(service.created, ['r2']);
+      await tester.pumpWidget(const SizedBox());
+      service.api.close();
+    },
+  );
+
+  testWidgets(
+    'opened offline: the customer is still signed in, and the home opens when the network is back',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(412, 2400)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final store = MemorySessionStore()..value = 'R' * 43;
+      final service = Service(store: store)
+        ..offline = true
+        ..regionOfCart = 'r1';
+      await tester.pumpWidget(app(CustomerHome(client: service.api)));
+      await tester.pumpAndSettle();
+      expect(find.text('مفيش اتصال بالخدمة'), findsOneWidget);
+      // No tab asks them to sign in.
+      for (final tab in ['طلباتي', 'حسابي', 'الرئيسية']) {
+        await tester.tap(find.text(tab));
+        await tester.pumpAndSettle();
+        expect(find.text('مفيش اتصال بالخدمة'), findsOneWidget, reason: tab);
+        expect(find.text('تسجيل الدخول'), findsNothing, reason: tab);
+      }
+      expect(store.value, 'R' * 43);
+
+      service.offline = false;
+      await tester.tap(find.text('جرّب تاني'));
+      await tester.pumpAndSettle();
+      expect(service.api.authenticated, isTrue);
+      expect(find.text('مفيش اتصال بالخدمة'), findsNothing);
+      expect(find.textContaining('منطقة أولى'), findsWidgets);
       await tester.pumpWidget(const SizedBox());
       service.api.close();
     },

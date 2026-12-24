@@ -116,6 +116,33 @@ void main() {
     api.close();
   });
 
+  testWidgets(
+    'a request that did not go out says why over «إرسال», with the keyboard open',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(360, 800)
+        ..devicePixelRatio = 1
+        ..viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.reset);
+      final api = await signedIn('RIDER', (request) async => json({}, 500));
+      await tester.pumpWidget(app(SupportRequestScreen(api: api)));
+      await tester.enterText(find.byType(TextFormField), 'الطلب اتأخر');
+      await tester.pumpAndSettle();
+      final press = find.widgetWithText(FilledButton, 'إرسال');
+      await tester.tap(press);
+      await tester.pumpAndSettle();
+      final reason = find.text('تعذّر تنفيذ الخطوة. جرّب تاني.');
+      expect(reason, findsOneWidget);
+      expect(reason.hitTestable(), findsOneWidget);
+      expect(
+        tester.getRect(reason).bottom,
+        lessThanOrEqualTo(tester.getRect(press).top),
+      );
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
+
   testWidgets('shows a new reply, answers it and closes the request', (
     tester,
   ) async {

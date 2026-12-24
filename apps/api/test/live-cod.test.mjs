@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { RoadRouting } from '../dist/logistics/routing.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
@@ -104,6 +104,10 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     assert.equal(await L.db.sandboxFundingIntent.count({ where: { vendorOrder: { orderId: o.id } } }), 0);
     const listed = async () => (await L.ok(o.customer, '/live/customer/orders')).find(x => x.id === o.id);
     let seen = await listed();
+    // One order by its id is the same row as in the list, and only for its own customer.
+    assert.deepEqual(await L.ok(o.customer, `/live/customer/orders?orderId=${o.id}`), [seen]);
+    assert.deepEqual(await L.ok(await L.user('CUSTOMER'), `/live/customer/orders?orderId=${o.id}`), []);
+    assert.equal((await L.api(o.customer, '/live/customer/orders?orderId=')).status, 400);
     assert.equal(seen.receivedConfirmedAt, null); assert.equal(seen.receiptAnswer, null);
     assert.equal(seen.canCancel, false, 'B9: after delivery returns are the path, not cancellation');
     assert.equal((await L.api(o.customer, `/orders/${o.id}/cancellation-requests`, 'POST', { reason: 'Synthetic late cancel' })).status, 409);
@@ -137,9 +141,14 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     const kindSum = (rows, kind) => rows.filter(row => row.kind === kind).reduce((s, row) => s + row.amountPiasters, 0);
     assert.deepEqual(month.totals, { feesCollectedPiasters: kindSum(month.rows, 'CUSTOMER_FEE_COLLECTION'), commissionAccruedPiasters: kindSum(month.rows, 'RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: kindSum(month.rows, 'RIDER_COMMISSION_PAYMENT'), reversalsPiasters: kindSum(month.rows, 'REVERSAL') });
     assert.deepEqual(week.week, week.totals, 'the weekly answer keeps its old field');
+    // Midnight to midnight in Cairo, also over the two days the clock changes (24 April and 30 October 2026).
+    const edges = async query => { const { periodStart, periodEnd } = await L.ok(r, `/live/rider/statement?${query}`); return [periodStart, periodEnd].map(at => new Date(at).toISOString()); };
+    assert.deepEqual(await edges('weekOf=2026-04-20'), ['2026-04-17T22:00:00.000Z', '2026-04-24T21:00:00.000Z']);
+    assert.deepEqual(await edges('weekOf=2026-10-28'), ['2026-10-23T21:00:00.000Z', '2026-10-30T22:00:00.000Z']);
+    assert.deepEqual(await edges('monthOf=2026-04'), ['2026-03-31T22:00:00.000Z', '2026-04-30T21:00:00.000Z']);
     const old = await L.ok(r, '/live/rider/statement?monthOf=2000-01');
     assert.deepEqual([old.rows.length, old.position], [0, month.position], 'the position always counts every row');
-    for (const bad of ['monthOf=2026-13', 'monthOf=2026-1', 'monthOf=x', `monthOf=${thisMonth}&weekOf=2026-12-07`]) assert.equal((await L.api(r, `/live/rider/statement?${bad}`)).status, 400, bad);
+    for (const bad of ['monthOf=2026-13', 'monthOf=2026-1', 'monthOf=x', 'monthOf=0000-01', 'weekOf=2026-02-30', 'weekOf=0000-01-01', 'weekOf=x', `monthOf=${thisMonth}&weekOf=2026-12-07`]) assert.equal((await L.api(r, `/live/rider/statement?${bad}`)).status, 400, bad);
     const request = await L.ok(finance, `/live/ledger/${payment.entryId}/reversal-requests`, 'POST', { reason: 'Recorded on the wrong Rider' });
     assert.equal((await L.api(finance, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true })).status, 403, 'not by the requester');
     await L.ok(L.admin, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true });
@@ -259,6 +268,52 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     const q2 = await L.ok(customer, '/quotes', 'POST', { cartVersion: next.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
     assert.equal((await L.api(customer, '/live/orders', 'POST', { cartVersion: next.version, quoteId: q2.id })).status, 409);
   });
+  it('answers a repeat of a placed order with that order, also when it took the last open place or the region closed since', async () => {
+    open(); process.env.LIVE_COD_MAX_OPEN_ORDERS = '1';
+    const { customer, cart: c, quote } = await cart(1), key = randomUUID(), body = { cartVersion: c.version, quoteId: quote.id };
+    const send = (as = key, extra = {}) => L.api(customer, '/live/orders', 'POST', { ...body, ...extra }, as);
+    const first = await send();
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    assert.deepEqual(await send(), first, 'the order itself filled the last open place');
+    process.env.LIVE_COD_REGIONS = '';
+    assert.deepEqual(await send(), first, 'the region closed for new orders meanwhile');
+    assert.equal((await send(randomUUID())).status, 503, 'a new order is still refused there');
+    open(); process.env.LIVE_COD_MAX_OPEN_ORDERS = '1';
+    assert.equal((await send(key, { cartVersion: c.version + 1 })).status, 409, 'the key of one order never answers for another');
+    assert.equal((await send(randomUUID())).body.message, 'Finish your open orders first', 'and the limit still holds for a new order');
+    assert.equal(await L.db.order.count({ where: { customerId: customer.id } }), 1);
+    // Sent twice at the same moment: both get the one order.
+    const two = await cart(1), same = randomUUID(), again = () => L.api(two.customer, '/live/orders', 'POST', { cartVersion: two.cart.version, quoteId: two.quote.id }, same);
+    const [a, b] = await Promise.all([again(), again()]);
+    assert.deepEqual([a.status, b.status, b.body.id], [201, 201, a.body.id], JSON.stringify([a.body, b.body]));
+    assert.equal(await L.db.order.count({ where: { customerId: two.customer.id } }), 1);
+    open();
+  });
+
+  it('leaves room for prices while a cart is edited, then asks to wait instead of saying the service is off', async () => {
+    const { customer, cart: c } = await cart(1);
+    const price = n => L.api(customer, '/quotes', 'POST', { cartVersion: c.version, vehicleType: 'MOTORCYCLE', destinationText: `Synthetic place ${n}`, destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
+    for (let n = 0; n < 12; n++) assert.equal((await price(n)).status, 201, `price ${n + 2} of the minute`);
+    // The count is moved on instead of asking until it is full.
+    const keyHash = createHash('sha256').update(`quote:create\u0000${customer.id}`).digest('hex');
+    await L.db.attemptCounter.update({ where: { scope_keyHash: { scope: 'quote:create', keyHash } }, data: { count: 30 } });
+    const refused = await price(99);
+    assert.deepEqual([refused.status, refused.body.message], [429, 'Quote rate limit; retry later']);
+  });
+
+  it('takes no real order for goods that cost nothing: the Rider could never pay the shop for them', async () => {
+    open();
+    const { id, pricePiasters } = L.products[2];
+    await L.db.product.update({ where: { id }, data: { pricePiasters: 0, version: { increment: 1 } } });
+    try {
+      const { customer, cart: c, quote } = await cart(1, 1, 2);
+      assert.equal(c.items[0].available, false, 'the cart names the line to remove, before the order is refused');
+      const refused = await L.api(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id });
+      assert.equal(refused.status, 409); assert.match(refused.body.message, /no price/);
+      assert.equal(await L.db.order.count({ where: { customerId: customer.id } }), 0);
+    } finally { await L.db.product.update({ where: { id }, data: { pricePiasters, version: { increment: 1 } } }); }
+  });
+
   it('a customer who cancels from «طلباتي» is not locked out of ordering again', async () => {
     open(); process.env.LIVE_COD_MAX_OPEN_ORDERS = '1';
     const o = await place(1), [v] = await parts(o);
@@ -364,6 +419,92 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
       if (saved.chat === undefined) delete process.env.CHAT_SANDBOX_ENABLED; else process.env.CHAT_SANDBOX_ENABLED = saved.chat;
       if (saved.live === undefined) delete process.env.LIVE_CHAT_ENABLED; else process.env.LIVE_CHAT_ENABLED = saved.live;
     }
+  });
+  const withChat = async work => {
+    const saved = { CHAT_SANDBOX_ENABLED: process.env.CHAT_SANDBOX_ENABLED, LIVE_CHAT_ENABLED: process.env.LIVE_CHAT_ENABLED };
+    Object.assign(process.env, { CHAT_SANDBOX_ENABLED: 'false', LIVE_CHAT_ENABLED: 'true' });
+    try { await work(); } finally { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  };
+  const underway = async (n = 1) => { const o = await place(n), r = await L.rider(); await prepare(o); await L.assign(o, r); return { o, r, vs: await parts(o) }; };
+  const say = (actor, o, channel, text) => L.ok(actor, `/orders/${o.id}/chat/${channel}`, 'POST', { text });
+
+  it('keeps the Rider\'s conversations of a delivered order readable and reportable for a day, for that Rider only', async () => {
+    open();
+    await withChat(async () => {
+      const { o, r, vs: [v, quiet] } = await underway(2), shop = L.merchantOf(v.branchId), other = await L.rider(), chat = `/orders/${o.id}/chat/rider`, shopChat = `/vendor-orders/${v.id}/chat/rider`;
+      const words = await say(r, o, 'rider', 'رسالة قبل التسليم');
+      await say(r, o, `rs-${v.id}`, 'أنا قدام المحل');
+      const listed = async actor => (await L.ok(actor, '/chats')).items.filter(i => i.orderId === o.id).map(i => i.channel);
+      assert.deepEqual([(await listed(r)).sort(), (await listed(L.merchantOf(quiet.branchId))).sort()], [['rider', `rs-${v.id}`, `rs-${quiet.id}`].sort(), [quiet.id, `rs-${quiet.id}`].sort()], 'every conversation while the order is open');
+      await payAndHand(o, r, v); await payAndHand(o, r, quiet);
+      const order = await L.db.order.findUniqueOrThrow({ where: { id: o.id } });
+      await L.ok(r, `/live/rider/orders/${o.id}/delivery`, 'POST', { goodsPiasters: v.itemTotalPiasters + quiet.itemTotalPiasters, feePiasters: order.deliveryFeePiasters });
+      assert.equal((await L.db.dispatchAssignment.findUniqueOrThrow({ where: { orderId: o.id } })).active, false, 'the delivery ended the assignment');
+      for (const [actor, path] of [[o.customer, chat], [r, chat], [shop, shopChat], [r, shopChat]]) {
+        const page = await L.ok(actor, path);
+        assert.deepEqual([page.closed, page.items.length], [true, 1], `${actor.role} ${path}`);
+        assert.equal((await L.api(actor, path, 'POST', { text: 'متأخر' })).status, 409, 'read only');
+      }
+      assert.ok((await listed(o.customer)).includes('rider')); assert.deepEqual((await listed(r)).sort(), ['rider', `rs-${v.id}`].sort()); assert.ok((await listed(shop)).includes(`rs-${v.id}`));
+      assert.deepEqual(await listed(L.merchantOf(quiet.branchId)), [quiet.id], 'nobody wrote between the Rider and this shop: nothing to read back');
+      assert.equal((await L.ok(o.customer, `${chat}/reports`, 'POST', { messageId: words.id, reason: 'Synthetic: rude words' })).status, 'OPEN');
+      assert.ok((await L.ok(o.customer, '/notifications')).items.some(n => n.kind === 'CHAT_MESSAGE' && n.orderId === o.id), 'its notice still opens it');
+      assert.equal((await L.api(other, chat)).status, 404);
+      const mine = async () => (await L.ok(o.customer, '/live/customer/orders')).find(x => x.id === o.id);
+      await L.ok(o.customer, `/live/orders/${o.id}/receipt`, 'POST', { answer: 'DISPUTED', note: 'Synthetic: something is missing' });
+      assert.deepEqual([(await mine()).status, (await mine()).chatAvailable], ['DISPUTED', false], 'a disputed order has nobody to write to');
+      assert.equal((await L.ok(o.customer, chat)).closed, true);
+      await L.db.$executeRaw`UPDATE "Order" SET "updatedAt" = now() - interval '25 hours' WHERE id = ${o.id}`;
+      for (const [actor, path] of [[o.customer, chat], [r, chat], [shop, shopChat]]) assert.equal((await L.api(actor, path)).status, 404, 'gone a day later');
+      assert.deepEqual([await listed(o.customer), await listed(r)], [[], []]);
+    });
+  });
+  it('reading a conversation reads its notices, and only who stopped the messages can allow them again', async () => {
+    open();
+    await withChat(async () => {
+      const { o, r, vs: [v] } = await underway(), shop = L.merchantOf(v.branchId), chat = `/orders/${o.id}/chat/rider`;
+      const [, second, third] = [await say(r, o, 'rider', 'واحد'), await say(r, o, 'rider', 'اتنين'), await say(r, o, 'rider', 'تلاتة')];
+      const fromShop = await say(shop, o, v.id, 'المنتج متاح');
+      await L.ok(o.customer, `${chat}/read`, 'POST', { sequence: second.sequence });
+      const waiting = await L.db.chatNotice.findMany({ where: { orderId: o.id, recipientId: o.customer.id, kind: 'CHAT_MESSAGE', readAt: null }, select: { messageId: true } });
+      assert.deepEqual(waiting.map(n => n.messageId).sort(), [third.id, fromShop.id].sort(), 'not the later message, nor another conversation');
+      const shown = (await L.ok(o.customer, '/notifications')).items.filter(n => n.kind === 'CHAT_MESSAGE' && n.channel === 'rider');
+      assert.deepEqual(shown.map(n => n.read), [false, true, true]);
+
+      const state = async (actor, path = chat) => { const page = await L.ok(actor, path); return [page.closed, page.blocked, page.blockedByMe]; };
+      await L.ok(r, `${chat}/block`, 'POST', { blocked: true });
+      assert.deepEqual([await state(r), await state(o.customer)], [[true, true, true], [true, true, false]]);
+      await L.ok(o.customer, `${chat}/block`, 'POST', { blocked: false });
+      assert.deepEqual(await state(o.customer), [true, true, false], 'the other side cannot lift it');
+      await L.ok(r, `${chat}/block`, 'POST', { blocked: false });
+      assert.deepEqual([await state(r), await state(o.customer)], [[false, false, false], [false, false, false]]);
+
+      // A shop's worker stops the messages and then leaves the shop: the people still there can write again.
+      const worker = await L.user('MERCHANT', 'second worker'), shopChat = `/orders/${o.id}/chat/${v.id}`;
+      await L.db.branchMembership.create({ data: { userId: worker.id, branchId: v.branchId } });
+      await L.ok(worker, `${shopChat}/block`, 'POST', { blocked: true });
+      assert.deepEqual(await state(shop, shopChat), [true, true, false]);
+      await L.db.branchMembership.deleteMany({ where: { userId: worker.id } });
+      assert.deepEqual(await state(o.customer, shopChat), [false, false, false]);
+      await say(o.customer, o, v.id, 'تمام شكرًا');
+    });
+  });
+  it('skips notices of what a person may no longer open, and still reaches every other notice once', async () => {
+    open();
+    const { o } = await underway(), customer = o.customer;
+    const expected = (await L.db.chatNotice.findMany({ where: { recipientId: customer.id, channel: 'order' }, select: { id: true } })).map(n => n.id).sort();
+    assert.ok(expected.length >= 1); assert.notEqual(process.env.LIVE_CHAT_ENABLED, 'true');
+    // Chat is off here, so notices of messages are hidden. First 45 of them in front of the order's notices, then 110.
+    const hide = n => L.db.chatNotice.createMany({ data: Array.from({ length: n }, () => ({ orderId: o.id, channel: 'rider', recipientId: customer.id, messageId: `m-${randomUUID()}` })) });
+    await hide(45);
+    const first = await L.ok(customer, '/notifications');
+    assert.deepEqual([first.items.map(n => n.id).sort(), first.nextBefore], [expected, null], 'the list goes on behind the hidden ones');
+    await hide(65);
+    const seen = [];
+    let pages = 0;
+    for (let next = ''; next !== null; pages++) { assert.ok(pages < 5); const page = await L.ok(customer, `/notifications${next && `?before=${next}`}`); seen.push(...page.items.map(n => n.id)); next = page.nextBefore; }
+    assert.ok(pages > 1); assert.deepEqual(seen.sort(), expected);
+    assert.equal((await L.api(customer, '/notifications?before=nobody')).status, 404);
   });
   it('lets a region administrator pause new real orders from the portal, while open orders carry on', async () => {
     open();

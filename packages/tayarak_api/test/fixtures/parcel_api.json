@@ -336,9 +336,13 @@
         "paymentMethod": "CASH_ON_DELIVERY",
         "paymentVerification": "PENDING",
         "chosenVehicleType": "MOTORCYCLE",
+        "goodsPiasters": 0,
         "vendorOrderCount": 0,
         "latestCancellation": null,
         "shops": [],
+        "items": [],
+        "moreItems": 0,
+        "totalPiasters": 1100,
         "canRequestCancellation": false,
         "deliveryQuote": null,
         "finalCheckoutAvailable": false

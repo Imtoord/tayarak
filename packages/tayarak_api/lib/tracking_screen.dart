@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'basemap.dart';
 import 'l10n.dart';
+import 'map/moving_marker.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
@@ -93,7 +94,7 @@ String _clock(DateTime instant) {
 String _ago(DateTime instant, DateTime now) {
   final minutes = now.difference(instant).inMinutes;
   if (minutes < 1) return tr('من أقل من دقيقة');
-  if (minutes < 60) return tr('من {n} دقيقة', {'n': minutes});
+  if (minutes < 60) return tr('من {time}', {'time': minutesText(minutes)});
   return tr('الساعة {time}', {'time': _clock(instant)});
 }
 
@@ -102,7 +103,7 @@ class OrderTrackingScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.orderId,
-    this.clock = DateTime.now,
+    this.clock = serviceNow,
     this.showMap,
     this.anything = false,
   });
@@ -112,6 +113,8 @@ class OrderTrackingScreen extends StatefulWidget {
   /// [orderId] is an order-anything request: the same screen, from `GET /api/anything/orders/:id/tracking`. No
   /// Rider photo is asked for (that service exists for orders only).
   final bool anything;
+
+  /// The service's clock: the times in its answer are its own, and the phone's clock may be wrong.
   final DateTime Function() clock;
 
   /// Whether to draw the map; by default only when the build has a basemap.
@@ -233,7 +236,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           onRefresh: load,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.zero,
+            padding: EdgeInsets.only(bottom: FootBarScope.roomOf(context)),
             children: [
               if (map) _map(value),
               // The white sheet rides up over the map's lower edge.
@@ -430,13 +433,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     );
   }
 
-  Widget _map(OrderTrackingView value) => _LiveTrackingMap(
-    view: value,
-    // The marker glides between two readings instead of jumping; it reaches the newest one before the next.
-    glide: MediaQuery.maybeDisableAnimationsOf(context) ?? false
-        ? Duration.zero
-        : value.pollAfter * 0.85,
-  );
+  Widget _map(OrderTrackingView value) => _LiveTrackingMap(view: value);
 
   /// The same facts without a map, for phones without a basemap and for screen readers.
   Widget _timeline(OrderTrackingView value) {
@@ -445,7 +442,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         (
           Icons.storefront,
           tr('لسه هيستلم من: {shops}', {
-            'shops': joinNames(value.pickups.map((p) => p.title ?? tr('محل'))),
+            'shops': joinNames(
+              value.pickups.map((p) => stopTitle(p.title) ?? tr('محل')),
+            ),
           }),
         ),
       if (value.stopsBeforeYou != null && value.stopsBeforeYou! > 0)
@@ -501,17 +500,20 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
 }
 
 /// One map for the whole visit: the camera fits the points once and follows only if the Rider leaves the view, so
-/// the tiles are not loaded again on every reading and a customer who moved the map keeps their view.
+/// the tiles are not loaded again on every reading. A customer who moved or zoomed the map away from the Rider keeps
+/// their view until the Rider is in it again. North is always up.
 class _LiveTrackingMap extends StatefulWidget {
-  const _LiveTrackingMap({required this.view, required this.glide});
+  const _LiveTrackingMap({required this.view});
   final OrderTrackingView view;
-  final Duration glide;
   @override
   State<_LiveTrackingMap> createState() => _LiveTrackingMapState();
 }
 
 class _LiveTrackingMapState extends State<_LiveTrackingMap> {
   final controller = MapController();
+
+  /// The customer's own fingers left the Rider outside the view.
+  bool held = false;
 
   List<LatLng> get points => [
     widget.view.destination!.latLng,
@@ -527,12 +529,16 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       try {
-        if (controller.camera.nonRotatedSize != MapCamera.kImpossibleSize &&
-            !controller.camera.visibleBounds.contains(rider)) {
+        if (controller.camera.nonRotatedSize == MapCamera.kImpossibleSize) {
+          return;
+        }
+        if (controller.camera.visibleBounds.contains(rider)) {
+          held = false;
+        } else if (!held) {
           controller.fitCamera(
             CameraFit.bounds(
               bounds: LatLngBounds.fromPoints(points),
-              padding: const EdgeInsets.all(45),
+              padding: pinRoom(45),
               maxZoom: 17,
             ),
           );
@@ -594,9 +600,17 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
               ? null
               : CameraFit.bounds(
                   bounds: LatLngBounds.fromPoints(start),
-                  padding: const EdgeInsets.all(45),
+                  padding: pinRoom(45),
                   maxZoom: 17,
                 ),
+          interactionOptions: const InteractionOptions(
+            flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+          ),
+          onPositionChanged: (camera, hasGesture) {
+            if (!hasGesture) return;
+            final rider = widget.view.rider?.latLng;
+            held = rider == null || !camera.visibleBounds.contains(rider);
+          },
         ),
         children: [
           ...basemap(),
@@ -607,7 +621,7 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
                   p.latLng,
                   Icons.storefront,
                   tayarakInk,
-                  p.title ?? tr('محل'),
+                  stopTitle(p.title) ?? tr('محل'),
                 ),
               pin(
                 value.destination!.latLng,
@@ -618,27 +632,17 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
             ],
           ),
           if (rider != null)
-            TweenAnimationBuilder<LatLng>(
-              tween: _LatLngTween(begin: rider, end: rider),
-              duration: widget.glide,
-              builder: (context, at, _) => MarkerLayer(
-                markers: [
-                  pin(at, Icons.delivery_dining, tayarakRed, tr('المندوب')),
-                ],
-              ),
+            MovingMarker(
+              at: rider,
+              child: pin(
+                rider,
+                Icons.delivery_dining,
+                tayarakRed,
+                tr('المندوب'),
+              ).child,
             ),
         ],
       ),
     );
   }
-}
-
-class _LatLngTween extends Tween<LatLng> {
-  _LatLngTween({required LatLng begin, required LatLng end})
-    : super(begin: begin, end: end);
-  @override
-  LatLng lerp(double t) => LatLng(
-    begin!.latitude + (end!.latitude - begin!.latitude) * t,
-    begin!.longitude + (end!.longitude - begin!.longitude) * t,
-  );
 }

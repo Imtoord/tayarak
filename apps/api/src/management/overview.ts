@@ -5,11 +5,12 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { regionAdmin } from '../logistics/controls';
 import { object } from '../validation';
 import { hoursInclude, withOpen } from '../commerce/hours';
+import { countWaiting, type InboxKind, inboxKinds } from './inbox';
 
 const pageSize = 20;
 /** Staff and merchant settings only. Customer text, chat and finance evidence have their own scoped screens. */
-export const actions = ['VENDOR_CREATED', 'BRANCH_CREATED', 'BRANCH_UPDATED', 'BRANCH_OPENED', 'BRANCH_CLOSED', 'PRODUCT_CREATED', 'PRODUCT_UPDATED', 'PRODUCT_IMAGE_UPLOADED', 'PRODUCT_IMAGE_APPROVED', 'PRODUCT_IMAGE_REJECTED', 'PRODUCT_IMAGE_REMOVED', 'SHOP_IMAGE_UPLOADED', 'SHOP_IMAGE_APPROVED', 'SHOP_IMAGE_REJECTED', 'SHOP_IMAGE_REMOVED', 'BANNER_CREATED', 'BANNER_EDITED', 'BANNER_REMOVED', 'RIDER_PHOTO_TAKEN', 'RIDER_PHOTO_SUBMITTED', 'RIDER_PHOTO_APPROVED', 'RIDER_PHOTO_REJECTED', 'RIDER_PHOTO_REMOVED', 'VEHICLE_POLICY_SET', 'TARIFF_VERSION_CREATED', 'RIDER_SETTINGS_SET', 'RIDER_STOPPED', 'ACCOUNT_CREATED', 'ACCOUNT_UPDATED', 'ACCOUNT_DISABLED', 'ACCOUNT_ENABLED', 'ACCOUNT_SETUP_CODE_ISSUED', 'ACCOUNT_MFA_RESET', 'SANDBOX_RETURN_POLICY_SET', 'REGION_SERVICE_SET'];
-type Counts = Record<'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'needsDispatch' | 'ridersOnline' | 'ridersActive' | 'cancellations' | 'returnCases' | 'chatReports' | 'supportOpen' | 'productsToReview' | 'branchesClosed' | 'branchesActive' | 'branchesOpenNow', number>;
+export const actions = ['VENDOR_CREATED', 'BRANCH_CREATED', 'BRANCH_UPDATED', 'BRANCH_OPENED', 'BRANCH_CLOSED', 'BRANCH_PLACE_SET', 'PRODUCT_CREATED', 'PRODUCT_UPDATED', 'PRODUCT_IMAGE_UPLOADED', 'PRODUCT_IMAGE_APPROVED', 'PRODUCT_IMAGE_REJECTED', 'PRODUCT_IMAGE_REMOVED', 'SHOP_IMAGE_UPLOADED', 'SHOP_IMAGE_APPROVED', 'SHOP_IMAGE_REJECTED', 'SHOP_IMAGE_REMOVED', 'BANNER_CREATED', 'BANNER_EDITED', 'BANNER_REMOVED', 'RIDER_PHOTO_TAKEN', 'RIDER_PHOTO_SUBMITTED', 'RIDER_PHOTO_APPROVED', 'RIDER_PHOTO_REJECTED', 'RIDER_PHOTO_REMOVED', 'VEHICLE_POLICY_SET', 'TARIFF_VERSION_CREATED', 'RIDER_SETTINGS_SET', 'RIDER_STOPPED', 'ACCOUNT_CREATED', 'ACCOUNT_UPDATED', 'ACCOUNT_DISABLED', 'ACCOUNT_ENABLED', 'ACCOUNT_SETUP_CODE_ISSUED', 'ACCOUNT_MFA_RESET', 'SANDBOX_RETURN_POLICY_SET', 'REGION_SERVICE_SET'];
+type Counts = Record<InboxKind | 'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'ridersOnline' | 'ridersActive' | 'branchesClosed' | 'branchesActive' | 'branchesOpenNow', number>;
 type Activity = { id: string; action: string; subject: string; reason: string | null; actorName: string | null; actorRole: string | null; createdAt: Date };
 
 export function boundary(value: unknown): { at: Date; id: string } | null {
@@ -48,22 +49,19 @@ export class OverviewService {
         ((SELECT count(*) FROM "SandboxDeliveryCompletion" c JOIN "Order" o ON o.id=c."orderId", today WHERE o."regionId"=${region} AND c."occurredAt">=today.start)
           + (SELECT count(DISTINCT o.id) FROM "AuditLog" a JOIN "Order" o ON o.id=a."entityId", today WHERE a.action IN ('LIVE_ORDER_DELIVERED','PARCEL_DELIVERED','PICKUP_COLLECTED_STATED_BY_SHOP') AND a."entityKind"='Order' AND a."createdAt">=today.start AND o."regionId"=${region} AND NOT o."isSandbox")
           + (SELECT count(*) FROM "AnythingOrder" x, today WHERE x."regionId"=${region} AND x.status IN ('DELIVERED','DISPUTED') AND x."deliveredAt">=today.start))::int AS "deliveredToday",
-        (SELECT count(*)::int FROM "Order" o WHERE o."regionId"=${region} AND o.status NOT IN ('DRAFT','DELIVERED','CANCELLED') AND NOT EXISTS (SELECT 1 FROM "Ride" x WHERE x."orderId"=o.id)) AS "activeOrders",
+        -- A disputed order was delivered (endedOrderStatuses, live-config.ts); its ticket waits under supportOpen.
+        (SELECT count(*)::int FROM "Order" o WHERE o."regionId"=${region} AND o.status NOT IN ('DRAFT','DELIVERED','CANCELLED','DISPUTED') AND NOT EXISTS (SELECT 1 FROM "Ride" x WHERE x."orderId"=o.id)) AS "activeOrders",
         (SELECT count(*)::int FROM "VendorOrder" v JOIN "Order" o ON o.id=v."orderId" WHERE o."regionId"=${region} AND v.status='PENDING' AND o.status='PENDING_CONFIRMATION') AS "waitingMerchant",
-        (SELECT count(*)::int FROM "DispatchJob" j JOIN "Order" o ON o.id=j."orderId" WHERE j."regionId"=${region} AND (j.state IN ('ADMIN','FROZEN') OR j.state IN ('SINGLE','GROUP') AND o.status <> 'PENDING_CONFIRMATION' AND GREATEST(j."createdAt", j."searchFrom", (SELECT max(e."createdAt") FROM "DispatchEvent" e WHERE e."jobId"=j.id AND e.action='DISPATCH_RESTARTED')) < now() - interval '10 minutes') AND o.status NOT IN ('CANCELLATION_REQUESTED','CANCELLED','DELIVERED')) AS "needsDispatch",
         (SELECT count(*)::int FROM "Rider" r WHERE r."regionId"=${region} AND r.status='ACTIVE' AND r.online) AS "ridersOnline",
         (SELECT count(*)::int FROM "Rider" r WHERE r."regionId"=${region} AND r.status='ACTIVE') AS "ridersActive",
-        (SELECT count(*)::int FROM "CancellationRequest" c JOIN "Order" o ON o.id=c."orderId" WHERE o."regionId"=${region} AND c.status IN ('REQUESTED','PROCESSING','DISPUTED')) AS "cancellations",
-        (SELECT count(*)::int FROM "SandboxReturnCase" r WHERE r."regionId"=${region} AND (SELECT e.state FROM "SandboxReturnEvent" e WHERE e."caseId"=r.id ORDER BY e.version DESC LIMIT 1) NOT LIKE 'CLOSED%') AS "returnCases",
-        (SELECT count(*)::int FROM "ChatReport" r JOIN "Order" o ON o.id=r."orderId" WHERE o."regionId"=${region} AND r.status='OPEN' AND o."createdAt">now()-interval '24 hours') AS "chatReports",
-        (SELECT count(*)::int FROM "SupportTicket" t WHERE t."regionId"=${region} AND t.status='OPEN') AS "supportOpen",
-        ((SELECT count(*) FROM "Product" p JOIN "VendorBranch" b ON b.id=p."branchId" WHERE b."regionId"=${region} AND NOT p."isApproved")
-          + (SELECT count(DISTINCT i."productId") FROM "ProductImage" i JOIN "Product" p ON p.id=i."productId" JOIN "VendorBranch" b ON b.id=p."branchId" WHERE i.status='PENDING' AND p."isApproved" AND b."regionId"=${region}))::int AS "productsToReview",
         (SELECT count(*)::int FROM "VendorBranch" b WHERE b."regionId"=${region} AND NOT b."isActive") AS "branchesClosed"`;
+    // Everything that waits for a decision, counted once for this panel and for the bell.
+    const waits = await countWaiting(this.db, Prisma.sql`WHERE w."regionId"=${region}`);
+    const waiting = Object.fromEntries(inboxKinds.map(kind => [kind, waits.find(w => w.kind === kind)?.count ?? 0])) as Record<InboxKind, number>;
     // Design v5: «محلات مفتوحة X من Y». Open now follows the same weekly hours and closures customers see.
     const branches = await this.db.vendorBranch.findMany({ where: { regionId: region, isActive: true, vendor: { isActive: true } }, select: { id: true, isActive: true, ...hoursInclude } });
     const now = new Date();
-    return { ...row, branchesActive: branches.length, branchesOpenNow: branches.filter(b => withOpen(b, now).openNow).length };
+    return { ...row, ...waiting, branchesActive: branches.length, branchesOpenNow: branches.filter(b => withOpen(b, now).openNow).length };
   }
   /** Region comes from the changed record as it is now; the log itself has no region column. */
   async activity(user: Principal, region: string, raw: unknown) {

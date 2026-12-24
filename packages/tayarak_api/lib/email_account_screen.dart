@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'account_screens.dart';
+import 'google_account.dart';
 import 'l10n.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
@@ -15,12 +16,17 @@ class EmailAccountScreen extends StatefulWidget {
     required this.api,
     required this.recovery,
     required this.rider,
+    this.google,
   });
   final TayarakApi api;
   final bool recovery;
 
   /// A Rider also says where and with what they work, and waits for staff. A customer may order at once.
   final bool rider;
+
+  /// What Google said before this screen opened: a new account goes straight to the last details, without a password;
+  /// an address that Google does not run starts with a code.
+  final GoogleAnswer? google;
   @override
   State<EmailAccountScreen> createState() => _EmailAccountScreenState();
 }
@@ -36,6 +42,44 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
   String? ticket, error, region, vehicle;
   List<({String id, String name, List<String> vehicles})> regions = const [];
   bool busy = false;
+  final last = LastStep();
+  GoogleNewAccount? google;
+
+  /// The Google account that waits for a code, while the address is still the one it named.
+  GoogleNeedsCode? waiting;
+  bool get byGoogle =>
+      waiting != null &&
+      plainEmail(email.text).toLowerCase() == waiting!.email.toLowerCase();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.google case final GoogleNeedsCode account) needsCode(account);
+    if (widget.google case final GoogleNewAccount account) {
+      fromGoogle(account);
+      if (joining) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => run(loadRegions, check: false),
+        );
+      }
+    }
+  }
+
+  /// The last step, with what Google said filled in.
+  void fromGoogle(GoogleNewAccount account) {
+    google = account;
+    ticket = account.ticket;
+    if (name.text.isEmpty) name.text = account.name ?? '';
+  }
+
+  void needsCode(GoogleNeedsCode account) {
+    waiting = account;
+    email.text = account.email;
+    // A code that went to another address is not for this one.
+    sent = null;
+    code.clear();
+    error = tr('إيميل جوجل ده محتاج كود تأكيد. اطلب الكود وكمّل.');
+  }
 
   /// A new Rider: the only one who is asked for an area and a vehicle.
   bool get joining => widget.rider && !widget.recovery;
@@ -83,13 +127,36 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       ? 0
       : sent!.resendAt.difference(serviceNow()).inSeconds.clamp(0, 60);
 
-  Future<void> sendCode() async {
-    final value = await widget.api.sendEmailCode(
-      email.text.trim(),
-      recovery: widget.recovery,
+  /// Null when Google's answer already moved the screen on.
+  Future<PhoneCode?> googleCode() async {
+    try {
+      return await widget.api.sendGoogleCode(waiting!, rider: widget.rider);
+    } on ApiException catch (e) {
+      if (e.status != 401) rethrow;
+    }
+    // Google's token lives an hour, and the person may come back to this screen later: ask the phone for a new one.
+    final answer = await widget.api.googleSignIn(
+      await googleProof(widget.api),
       rider: widget.rider,
     );
-    if (!mounted) return;
+    if (!mounted) return null;
+    if (answer is! GoogleNeedsCode || answer.email != waiting!.email) {
+      await answered(answer);
+      return null;
+    }
+    waiting = answer;
+    return widget.api.sendGoogleCode(answer, rider: widget.rider);
+  }
+
+  Future<void> sendCode() async {
+    final value = byGoogle
+        ? await googleCode()
+        : await widget.api.sendEmailCode(
+            email.text,
+            recovery: widget.recovery,
+            rider: widget.rider,
+          );
+    if (value == null || !mounted) return;
     setState(() {
       sent = value;
       code.clear();
@@ -102,10 +169,32 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
   }
 
   Future<void> confirm() async {
+    if (byGoogle) {
+      return answered(
+        await widget.api.verifyGoogleCode(
+          sent!,
+          code.text,
+          rider: widget.rider,
+        ),
+      );
+    }
     final value = await widget.api.verifyEmailCode(sent!, code.text);
     if (!mounted) return;
     setState(() => ticket = value);
     if (joining) await loadRegions();
+  }
+
+  Future<void> answered(GoogleAnswer answer) async {
+    if (!mounted) return;
+    switch (answer) {
+      case GoogleSignedIn():
+        Navigator.pop(context, '');
+      case GoogleNewAccount():
+        setState(() => fromGoogle(answer));
+        if (joining) await loadRegions();
+      case GoogleNeedsCode():
+        setState(() => needsCode(answer));
+    }
   }
 
   Future<void> loadRegions() async {
@@ -117,39 +206,66 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     });
   }
 
+  Future<void> complete() async {
+    if (joining && regions.isEmpty) await loadRegions();
+    if (joining && region == null) {
+      throw ApiException(400, tr('اختار المنطقة.'));
+    }
+    await finish();
+  }
+
+  /// Pops with the number the account signs in with, or '' when it is not known.
   Future<void> finish() async {
+    var number = '';
+    await last.run(
+      () async => number = await save(),
+      google == null ? () async => number = await signIn() : null,
+    );
+    if (mounted) Navigator.pop(context, number);
+  }
+
+  Future<String> save() async {
     if (widget.recovery) {
-      await widget.api.recoverByEmail(
+      return widget.api.recoverByEmail(
         ticket!,
         password.text,
         rider: widget.rider,
       );
-      if (mounted) Navigator.pop(context, '');
-      return;
     }
-    if (!widget.rider) {
+    final number = phoneNumber(phone.text)!;
+    if (widget.rider) {
+      await widget.api.riderSignUp(
+        ticket!,
+        name: name.text.trim(),
+        phone: number,
+        regionId: region!,
+        vehicle: vehicle!,
+        password: google == null ? password.text : null,
+      );
+    } else {
       await widget.api.customerSignUp(
         ticket!,
         name: name.text.trim(),
-        phone: phoneNumber(phone.text)!,
-        password: password.text,
+        phone: number,
+        password: google == null ? password.text : null,
       );
-      if (mounted) Navigator.pop(context, phoneNumber(phone.text));
-      return;
     }
-    await widget.api.riderSignUp(
-      ticket!,
-      name: name.text.trim(),
-      phone: phoneNumber(phone.text)!,
-      regionId: region!,
-      vehicle: vehicle!,
-      password: password.text,
-    );
-    if (mounted) Navigator.pop(context, phoneNumber(phone.text));
+    return number;
   }
 
-  Widget problem() =>
-      error == null ? const SizedBox(height: 18) : Notice(error!);
+  Future<String> signIn() async {
+    await widget.api.login(
+      email.text,
+      password.text,
+      requiredRole: widget.rider ? 'RIDER' : 'CUSTOMER',
+    );
+    try {
+      return (await widget.api.account()).phone;
+    } on ApiException {
+      return ''; // Signed in all the same.
+    }
+  }
+
   Widget action(String label, Future<void> Function() onPressed) =>
       FilledButton(
         onPressed: busy ? null : () => run(onPressed),
@@ -178,47 +294,77 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       keyboardType: TextInputType.emailAddress,
       autocorrect: false,
       autofillHints: const [AutofillHints.email],
+      onFieldSubmitted: (_) => run(sendCode),
       maxLength: 254,
       decoration: InputDecoration(
         labelText: tr('الإيميل'),
         counterText: '',
         prefixIcon: const Icon(Icons.mail_outline),
       ),
+      autovalidateMode: recheck,
       validator: (value) =>
           RegExp(r'^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$')
               .hasMatch(value?.trim() ?? '')
           ? null
           : tr('اكتب إيميل زي name@gmail.com'),
     ),
-    problem(),
+    const SizedBox(height: 18),
+    if (!widget.recovery)
+      GoogleEntry(
+        api: widget.api,
+        rider: widget.rider,
+        busy: busy,
+        run: (action) => run(action, check: false),
+        onAnswer: answered,
+      ),
   ];
 
   List<Widget> codeStep() => [
     CodeStep(
       controller: code,
-      sentTo: tr(
-        'بعتنا كود من 6 أرقام على {email}. لو مش لاقيه، بص في الرسايل غير المرغوبة (Spam).',
-        {'email': '\u2066${email.text.trim()}\u2069'},
-      ),
+      // Recovery never says whether the address has an account here, so it does not promise a code either.
+      sentTo: widget.recovery
+          ? tr(
+              'لو إيميلك عليه حساب في التطبيق ده، هيوصلك كود من 6 أرقام على {email}. لو مش لاقيه، بص في الرسايل غير المرغوبة (Spam).',
+              {'email': '\u2066${plainEmail(email.text)}\u2069'},
+            )
+          : tr(
+              'بعتنا كود من 6 أرقام على {email}. لو مش لاقيه، بص في الرسايل غير المرغوبة (Spam).',
+              {'email': '\u2066${plainEmail(email.text)}\u2069'},
+            ),
       change: tr('تغيير الإيميل'),
-      onChange: busy ? null : () => setState(() => sent = null),
+      onChange: busy
+          ? null
+          : () => setState(() {
+              sent = null;
+              error = null;
+            }),
       wait: wait,
       onResend: busy ? null : () => run(sendCode, check: false),
       note: tr('الكود 6 أرقام.'),
+      onDone: () => run(confirm),
     ),
-    problem(),
+    const SizedBox(height: 18),
   ];
 
   List<Widget> lastStep() => [
     Hint(
-      widget.recovery
+      google != null
+          ? tr('إيميلك {email} اتأكد. كمّل بياناتك.', {
+              'email': '\u2066${google!.email}\u2069',
+            })
+          : widget.recovery
           ? tr('إيميلك اتأكد. بعد الحفظ هتخرج من كل الأجهزة.')
           : tr('إيميلك اتأكد. كمّل بياناتك.'),
       icon: Icons.check_circle_outline,
       tone: Tone.success,
     ),
     StepHeading(
-      widget.recovery ? tr('كلمة المرور الجديدة') : tr('اسمك وكلمة المرور'),
+      widget.recovery
+          ? tr('كلمة المرور الجديدة')
+          : google != null
+          ? tr('بياناتك')
+          : tr('اسمك وكلمة المرور'),
     ),
     if (!widget.recovery) ...[
       TextFormField(
@@ -232,6 +378,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
           counterText: '',
           prefixIcon: const Icon(Icons.person_outline),
         ),
+        autovalidateMode: recheck,
         validator: required,
       ),
       const SizedBox(height: 12),
@@ -239,7 +386,11 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       Padding(
         padding: const EdgeInsets.only(top: 6),
         child: Text(
-          widget.rider
+          google != null
+              ? widget.rider
+                    ? tr('الإدارة هتكلمك على الرقم ده. الدخول بزرار جوجل.')
+                    : tr('المندوب هيكلمك على الرقم ده. الدخول بزرار جوجل.')
+              : widget.rider
               ? tr('هتسجّل دخولك بالرقم ده، والإدارة هتكلمك عليه.')
               : tr('هتسجّل دخولك بالرقم ده، فراجعه كويس.'),
           style: const TextStyle(fontSize: 12.5, color: tayarakMuted),
@@ -281,8 +432,14 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       ),
       const SizedBox(height: 12),
     ],
-    PasswordField(password, label: tr('كلمة المرور الجديدة'), fresh: true),
-    problem(),
+    if (google == null)
+      PasswordField(
+        password,
+        label: tr('كلمة المرور الجديدة'),
+        fresh: true,
+        onDone: () => run(complete),
+      ),
+    const SizedBox(height: 18),
   ];
 
   int get step => ticket != null
@@ -302,21 +459,19 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
           : tr('حساب جديد'),
     ),
     bottomNavigationBar: switch (step) {
-      1 => BottomBar(child: action(tr('إرسال الكود'), sendCode)),
-      2 => BottomBar(child: action(tr('تأكيد الكود'), confirm)),
+      1 => BottomBar(
+        problem: error,
+        child: action(tr('إرسال الكود'), sendCode),
+      ),
+      2 => BottomBar(problem: error, child: action(tr('تأكيد الكود'), confirm)),
       _ => BottomBar(
+        problem: error,
         note: widget.recovery
             ? null
             : tr('بإنشاء الحساب بتوافق على الشروط وسياسة الخصوصية.'),
         child: action(
           widget.recovery ? tr('حفظ كلمة المرور') : tr('إنشاء الحساب'),
-          () async {
-            if (joining && regions.isEmpty) await loadRegions();
-            if (joining && region == null) {
-              throw ApiException(400, tr('اختار المنطقة.'));
-            }
-            await finish();
-          },
+          complete,
         ),
       ),
     },
@@ -327,7 +482,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AccountSteps(step: step),
+              if (google == null) AccountSteps(step: step),
               ...switch (step) {
                 1 => emailStep(),
                 2 => codeStep(),

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { calculateDeliveryQuote } from '../../api/src/domain/pricing.mjs';
-import { priceBreakdown, tripMeters, tripShops } from '../src/app/price-preview.mjs';
+import { comparisonKey, priceBreakdown, tripMeters, tripShops } from '../src/app/price-preview.mjs';
 
 const tariff = { basePiasters: 1000, perStartedKmPiasters: 300, extraPickupPiasters: 100, minPiasters: 1500, commissionBps: 2000 };
 test('the preview gives exactly the service’s fee, commission and Rider share for every trip', () => {
@@ -21,7 +21,14 @@ test('one shop 3 km on the picture’s motorcycle: 10 + 3 × 3 = 19, 15.20 to th
 test('the trip typed in the form is read carefully', () => {
   assert.equal(tripMeters('3'), 3000); assert.equal(tripMeters('2.5'), 2500); assert.equal(tripMeters('٣٫٥'), 3500); assert.equal(tripMeters(' 0 '), 0);
   for (const bad of ['', 'x', '-1', '1e3', '201', '1.2345']) assert.equal(tripMeters(bad), null, bad);
-  assert.equal(tripShops('1'), 1); assert.equal(tripShops('30'), 30);
+  assert.equal(tripMeters('۲۵'), 25_000);
+  assert.equal(tripShops('1'), 1); assert.equal(tripShops('30'), 30); assert.equal(tripShops('٣'), 3); assert.equal(tripShops(' ١٢ '), 12); assert.equal(tripShops('۳'), 3);
   for (const bad of ['0', '31', '1.5', '']) assert.equal(tripShops(bad), null, bad);
   assert.equal(priceBreakdown(null, 1000, 1), null); assert.equal(priceBreakdown(tariff, 1000, 0), null); assert.equal(priceBreakdown({ ...tariff, commissionBps: 10001 }, 1, 1), null);
+});
+test('a comparison with the last 30 days belongs to the numbers it was made with', () => {
+  const made = comparisonKey('admin/regions/r1/vehicles/CAR', { ...tariff, reason: '' });
+  assert.equal(comparisonKey('admin/regions/r1/vehicles/CAR', { ...tariff, reason: 'سعر الصيف' }), made, 'the reason changes no price');
+  for (const key of Object.keys(tariff)) assert.notEqual(comparisonKey('admin/regions/r1/vehicles/CAR', { ...tariff, [key]: tariff[key] + 1 }), made, key);
+  assert.notEqual(comparisonKey('admin/regions/r1/vehicles/BICYCLE', tariff), made, 'another vehicle');
 });

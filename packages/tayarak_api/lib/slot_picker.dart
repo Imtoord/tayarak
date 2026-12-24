@@ -99,10 +99,16 @@ class DeliveryTimeChoice extends StatefulWidget {
     required this.load,
     required this.onChanged,
     this.enabled = true,
+    this.later = false,
+    this.slot,
   });
 
   /// Reads the slots (for the basket, or for an order being moved).
   final Future<SlotList> Function() load;
+
+  /// What is chosen already, when this is drawn again (the checkout takes it away while a price is on its way).
+  final bool later;
+  final String? slot;
 
   /// Whether "pick a time" is chosen, and the chosen slot start (null until one is picked).
   final ValueChanged<({bool later, String? slot})> onChanged;
@@ -113,22 +119,48 @@ class DeliveryTimeChoice extends StatefulWidget {
 }
 
 class _DeliveryTimeChoiceState extends State<DeliveryTimeChoice> {
-  bool later = false, loading = false;
+  late bool later = widget.later;
+  late String? selected = widget.slot;
+  bool loading = false;
   SlotList? list;
-  String? selected, error;
+  String? error;
 
-  Future<void> open() async {
+  @override
+  void initState() {
+    super.initState();
+    if (later) read();
+  }
+
+  /// The choice shown here is always the one that will be sent.
+  void choose({required bool later, String? slot}) {
     setState(() {
-      later = true;
+      this.later = later;
+      selected = slot;
+    });
+    widget.onChanged((later: later, slot: slot));
+  }
+
+  Future<void> read() async {
+    setState(() {
       loading = true;
       error = null;
     });
-    widget.onChanged((later: true, slot: selected));
     try {
       final value = await widget.load();
-      if (mounted) setState(() => list = value);
+      if (!mounted) return;
+      setState(() => list = value);
+      if (!later) return;
+      if (!value.enabled) {
+        // Only "now" is possible: the notice under the choice says so.
+        choose(later: false);
+      } else if (selected != null &&
+          !value.slots.any((s) => s.startsAt == selected && s.available)) {
+        choose(later: true);
+      }
     } on ApiException catch (e) {
-      if (mounted) setState(() => error = e.message);
+      if (!mounted) return;
+      setState(() => error = e.message);
+      if (later) choose(later: true);
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -149,12 +181,7 @@ class _DeliveryTimeChoiceState extends State<DeliveryTimeChoice> {
             onTap: !widget.enabled
                 ? null
                 : () {
-                    if (!later) return;
-                    setState(() {
-                      later = false;
-                      selected = null;
-                    });
-                    widget.onChanged((later: false, slot: null));
+                    if (later) choose(later: false);
                   },
           ),
           ChoicePill(
@@ -164,16 +191,19 @@ class _DeliveryTimeChoiceState extends State<DeliveryTimeChoice> {
             onTap: !widget.enabled
                 ? null
                 : () {
-                    if (!later) open();
+                    // Again after a failed read.
+                    if (later && error == null) return;
+                    choose(later: true);
+                    read();
                   },
           ),
         ],
       ),
-      if (later) const SizedBox(height: 6),
+      if (later || list?.enabled == false) const SizedBox(height: 6),
       if (later && loading)
         LinearProgressIndicator(semanticsLabel: tr('بنجيب المواعيد')),
       if (later && error != null) Notice(error!),
-      if (later && list != null && !list!.enabled)
+      if (list?.enabled == false && !loading)
         Notice(
           tr('تحديد ميعاد مش متاح دلوقتي. تقدر تطلب للتوصيل دلوقتي.'),
           tone: Tone.info,
@@ -183,10 +213,7 @@ class _DeliveryTimeChoiceState extends State<DeliveryTimeChoice> {
           slots: list!.slots,
           selected: selected,
           enabled: widget.enabled,
-          onChanged: (slot) {
-            setState(() => selected = slot.startsAt);
-            widget.onChanged((later: true, slot: slot.startsAt));
-          },
+          onChanged: (slot) => choose(later: true, slot: slot.startsAt),
         ),
     ],
   );

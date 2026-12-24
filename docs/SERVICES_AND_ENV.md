@@ -121,6 +121,8 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `FINANCE_LAB_PORT` | `apps/api/scripts/owned-finance-lab.mjs` | yes | Port of the synthetic finance lab (script only). |
 | `MIGRATION_DATABASE_URL` | `apps/api/scripts/check-migrations.mjs`, `apps/api/scripts/prisma.mjs` | yes | Deployment: migrations log in as tayarak_migrator; DATABASE_URL above is then tayarak_app (deploy/db, DATABASE.md). |
 | `EMAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`, `EMAIL_DAILY_LIMIT` | `apps/api/src/identity/email-config.ts` | **no** (`deploy/.env.prod.example`) | Every account code goes by email (no SMS, D5): sign-up and recovery for customers and Riders, and a phone account's recovery and phone-change codes to the email on the account (ACCOUNTS.md). Unset or `disabled`: nothing is sent and those routes answer 503. |
+| `GOOGLE_CLIENT_ID` | `apps/api/src/identity/google-config.ts` | **no** (`deploy/.env.prod.example`) | The web client ID of the Google Cloud project (public): turns on «كمّل بحساب Google» in both apps (docs/production/GOOGLE_SIGN_IN.md). Unset: off, the button is hidden and the route answers 503. |
+| `GOOGLE_TEST_KEYS_URL` | `apps/api/src/identity/google.ts` | **no** | Tests only (`NODE_ENV=test`): a local stand-in for Google's public keys. Refused anywhere else. |
 | `RETENTION_RIDER_LOCATION_HOURS`, `RETENTION_CHAT_DAYS`, `RETENTION_SUPPORT_DAYS`, `RETENTION_RECEIPTS_DAYS`, `RETENTION_CHALLENGES_DAYS`, `RETENTION_JOIN_REQUESTS_DAYS` | `apps/api/scripts/retention.mjs` | **no** (`deploy/.env.prod.example`) | Retention periods of the daily purge (docs/production/PRIVACY.md, owner decision D7). No defaults: unset deletes nothing in that category and the run says so. |
 | `RETENTION_ANYTHING_RECEIPTS_DAYS` | `apps/api/scripts/retention.mjs` | **no** (`deploy/.env.prod.example`) | Days after an "order anything" request was delivered or cancelled before its receipt photos lose their picture (1–3650; owner decision D7/D19: 90). The row (who, when, size, SHA-256), the receipt amount, the ledger, history and audit stay; disputed requests keep their photos. Unset: nothing cleared. |
 | `RETENTION_ORDER_PHOTOS_DAYS` | `apps/api/scripts/retention.mjs` | **no** (`deploy/.env.prod.example`) | Days after a shop order finished before its delivery and return photos lose their picture (1–3650; the privacy page says 90). Never while a return or a support request on the order is open. Unset: nothing cleared. |
@@ -133,7 +135,7 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 
 | Setting | Read in | In `.env.example` | What it does |
 |---|---|---|---|
-| `BACKUP_INTERVAL_HOURS` | `deploy/backup/backup.sh` | **no** | Hours between base backups (default 24). |
+| `BACKUP_INTERVAL_HOURS` | `deploy/backup/backup.sh`, `apps/api/src/management/service-health.ts` | **no** | Hours between base backups (default 24). |
 | `BACKUP_KEEP` | `deploy/backup/backup.sh` | **no** | How many base backups to keep (default 7). |
 | `BACKUP_STATUS_DATABASE` | `deploy/backup/backup.sh` | **no** | The database the backup login inserts its results into (`"BackupRun"`, INSERT only; default `tayarak`). The staff page `/backups` reads them (F13.14). |
 
@@ -156,7 +158,7 @@ Fixed when the app is built, and readable by anyone who has the app.
 | Setting | Read in | In `.env.example` | What it does |
 |---|---|---|---|
 | `ALLOW_LOCAL_API` | `packages/tayarak_api/lib/tayarak_api.dart` | **no** | Dart define: lets a debug build talk to an `http://` API on this computer. Never in a release build. |
-| `ALLOW_OPEN_IN_MAPS` | `apps/rider/lib/connected_rider.dart` | **no** | Dart define: shows "open in maps" for the Rider's next stop. |
+| `ALLOW_OPEN_IN_MAPS` | `apps/rider/lib/connected_rider.dart` | **no** | Dart define: shows «وجّهني» on the Rider's trip card, which opens the next stop in the phone's maps app. |
 | `API_BASE_URL` | `packages/tayarak_api/lib/basemap.dart` | **no** | Dart define: the API the apps talk to (default `http://127.0.0.1:3001/api/`). |
 | `APP_VERSION` | `apps/customer/lib/main.dart`, `apps/rider/lib/main.dart` | **no** | Dart define: the version shown in the apps and sent with crash reports. |
 | `CAPTURE_DIR` | `apps/customer/test/tour.dart`, `apps/rider/test/tour.dart`, `packages/tayarak_api/test/tour.dart` | **no** | Test define only: the screen tour writes one picture per screen into this folder (UI_SCREEN_INVENTORY.md). Never in an app build. |

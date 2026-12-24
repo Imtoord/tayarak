@@ -12,20 +12,22 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/map/moving_marker.dart';
+import 'package:tayarak_api/map/place_pin.dart';
 import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'connected_customer.dart' show ApiWork, sessionLost;
+import 'customer_design.dart' show hourText;
 import 'map_tiles.dart';
+import 'phone_place.dart';
 
 const _pickupGreen = successInk, _destinationRed = tayarakRed;
 
@@ -38,23 +40,23 @@ IconData rideVehicleIcon(String vehicle) => switch (vehicle) {
 
 String rideVehicleLabel(String vehicle) => liveVehicles[vehicle] ?? vehicle;
 
-/// "3.2 كم" from metres; under a kilometre in metres.
-String rideDistance(int meters) => meters < 1000
-    ? tr('{n} متر', {'n': meters})
-    : tr('{n} كم', {'n': (meters / 1000).toStringAsFixed(1)});
+/// Half the space between two parts of a page, like a card's own margin: every gap is the same.
+const _apart = EdgeInsets.symmetric(vertical: 6);
+
+/// What is happening with a ride, in the words of its page and of its bar on the home.
+String rideStageText(String stage) => switch (stage) {
+  'SEARCHING' => tr('بندوّر على أقرب مندوب'),
+  'ASSIGNED' => tr('المندوب جايلك'),
+  'ARRIVED' => tr('المندوب وصل ومستنيك'),
+  'STARTED' => tr('في الطريق للوجهة'),
+  'COMPLETED' => tr('وصلت بالسلامة'),
+  _ => tr('المشوار اتلغى'),
+};
 
 /// Whole minutes, at least one.
-String rideMinutes(int seconds) =>
-    tr('حوالي {n} دقيقة', {'n': (seconds / 60).ceil().clamp(1, 9999)});
-
-String _clock(DateTime instant) {
-  final local = cairoClock(instant),
-      hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
-  return tr('{time} {period}', {
-    'time': '$hour:${local.minute.toString().padLeft(2, '0')}',
-    'period': local.hour < 12 ? tr('ص') : tr('م'),
-  });
-}
+String rideMinutes(int seconds) => tr('حوالي {time}', {
+  'time': minutesText((seconds / 60).ceil().clamp(1, 9999)),
+});
 
 Map<String, String> get rideStageLabels => {
   'SEARCHING': tr('بندوّر على مندوب'),
@@ -93,7 +95,7 @@ class RideRouteCard extends StatelessWidget {
     required VoidCallback? onTap,
   }) => Semantics(
     button: onTap != null,
-    label: point == null ? '$label: $hint' : '$label: ${point.text}',
+    label: point == null ? '$label: $hint' : '$label: ${point.shown}',
     excludeSemantics: true,
     child: InkWell(
       onTap: onTap,
@@ -118,7 +120,7 @@ class RideRouteCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      point?.text ?? hint,
+                      point?.shown ?? hint,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -199,12 +201,10 @@ class RideMap extends StatefulWidget {
     required this.pickup,
     required this.destination,
     this.rider,
-    this.glide = Duration.zero,
     this.height = 220,
   });
   final RidePoint pickup, destination;
   final Coordinate? rider;
-  final Duration glide;
   final double height;
   @override
   State<RideMap> createState() => _RideMapState();
@@ -260,7 +260,7 @@ class _RideMapState extends State<RideMap> {
 
   static CameraFit _fit(List<LatLng> points) => CameraFit.bounds(
     bounds: LatLngBounds.fromPoints(points),
-    padding: const EdgeInsets.all(45),
+    padding: pinRoom(45),
     maxZoom: 16,
   );
 
@@ -287,40 +287,35 @@ class _RideMapState extends State<RideMap> {
             initialCenter: from,
             initialZoom: 15,
             initialCameraFit: start.toSet().length < 2 ? null : _fit(start),
+            // North stays up: nothing on the page turns the map back.
+            interactionOptions: const InteractionOptions(
+              flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+            ),
           ),
           children: [
             ...basemap(),
             MarkerLayer(
               markers: [
                 _pin(from, Icons.trip_origin, _pickupGreen, tr('نقطة الركوب')),
-                _pin(to, Icons.location_on, _destinationRed, tr('الوجهة')),
+                placePin(to, label: tr('الوجهة'), color: _destinationRed),
               ],
             ),
             if (now != null)
-              TweenAnimationBuilder<LatLng>(
-                tween: _Glide(begin: now, end: now),
-                duration: widget.glide,
-                builder: (context, at, _) => MarkerLayer(
-                  markers: [
-                    _pin(at, Icons.two_wheeler, tayarakInk, tr('المندوب')),
-                  ],
-                ),
+              MovingMarker(
+                at: now,
+                size: 40,
+                child: _pin(
+                  now,
+                  Icons.two_wheeler,
+                  tayarakInk,
+                  tr('المندوب'),
+                ).child,
               ),
           ],
         ),
       ),
     );
   }
-}
-
-class _Glide extends Tween<LatLng> {
-  _Glide({required LatLng begin, required LatLng end})
-    : super(begin: begin, end: end);
-  @override
-  LatLng lerp(double t) => LatLng(
-    begin!.latitude + (end!.latitude - begin!.latitude) * t,
-    begin!.longitude + (end!.longitude - begin!.longitude) * t,
-  );
 }
 
 // ---- Asking for a ride --------------------------------------------------------------------------------------
@@ -350,7 +345,11 @@ class CustomerRideRequest extends StatefulWidget {
 class _CustomerRideRequestState extends State<CustomerRideRequest>
     with ApiWork {
   RidePoint? pickup, destination;
-  late String vehicle = widget.status.vehicles.first;
+
+  /// The motorcycle where rides have one, whatever comes first in the list.
+  late String vehicle = widget.status.vehicles.contains('MOTORCYCLE')
+      ? 'MOTORCYCLE'
+      : widget.status.vehicles.first;
   bool consent = false, pricing = false;
   RideQuote? quote;
   String? quoteError;
@@ -376,6 +375,9 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
           isPickup: isPickup,
           current: isPickup ? pickup : destination,
           center: widget.center,
+          near: isPickup || pickup == null
+              ? null
+              : LatLng(pickup!.latitude, pickup!.longitude),
           showMap: widget.showMap,
         ),
       ),
@@ -450,14 +452,18 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
       try {
         made = await widget.api.requestRide(fare.id, requestKey!);
       } on ApiException catch (e) {
-        if (e.status != 409) rethrow;
+        // A reason the customer can act on (a paused account, too many open orders) is shown, not priced again.
+        if (e.status != 409 || e.known) rethrow;
         refused = true;
       }
     });
     if (!mounted) return;
     if (refused) {
       // Either a ride is already open (show it) or the fare is no longer good (ask again, never silently).
-      final open = await widget.api.activeRide();
+      CustomerRide? open;
+      try {
+        open = await widget.api.activeRide();
+      } on ApiException catch (_) {}
       if (!mounted) return;
       if (open != null) return _follow(open.id);
       setState(() => error = tr('السعر اتحدّث. راجعه واطلب تاني.'));
@@ -497,7 +503,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                   tr('حدد النقطتين وهنقولك السعر قبل ما تطلب.'),
                   style: const TextStyle(color: tayarakMuted),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 RideRouteCard(
                   pickup: pickup,
                   destination: destination,
@@ -515,7 +521,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                         },
                 ),
                 if (widget.status.vehicles.length > 1) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
                   Wrap(
                     spacing: 8,
                     runSpacing: 4,
@@ -551,12 +557,15 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                   ),
                 ),
                 if (maps && pickup != null && destination != null)
-                  ExcludeSemantics(
-                    child: IgnorePointer(
-                      child: RideMap(
-                        pickup: pickup!,
-                        destination: destination!,
-                        height: 170,
+                  Padding(
+                    padding: _apart,
+                    child: ExcludeSemantics(
+                      child: IgnorePointer(
+                        child: RideMap(
+                          pickup: pickup!,
+                          destination: destination!,
+                          height: 170,
+                        ),
                       ),
                     ),
                   ),
@@ -589,32 +598,35 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                     ),
                   ),
                 if (fare != null) _fareCard(fare),
-                stateNotice(),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: busy || pricing || fare == null ? null : confirm,
-                  child: Text(
-                    fare == null
-                        ? tr('اطلب المشوار')
-                        : fare.expired
-                        ? tr('حدّث السعر')
-                        : tr('اطلب المشوار • {fare}', {
-                            'fare': egp(fare.farePiasters),
-                          }),
-                  ),
-                ),
-                if (fare == null && !pricing && quoteError == null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
+              ],
+            ),
+      bottomNavigationBar: !widget.api.authenticated
+          ? null
+          : BottomBar(
+              note: fare != null || pricing || quoteError != null
+                  ? null
+                  : pickup == null || destination == null
+                  ? tr('حدد نقطة الركوب والوجهة علشان السعر يظهر.')
+                  : tr('وافق على مشاركة النقطتين علشان السعر يظهر.'),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  stateNotice(),
+                  FilledButton(
+                    onPressed: busy || pricing || fare == null ? null : confirm,
                     child: Text(
-                      pickup == null || destination == null
-                          ? tr('حدد نقطة الركوب والوجهة علشان السعر يظهر.')
-                          : tr('وافق على مشاركة النقطتين علشان السعر يظهر.'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: tayarakMuted),
+                      fare == null
+                          ? tr('اطلب المشوار')
+                          : fare.expired
+                          ? tr('حدّث السعر')
+                          : tr('اطلب المشوار • {fare}', {
+                              'fare': egp(fare.farePiasters),
+                            }),
                     ),
                   ),
-              ],
+                ],
+              ),
             ),
     );
   }
@@ -653,7 +665,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
           const SizedBox(height: 6),
           Text(
             tr('{distance} • {time}', {
-              'distance': rideDistance(fare.routeMeters),
+              'distance': distanceText(fare.routeMeters),
               'time': rideMinutes(fare.routeSeconds),
             }),
             style: const TextStyle(color: tayarakMuted),
@@ -683,7 +695,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                   fare.expired
                       ? tr('وقت السعر خلص. حدّثه قبل ما تطلب.')
                       : tr('السعر ثابت لحد الساعة {time}.', {
-                          'time': _clock(fare.expiresAt),
+                          'time': hourText(fare.expiresAt),
                         }),
                 ),
               ),
@@ -704,30 +716,47 @@ class RidePointPicker extends StatefulWidget {
     required this.isPickup,
     this.current,
     this.center,
+    this.near,
     this.showMap,
   });
   final TayarakApi api;
   final bool isPickup;
   final RidePoint? current;
+
+  /// The middle of the customer's area.
   final LatLng? center;
+
+  /// Where the ride starts, while its end is chosen: the map opens there.
+  final LatLng? near;
   final bool? showMap;
   @override
   State<RidePointPicker> createState() => _RidePointPickerState();
 }
 
 class _RidePointPickerState extends State<RidePointPicker> with ApiWork {
-  final form = GlobalKey<FormState>();
   final map = MapController();
-  late final words = TextEditingController(text: widget.current?.text);
+
+  late final words = TextEditingController(
+    text: widget.current?.text == RidePoint.pinOnly
+        ? null
+        : widget.current?.text,
+  );
   late LatLng? point = widget.current == null
       ? null
       : LatLng(widget.current!.latitude, widget.current!.longitude);
+
+  /// How many metres off the phone's own position may be, when it is too far off to be the place.
+  int? rough;
   List<CustomerAddress> saved = [];
   bool mapReady = false;
 
   bool get maps => widget.showMap ?? basemapEnabled;
-  static bool get gpsSupported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// The point is in another town than the customer's area, where the service refuses the trip.
+  bool get far =>
+      point != null &&
+      widget.center != null &&
+      const Distance()(widget.center!, point!) > 50000;
 
   @override
   void initState() {
@@ -754,42 +783,39 @@ class _RidePointPickerState extends State<RidePointPicker> with ApiWork {
     if (mapReady) map.move(at, 17);
   }
 
+  /// Another place than the saved address that was chosen: its words do not describe it.
+  void moveTo(LatLng at, {int? rough}) => setState(() {
+    if (saved.any((address) => address.text == words.text)) words.clear();
+    point = at;
+    this.rough = rough;
+    error = null;
+  });
+
   /// One position, once, when the customer asks. The app never follows the customer.
   Future<void> here() => work(() async {
-    if (!await Geolocator.isLocationServiceEnabled()) {
-      throw ApiException(0, tr('شغّل الـ GPS من إعدادات الموبايل.'));
-    }
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) {
-      throw ApiException(
-        0,
-        tr('من غير إذن الموقع، حط الدبوس على الخريطة أو اختار عنوان محفوظ.'),
-      );
-    }
-    final p = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        timeLimit: Duration(seconds: 20),
+    final found = await phonePlace(
+      refused: tr(
+        'من غير إذن الموقع، حط الدبوس على الخريطة أو اختار عنوان محفوظ.',
       ),
     );
-    if (p.isMocked) throw ApiException(0, tr('الموقع ده مش حقيقي.'));
     if (!mounted) return;
-    setState(() => point = LatLng(p.latitude, p.longitude));
-    show(point!);
+    moveTo(found.at, rough: found.rough);
+    show(found.at);
   });
 
   void useSaved(CustomerAddress address) {
     setState(() {
       point = LatLng(address.latitude, address.longitude);
+      rough = null;
       words.text = address.text;
       error = null;
     });
     show(point!);
   }
+
+  bool isAt(CustomerAddress address) =>
+      point?.latitude == address.latitude &&
+      point?.longitude == address.longitude;
 
   void done() {
     if (point == null) {
@@ -798,12 +824,48 @@ class _RidePointPickerState extends State<RidePointPicker> with ApiWork {
       );
       return;
     }
-    if (!form.currentState!.validate()) return;
+    final said = plainMessage(words.text);
     Navigator.pop(
       context,
-      RidePoint(plainMessage(words.text), point!.latitude, point!.longitude),
+      RidePoint(
+        // The pin is the place; the words only help the Rider find it.
+        said.isEmpty ? RidePoint.pinOnly : said,
+        point!.latitude,
+        point!.longitude,
+      ),
     );
   }
+
+  Widget? get placeState => far
+      ? Notice(
+          tr('المكان ده بعيد عن منطقتك. اختار مكان جوّه منطقة الخدمة.'),
+          tone: Tone.warning,
+        )
+      : rough != null
+      ? Notice(
+          tr(
+            'المكان تقريبي (ممكن يفرق {n} متر). دوس على الخريطة في المكان بالظبط.',
+            {'n': rough},
+          ),
+          tone: Tone.warning,
+        )
+      : point != null
+      ? Hint(
+          maps
+              ? tr('المكان متحدد. لو مش مظبوط، دوس على الخريطة في المكان الصح.')
+              : tr('المكان متحدد.'),
+          icon: Icons.check_circle_outline,
+          tone: Tone.success,
+        )
+      : maps
+      ? Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            tr('دوس على الخريطة في المكان بالظبط.'),
+            style: const TextStyle(color: tayarakMuted, fontSize: 13),
+          ),
+        )
+      : null;
 
   @override
   Widget build(BuildContext context) {
@@ -811,134 +873,114 @@ class _RidePointPickerState extends State<RidePointPicker> with ApiWork {
     final name = widget.isPickup ? tr('نقطة الركوب') : tr('الوجهة');
     return Scaffold(
       appBar: AppBar(title: Text(name)),
-      body: Form(
-        key: form,
-        child: PageBody(
-          children: [
-            if (maps) ...[
-              SizedBox(
-                height: 280,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
+      body: PageBody(
+        children: [
+          if (phonePlaceSupported) ...[
+            // Most rides start where the customer stands.
+            widget.isPickup
+                ? FilledButton.icon(
+                    onPressed: busy ? null : here,
+                    icon: const Icon(Icons.my_location),
+                    label: Text(tr('استخدم مكاني دلوقتي')),
+                  )
+                : OutlinedButton.icon(
+                    onPressed: busy ? null : here,
+                    icon: const Icon(Icons.my_location),
+                    label: Text(tr('استخدم مكاني دلوقتي')),
+                  ),
+            const SizedBox(height: 6),
+            Text(
+              tr('بناخد موقعك مرة واحدة بس لما تدوس، ومش بنتابعه بعد كده.'),
+              style: const TextStyle(color: tayarakMuted, fontSize: 13),
+            ),
+          ],
+          if (saved.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            GroupTitle(tr('عناويني المحفوظة')),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final address in saved)
+                  ChoicePill(
+                    label: address.label,
+                    icon: Icons.place_outlined,
+                    selected: isAt(address),
+                    onTap: busy ? null : () => useSaved(address),
+                  ),
+              ],
+            ),
+          ],
+          if (maps) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 280,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: Semantics(
+                  label: tr('الخريطة'),
                   child: FlutterMap(
                     mapController: map,
                     options: MapOptions(
                       initialCenter:
                           point ??
+                          widget.near ??
                           widget.center ??
                           const LatLng(30.0444, 31.2357),
                       initialZoom: point != null
                           ? 17
+                          : widget.near != null
+                          ? 14.5
                           : (widget.center != null ? 13 : 11),
+                      // North stays up: nothing on the page turns the map back.
+                      interactionOptions: const InteractionOptions(
+                        flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                      ),
                       onMapReady: () => mapReady = true,
-                      onTap: busy
-                          ? null
-                          : (_, at) => setState(() {
-                              point = at;
-                              error = null;
-                            }),
+                      onTap: busy ? null : (_, at) => moveTo(at),
                     ),
                     children: [
                       ...basemap(),
                       if (point != null)
                         MarkerLayer(
                           markers: [
-                            Marker(
-                              point: point!,
-                              width: 44,
-                              height: 44,
-                              child: Icon(
-                                widget.isPickup
-                                    ? Icons.trip_origin
-                                    : Icons.location_on,
-                                size: 40,
-                                color: color,
-                                semanticLabel: name,
-                              ),
-                            ),
+                            placePin(point!, label: name, color: color),
                           ],
                         ),
                     ],
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  tr('دوس على الخريطة في المكان بالظبط.'),
-                  style: const TextStyle(color: tayarakMuted),
-                ),
-              ),
-            ],
-            if (gpsSupported) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: busy ? null : here,
-                icon: const Icon(Icons.my_location),
-                label: Text(tr('استخدم مكاني دلوقتي')),
-              ),
-              Text(
-                tr('بناخد موقعك مرة واحدة بس لما تدوس، ومش بنتابعه بعد كده.'),
-                style: const TextStyle(color: tayarakMuted, fontSize: 13),
-              ),
-            ],
-            if (point != null) Notice(tr('المكان متحدد.'), tone: Tone.success),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: words,
-              maxLength: 200,
-              minLines: 1,
-              maxLines: 3,
-              decoration: InputDecoration(
-                labelText: tr('وصف المكان للمندوب'),
-                hintText: widget.isPickup
-                    ? tr('مثلاً: قدام الصيدلية، جنب البوابة')
-                    : tr('مثلاً: اسم الشارع أو علامة مميزة'),
-              ),
-              validator: (value) => plainMessage(value ?? '').isEmpty
-                  ? tr('اكتب وصف قصير للمكان')
-                  : null,
             ),
-            if (saved.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                tr('عناويني المحفوظة'),
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              for (final address in saved)
-                Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: ListTile(
-                    leading: const Icon(
-                      Icons.place_outlined,
-                      color: tayarakRed,
-                    ),
-                    title: Text(
-                      address.label,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: Text(
-                      address.details,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    selected:
-                        point?.latitude == address.latitude &&
-                        point?.longitude == address.longitude,
-                    onTap: busy ? null : () => useSaved(address),
-                  ),
-                ),
-            ],
-            if (!maps && !gpsSupported && saved.isEmpty)
-              Notice(
-                tr('ضيف عنوان من «عناويني» الأول علشان تختاره هنا.'),
-                tone: Tone.info,
-              ),
+          ],
+          ?placeState,
+          if (!maps && !phonePlaceSupported && saved.isEmpty)
+            Notice(
+              tr('ضيف عنوان من «عناويني» الأول علشان تختاره هنا.'),
+              tone: Tone.info,
+            ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: words,
+            maxLength: 200,
+            buildCounter: lateCounter,
+            minLines: 1,
+            maxLines: 3,
+            decoration: InputDecoration(
+              labelText: tr('وصف للمندوب (اختياري)'),
+              hintText: widget.isPickup
+                  ? tr('مثلاً: قدام الصيدلية، جنب البوابة')
+                  : tr('مثلاً: اسم الشارع أو علامة مميزة'),
+            ),
+          ),
+        ],
+      ),
+      // What is still missing shows right over the button, where the customer is looking.
+      bottomNavigationBar: BottomBar(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             stateNotice(),
-            const SizedBox(height: 12),
             FilledButton(
               onPressed: busy ? null : done,
               child: Text(
@@ -1126,22 +1168,19 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
             if (value.open) RideSteps(stage: value.stage),
             if (value.startCode != null) _code(value.startCode!, value.stage),
             if (value.riderName != null) _rider(value),
-            if ((widget.showMap ?? basemapEnabled) && value.open) ...[
-              const SizedBox(height: 8),
-              RideMap(
-                pickup: value.pickup,
-                destination: value.destination,
-                rider: value.riderPosition,
-                glide: MediaQuery.maybeDisableAnimationsOf(context) ?? false
-                    ? Duration.zero
-                    : value.pollAfter * 0.85,
+            if ((widget.showMap ?? basemapEnabled) && value.open)
+              Padding(
+                padding: _apart,
+                child: RideMap(
+                  pickup: value.pickup,
+                  destination: value.destination,
+                  rider: value.riderPosition,
+                ),
               ),
-            ],
-            const SizedBox(height: 8),
             RideRouteCard(pickup: value.pickup, destination: value.destination),
             _money(value),
             if (value.canCancel) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               OutlinedButton.icon(
                 onPressed: working ? null : cancel,
                 icon: const Icon(Icons.close),
@@ -1150,7 +1189,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
             ],
             if (value.stage == 'STARTED')
               Padding(
-                padding: const EdgeInsets.only(top: 8),
+                padding: _apart,
                 child: Text(
                   tr('المشوار بدأ. لو في مشكلة كلّم الدعم من حسابك.'),
                   textAlign: TextAlign.center,
@@ -1158,7 +1197,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                 ),
               ),
             if (value.stage == 'COMPLETED') ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               FilledButton.icon(
                 onPressed: () => Navigator.push<void>(
                   context,
@@ -1172,7 +1211,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
               ),
             ],
             if (!value.open && widget.onAgain != null) ...[
-              const SizedBox(height: 8),
+              SizedBox(height: value.stage == 'COMPLETED' ? 12 : 6),
               OutlinedButton(
                 onPressed: widget.onAgain,
                 child: Text(tr('اطلب مشوار تاني')),
@@ -1186,10 +1225,9 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
 
   /// What is happening now, in one line a person can read at a glance and a screen reader announces on change.
   Widget _hero(CustomerRide value) {
-    final (icon, title, detail) = switch (value.stage) {
+    final (icon, detail) = switch (value.stage) {
       'SEARCHING' => (
         Icons.radar,
-        tr('بندوّر على أقرب مندوب'),
         value.searchSlow
             ? tr(
                 'البحث واخد وقت أطول من المعتاد. لسه بنحاول، وتقدر تلغي من غير رسوم.',
@@ -1198,35 +1236,24 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       ),
       'ASSIGNED' => (
         Icons.two_wheeler,
-        tr('المندوب جايلك'),
         value.etaAt == null
             ? tr('استناه عند نقطة الركوب.')
             : tr('هيوصلك حوالي الساعة {time} (تقدير، مش وعد).', {
-                'time': _clock(value.etaAt!),
+                'time': hourText(value.etaAt!),
               }),
       ),
-      'ARRIVED' => (
-        Icons.emoji_people,
-        tr('المندوب وصل ومستنيك'),
-        tr('اركب وقوله كود البدء.'),
-      ),
+      'ARRIVED' => (Icons.emoji_people, tr('اركب وقوله كود البدء.')),
       'STARTED' => (
         Icons.navigation_outlined,
-        tr('في الطريق للوجهة'),
         value.etaAt == null
             ? tr('رحلة سعيدة.')
             : tr('الوصول حوالي الساعة {time} (تقدير، مش وعد).', {
-                'time': _clock(value.etaAt!),
+                'time': hourText(value.etaAt!),
               }),
       ),
-      'COMPLETED' => (
-        Icons.check_circle_outline,
-        tr('وصلت بالسلامة'),
-        tr('شكراً إنك اخترت طيارك.'),
-      ),
+      'COMPLETED' => (Icons.check_circle_outline, tr('شكراً إنك اخترت طيارك.')),
       _ => (
         Icons.cancel_outlined,
-        tr('المشوار اتلغى'),
         switch (value.cancelledBy) {
           'CUSTOMER' => tr('إنت لغيت المشوار. مفيش أي رسوم.'),
           'RIDER' => tr('المندوب قفل المشوار لأنه ملقاكش عند نقطة الركوب.'),
@@ -1247,6 +1274,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       liveRegion: true,
       container: true,
       child: Container(
+        margin: const EdgeInsets.only(bottom: 6),
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
           color: fill,
@@ -1261,7 +1289,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    title,
+                    rideStageText(value.stage),
                     style: TextStyle(
                       color: ink,
                       fontSize: 19,
@@ -1447,7 +1475,7 @@ class RideSteps extends StatelessWidget {
       }),
       excludeSemantics: true,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
         child: Row(
           children: [
             for (var i = 0; i < order.length; i++)
@@ -1535,12 +1563,12 @@ class RideCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              tr('من: {place}', {'place': isolate(ride.pickup.text)}),
+              tr('من: {place}', {'place': isolate(ride.pickup.shown)}),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
             Text(
-              tr('إلى: {place}', {'place': isolate(ride.destination.text)}),
+              tr('إلى: {place}', {'place': isolate(ride.destination.shown)}),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

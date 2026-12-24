@@ -54,18 +54,13 @@ mixin _ParcelWork<T extends StatefulWidget> on State<T> {
 }
 
 /// The region where the customer may send a parcel: their cart's region first, then any other open one.
-/// Returns a closed availability when no region is open (the home tile then keeps its "not available yet" sheet).
+/// Returns a closed availability when no region is open; a read that failed is an error, not «closed».
 Future<ParcelAvailability> findParcelRegion(TayarakApi api) async {
-  String? preferred;
-  try {
-    preferred = (await api.cart()).regionId;
-  } on ApiException catch (_) {}
+  final preferred = (await api.cart()).regionId;
   final ids = <String>[?preferred];
-  try {
-    for (final region in await api.regions()) {
-      if (!ids.contains(region.id)) ids.add(region.id);
-    }
-  } on ApiException catch (_) {}
+  for (final region in await api.regions()) {
+    if (!ids.contains(region.id)) ids.add(region.id);
+  }
   ParcelAvailability? first;
   for (final id in ids.take(10)) {
     final found = await api.parcelAvailability(id);
@@ -610,6 +605,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
   String payer = 'SENDER';
   bool declared = false;
   ParcelQuote? quote;
+  final page = ScrollController();
 
   @override
   void initState() {
@@ -625,6 +621,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
     for (final c in [name, phone, what, note]) {
       c.dispose();
     }
+    page.dispose();
     super.dispose();
   }
 
@@ -758,21 +755,41 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
     if (mounted) setState(() => quote = value);
   });
 
-  Future<void> send() => work(() async {
-    final action = 'send:${quote!.id}';
-    final sent = await widget.api.sendParcel(
-      quoteId: quote!.id,
-      recipientName: name.text.trim(),
-      recipientPhone: phoneNumber(phone.text)!,
-      description: what.text.trim(),
-      feePayer: payer,
-      policyVersion: widget.availability.policy!.version,
-      pickupNote: note.text.trim().isEmpty ? null : note.text.trim(),
-      key: keyFor(action),
-    );
-    done(action);
-    if (mounted) Navigator.pop(context, sent);
-  });
+  Future<void> send() async {
+    var over = false;
+    await work(() async {
+      final action = 'send:${quote!.id}';
+      try {
+        final sent = await widget.api.sendParcel(
+          quoteId: quote!.id,
+          recipientName: name.text.trim(),
+          recipientPhone: phoneNumber(phone.text)!,
+          description: what.text.trim(),
+          feePayer: payer,
+          policyVersion: widget.availability.policy!.version,
+          pickupNote: note.text.trim().isEmpty ? null : note.text.trim(),
+          key: keyFor(action),
+        );
+        done(action);
+        if (mounted) Navigator.pop(context, sent);
+      } on ApiException catch (e) {
+        // A reason the sender can act on is shown; any other 409 means this price can no longer be used.
+        if (e.known || e.status != 409) rethrow;
+        over = true;
+      }
+    });
+    if (over && mounted) {
+      // A new price is asked for, and the sender sees it before sending: never a silent change.
+      setState(() => quote = null);
+      await price();
+      if (!mounted) return;
+      if (quote != null) {
+        setState(() => error = tr('السعر اتحدّث. راجعه وابعت تاني.'));
+      }
+    }
+    // What went wrong is written at the top, and the page may be scrolled down to the button.
+    if (mounted && error != null && page.hasClients) page.jumpTo(0);
+  }
 
   void next() {
     if (step == 0) {
@@ -902,6 +919,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
               prefixIcon: const Icon(Icons.person_outline),
               counterText: '',
             ),
+            autovalidateMode: recheck,
             validator: (v) =>
                 (v ?? '').trim().isEmpty ? tr('اكتب اسم المستلم') : null,
           ),
@@ -915,6 +933,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
               hintText: '01012345678',
               prefixIcon: const Icon(Icons.phone_iphone),
             ),
+            autovalidateMode: recheck,
             validator: (v) => phoneNumber(v ?? '') == null
                 ? tr('اكتب رقم زي 01012345678')
                 : null,
@@ -1057,6 +1076,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
                 prefixIcon: const Icon(Icons.description_outlined),
                 counterText: '',
               ),
+              autovalidateMode: recheck,
               validator: (v) =>
                   (v ?? '').trim().isEmpty ? tr('اكتب وصف قصير للطرد') : null,
             ),
@@ -1127,18 +1147,13 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
           const DashedLine(),
           _fact(
             tr('المستلم'),
-            '${name.text.trim()} • ${phoneNumber(phone.text) ?? ''}',
+            '${name.text.trim()} • ${isolate(shownPhone(phoneNumber(phone.text) ?? ''))}',
           ),
           _fact(tr('الطرد'), '${parcelSizeLabels[size]} • ${what.text.trim()}'),
           if (vehicle != null)
             _fact(tr('المركبة'), liveVehicles[vehicle] ?? vehicle!),
           if (quote != null)
-            _fact(
-              tr('المسافة على الطريق'),
-              tr('{km} كم', {
-                'km': (quote!.routeMeters / 1000).toStringAsFixed(1),
-              }),
-            ),
+            _fact(tr('المسافة على الطريق'), distanceText(quote!.routeMeters)),
           if (quote == null && !busy) ...[
             const SizedBox(height: 8),
             OutlinedButton.icon(
@@ -1196,9 +1211,22 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
       child: Scaffold(
         appBar: tayarakBar(context, title: tr('ابعت طرد')),
         body: PageBody(
+          controller: page,
           children: [
             progress(),
-            ...notices(),
+            if (places == null && error != null)
+              Notice(
+                error!,
+                action: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: loadPlaces,
+                    child: Text(tr('جرّب تاني')),
+                  ),
+                ),
+              )
+            else
+              ...notices(),
             ...switch (step) {
               0 => whereStep(),
               1 => whatStep(),
@@ -1568,7 +1596,10 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
           '${parcelSizeLabels[p.size] ?? p.size} • ${p.description}',
         ),
         if (p.pickup.note != null) _fact(tr('ملاحظتك'), p.pickup.note!),
-        _fact(tr('رقم الطرد'), '${p.shortCode} • ${cairoDay(p.createdAt)}'),
+        _fact(
+          tr('رقم الطرد'),
+          '${isolate(p.shortCode)} • ${cairoDay(p.createdAt)}',
+        ),
         const DashedLine(),
         if (p.stage == 'RETURNING' || p.stage == 'RETURNED')
           KvRow(tr('رسوم الرجوع'), egp(p.returnFeePiasters)),

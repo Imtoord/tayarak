@@ -42,6 +42,9 @@ try {
   const product = await db.product.create({ data: { branchId: branch.id, name: `أرز تجريبي ${run}`, section: 'بقالة', pricePiasters: 2500, stockQuantity: 10, isApproved: true, weightGrams: 1000, volumeCm3: 1200, cargoClass: 'GENERAL' } });
   const user = (role, label, extra = {}) => db.user.create({ data: { phone: phone(), displayName: `${label} ${run}`, role, passwordHash, passwordSetAt: new Date(), ...extra } });
   const superAdmin = await user('SUPER_ADMIN', 'مدير تجريبي');
+  // Staff of one role each, on the first region; the third has two-step sign-in set up by its journey (roles.spec.ts).
+  const staff = {};
+  for (const [key, role, label] of [['support', 'SUPPORT', 'دعم تجريبي'], ['finance', 'FINANCE', 'مالية تجريبية'], ['twoStep', 'SUPPORT', 'دعم بخطوتين']]) { const row = await user(role, label, { regions: { create: { regionId: region.id } } }); staff[key] = { phone: row.phone, name: row.displayName }; }
   const merchant = await user('MERCHANT', 'تاجر تجريبي', { branches: { create: { branchId: branch.id } } });
   const customer = await db.user.create({ data: { phone: phone(), displayName: `عميل تجريبي ${run}`, role: 'CUSTOMER', passwordHash: 'NO_LOGIN_SYNTHETIC' } });
   // One confirmed order per browser project, so each viewport's merchant can accept its own order.
@@ -52,6 +55,17 @@ try {
   } });
   const orders = {};
   for (const viewport of ['desktop', 'mobile']) { const row = await order(viewport); orders[viewport] = { id: row.id, code: row.id.slice(-6).toUpperCase() }; }
+  // A pharmacy's message that its customer reported, one for each browser's support to decide.
+  const pharmacy = await db.vendor.create({ data: { name: `صيدلية تجريبية ${run}`, category: 'PHARMACY' } });
+  const pharmacist = await user('MERCHANT', 'صيدلي تجريبي'), reports = {};
+  for (const viewport of ['desktop', 'mobile']) {
+    const counter = await db.vendorBranch.create({ data: { vendorId: pharmacy.id, regionId: region.id, label: `فرع البلاغ ${viewport} ${run}`, addressText: 'عنوان مصطنع للاختبار', latitude: 28.1, longitude: 30.75, members: { create: { userId: pharmacist.id } } } });
+    const asker = await db.user.create({ data: { phone: phone(), displayName: `عميل بلاغ ${viewport} ${run}`, role: 'CUSTOMER', passwordHash: 'NO_LOGIN_SYNTHETIC' } });
+    const talk = await db.pharmacyConversation.create({ data: { customerId: asker.id, branchId: counter.id } });
+    const said = await db.pharmacyChatMessage.create({ data: { conversationId: talk.id, senderId: pharmacist.id, senderRole: 'MERCHANT', clientKey: `${run}-${viewport}-reported`, body: `رسالة مزعجة تجريبية ${viewport}` } });
+    const row = await db.pharmacyChatReport.create({ data: { conversationId: talk.id, messageId: said.id, reporterId: asker.id, reason: `كلام مش مناسب ${viewport}` } });
+    reports[viewport] = { id: row.id, shop: pharmacy.name, branch: counter.label, body: said.body, reason: row.reason };
+  }
   // A second region where the run opens real orders (global-setup.ts), with its own shop: one order a shop is preparing,
   // and one the old cancellation left waiting. No money row: nobody paid anything.
   const liveRegion = await db.region.create({ data: { name: `منطقة حقيقية تجريبية ${run}`, slug: `${run}-live` } });
@@ -69,9 +83,20 @@ try {
   };
   const live = { regionId: liveRegion.id, merchant: { phone: liveMerchant.phone, name: liveMerchant.displayName }, open: {}, stuck: {} };
   for (const viewport of ['desktop', 'mobile']) { live.open[viewport] = await liveOrder(`open-${viewport}`, 'CONFIRMED', 'ACCEPTED'); live.stuck[viewport] = await liveOrder(`stuck-${viewport}`, 'CANCELLATION_REQUESTED', 'PENDING'); }
+  // A region with a boundary, and for each browser a shop that opened today: no products yet, and no orders.
+  const box = { minLng: 30.65, minLat: 28, maxLng: 30.85, maxLat: 28.2 };
+  const shopsRegion = await db.region.create({ data: { name: `منطقة محلات تجريبية ${run}`, slug: `${run}-shops`, boundaryVersion: 1, boundaryMinLng: box.minLng, boundaryMinLat: box.minLat, boundaryMaxLng: box.maxLng, boundaryMaxLat: box.maxLat,
+    boundary: { type: 'Polygon', coordinates: [[[box.minLng, box.minLat], [box.maxLng, box.minLat], [box.maxLng, box.maxLat], [box.minLng, box.maxLat], [box.minLng, box.minLat]]] } } });
+  const shops = { region: { id: shopsRegion.id, name: shopsRegion.name } };
+  for (const viewport of ['desktop', 'mobile']) {
+    const shop = await db.vendor.create({ data: { name: `مطعم جديد ${run}-${viewport}`, category: 'RESTAURANT' } });
+    const place = await db.vendorBranch.create({ data: { vendorId: shop.id, regionId: shopsRegion.id, label: `فرع جديد ${run}-${viewport}`, addressText: 'عنوان مصطنع للاختبار', latitude: 28.1, longitude: 30.75 } });
+    const owner = await user('MERCHANT', `صاحب مطعم ${viewport}`, { branches: { create: { branchId: place.id } } });
+    shops[viewport] = { phone: owner.phone, name: owner.displayName, vendor: shop.name, branch: place.label };
+  }
   process.stdout.write(JSON.stringify({
     run, password, region: { id: region.id, name: region.name }, vendor: vendor.name, branch: branch.label, product: product.name,
     superAdmin: { phone: superAdmin.phone, name: superAdmin.displayName }, merchant: { phone: merchant.phone, name: merchant.displayName },
-    orders, live,
+    staff, orders, live, shops, reports,
   }));
 } finally { await db.$disconnect(); }

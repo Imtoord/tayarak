@@ -97,6 +97,17 @@ describe('Customer removes an item from a placed order', { concurrency: false },
     assert.equal((await remove(o, { qty: 2 })).status, 400, 'more than is left');
   });
 
+  it('«اطلب تاني» offers what the order ended with: removed units and products stay out', async () => {
+    const o = await place([[0, 3], [1, 1]]), [kept, gone] = L.products;
+    assert.equal((await remove(o, { qty: 2 })).status, 201); assert.equal((await remove(o, { i: 1 })).status, 201);
+    const preview = await L.ok(o.customer, `/customer/orders/${o.id}/reorder-preview`, 'POST', {});
+    assert.deepEqual(preview.lines.map(l => [l.productId, l.oldQty, l.addableQty]), [[kept.id, 1, 1]]);
+    const add = id => L.api(o.customer, `/customer/orders/${o.id}/reorder`, 'POST', { expectedCartVersion: preview.cartVersion, productIds: [id] });
+    assert.equal((await add(gone.id)).status, 400, 'a removed product is not a line of the order any more');
+    const added = await add(kept.id);
+    assert.equal(added.status, 201, JSON.stringify(added.body)); assert.deepEqual(added.body.added.map(l => [l.productId, l.qty]), [[kept.id, 1]]);
+  });
+
   it('tells the assigned Rider, who reads the new amounts to pay the shop', async () => {
     const o = await place([[0, 2], [1, 1]]);
     await step(o, 'ACCEPTED'); await step(o, 'ACCEPTED', 1);
@@ -145,6 +156,8 @@ describe('Customer removes an item from a placed order', { concurrency: false },
     assert.equal(row.status, 'CANCELLED'); assert.equal(row.productsTotalPiasters, 0);
     assert.equal(await L.db.auditLog.count({ where: { entityId: r.body.vendorOrderId, action: 'LIVE_VENDOR_ORDER_REFUSED' } }), 1);
     assert.ok((await notices(o, 'ORDER_CANCELLATION')).length >= 1);
+    const again = await L.ok(o.customer, `/customer/orders/${o.id}/reorder-preview`, 'POST', {});
+    assert.deepEqual(again.lines.map(l => [l.productId, l.oldQty]), [[L.products[0].id, 2]], 'a cancelled order can be ordered again as it was, never as an empty page');
   });
 
   it('a pickup order: lines may go while preparing, but not the last one once the shop accepted', async () => {
@@ -163,9 +176,10 @@ describe('Customer removes an item from a placed order', { concurrency: false },
 
   it('the same key answers once, and a double tap with two keys removes only once', async () => {
     const o = await place([[0, 3], [1, 1]]), was = await stock(L.products[0].id);
-    const key = randomUUID();
-    const [a, b] = await Promise.all([remove(o, { qty: 1, key }), remove(o, { qty: 1, key })]);
-    assert.deepEqual([a.status, b.status], [201, 201]);
+    // One version for both: read apart, the second could already be the changed order, and so another request.
+    const key = randomUUID(), { version } = await shopOf(o);
+    const [a, b] = await Promise.all([remove(o, { qty: 1, key, version }), remove(o, { qty: 1, key, version })]);
+    assert.deepEqual([a.status, b.status], [201, 201], JSON.stringify([a.body, b.body]));
     assert.deepEqual(a.body, b.body);
     assert.equal(await stock(L.products[0].id), was + 1);
     const v = await shopOf(o);
@@ -175,6 +189,21 @@ describe('Customer removes an item from a placed order', { concurrency: false },
     assert.equal((await shopOf(o)).items[0].removedQty, 2);
     await consistent(o);
     assert.equal((await L.api(o.customer, `/live/orders/${o.id}/items/${v.items[0].id}/removal`, 'POST', { expectedVersion: (await shopOf(o)).version, qty: 1 }, key)).status, 409, 'a key reused for another request');
+  });
+
+  it('weighs for the Rider, and orders again, only what is left', async () => {
+    const o = await place([[0, 3]]), again = async x => (await L.ok(x.customer, `/customer/orders/${x.id}/reorder-preview`, 'POST')).lines.map(l => [l.productId, l.oldQty]);
+    assert.equal((await remove(o, { qty: 2 })).status, 201);
+    assert.deepEqual(await again(o), [[L.products[0].id, 1]]);
+    const two = await place([[0, 2], [1, 1]]); assert.equal((await remove(two)).status, 201);
+    assert.deepEqual(await again(two), [[L.products[1].id, 1]], 'a line taken out whole is not ordered again');
+    // This Rider can carry one unit of the three that were ordered.
+    for (const status of ['ACCEPTED', 'PREPARING', 'READY']) await step(o, status);
+    const [unit] = (await shopOf(o)).items, one = [unit.weightGramsSnapshot, unit.volumeCm3Snapshot], r = await L.rider();
+    await L.db.rider.update({ where: { id: r.profileId }, data: { capacityWeightGrams: one[0], capacityVolumeCm3: one[1] } });
+    await L.assign(o, r);
+    const { plan } = await L.db.dispatchRoute.findUniqueOrThrow({ where: { riderId: r.profileId } });
+    assert.deepEqual(plan.stops.map(s => [s.kind, s.weightGrams, s.volumeCm3]), [['PICKUP', ...one], ['DROPOFF', ...one]]);
   });
 
   it('a pending shop proposal on the line is closed by the removal', async () => {

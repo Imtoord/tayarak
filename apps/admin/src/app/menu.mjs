@@ -1,6 +1,7 @@
 // «المنيو» (design v5): the shop's products in sections, and the one-tap switch that takes a product off or back on.
 // Pure helpers: no DOM, no network.
 import { keepArabic } from '../l10n/text.mjs';
+import { parseOptionGroups } from './product-options.mjs';
 
 /** The sections of a branch's menu in the order they first appear, with how many products each has. */
 export function menuSections(rows) {
@@ -30,3 +31,22 @@ export function offerPercent(was, now) {
   if (!Number.isSafeInteger(was) || !Number.isSafeInteger(now) || was <= 0 || now < 0 || now >= was) return 0;
   return Math.round(((was - now) * 100) / was);
 }
+/**
+ * A product's offer as customers see it (the service's liveOffer): 'RUNNING', 'ENDED', or null when they never see one,
+ * also for a product priced by its sizes. The staff list carries the stored fields, so an ended offer is still in them.
+ */
+export function offerState(row, now = new Date()) {
+  if (!row.wasPricePiasters || row.wasPricePiasters <= row.pricePiasters || row.optionGroups?.some(group => group.kind === 'SIZE')) return null;
+  return row.offerEndsAt && Date.parse(row.offerEndsAt) <= now.getTime() ? 'ENDED' : 'RUNNING';
+}
+/**
+ * The quick form's idempotency keys after one of its fields changed. A new picture is a new request for the same product;
+ * any other change is the next product, also when the last one was saved and only its picture did not arrive.
+ */
+export const keysAfterChange = (keys, field, newKey) => keys && field === 'picture' ? { ...keys, picture: newKey() } : null;
+/**
+ * The version to save sizes with. The product form beside them saves the same product, which moves its version on. While
+ * the product still has the sizes the editor read, its new version is right; sizes changed by somebody else keep the old
+ * version, so the service refuses instead of writing over them.
+ */
+export const optionsVersion = (read, product) => product.version > read.version && JSON.stringify(parseOptionGroups(product.optionGroups)) === JSON.stringify(read.groups) ? product.version : read.version;

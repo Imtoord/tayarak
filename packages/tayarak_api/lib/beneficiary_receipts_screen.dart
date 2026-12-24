@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'rider_kit.dart';
 import 'tayarak_api.dart';
 import 'l10n.dart';
+import 'ui.dart';
 
 class _ReceiptCommand {
   _ReceiptCommand(this.row) : key = mutationKey();
@@ -155,105 +156,122 @@ class _BeneficiaryReceiptsScreenState extends State<BeneficiaryReceiptsScreen> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) => Directionality(
-    textDirection: appTextDirection,
-    child: Scaffold(
-      appBar: riderBar(context, tr('فلوس بضاعة راجعة لك')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            tr(
-              'راجع مستحقات البضاعة وأكد الاستلام بعد مراجعة المبلغ. الأجرة والعمولة منفصلين. العرض تجريبي؛ التأكيد مش تحويل جديد.',
-            ),
+  Widget receipt(BeneficiaryAttempt row, bool locked) => Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        KitRow(
+          icon: Icons.storefront_outlined,
+          title: row.merchantLabel,
+          subtitle: tr('المستفيد: {name}', {'name': row.beneficiaryLabel}),
+        ),
+        KvRow(tr('تمن البضاعة'), egp(row.piasters), total: true),
+        const SizedBox(height: 4),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: StatusChip(
+            row.acknowledged && row.state == 'PROVIDER_CONFIRMED'
+                ? tr('تأكيد المستفيد مسجل • في انتظار المصالحة')
+                : states[row.state]!,
+            tone: row.acknowledged ? Tone.success : Tone.info,
           ),
-          if (!sameActor)
-            Text(tr('سجّل دخولك بحساب المندوب صاحب المستحقات.'))
-          else ...[
-            OutlinedButton(
-              onPressed: busy || pending != null
-                  ? null
-                  : () => work(() => load()),
-              child: Text(tr('تحديث سجل الاستلام')),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          row.createdAtCairo,
+          style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+        ),
+        if (row.acknowledged)
+          Hint(
+            tr('تأكيد الاستلام مسجل • {time}. التأكيد وحده مش قيد صرف.', {
+              'time': row.acknowledgedAtCairo,
+            }),
+            icon: Icons.check_circle_outline,
+            tone: Tone.success,
+          ),
+        if (row.canAcknowledge) ...[
+          ConsentRow(
+            value: consent == row.id,
+            text: tr(
+              'أقر باستلام مبلغ البضاعة المعروض من المنصة في التجربة بعد مراجعته. مش أجرة توصيل أو عمولة.',
             ),
-            if (busy) const LinearProgressIndicator(),
-            if (error != null) Text(error!),
-            if (notice != null) Text(notice!),
-            if (pending != null && !busy) ...[
-              Text(
-                tr(
-                  'رد الاستلام مش مؤكد. أعد نفس الإجراء. لو قفلت الصفحة، حدّث السجل قبل أي تأكيد جديد.',
-                ),
-              ),
-              FilledButton(
-                onPressed: () => work(send),
-                child: Text(tr('إعادة تأكيد نفس الاستلام')),
-              ),
-            ],
-            if (rows.isEmpty && !busy)
-              Text(tr('مفيش مستحقات ظاهرة في الصفحة الحالية.')),
-            for (final row in rows)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(row.merchantLabel),
-                      Text(
-                        tr('المستفيد: {name}', {'name': row.beneficiaryLabel}),
-                      ),
-                      Text(egp(row.piasters)),
-                      Text(
-                        row.acknowledged && row.state == 'PROVIDER_CONFIRMED'
-                            ? tr('تأكيد المستفيد مسجل • في انتظار المصالحة')
-                            : states[row.state]!,
-                      ),
-                      Text(tr('القاهرة: {time}', {'time': row.createdAtCairo})),
-                      if (row.acknowledged)
-                        Text(
-                          tr(
-                            'تأكيد الاستلام مسجل • {time}. التأكيد وحده مش قيد صرف.',
-                            {'time': row.acknowledgedAtCairo},
-                          ),
-                        ),
-                      if (row.canAcknowledge) ...[
-                        CheckboxListTile(
-                          value: consent == row.id,
-                          onChanged: busy || pending != null
-                              ? null
-                              : (v) => setState(
-                                  () => consent = v == true ? row.id : null,
-                                ),
-                          title: Text(
-                            tr(
-                              'أقر باستلام مبلغ البضاعة المعروض من المنصة في التجربة بعد مراجعته. مش أجرة توصيل أو عمولة.',
-                            ),
-                          ),
-                        ),
-                        FilledButton(
-                          onPressed:
-                              busy || pending != null || consent != row.id
-                              ? null
-                              : () => acknowledge(row),
-                          child: Text(tr('تأكيد استلام المستحقات التجريبي')),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            if (before != null)
-              OutlinedButton(
-                onPressed: busy || pending != null
-                    ? null
-                    : () => work(() => load(older: true)),
-                child: Text(tr('سجلات استلام أقدم')),
-              ),
-          ],
+            onChanged: locked
+                ? null
+                : (v) => setState(() => consent = v ? row.id : null),
+          ),
+          FilledButton(
+            onPressed: locked || consent != row.id
+                ? null
+                : () => acknowledge(row),
+            child: Text(tr('تأكيد استلام المستحقات التجريبي')),
+          ),
         ],
-      ),
+      ],
     ),
   );
+
+  @override
+  Widget build(BuildContext context) {
+    final locked = busy || pending != null;
+    return Directionality(
+      textDirection: appTextDirection,
+      child: Scaffold(
+        appBar: riderBar(
+          context,
+          tr('فلوس بضاعة راجعة لك'),
+          actions: [
+            if (sameActor)
+              RoundAction(
+                icon: Icons.refresh,
+                tooltip: tr('تحديث سجل الاستلام'),
+                size: 48,
+                onPressed: locked ? null : () => work(() => load()),
+              ),
+          ],
+        ),
+        body: KitPage(
+          children: [
+            if (busy)
+              LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
+            Hint(
+              tr(
+                'راجع مستحقات البضاعة وأكد الاستلام بعد مراجعة المبلغ. الأجرة والعمولة منفصلين. العرض تجريبي؛ التأكيد مش تحويل جديد.',
+              ),
+            ),
+            if (!sameActor)
+              Notice(tr('سجّل دخولك بحساب المندوب صاحب المستحقات.'))
+            else ...[
+              if (error != null) Notice(error!),
+              if (notice != null) Notice(notice!, tone: Tone.success),
+              if (pending != null && !busy)
+                Notice(
+                  tr(
+                    'رد الاستلام مش مؤكد. أعد نفس الإجراء. لو قفلت الصفحة، حدّث السجل قبل أي تأكيد جديد.',
+                  ),
+                  tone: Tone.warning,
+                  action: TextButton(
+                    onPressed: () => work(send),
+                    child: Text(tr('إعادة تأكيد نفس الاستلام')),
+                  ),
+                ),
+              if (rows.isEmpty && !busy && error == null && pending == null)
+                QuietState(
+                  icon: Icons.assignment_return_outlined,
+                  title: tr('مفيش فلوس راجعة لك'),
+                  message: tr('مفيش مستحقات ظاهرة في الصفحة الحالية.'),
+                ),
+              for (final row in rows) receipt(row, locked),
+              if (before != null)
+                plainButton(
+                  tr('سجلات استلام أقدم'),
+                  onPressed: locked
+                      ? null
+                      : () => work(() => load(older: true)),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }

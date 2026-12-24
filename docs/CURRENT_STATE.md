@@ -1,10 +1,39 @@
 # Current state (resume checkpoint)
 
-Updated 9 December 2026. This is the checkpoint section 7 of the V4 directive (`docs/CLAUDE_MASTER_PROMPT.md`) asks for. The running log, with each slice's exact checks, is [production/EXECUTION_STATUS.md](production/EXECUTION_STATUS.md); feature status words are in [production/FEATURE_MATRIX.md](production/FEATURE_MATRIX.md).
+Updated 24 December 2026; each section keeps its own date. This is the checkpoint section 7 of the V4 directive (`docs/CLAUDE_MASTER_PROMPT.md`) asks for. The running log, with each slice's exact checks, is [production/EXECUTION_STATUS.md](production/EXECUTION_STATUS.md); feature status words are in [production/FEATURE_MATRIX.md](production/FEATURE_MATRIX.md).
 
 **Staging is deployed** (9 December 2026): `main` at 61f9f05 on one AWS EC2 t3.small in eu-north-1, with `deploy/compose.prod.yml`, `TAYARAK_ENVIRONMENT=staging`, every gate off and an empty database apart from one staff admin. Portal `https://portal.13-62-116-18.sslip.io`, API `https://api.13-62-116-18.sslip.io` (sslip.io names until there is a domain; Let's Encrypt certificates). Secrets were generated on the server and live only in its `/opt/tayarak/shared/.env.prod`. It is not a production launch.
 
 No real payment, SMS, GPS collection or real order has happened. Push is built for Android (PUSH.md) but has not yet sent anything through Google. GitHub CI has not run (billing): "locally verified" is never "CI verified".
+
+## Full test, design pass and maps (23 and 24 December 2026)
+
+The owner asked for a complete test, for every screen of both apps and the portal to be improved, and for the forgotten password and both live maps to be fixed. The GitHub checks passed on every pull request before its merge.
+
+| What | Pull requests |
+|---|---|
+| Test plan, 350 cases and the fixes of what they found: [qa/FULL_TEST_2026-12-23.md](qa/FULL_TEST_2026-12-23.md) | #253–#256 |
+| A shop sets its place with one press on "my place now", inside its region, with no typed numbers. A product is a picture, a price and a category | #257 |
+| Design of the customer app, the Rider app and the portal, also at 320 px, with text at 200% and in English | #258, #259, #261, #262 |
+| Sign-in by phone or email. The mail after a new password names the account it is for, because one person may be a customer and a Rider. The customer's map stands still when the Rider does; the Rider's map follows the phone, and the streets come back after a weak network | #260 |
+| A guest signs in from the delivery area | #263 |
+| Streets are sharp from the first frame and keep their width between map tiles; foot buttons stay over the keyboard; distances under a kilometre are in metres | #264 |
+| First steps of a new customer: the home says what to do first, the app goes back to where the sign-in was asked for, the only service area is chosen by itself, and the keyboard's own key goes on from step to step | #265 |
+| CI keeps Gradle's downloads between runs, because Maven Central sometimes refuses them | #266 |
+| Last review, the service: a lost answer keeps the person signed in, a busy server answers 429, signing out takes the phone's notifications away, pictures of a Rider's face go with the account, and an order is collected from the place it was priced with | #267 |
+| Last review, the portal: hours typed with digits alone, answers beside the pressed button, typed products are kept, the place of a shop without the code of the map, and the shop's bar follows its hours | #268 |
+| Last review, the apps: an order whose answer was lost is found again, two moving orders are both shown, a calmer map for the customer, and a map that goes with the Rider at one press | #269 |
+| The order list says what is in each order and what it costs in all, and one order is read by its number however old it is | #270 |
+| One page for an order: the map, the state, the Rider, every shop with its goods and prices, the bill and «إلغاء الطلب» at its end; each card of «طلباتي» names the shop, the goods and the price | #271 |
+| Every service is back on the customer's home, in two rows of four; a closed one says so when it is pressed, an emptied cart keeps its area, the place of a ride is chosen as easily as an address, the home's bar says how the ride is going, and the Rider has the ride on the same full-screen map as an order | #272 |
+| Reports of every conversation (orders, parcels, rides, order-anything requests, shops and pharmacies) are read and decided on one staff screen that opens on those that wait, and the bell counts all of them | #273 |
+| Lengths of time, orders, shops and messages are said in the right Arabic words in both apps and the portal, and the Rider's home counts the day from the statement, so a ride counts like an order | #274 |
+
+**To deploy.** Server first, then the apps ([runbooks/deploy.md](production/runbooks/deploy.md)). Four migrations: `20261223150000_recovery_code_account`, `20261223160000_device_session`, `20261224120000_session_pair_used` and `20261224130000_closed_rider_photos`; the last one takes down the pictures of Riders whose account was closed before. Set `MAP_PROVIDER=protomaps` in `deploy/.env.prod` before the build. Before the new worker starts, look at the orders that still wait for a Rider: it offers an order past its promised time like any other, so real orders left from tests are cancelled first, while their region is still open. Sign-in by email and the fixed password recovery need the new server; everything else in the new apps also works with `c9f7fa2`, the version staging ran on 24 December 2026. The home shows every service; rides and pharmacies say they are not open in the area until the server opens them ([PERSONAL_RIDE.md](production/PERSONAL_RIDE.md), [PHARMACY_CHAT.md](production/PHARMACY_CHAT.md)).
+
+**Run on an Android 14 emulator against a local API:** an order from two shops from the cart to the cash, both live maps while the Rider moves and stands still, the first view after the Rider app is opened during a trip, a new address, the change of language, a ride from the request to the cash and one that was cancelled, and a conversation with a pharmacy with a photo and a report. **Not run:** a real phone, iOS, and staging with this version.
+
+**Waiting for the owner:** an email address for customers that staff add; keeping a review while closing its report; portrait only or not; the age of the newest database log on the backups page; the ride fares, and the licence and insurance before rides open to the public (D18).
 
 ## Production plan, 12 December 2026
 

@@ -33,14 +33,11 @@ const enB = <String, String>{
   'كود التفعيل': 'Activation code',
   'كلمة المرور الجديدة': 'New password',
   'إرسال الكود': 'Send code',
-  'الكود 6 أرقام وصالح 5 دقايق.':
-      'The code is 6 digits and valid for 5 minutes.',
   'رسالة تجريبية: الكود {code}. مفيش SMS اتبعتت.':
       'Test message: the code is {code}. No SMS was sent.',
   'الكود': 'Code',
   'الكود 6 أرقام': 'The code is 6 digits',
   'تأكيد الكود': 'Confirm code',
-  'كود جديد بعد {seconds} ثانية': 'New code in {seconds} seconds',
   'ابعت كود جديد': 'Send a new code',
   'تغيير الرقم': 'Change number',
   'رقمك اتأكد. باقي اسمك وكلمة المرور.':
@@ -65,11 +62,13 @@ const enB = <String, String>{
   'اسمك ورقمك وعناوينك وسلتك هيتمسحوا ومش هتقدر تدخل تاني. الطلبات القديمة وحساباتها المالية بتفضل من غير اسمك علشان القانون والمحاسبة.': "Your name, number, addresses and basket will be deleted and you won't be able to sign in again. Past orders and their financial records stay, without your name, for legal and accounting reasons.",
   'رجوع': 'Back',
   'امسح الحساب نهائي': 'Delete account permanently',
+  'اكتب كلمة المرور الأول.': 'Type your password first.',
   'حفظ': 'Save',
   'الاسم اتغير.': 'Your name was changed.',
   'كلمة المرور الحالية': 'Current password',
   'كلمة المرور اتغيرت، والأجهزة التانية خرجت.':
       'Password changed, and your other devices were signed out.',
+  'كلمة المرور الحالية غلط، أو الجديدة اتحفظت من أول مرة. جرّب تسجّل دخولك بالجديدة.': 'Your current password is wrong, or the new one was saved the first time. Try signing in with the new one.',
   'الرقم الجديد': 'New number',
   'تأكيد الرقم الجديد': 'Confirm new number',
   'الرقم اتغير. ادخل بيه المرة الجاية.':
@@ -191,7 +190,7 @@ const enB = <String, String>{
   'دوس على القلب جنب أي منتج أو محل علشان يظهر هنا.':
       'Tap the heart next to any product or shop to see it here.',
   'تضيف للسلة؟': 'Add to basket?',
-  'هنضيف {count} منتج للسلة بالأسعار الحالية ({amount}). ده مش طلب؛ التوصيل بيتحسب وانت بتكمّل الطلب.': "We'll add {count} products to the basket at current prices ({amount}). This isn't an order; delivery is calculated when you complete the order.",
+  'هنضيف {products} للسلة بالأسعار الحالية ({amount}). ده مش طلب؛ التوصيل بيتحسب وانت بتكمّل الطلب.': "We'll add {products} to the basket at current prices ({amount}). This isn't an order; delivery is calculated when you complete the order.",
   'ضيف للسلة': 'Add to basket',
   'اتضاف {added} منتج للسلة.': '{added} products added to the basket.',
   'اتضاف {added} منتج للسلة، و{skipped} مش متاح دلوقتي.': "{added} products added to the basket, and {skipped} aren't available right now.",
@@ -212,6 +211,7 @@ const enB = <String, String>{
   'كل منتجات الطلب ده مش متاحة حاليًا.':
       "None of this order's products are available right now.",
   'تمام': 'OK',
+  'شوف السلة': 'View basket',
   'بيانات الطلب غير صالحة من الخدمة.': 'Invalid order data from the service.',
   'دفعت للمحل': 'Paid the shop',
   'دفعك للمحل اتسجل. لو فيه غلط اسحب التسجيل وسجّل من جديد.': 'Your payment to the shop is recorded. If it is wrong, withdraw it and record it again.',
@@ -235,7 +235,7 @@ const enB = <String, String>{
   'المحل قبل': 'Shop accepted',
   'بيتجهز': 'Preparing',
   // The arrow points from the old product to its substitute in the reading direction.
-  '{old} ← {new}': '{old} → {new}',
+  '{new} بدل {old}': '{new} instead of {old}',
   '{name}: ناقص {qty}': '{name}: {qty} missing',
   'جاهز': 'Ready',
   'استلمته': 'Picked up',
@@ -271,10 +271,8 @@ const enB = <String, String>{
   'سلّمت وحصّلت الفلوس': 'Delivered and collected the money',
   'الطلبات الحقيقية': 'Real orders',
   'كلّم العميل': 'Message the customer',
-  'عليك عمولة عدّى عليها أكتر من {days} يوم. مش هتوصلك عروض جديدة لحد ما تسدد للمالية. الطلبات اللي معاك كمّلها عادي.': 'Some of your commission is more than {days} days old. You will get no new offers until you pay finance. Finish the orders you already have as usual.',
   'في مشكلة في التوصيل؟ بلّغ خدمة العملاء':
       'A problem with this delivery? Tell customer support',
-  'اسأل خدمة العملاء عن الطلب ده': 'Ask customer support about this order',
   'رجّع منتجات': 'Return products',
   'تالف': 'Damaged',
   'منتهي الصلاحية': 'Expired',
@@ -320,10 +318,6 @@ const enB = <String, String>{
   'في مشكلة في الطلب': "There's a problem with the order",
   'إيه اللي ناقص أو غلط؟': "What's missing or wrong?",
   'في مشكلة': "There's a problem",
-  'طلباتك': 'Your orders',
-  'مفيش طلبات لسه': 'No orders yet',
-  'طلباتك بالدفع عند الاستلام هتظهر هنا.':
-      'Your cash on delivery orders will show here.',
   'تأكيد الطلب': 'Confirm order',
   'هتدفع كاش للمندوب لما الطلب يوصلك: البضاعة والتوصيل. مفيش دفع دلوقتي.': "You'll pay the Rider cash when the order arrives: goods and delivery. No payment now.",
   'ضيف عنوان الأول من «عناويني».': 'Add an address first from "My addresses".',
@@ -334,6 +328,8 @@ const enB = <String, String>{
   'التوصيل {amount}': 'Delivery {amount}',
   'أكّد الطلب في الميعاد ده': 'Confirm order for this time',
   'أكّد الطلب': 'Confirm order',
+  'في منتج في السلة محتاج مراجعة الأول.':
+      'A product in the cart needs your review first.',
   'اختار ميعاد تاني': 'Choose another time',
   'بنجيب المواعيد': 'Loading times',
   'تغيير الميعاد مش متاح دلوقتي.':
@@ -342,7 +338,6 @@ const enB = <String, String>{
   'اكتب الكود الأول.': 'Enter the code first.',
   'الرد ماوصلش. جرّب تاني.': "The response didn't arrive. Try again.",
   'كود الخصم': 'Promo code',
-  'لو معاك كود اكتبه هنا': 'If you have a code, enter it here',
   'شيل الكود': 'Remove code',
   'تطبيق': 'Apply',
   'الكود {code} اتطبّق. الخصم على التوصيل هيتحسب مع سعر التوصيل.': 'Code {code} applied. The delivery discount will be calculated with the delivery fee.',
@@ -482,7 +477,7 @@ const enB = <String, String>{
   'المحل يقدر يحط بديل بنفس السعر أو أرخص على طول. لو أغلى هيسألك.': 'The shop can put a substitute at the same price or cheaper right away. If it costs more, it will ask you.',
   'الناقص يتشال وتدفع أقل. أي بديل هيستنى موافقتك.': 'Missing items are removed and you pay less. Any substitute will wait for your approval.',
   'مستني ردك': 'Waiting for your answer',
-  'اتطبق': 'Applied',
+  'تم التعديل': 'Order updated',
   'رفضت البديل': 'You declined the substitute',
   'الوقت خلص': 'Time ran out',
   'اتقفل مع الطلب': 'Closed with the order',
@@ -548,6 +543,9 @@ const enB = <String, String>{
   'مسار خدمة غير صالح.': 'Invalid service path.',
   'سجّل دخولك من جديد.': 'Sign in again.',
   'مفيش اتصال بالخدمة. جرّب تاني.': "Can't reach the service. Try again.",
+  'مفيش اتصال بالخدمة': "Can't reach the service",
+  'انت لسه داخل بحسابك. اتأكد من النت وجرّب تاني.':
+      'You are still signed in. Check your internet and try again.',
   'الجلسة انتهت. سجّل دخولك من جديد.': 'Your session ended. Sign in again.',
   'الاتصال أخد وقت طويل. لو عدّلت حاجة، حدّث البيانات قبل المحاولة تاني.': 'The connection took too long. If you changed something, refresh the data before trying again.',
   'رقم الموبايل أو كلمة المرور غلط.': 'Wrong mobile number or password.',
@@ -559,6 +557,7 @@ const enB = <String, String>{
       'The data changed. Refresh the page and review it before trying again.',
   'محاولات كتير. استنى شوية وجرب تاني.':
       'Too many attempts. Wait a bit and try again.',
+  'السيرفر مشغول دلوقتي ومفيش حاجة اتسجلت. جرّب تاني بعد شوية.': 'The server is busy right now and nothing was saved. Try again in a little while.',
   'الخدمة دي مش مفعّلة حاليًا.': "This service isn't active right now.",
   'تعذّر تنفيذ الخطوة. جرّب تاني.': "Couldn't complete the step. Try again.",
   'جلسة غير صالحة من الخدمة.': 'Invalid session from the service.',
@@ -585,7 +584,6 @@ const enB = <String, String>{
   'م': 'PM',
   '{time} {period}': '{time} {period}',
   'من أقل من دقيقة': 'less than a minute ago',
-  'من {n} دقيقة': '{n} min ago',
   'الساعة {time}': 'at {time}',
   'الجلسة اتغيّرت. افتح الطلب تاني.':
       'Your session changed. Open the order again.',
@@ -629,9 +627,23 @@ const enB = <String, String>{
   'الطلب فيه حاجة مش بنشتريها، زي الأدوية أو السجاير أو الكحوليات. عدّل الطلب وجرّب تاني.': "Your request includes something we don't buy, such as medicine, cigarettes or alcohol. Edit it and try again.",
   'راجع البيانات: كل سطر محتاج كلام، والمحل لازم يتحدد على الخريطة.': "Check your request: every line needs text, and the shop must be pinned on the map.",
   'حد المشتريات مع التوصيل أكبر من المسموح للطلب الواحد. قلّل الحد.': "The spending limit plus delivery is above what one order may cost. Lower the limit.",
-  'السعر ده خلص وقته. احسب السعر تاني.':
-      "This price has expired. Get the price again.",
-  'السعر اتغيّر أو عندك طلبات مفتوحة كتير. احسب السعر تاني.': "The price changed or you have too many open requests. Get the price again.",
+  'الطلبات الجديدة موقوفة على حسابك. كلّم خدمة العملاء.':
+      'New orders are paused on your account. Contact customer service.',
+  'مفيش حاجة مستنية ردّك دلوقتي. حدّث الصفحة.':
+      'Nothing is waiting for your answer now. Refresh the page.',
+  'مندوب تاني سبقك، أو الطلب اتغيّر. حدّث الصفحة.':
+      'Another Rider was first, or the request changed. Refresh the page.',
+  'اتصل الأول علشان تقدر تاخد طلبات.': 'Go online first to take requests.',
+  'الطلب ده لمنطقة أو مركبة تانية.':
+      'This request is for another area or vehicle.',
+  'معاك طلب «اطلب أي حاجة» شغال. خلّصه الأول.':
+      'You already hold an "Order anything" request. Finish it first.',
+  'معاك مشوار شغال. خلّصه الأول.': 'You are on a ride. Finish it first.',
+  'عليك عمولة متأخرة. سددها علشان تقدر تاخد طلبات.':
+      'You have overdue commission. Pay it to take requests.',
+  'الطلب ده محتاج كاش أكتر من المسموح ليك دلوقتي.':
+      'This request needs more cash than you may carry right now.',
+  'الطلب ده اتلغى. لو كنت اشتريت حاجة، كلّم الدعم.': 'This request was cancelled. If you already bought something, contact support.',
   'المبلغ ده أكبر من المسموح. ارفض واطلب من المندوب يشيل حاجات.': "That amount is above the limit. Decline and ask the Rider to leave some items out.",
   'مش هينفع تاخده: مندوب تاني سبقك، أو معاك طلب تاني، أو الكاش اللي معاك وصل للحد.': "You can't take it: another Rider was first, you already hold a request, or your cash reached its limit.",
   'المبلغ لازم يكون أكبر من الحد الحالي وفي حدود المسموح.':
@@ -759,7 +771,6 @@ const enB = <String, String>{
   'مسح': 'Remove',
   'بنحسب سعر التوصيل…': 'Working out the delivery price…',
   'كلّم {shop}': 'Message {shop}',
-  'كل طلباتي': 'All my orders',
   '«كلّم المندوب» بيفتح لما مندوب ياخد الطلب.':
       '«Message the Rider» opens once a Rider takes the order.',
   'كاش للمندوب لما الطلب يوصلك. مفيش دفع دلوقتي.':
@@ -781,8 +792,15 @@ const enB = <String, String>{
       "The code is right. After saving, every device is signed out.",
   'هنبعت كود على الإيميل اللي على حسابك علشان نتأكد إنه انت.': "We will send a code to the email on your account to make sure it is you.",
   'اكتب الكود اللي وصل على إيميلك.': "Type the code that reached your email.",
-  'ضيف إيميل لحسابك الأول، أو كلّم خدمة العملاء.':
-      "Add an email to your account first, or contact support.",
+  'حسابك مفيهوش إيميل نبعت عليه الكود. كلّم خدمة العملاء.':
+      "Your account has no email to send the code to. Contact support.",
   'الأكواد بالإيميل مش مفعّلة حاليًا.':
       "Email codes are not available right now.",
+  'طلب رقم {code}': 'Order no. {code}',
+  'محتاج مساعدة في الطلب؟': 'Need help with the order?',
+  '{items} وصنف كمان': '{items} and 1 more item',
+  '{items} وصنفين كمان': '{items} and 2 more items',
+  '{items} و{n} أصناف كمان': '{items} and {n} more items',
+  '{items} و{n} صنف كمان': '{items} and {n} more items',
+  'وصلك الطلب كله؟': 'Did you get the whole order?',
 };

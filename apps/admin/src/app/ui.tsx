@@ -1,4 +1,5 @@
 'use client';
+import { msg } from '../l10n/text.mjs';
 import { useT } from '../l10n/provider';
 import { createContext, type ReactNode, useContext, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -46,6 +47,8 @@ const paths: Record<string, string> = {
   headset: 'M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H5a1 1 0 0 1-1-1v-5Zm16 0h-3v6h2a1 1 0 0 0 1-1v-5Z',
   megaphone: 'M3 10v4h3l8 4.5v-13L6 10H3Zm14-1.5a4.5 4.5 0 0 1 0 7',
   more: 'M4 7h16M4 12h16M4 17h10',
+  target: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm0-5a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm0-12v3m0 14v3M2 12h3m14 0h3',
+  camera: 'M4 7.500h3.500L9 5h6l1.500 2.500H20v11.500H4V7.500Zm8 9.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7Z',
 };
 export function Icon({ name }: { name: keyof typeof paths | string }) {
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={paths[name] ?? paths.empty} /></svg>;
@@ -60,9 +63,10 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
   const t = useT();
   return <span className="badge" data-tone={tone}>{typeof children === 'string' ? t(children) : children}</span>;
 }
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+/** Nothing to show yet: one quiet picture, what is missing, and the step that fills it when there is one. */
+export function Empty({ title, children, icon = 'empty', action }: { title: string; children?: ReactNode; icon?: string; action?: ReactNode }) {
   const t = useT();
-  return <div className="empty-state"><Icon name="empty" /><h3>{t(title)}</h3>{children && <p>{children}</p>}</div>;
+  return <div className="empty-state"><span className="empty-icon"><Icon name={icon} /></span><h3>{t(title)}</h3>{children && <p>{children}</p>}{action}</div>;
 }
 export function Skeleton({ rows = 3 }: { rows?: number }) {
   const t = useT();
@@ -70,10 +74,15 @@ export function Skeleton({ rows = 3 }: { rows?: number }) {
 }
 /** The name of the open screen, as the top bar shows it. */
 export const ScreenTitle = createContext('');
-/** A head that only repeats the screen's name keeps it for screen readers. `greeting` turns the head into the red welcome card of a home screen (design v2). */
-export function PageHead({ title, children, actions, greeting }: { title: string; children?: ReactNode; actions?: ReactNode; greeting?: string }) {
+/** The longer explanation of a screen, one press away (design v6): the page itself opens on its work, not on a paragraph. */
+export function About({ children }: { children: ReactNode }) {
+  const t = useT();
+  return <details className="about"><summary>{t('إزاي بتشتغل؟')}</summary><div>{children}</div></details>;
+}
+/** A head that only repeats the screen's name keeps it for screen readers. `children` is one short line, `more` the rest of it. */
+export function PageHead({ title, children, actions, greeting, more }: { title: string; children?: ReactNode; actions?: ReactNode; greeting?: string; more?: ReactNode }) {
   const t = useT(), repeated = t(title) === t(useContext(ScreenTitle));
-  return <div className={greeting ? 'page-head welcome' : 'page-head'}><div>{greeting && <p className="greeting">{greeting}</p>}<h2 className={repeated ? 'visually-hidden' : undefined}>{t(title)}</h2>{children && <p>{children}</p>}</div>{actions && <div className="page-actions">{actions}</div>}</div>;
+  return <div className={greeting ? 'page-head welcome' : 'page-head'}><div>{greeting && <p className="greeting">{greeting}</p>}<h2 className={repeated ? 'visually-hidden' : undefined}>{t(title)}</h2>{children && <p>{children}</p>}{more && <About>{more}</About>}</div>{actions && <div className="page-actions">{actions}</div>}</div>;
 }
 export type Figure = { icon: string; label: string; value: ReactNode; tone?: Tone };
 /** Today's figures: an icon, what it counts, and the number. */
@@ -94,6 +103,15 @@ export const TopbarSlot = createContext<HTMLElement | null>(null);
 export function TopBar({ children }: { children: ReactNode }) {
   const slot = useContext(TopbarSlot);
   return slot ? createPortal(children, slot) : null;
+}
+/** Reading the screen again is the same round button in the same place on every screen. */
+export function Refresh({ busy, onClick, label }: { busy: boolean; onClick: () => void; label?: string }) {
+  const t = useT();
+  return <TopBar><button type="button" className="icon-button" disabled={busy} aria-label={t(label ?? msg('تحديث'))} onClick={onClick}><Icon name="refresh" /></button></TopBar>;
+}
+/** The arrow at the end of a row: opens its details, and turns down while they are open. */
+export function RowOpen({ open, label, onClick, disabled }: { open: boolean; label: string; onClick: () => void; disabled?: boolean }) {
+  return <button type="button" className="row-link" disabled={disabled} aria-expanded={open} aria-label={label} onClick={onClick}><Icon name="chevron" /></button>;
 }
 /** Counts beside the menu's links (red), published by the screen or the bell that already knows them. */
 export const NavCounts = createContext<(href: string, count: number) => void>(() => {});

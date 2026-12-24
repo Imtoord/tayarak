@@ -72,6 +72,108 @@ void main() {
     );
   });
 
+  test('a busy service says that nothing was saved, whatever was asked for', () async {
+    const answers = [
+      'Busy; try again',
+      'Too many people are ordering this now; retry shortly',
+      'The server is busy and nothing was saved; try again with the same idempotency key',
+    ];
+    for (final answer in answers) {
+      final api = await signedIn(
+        (_) async => json({'statusCode': 429, 'message': answer}, 429),
+        role: 'RIDER',
+      );
+      addTearDown(api.close);
+      for (final (what, call) in <(String, Future<Object?> Function())>[
+        ('a write', () => api.livePayShop('v1', 100, key: 'k1')),
+        // This step has its own words for 429, about a code that was sent a moment ago.
+        (
+          'a code',
+          () => api.sendEmailCode('a@b.com', recovery: true, rider: true),
+        ),
+        ('a photo', () async => api.submitRiderPhoto(const [1], 'k2')),
+      ]) {
+        await expectLater(
+          call(),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.status, 'status', 429)
+                .having(
+                  (e) => e.message,
+                  'message',
+                  'السيرفر مشغول دلوقتي ومفيش حاجة اتسجلت. جرّب تاني بعد شوية.',
+                ),
+          ),
+          reason: '$what: $answer',
+        );
+      }
+    }
+    // Another 429 keeps its words.
+    final api = await signedIn(
+      (_) async => json({'statusCode': 429, 'message': 'Slow down'}, 429),
+      role: 'RIDER',
+    );
+    addTearDown(api.close);
+    for (final call in [
+      () => api.livePayShop('v1', 100, key: 'k1'),
+      () => api.submitRiderPhoto(const [1], 'k2'),
+    ]) {
+      await expectLater(
+        call(),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.message,
+            'message',
+            'محاولات كتير. استنى شوية وجرب تاني.',
+          ),
+        ),
+      );
+    }
+  });
+
+  test(
+    'a phone set an hour ahead still signs in and stays signed in',
+    () async {
+      // The access token lives 15 minutes, so by this phone's clock it is over before it is read.
+      final now = DateTime.now().toUtc().subtract(const Duration(hours: 1));
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient(
+          (request) async => request.url.path.endsWith('login')
+              ? json(
+                  {
+                    'accessToken': 'A' * 43,
+                    'expiresAt': now
+                        .add(const Duration(minutes: 15))
+                        .toIso8601String(),
+                  },
+                  200,
+                  header(now),
+                )
+              : json(
+                  {'id': 'one', 'role': 'CUSTOMER', 'displayName': 'تجريبي'},
+                  200,
+                  header(now),
+                ),
+        ),
+      );
+      await api.login(
+        '+201012345678',
+        'any password',
+        requiredRole: 'CUSTOMER',
+      );
+      expect(api.authenticated, isTrue);
+      // The offset is kept for the whole app: put the right time back for the tests after this one.
+      final right = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient(
+          (_) async => json([], 200, header(DateTime.now().toUtc())),
+        ),
+      );
+      await right.googleClientId();
+    },
+  );
+
   test('offers expire by the service clock when the phone is wrong', () async {
     var offset = const Duration(minutes: 20);
     final api = await signedIn(

@@ -5,13 +5,17 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { endedOrderStatuses, isLiveRegion } from '../cod/live-config';
 import { deliveryPhotos, orderPhotoFacts } from '../cod/order-photos';
 import { Mutations } from '../management/mutations';
-import { boolean, integer, object, text } from '../validation';
+import { boolean, integer, latinDigits, object, searchedPhone, text } from '../validation';
 import { requestOrigin } from '../request-context';
+import { shopPlace } from '../commerce/shop-place';
+import { billedView } from '../commerce/substitution-rules';
 
 type Db = Prisma.TransactionClient;
 const pageSize = 20, staffRoles = ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'], openerRoles = ['CUSTOMER', 'MERCHANT', 'RIDER'];
 const isDesk = (user: Principal) => staffRoles.includes(user.role);
 const code = (id: string) => id.slice(-6).toUpperCase();
+/** A shop order, a parcel or a personal ride: they share the Order row, but not what to tell the caller. */
+const kindOf = (row: { kind: string; ride: object | null }) => row.ride ? 'RIDE' : row.kind;
 /** SUPPORT_REPLY_MINUTES (1–1440, default 60): how long a request may wait for staff before the desk marks it late. */
 export const replyMinutes = () => { const n = Number(process.env.SUPPORT_REPLY_MINUTES?.trim() || 60); return Number.isInteger(n) && n >= 1 && n <= 1440 ? n : 60; };
 const summary = { id: true, regionId: true, orderId: true, topic: true, status: true, version: true, createdAt: true, lastMessageAt: true, openerReadAt: true, openedById: true, openedBy: { select: { displayName: true, role: true } }, assignedTo: { select: { id: true, displayName: true } },
@@ -133,29 +137,35 @@ export class SupportService {
   /** Found by the short number people read out, or by the exact phone of the caller. */
   async findOrders(user: Principal, query: unknown) {
     this.gate();
-    const input = object(query, ['regionId', 'search']), regionId = await this.deskRegion(this.db, user, input.regionId), search = text(input.search, 'search', 40).replace(/[\s#-]/g, '');
+    const input = object(query, ['regionId', 'search']), regionId = await this.deskRegion(this.db, user, input.regionId), search = latinDigits(text(input.search, 'search', 40)).replace(/[\s#-]/g, '');
+    const phone = searchedPhone(search, 10);
     let where: Prisma.OrderWhereInput;
-    if (/^\+?\d{10,15}$/.test(search)) where = { customer: { phone: search.startsWith('+') ? search : search.startsWith('0') ? `+2${search}` : `+${search}` } };
+    if (phone) where = { customer: { phone } };
     else if (/^[A-Za-z0-9]{6}$/.test(search)) where = { id: { in: (await this.db.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE upper(right(id,6))=${search.toUpperCase()} AND "regionId"=${regionId} LIMIT 20`).map(row => row.id) } };
     else throw new BadRequestException('Use the 6-character order number or the full phone');
     await this.db.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'SUPPORT_ORDER_SEARCHED', entityKind: 'Region', entityId: regionId } });
-    const rows = await this.db.order.findMany({ where: { AND: [{ regionId, status: { not: 'DRAFT' } }, where] }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, status: true, createdAt: true, customer: { select: { displayName: true } }, vendorOrders: { select: { id: true } } } });
-    return { items: rows.map(row => ({ id: row.id, code: code(row.id), status: row.status, createdAt: row.createdAt, customerName: row.customer.displayName, shopCount: row.vendorOrders.length })) };
+    const rows = await this.db.order.findMany({ where: { AND: [{ regionId, status: { not: 'DRAFT' } }, where] }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, kind: true, ride: { select: { orderId: true } }, status: true, createdAt: true, customer: { select: { displayName: true } }, vendorOrders: { select: { id: true } } } });
+    return { items: rows.map(row => ({ id: row.id, code: code(row.id), kind: kindOf(row), status: row.status, createdAt: row.createdAt, customerName: row.customer.displayName, shopCount: row.vendorOrders.length })) };
   }
   /** Enough to answer "where is my order?". No phone, address, position or payment evidence, and each look is recorded. */
   async order(user: Principal, rawId: string) {
     this.gate(); if (!isDesk(user)) throw new ForbiddenException();
-    const id = text(rawId, 'orderId', 64), row = await this.db.order.findFirst({ where: { AND: [{ id }, { region: this.regions(user) }] }, select: { id: true, status: true, isSandbox: true, kind: true, regionId: true, createdAt: true, deliveryBy: true, ride: { select: { orderId: true } }, chosenVehicleType: true, productsTotalPiasters: true, deliveryFeePiasters: true, customer: { select: { displayName: true } },
-      vendorOrders: { orderBy: { id: 'asc' }, select: { id: true, status: true, itemTotalPiasters: true, expectedReadyAt: true, branch: { select: { label: true, vendor: { select: { name: true } } } }, items: { select: { productNameSnapshot: true, qty: true } } } },
+    const id = text(rawId, 'orderId', 64), row = await this.db.order.findFirst({ where: { AND: [{ id }, { region: this.regions(user) }] }, select: { id: true, status: true, isSandbox: true, kind: true, fulfilment: true, regionId: true, createdAt: true, deliveryBy: true, ride: { select: { acceptedAt: true, rider: { select: { user: { select: { displayName: true } } } } } }, chosenVehicleType: true, productsTotalPiasters: true, deliveryFeePiasters: true, customer: { select: { displayName: true } },
+      vendorOrders: { orderBy: { id: 'asc' }, select: { id: true, status: true, itemTotalPiasters: true, expectedReadyAt: true, branch: { select: { label: true, vendor: { select: { name: true } } } }, items: { select: { productNameSnapshot: true, qty: true, removedQty: true } } } },
       dispatchJob: { select: { state: true } }, dispatchAssignment: { select: { active: true, acceptedAt: true, route: { select: { rider: { select: { user: { select: { displayName: true } } } } } } } }, deliveryCompletion: { select: { occurredAt: true } },
       photos: deliveryPhotos, cancellations: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true, createdAt: true } }, supportTickets: { orderBy: { lastMessageAt: 'desc' }, take: 5, select: { id: true, status: true, topic: true } } } });
     if (!row) throw new NotFoundException();
     await this.db.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'SUPPORT_ORDER_VIEWED', entityKind: 'Order', entityId: id } });
     // Staff cancel a real shop order with api/live/orders/:id/cancel, also after a pickup (FIN-01).
     const canCancelLive = !row.isSandbox && row.kind === 'STORE' && !row.ride && isLiveRegion(row.regionId) && !endedOrderStatuses.some(status => status === row.status);
-    return { id, code: code(id), status: row.status, canCancelLive, createdAt: row.createdAt, deliveryBy: row.deliveryBy, deliveredAt: row.deliveryCompletion?.occurredAt ?? null, vehicleType: row.chosenVehicleType, productsTotalPiasters: row.productsTotalPiasters, deliveryFeePiasters: row.deliveryFeePiasters, customerName: row.customer.displayName,
-      riderName: row.dispatchAssignment?.route.rider.user.displayName ?? null, acceptedAt: row.dispatchAssignment?.acceptedAt ?? null, dispatchState: row.dispatchJob?.state ?? null, cancellation: row.cancellations[0] ?? null, deliveryPhotos: orderPhotoFacts(row.photos), tickets: row.supportTickets.map(ticket => ({ ...ticket, code: code(ticket.id) })),
-      shops: row.vendorOrders.map(shop => ({ id: shop.id, name: shop.branch.vendor.name === shop.branch.label ? shop.branch.label : `${shop.branch.vendor.name} • ${shop.branch.label}`, status: shop.status, itemTotalPiasters: shop.itemTotalPiasters, readyAt: shop.expectedReadyAt, items: shop.items.map(item => `${item.productNameSnapshot} × ${item.qty}`) })) };
+    // A ride names its Rider itself: its assignment stays behind when that Rider gives the ride back (rides.ts release).
+    const taken = row.ride ?? (row.dispatchAssignment && { rider: row.dispatchAssignment.route.rider, acceptedAt: row.dispatchAssignment.acceptedAt });
+    // A line keeps its first quantity as history; what the customer still gets is what was not taken off (item-removal.ts).
+    const lines = (items: typeof row.vendorOrders[number]['items'], left: (item: typeof items[number]) => number) => items.filter(item => left(item) > 0).map(item => `${item.productNameSnapshot} × ${left(item)}`);
+    const { goodsPiasters, isBilled } = billedView(row.status, row.vendorOrders);
+    return { id, code: code(id), kind: kindOf(row), goodsPiasters, fulfilment: row.fulfilment, status: row.status, canCancelLive, createdAt: row.createdAt, deliveryBy: row.deliveryBy, deliveredAt: row.deliveryCompletion?.occurredAt ?? null, vehicleType: row.chosenVehicleType, productsTotalPiasters: row.productsTotalPiasters, deliveryFeePiasters: row.deliveryFeePiasters, customerName: row.customer.displayName,
+      riderName: taken?.rider?.user.displayName ?? null, acceptedAt: taken?.acceptedAt ?? null, dispatchState: row.dispatchJob?.state ?? null, cancellation: row.cancellations[0] ?? null, deliveryPhotos: orderPhotoFacts(row.photos), tickets: row.supportTickets.map(ticket => ({ ...ticket, code: code(ticket.id) })),
+      shops: row.vendorOrders.map(shop => ({ id: shop.id, name: shopPlace(shop.branch), status: shop.status, billed: isBilled(shop), itemTotalPiasters: shop.itemTotalPiasters, readyAt: shop.expectedReadyAt, items: lines(shop.items, item => item.qty - item.removedQty), removed: lines(shop.items, item => item.removedQty) })) };
   }
 }
 

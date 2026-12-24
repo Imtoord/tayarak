@@ -10,6 +10,9 @@ import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_rider/connected_rider.dart';
 
+import 'device_position_test.dart' show FakeSource, at;
+import 'qa_1_0_0_test.dart' show backgroundAndBack;
+
 http.Response response(dynamic value) => http.Response(
   jsonEncode(value),
   200,
@@ -42,6 +45,7 @@ void main() {
       base: Uri.parse('https://synthetic.example/api/'),
       transport: MockClient((r) async {
         final path = r.url.path;
+        if (path.endsWith('rider/location')) return response({});
         if (r.method == 'POST' && !path.endsWith('login')) posts.add(path);
         if (path.endsWith('login')) {
           return response({
@@ -159,10 +163,16 @@ void main() {
         locale: const Locale('ar'),
         supportedLocales: const [Locale('ar')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: ConnectedRider(client: api),
+        home: ConnectedRider(
+          client: api,
+          positionSource: FakeSource()..first = at(27.55, 30.8),
+        ),
       ),
     );
     await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+    await tester.pumpAndSettle();
+    // The phone shares its place, as on any working day.
+    backgroundAndBack(tester);
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('اقبل الطلب'));

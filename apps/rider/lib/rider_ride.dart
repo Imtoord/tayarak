@@ -1,15 +1,18 @@
 /// Personal ride (مشوار شخصي), the Rider's side (docs/production/PERSONAL_RIDE.md).
 ///
-/// - [RideOfferCard]: a ride offered to this Rider: the two points, how far the pickup is, the fare and their share.
-///   Nothing about the customer until they accept.
+/// - [RideOfferCard]: a ride offered to this Rider: the two points on a small map, how far the pickup is, the fare and
+///   their share. Nothing about the customer until they accept.
 /// - [RiderRideCard]: the ride in hand, one clear step at a time: going to the pickup point → arrived → start with
-///   the customer's four-digit code → end and confirm the cash fare.
+///   the customer's four-digit code → end and confirm the cash fare. It is on «الطلبات», and in the sheet under the
+///   trip's map, which opens by itself for a ride as it does for an order (connected_rider.dart).
 /// - [RiderRideHistory]: finished and cancelled rides with what the Rider earned.
 ///
 /// Every step is sent once with its own idempotency key; the service decides, and the screen shows what it says.
 library;
 
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
@@ -17,15 +20,14 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'map_tiles.dart';
+import 'rider_design.dart' show mapRiderBlue;
+
 /// Runs a step with the page's busy state and error notice.
 typedef RideStep = Future<void> Function(Future<void> Function() action);
 
-String rideKm(int meters) => meters < 1000
-    ? tr('{n} متر', {'n': meters})
-    : tr('{n} كم', {'n': (meters / 1000).toStringAsFixed(1)});
-
 String rideMin(int seconds) =>
-    tr('{n} دقيقة', {'n': (seconds / 60).ceil().clamp(1, 9999)});
+    minutesText((seconds / 60).ceil().clamp(1, 9999));
 
 String _clock(DateTime instant) {
   final local = cairoClock(instant),
@@ -43,10 +45,14 @@ class RideOfferCard extends StatelessWidget {
     required this.busy,
     required this.onAccept,
     required this.onReject,
+    this.at,
   });
   final RideOffer offer;
   final bool busy;
   final VoidCallback onAccept, onReject;
+
+  /// Where the Rider is, for the small map; null while nobody knows.
+  final LatLng? at;
 
   @override
   Widget build(BuildContext context) {
@@ -75,21 +81,29 @@ class RideOfferCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           LegLine(
-            title: offer.pickup.text,
+            title: offer.pickup.shown,
             subtitle: tr('الركوب • بعيد عنك {distance}', {
-              'distance': rideKm(offer.pickupMeters),
+              'distance': distanceText(offer.pickupMeters),
             }),
             line: true,
           ),
           LegLine(
             drop: true,
-            title: offer.destination.text,
+            title: offer.destination.shown,
             subtitle: offer.routeMeters == null
                 ? tr('الوجهة')
                 : tr('الوجهة • طول المشوار {distance}', {
-                    'distance': rideKm(offer.routeMeters!),
+                    'distance': distanceText(offer.routeMeters!),
                   }),
           ),
+          if (basemapEnabled) ...[
+            const SizedBox(height: 12),
+            RidePointsMap(
+              pickup: offer.pickup,
+              destination: offer.destination,
+              at: at,
+            ),
+          ],
           const SizedBox(height: 14),
           TileRow(
             children: [
@@ -117,6 +131,80 @@ class RideOfferCard extends StatelessWidget {
   }
 }
 
+/// The marks of a ride on the Rider's maps: a person at the pickup point, a flag at the end.
+const ridePickupIcon = Icons.hail, rideEndIcon = Icons.flag;
+
+/// Where an offered ride goes: a picture, not a map to move, so a finger on it scrolls the list.
+class RidePointsMap extends StatelessWidget {
+  const RidePointsMap({
+    super.key,
+    required this.pickup,
+    required this.destination,
+    this.at,
+  });
+  final RidePoint pickup, destination;
+  final LatLng? at;
+
+  @override
+  Widget build(BuildContext context) {
+    final from = LatLng(pickup.latitude, pickup.longitude),
+        to = LatLng(destination.latitude, destination.longitude);
+    final all = [from, to, ?at];
+    Marker mark(LatLng point, IconData icon, Color color) => Marker(
+      point: point,
+      width: 32,
+      height: 32,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 2),
+        ),
+        child: Icon(icon, color: Colors.white, size: 17),
+      ),
+    );
+    return ExcludeSemantics(
+      child: IgnorePointer(
+        child: SizedBox(
+          height: 140,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: FlutterMap(
+              // Another place of the Rider, or another offer, is another picture.
+              key: ValueKey(all.map((p) => '$p').join()),
+              options: MapOptions(
+                initialCenter: from,
+                initialZoom: 15,
+                initialCameraFit: all.toSet().length < 2
+                    ? null
+                    : CameraFit.bounds(
+                        bounds: LatLngBounds.fromPoints(all),
+                        padding: pinRoom(30),
+                        maxZoom: 16,
+                      ),
+                interactionOptions: const InteractionOptions(
+                  flags: InteractiveFlag.none,
+                ),
+              ),
+              children: [
+                ...basemap(),
+                MarkerLayer(
+                  markers: [
+                    mark(to, rideEndIcon, successInk),
+                    mark(from, ridePickupIcon, tayarakInk),
+                    if (at case final me?)
+                      mark(me, Icons.navigation, mapRiderBlue),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The ride in hand: the next thing to do is the one big button.
 class RiderRideCard extends StatefulWidget {
   const RiderRideCard({
@@ -124,23 +212,37 @@ class RiderRideCard extends StatefulWidget {
     required this.api,
     required this.ride,
     required this.busy,
+    required this.keys,
     required this.step,
     required this.reload,
+    this.onMap,
+    this.inSheet = false,
+    this.short = false,
   });
   final TayarakApi api;
   final RiderRide ride;
   final bool busy;
+
+  /// One key per step of this ride, kept until the step succeeds, so a lost answer is never sent twice. The page
+  /// holds them: this card is built again when a notice comes or goes above it.
+  final Map<String, String> keys;
   final RideStep step;
   final Future<void> Function() reload;
+
+  /// Opens the trip's map; null while there is none to open.
+  final VoidCallback? onMap;
+
+  /// Under the trip's map: without a frame of its own, and with only the place the Rider goes to now. While that sheet
+  /// is closed ([short]) only what to do now shows.
+  final bool inSheet, short;
   @override
   State<RiderRideCard> createState() => _RiderRideCardState();
 }
 
 class _RiderRideCardState extends State<RiderRideCard> {
-  /// One key per step of this ride, kept until the step succeeds, so a lost answer is never sent twice.
-  final keys = <String, String>{};
-  String key(String step) => keys['${widget.ride.id}:$step'] ??= mutationKey();
-  void done(String step) => keys.remove('${widget.ride.id}:$step');
+  String _name(String step) => 'ride:${widget.ride.id}:$step';
+  String key(String step) => widget.keys[_name(step)] ??= mutationKey();
+  void done(String step) => widget.keys.remove(_name(step));
 
   RiderRide get ride => widget.ride;
 
@@ -152,9 +254,13 @@ class _RiderRideCardState extends State<RiderRideCard> {
           HapticFeedback.mediumImpact();
         } on ApiException catch (e) {
           // Changed meanwhile (for example the customer cancelled): show what is true now, and still say why.
-          if (e.status == 409) {
+          if (e.status >= 400 && e.status < 500) {
             done(step);
-            await widget.reload();
+            try {
+              await widget.reload();
+            } on ApiException catch (_) {
+              // The refusal is what the Rider needs to read.
+            }
           }
           rethrow;
         }
@@ -167,9 +273,8 @@ class _RiderRideCardState extends State<RiderRideCard> {
       builder: (_) => const _CodeDialog(),
     );
     if (code == null || !mounted) return;
-    // A different code is a different request.
-    keys.remove('${ride.id}:start');
-    await send('start', (k) => widget.api.startRide(ride.id, code, k));
+    // A different code is a different request; the same code again after a lost answer is the same one.
+    await send('start:$code', (k) => widget.api.startRide(ride.id, code, k));
   }
 
   Future<void> complete() async {
@@ -253,12 +358,24 @@ class _RiderRideCardState extends State<RiderRideCard> {
     final noShowFrom = ride.noShowFrom;
     final noShowReady =
         noShowFrom != null && !serviceNow().isBefore(noShowFrom.toUtc());
-    return RiderPanel(
-      accent: true,
-      accentColor: rideBlue,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+    final money = [
+      const SizedBox(height: 12),
+      CashRow(
+        label: tr('الأجرة كاش من العميل'),
+        amount: egp(ride.farePiasters),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+          tr('نصيبك: {amount}', {'amount': egp(ride.earningsPiasters)}),
+          style: const TextStyle(color: tayarakMuted),
+        ),
+      ),
+    ];
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!widget.inSheet) ...[
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -270,24 +387,26 @@ class _RiderRideCardState extends State<RiderRideCard> {
             ],
           ),
           const SizedBox(height: 8),
-          Semantics(
-            liveRegion: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 21,
-                    fontWeight: FontWeight.w900,
-                    height: 1.35,
-                  ),
+        ],
+        Semantics(
+          liveRegion: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w900,
+                  height: 1.35,
                 ),
-                Text(hint, style: const TextStyle(color: tayarakMuted)),
-              ],
-            ),
+              ),
+              Text(hint, style: const TextStyle(color: tayarakMuted)),
+            ],
           ),
-          _Steps(stage: stage),
+        ),
+        if (!widget.short) ...[
+          if (!widget.inSheet) RideSteps(stage: stage),
           if (ride.customerName != null)
             Row(
               children: [
@@ -319,24 +438,19 @@ class _RiderRideCardState extends State<RiderRideCard> {
               ],
             ),
           const SizedBox(height: 8),
-          LegLine(title: ride.pickup.text, subtitle: tr('الركوب'), line: true),
-          LegLine(
-            drop: true,
-            title: ride.destination.text,
-            subtitle: tr('الوجهة'),
-          ),
-          const SizedBox(height: 12),
-          CashRow(
-            label: tr('الأجرة كاش من العميل'),
-            amount: egp(ride.farePiasters),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              tr('نصيبك: {amount}', {'amount': egp(ride.earningsPiasters)}),
-              style: const TextStyle(color: tayarakMuted),
+          if (!widget.inSheet || stage != 'STARTED')
+            LegLine(
+              title: ride.pickup.shown,
+              subtitle: tr('الركوب'),
+              line: !widget.inSheet,
             ),
-          ),
+          if (!widget.inSheet || stage == 'STARTED')
+            LegLine(
+              drop: true,
+              title: ride.destination.shown,
+              subtitle: tr('الوجهة'),
+            ),
+          if (!widget.inSheet) ...money,
           const SizedBox(height: 12),
           switch (stage) {
             'ASSIGNED' => bigButton(
@@ -360,6 +474,16 @@ class _RiderRideCardState extends State<RiderRideCard> {
               onPressed: busy ? null : complete,
             ),
           },
+          // Under the map the button comes first: the sheet has room for little more.
+          if (widget.inSheet) ...money,
+          if (widget.onMap != null) ...[
+            const SizedBox(height: 8),
+            plainButton(
+              tr('افتح الخريطة'),
+              icon: Icons.map_outlined,
+              onPressed: widget.onMap,
+            ),
+          ],
           if (ride.chatAvailable && ride.customerName == null) ...[
             const SizedBox(height: 8),
             plainButton(
@@ -395,13 +519,17 @@ class _RiderRideCardState extends State<RiderRideCard> {
               onPressed: busy ? null : release,
             ),
         ],
-      ),
+      ],
     );
+    return widget.inSheet
+        ? content
+        : RiderPanel(accent: true, accentColor: rideBlue, child: content);
   }
 }
 
-class _Steps extends StatelessWidget {
-  const _Steps({required this.stage});
+/// How far the ride is, in three steps: in its card, and on the handle of the sheet under the trip's map.
+class RideSteps extends StatelessWidget {
+  const RideSteps({super.key, required this.stage});
   final String stage;
   @override
   Widget build(BuildContext context) {
@@ -483,7 +611,10 @@ class _CodeDialogState extends State<_CodeDialog> {
             keyboardType: TextInputType.number,
             textAlign: TextAlign.center,
             maxLength: 4,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: [
+              latinDigits,
+              FilteringTextInputFormatter.digitsOnly,
+            ],
             style: const TextStyle(
               fontSize: 30,
               letterSpacing: 14,
@@ -544,6 +675,7 @@ class _ReasonDialogState extends State<_ReasonDialog> {
         TextField(
           controller: reason,
           maxLength: 300,
+          buildCounter: lateCounter,
           decoration: InputDecoration(
             labelText: tr('السبب'),
             hintText: tr('مثلاً: عطل في الموتوسيكل'),
@@ -657,8 +789,8 @@ class _RiderRideHistoryState extends State<RiderRideHistory> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  LegLine(title: ride.pickup.text, line: true),
-                  LegLine(drop: true, title: ride.destination.text),
+                  LegLine(title: ride.pickup.shown, line: true),
+                  LegLine(drop: true, title: ride.destination.shown),
                   const SizedBox(height: 6),
                   Text(
                     ride.stage == 'COMPLETED'

@@ -297,6 +297,138 @@ void main() {
     },
   );
 
+  for (final refreshed in [false, true]) {
+    testWidgets(
+      'a reorder whose answer was lost is sent again as it was, and adds once'
+      '${refreshed ? ', also after the prices were read again' : ''}',
+      (tester) async {
+        // A cart that keeps its receipts, as the service does: the same key gets the same answer again.
+        var version = 4, inCart = 0, added = 0, lost = true;
+        final receipts = <String, Json>{};
+        final sent = <(String, Object?)>[];
+        final api = await signedIn((request) async {
+          if (request.url.path.endsWith('reorder-preview')) {
+            return json(
+              preview([
+                line('a', {'oldQty': 2, 'addableQty': 2}),
+                if (version > 4) line('b', {'name': 'عيش'}),
+              ], version),
+            );
+          }
+          final key = request.headers['Idempotency-Key']!;
+          final body = jsonDecode(request.body) as Json;
+          sent.add((key, jsonEncode(body)));
+          if (receipts[key] == null) {
+            if (body['expectedCartVersion'] != version) return json({}, 409);
+            inCart += 2;
+            receipts[key] = {
+              'added': [{}],
+              'skipped': <Json>[],
+              'cartVersion': ++version,
+            };
+          }
+          if (lost) throw http.ClientException('Connection closed');
+          return json(receipts[key]!, 201);
+        });
+        await tester.pumpWidget(
+          app(
+            ReorderScreen(api: api, orderId: 'order-1', onAdded: () => added++),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('ضيف 1 للسلة'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('ضيف للسلة'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('مفيش اتصال بالخدمة.'), findsOneWidget);
+        expect(inCart, 2);
+        lost = false;
+        if (refreshed) {
+          await tester.fling(find.byType(PageBody), const Offset(0, 400), 1000);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('ضيف 2 للسلة'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('ضيف للسلة'));
+        } else {
+          await tester.tap(find.text('جرّب تاني'));
+        }
+        await tester.pumpAndSettle();
+        // The one press may ask again; whatever goes out is the same command.
+        if (find.text('ضيف 2 للسلة').evaluate().isNotEmpty) {
+          await tester.tap(find.text('ضيف 2 للسلة'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('ضيف للسلة'));
+          await tester.pumpAndSettle();
+        }
+        expect(inCart, 2, reason: 'the products are in the cart once');
+        expect(sent, hasLength(2));
+        expect(sent.toSet(), hasLength(1));
+        expect(find.text('اتضاف 1 منتج للسلة.'), findsOneWidget);
+        expect(added, 1);
+        await tester.pumpWidget(const SizedBox());
+        api.close();
+      },
+    );
+  }
+
+  testWidgets(
+    'reorder says why the prices are new when the cart changed meanwhile, then tells the app what it added',
+    (tester) async {
+      tester.view.physicalSize = const Size(960, 3600);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      var version = 4, adds = 0, added = 0, opened = 0;
+      final api = await signedIn((request) async {
+        if (request.url.path.endsWith('reorder-preview')) {
+          return json(preview([line('a', {})], version));
+        }
+        if (adds++ == 0) {
+          version = 5;
+          return json({'message': 'Cart changed'}, 409);
+        }
+        expect(jsonDecode(request.body)['expectedCartVersion'], 5);
+        return json({
+          'added': [{}],
+          'skipped': [],
+          'cartVersion': 6,
+        }, 201);
+      });
+      await tester.pumpWidget(
+        app(
+          ReorderScreen(
+            api: api,
+            orderId: 'order-1',
+            onAdded: () => added++,
+            onCart: (_) => opened++,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> add() async {
+        await tester.tap(find.text('ضيف 1 للسلة'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('ضيف للسلة'));
+        await tester.pumpAndSettle();
+      }
+
+      const changed = 'السلة اتغيّرت. راجع الأسعار تاني وبعدين كمّل.';
+      await add();
+      expect(find.text(changed), findsOneWidget);
+      expect(added, 0);
+      await add();
+      expect(find.text(changed), findsNothing);
+      expect(find.text('اتضاف 1 منتج للسلة.'), findsOneWidget);
+      expect(added, 1);
+      await tester.tap(find.text('شوف السلة'));
+      expect(opened, 1);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
+
   testWidgets(
     'reorder says so when nothing is available, and can be cancelled',
     (tester) async {

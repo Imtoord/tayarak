@@ -222,23 +222,26 @@ extension AnythingCalls on TayarakApi {
     },
   );
 
-  Future<AnythingOrder> anythingConfirm(AnythingOrder quote, String key) =>
-      _explain(
-        _request(
-          'POST',
-          'anything/orders/${Uri.encodeComponent(quote.id)}/confirm',
-          key: key,
-          body: {'expectedVersion': quote.version, 'restrictedConsent': true},
-        ).then((v) => AnythingOrder.fromJson(jsonObject(v))),
-        {
-          404: tr('السعر ده خلص وقته. احسب السعر تاني.'),
-          409: tr('السعر اتغيّر أو عندك طلبات مفتوحة كتير. احسب السعر تاني.'),
-        },
-      );
+  /// A price that ran out answers 404 and one that changed 409, without a known reason: the screen asks for a new one.
+  Future<AnythingOrder> anythingConfirm(
+    AnythingOrder quote,
+    String key,
+  ) async => AnythingOrder.fromJson(
+    jsonObject(
+      await _request(
+        'POST',
+        'anything/orders/${Uri.encodeComponent(quote.id)}/confirm',
+        key: key,
+        body: {'expectedVersion': quote.version, 'restrictedConsent': true},
+      ),
+    ),
+  );
 
+  /// The customer's requests. A price that was never confirmed is not a request, so it is left out.
   Future<List<AnythingOrder>> anythingOrders() async =>
       objects(await _request('GET', 'anything/orders'))
           .map(AnythingOrder.fromJson)
+          .where((order) => order.status != 'QUOTED')
           .toList();
 
   Future<AnythingOrder> anythingOrder(String id) async =>
@@ -382,10 +385,7 @@ extension AnythingCalls on TayarakApi {
         'unavailableItems': unavailable,
       },
     ).then((v) => AnythingOrder.fromJson(jsonObject(v))),
-    {
-      400: tr('لو ملقتش أي حاجة، سيب الطلب بدل ما تسجّل شراء.'),
-      409: tr('الفاتورة أكبر من حد العميل. اطلب منه يزوّد الحد الأول.'),
-    },
+    {400: tr('لو ملقتش أي حاجة، سيب الطلب بدل ما تسجّل شراء.')},
   );
 
   Future<void> anythingDeliver(AnythingOrder order, String key) => _request(
@@ -412,9 +412,7 @@ extension AnythingCalls on TayarakApi {
     String? key,
     bool renewed = false,
   }) async {
-    if (!_fresh && !await _renew()) {
-      throw ApiException(401, tr('الجلسة انتهت. سجّل دخولك من جديد.'));
-    }
+    if (!_fresh) await _freshen();
     final epoch = _generation;
     http.Response response;
     try {
@@ -433,16 +431,24 @@ extension AnythingCalls on TayarakApi {
           .timeout(const Duration(seconds: 30));
     } on TimeoutException {
       throw ApiException(0, tr('الاتصال أخد وقت طويل. جرّب تاني.'));
-    } on http.ClientException {
+    } on Exception {
       throw ApiException(0, tr('مفيش اتصال بالخدمة. جرّب تاني.'));
     }
     if (epoch != _generation) {
       throw ApiException(401, tr('الجلسة اتغيّرت. سجّل دخولك من جديد.'));
     }
-    if (response.statusCode == 401 && !renewed && await _renew()) {
-      return _bytes(path, upload: upload, key: key, renewed: true);
+    if (response.statusCode == 401) {
+      if (!renewed && _refresh != null && await _renew()) {
+        return _bytes(path, upload: upload, key: key, renewed: true);
+      }
+      if (renewed || _refresh == null) _forget();
+      throw _notRenewed();
     }
     if (response.statusCode >= 400) {
+      final known = _knownRefusal(response);
+      if (known != null) {
+        throw ApiException(response.statusCode, known, known: true);
+      }
       throw ApiException(response.statusCode, switch (response.statusCode) {
         404 => tr('الصورة مش موجودة.'),
         413 => tr('الصورة كبيرة. صوّرها تاني بدقة أقل.'),

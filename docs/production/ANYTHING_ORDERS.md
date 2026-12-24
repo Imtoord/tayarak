@@ -20,15 +20,19 @@ The real-order rules still apply: `LIVE_COD_MAX_ORDER_PIASTERS` caps spending li
 |---|---|---|
 | QUOTED | Customer | Up to 30 lines, optional shop name and pin, address, vehicle, spending limit. The fee is the region tariff over the road distance shop → address (one pickup). Nothing is promised. |
 | OPEN | Customer confirms | Only while the quote is fresh and the tariff and vehicle policy are unchanged. The customer confirms the list has no forbidden goods. |
-| ACCEPTED | Rider (first wins) or region admin | The Rider must be active, online, of the region and vehicle, have no overdue commission, hold no other request, and have cash room: the real orders it carries plus this spending limit stay within the lower of the vehicle and Rider cash limits. |
+| ACCEPTED | Rider (first wins) or region admin | The Rider must be active, online, of the region and vehicle, have no overdue commission, hold no other request, be on no passenger ride, and have cash room: the real orders it carries plus this spending limit stay within the lower of the vehicle and Rider cash limits. Accepting again by the Rider who has it answers the same as the first time. When staff assign one, the customer reads that a Rider accepted and the Rider gets `ANYTHING_ASSIGNED` («اتعيّن عليك طلب «اطلب أي حاجة» جديد»). |
 | PURCHASED | Rider | A receipt photo (cleaned of EXIF/GPS like product pictures) and its amount, never above the limit. Lines not found are marked. |
 | DELIVERED | Rider | Collects exactly the receipt amount plus the fee. |
 | DISPUTED | Customer | After delivery, within the receipt answer window; opens a support request (ITEMS). |
 | CANCELLED | Customer, staff, or Rider report | See below. |
 
+**A price that ran out.** When the service no longer takes the price, the app asks for a new one and the customer confirms again after seeing it; a new price is never confirmed by itself. A refusal with another reason (new orders paused, too many open requests) is shown as it is. A price that was never confirmed is not listed in «طلباتي».
+
 **Receipt answer window.** The customer may confirm or dispute the receipt for **7 days after delivery** (`receiptAnswerDays` in `src/anything/anything-config.ts`; the request carries `receiptAnswerUntil`, and `canAnswerReceipt` turns false when it passes). After that the app no longer offers the buttons, `POST …/receipt` answers 409 ("contact support"), and the receipt counts as accepted for disputes. Support can still help the customer through a support request. The window is deliberately shorter than the 90 days the receipt photo is kept, so the photo is never cleared while the customer may still dispute it.
 
 Before buying, the Rider may give the request back (it is OPEN again), or ask the customer to raise the limit; the customer answers yes or no. The limit only rises.
+
+**On the map.** A nearby request with a pinned shop has "المكان على الخريطة", which shows the shop only. Once the request is the Rider's, a small map of the shop and the customer's place is on its page until delivery, and a tap opens it on the whole screen.
 
 ## Money (cash ledger)
 
@@ -46,12 +50,13 @@ Goods principal, fee and commission stay separate. The Rider's position (`tayara
 - Customer: until the purchase, at once; the Rider (if any) is told. After the purchase, the cancel button opens one support request (DELIVERY) and changes nothing, as with real orders (FIN-01).
 - Staff (support or admin of the region): at any step before delivery. After a purchase the Rider's purchase row stays; if the customer refused the goods, support confirms the refusal instead (below).
 - Rider: "forbidden request" before buying ends the request (`RESTRICTED`) and is audited.
+- A Rider's step on a request that is over answers 409 with its state ("This request is cancelled"), the receipt photo included, so the app can say what happened.
 
 ## Refused purchases (D19, decided 12 December 2026)
 
 Goods a customer refuses after the Rider bought them are paid back to the Rider by the platform after support review, and the customer's account is paused.
 
-1. **Support reviews** (the customer's "cancel after purchase" opens a support request; the Rider can also call support). A support or admin staff member of the region confirms the refusal with the decision written down, optionally naming the support request: `POST /api/anything/orders/:id/refusal`, portal `/anything` "العميل رفض المشتريات". Only for a request whose goods were bought and not paid for by the customer (PURCHASED, or cancelled after purchase). It writes one append-only `AnythingRefusal` row (the receipt amount, the note, who decided), cancels the request if it was still open (customer and Rider are told), and pauses the customer.
+1. **Support reviews** (the customer's "cancel after purchase" opens a support request; the Rider can also call support). A support or admin staff member of the region confirms the refusal with the decision written down, optionally naming the support request: `POST /api/anything/orders/:id/refusal`, portal `/anything` "العميل رفض المشتريات". Only for a request whose goods were bought and not paid for by the customer (PURCHASED, or cancelled after purchase). It writes one append-only `AnythingRefusal` row (the receipt amount, the note, who decided), cancels the request if it was still open (customer and Rider are told), and pauses the customer. Both sides read only that the customer refused the bought goods; the note is for staff.
 2. **Customer paused:** `User.orderingPausedAt` with a reason and region, audited (`CUSTOMER_ORDERING_PAUSED`). The customer can sign in, follow and answer, but places no new request, real order, parcel or ride ("New orders are paused on this account; contact support"). Support of that region lifts it with a reason (`POST /api/live/customers/:id/unpause`, audited `CUSTOMER_ORDERING_UNPAUSED`; listed on `/anything`).
 3. **Platform pays the Rider back:** a finance or admin staff member **other than the one who confirmed the refusal** records handing the Rider the receipt amount with a reference: `POST /api/anything/orders/:id/reimbursement` → `ANYTHING_REFUSAL_REIMBURSEMENT` (portal `/finance/live`). It counts as cash in for the Rider, so the purchase and the reimbursement cancel out (`refusals_reimbursed_piasters` in the position, a line in the Rider's statement).
 4. **Rider confirms** it arrived (or not) from the statement screen; staff may answer for the Rider only with written evidence.
@@ -60,7 +65,7 @@ The database refuses a reimbursement without a confirmed refusal, at another amo
 
 ## Chat with the Rider
 
-From the moment a Rider accepts (or staff assign one), the customer and that Rider can message each other on the request screen ("كلّم المندوب" / "كلّم العميل"), and the conversation is in "محادثاتي" with its unread count. It follows order chat's rules for its customer ↔ Rider conversation: on only with `LIVE_CHAT_ENABLED=true` in a region open for order anything, closed for writing when the request ends, readable for 24 hours more, blocks, reports, staff hold and support messages in the staff inbox (kind "اطلب أي حاجة"), push without text, and `RETENTION_CHAT_DAYS`. Details in [CHAT.md](CHAT.md#order-anything-requests). Chat never changes the request, the spending limit or any amount: those stay the buttons above.
+From the moment a Rider accepts (or staff assign one), the customer and that Rider can message each other on the request screen ("كلّم المندوب" / "كلّم العميل"), and the conversation is in "محادثاتي" with its unread count. It follows order chat's rules for its customer ↔ Rider conversation: on only with `LIVE_CHAT_ENABLED=true` in a region open for order anything, closed for writing when the request ends, readable for 24 hours more, closed while staff keep chat off in the region, blocks, reports, staff hold and support messages in the staff inbox (kind "اطلب أي حاجة"), push without text, and `RETENTION_CHAT_DAYS`. Details in [CHAT.md](CHAT.md#order-anything-requests). Chat never changes the request, the spending limit or any amount: those stay the buttons above.
 
 ## Forbidden goods
 

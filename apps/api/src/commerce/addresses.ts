@@ -4,10 +4,10 @@ import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { coordinate, integer, object, text } from '../validation';
-import { activeBranch, customer, shownImage } from './access';
-import { hoursInclude, withOpen } from './hours';
+import { activeBranch, customer, shelfProduct, shelfSelect } from './access';
+import { branchesWhere, hoursInclude, openState, withOpen } from './hours';
+import { lowestPriceSql } from './options';
 import { assertInsideAnyRegion, insideRegion } from './service-area';
-import { productPicture } from '../media/links';
 import { shopPictures, shownShopImages } from '../media/links';
 
 const limit = 10, view = { id: true, label: true, details: true, latitude: true, longitude: true, version: true } satisfies Prisma.CustomerAddressSelect;
@@ -55,7 +55,6 @@ export class CustomerAddresses {
   }
 }
 
-type Hit = { id: string; branchId: string; name: string; pricePiasters: number };
 @Injectable()
 export class CatalogSearch {
   private readonly serviceable = new AttemptLimit('region:serviceable', 60, 'Too many checks; retry shortly');
@@ -71,7 +70,10 @@ export class CatalogSearch {
     if (!await this.db.region.count({ where: { id, isActive: true } })) throw new NotFoundException();
     return { inside: await insideRegion(this.db, id, lat, lng) };
   }
-  /** Shops and products of one region that a customer could order now. */
+  /**
+   * Shops and products of one region that a customer could order now, at most 20 and 40. The filters and the order asked
+   * for come before those limits, so shops that are shut or have nothing to sell never use up the places of the others.
+   */
   async find(user: Principal, query: unknown) {
     customer(user);
     const input = object(query, ['regionId', 'q', 'openNow', 'sort']), regionId = text(input.regionId, 'regionId', 64), q = text(input.q, 'q', 60);
@@ -83,22 +85,21 @@ export class CatalogSearch {
     const pattern = `%${q.replace(/[\\%_]/g, '\\$&')}%`, starts = pattern.slice(1);
     const sellable = { ...activeBranch, regionId, products: { some: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } } } } satisfies Prisma.VendorBranchWhereInput;
     const branchSelect = { id: true, regionId: true, isActive: true, label: true, readyInSeconds: true, vendor: { select: { id: true, name: true, category: true, cuisines: true, images: shownShopImages } }, ...hoursInclude } satisfies Prisma.VendorBranchSelect;
-    const shopIds = (await this.db.$queryRaw<{ id: string }[]>`SELECT b.id FROM "VendorBranch" b JOIN "Vendor" v ON v.id=b."vendorId" WHERE b."regionId"=${regionId} AND b."isActive" AND v."isActive" AND (tayarak_search_form(v.name) LIKE tayarak_search_form(${pattern}) OR tayarak_search_form(b.label) LIKE tayarak_search_form(${pattern})) ORDER BY b.id LIMIT 20`).map(row => row.id);
-    const hits = await this.db.$queryRaw<Hit[]>`SELECT p.id,p."branchId",p.name,p."pricePiasters" FROM "Product" p JOIN "VendorBranch" b ON b.id=p."branchId" JOIN "Vendor" v ON v.id=b."vendorId" JOIN "Region" r ON r.id=b."regionId"
-      WHERE b."regionId"=${regionId} AND r."isActive" AND b."isActive" AND v."isActive" AND v.category<>'PHARMACY' AND p."isApproved" AND p."isAvailable" AND p."stockQuantity">0 AND p."searchName" LIKE tayarak_search_form(${pattern})
-      ORDER BY p."searchName" LIKE tayarak_search_form(${starts}) DESC, p."pricePiasters", p.id LIMIT 40`;
-    const [shops, branches, pictures] = await Promise.all([
-      this.db.vendorBranch.findMany({ where: { AND: [sellable, { id: { in: shopIds } }] }, select: branchSelect, orderBy: { id: 'asc' } }),
-      this.db.vendorBranch.findMany({ where: { id: { in: hits.map(row => row.branchId) } }, select: branchSelect }),
-      this.db.product.findMany({ where: { id: { in: hits.map(row => row.id) } }, select: { id: true, images: shownImage } }),
+    const now = new Date(), openIds = openOnly ? await branchesWhere(this.db, regionId, branch => openState(branch, now).open) : [];
+    const onlyOpen = openOnly ? Prisma.sql`AND b.id = ANY(${openIds}::text[])` : Prisma.empty;
+    const shopIds = (await this.db.$queryRaw<{ id: string }[]>`SELECT b.id FROM "VendorBranch" b JOIN "Vendor" v ON v.id=b."vendorId" WHERE b."regionId"=${regionId} AND b."isActive" AND v."isActive" AND (tayarak_search_form(v.name) LIKE tayarak_search_form(${pattern}) OR tayarak_search_form(b.label) LIKE tayarak_search_form(${pattern})) ${onlyOpen}`).map(row => row.id);
+    const bestMatch = byPrice ? Prisma.empty : Prisma.sql`p."searchName" LIKE tayarak_search_form(${starts}) DESC,`;
+    const order = (await this.db.$queryRaw<{ id: string }[]>`SELECT p.id FROM "Product" p JOIN "VendorBranch" b ON b.id=p."branchId" JOIN "Vendor" v ON v.id=b."vendorId" JOIN "Region" r ON r.id=b."regionId"
+      WHERE b."regionId"=${regionId} AND r."isActive" AND b."isActive" AND v."isActive" AND v.category<>'PHARMACY' AND p."isApproved" AND p."isAvailable" AND p."stockQuantity">0 AND p."searchName" LIKE tayarak_search_form(${pattern}) ${onlyOpen}
+      ORDER BY ${bestMatch} ${lowestPriceSql}, p.id LIMIT 40`).map(row => row.id);
+    const [shops, rows] = await Promise.all([
+      this.db.vendorBranch.findMany({ where: { AND: [sellable, { id: { in: shopIds } }] }, select: branchSelect, orderBy: { id: 'asc' }, take: 20 }),
+      this.db.product.findMany({ where: { id: { in: order } }, select: { ...shelfSelect, branch: { select: branchSelect } } }),
     ]);
     // A shop that is shut now is marked (openNow false, nextOpensAt) instead of hidden, so that nobody adds from it.
-    const now = new Date(), mark = (b: (typeof branches)[number] | undefined) => { if (!b) return undefined; const { isActive, vendor: { images, ...vendor }, ...row } = withOpen(b, now); return { ...row, vendor: { ...vendor, ...shopPictures(images) } }; };
-    let products = hits.map(row => ({ ...row, ...productPicture(pictures.find(p => p.id === row.id)?.images[0]), branch: mark(branches.find(b => b.id === row.branchId)) }));
-    let shown = shops.map(mark);
-    if (openOnly) { shown = shown.filter(b => b?.openNow); products = products.filter(p => p.branch?.openNow); }
-    if (byPrice) products = [...products].sort((a, b) => a.pricePiasters - b.pricePiasters || a.id.localeCompare(b.id));
-    return { shops: shown, products };
+    const mark = (b: (typeof shops)[number]) => { const { isActive, vendor: { images, ...vendor }, ...row } = withOpen(b, now); return { ...row, vendor: { ...vendor, ...shopPictures(images) } }; };
+    const products = rows.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).map(({ branch, ...row }) => ({ ...shelfProduct(row, now), branch: mark(branch) }));
+    return { shops: shops.map(mark), products };
   }
 
   /** Up to 8 names that start with what was typed: products on sale and shops of the region (Phase 4). */

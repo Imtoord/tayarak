@@ -11,7 +11,7 @@ import 'package:tayarak_rider/connected_rider.dart';
 import 'package:tayarak_rider/l10n_en.dart';
 
 import 'connected_test.dart' show response;
-import 'resilience_test.dart' show trip;
+import 'resilience_test.dart' show RiderService, press, tallPhone, trip;
 
 final arabic = RegExp(r'[\u0600-\u06FF]');
 
@@ -117,6 +117,49 @@ void main() {
       expect(find.text('أهلاً بيك يا كابتن'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       api.close();
+    },
+  );
+
+  testWidgets(
+    'the titles the service writes for a stop read in English; a name stays as typed',
+    (tester) async {
+      tallPhone(tester);
+      appLanguage.value = AppLanguage.en;
+      for (final parcel in [false, true]) {
+        final s = RiderService()
+          ..offerOpen = false
+          ..parcel = parcel;
+        await s.api.login(
+          '+10000000000',
+          'test password 1',
+          requiredRole: 'RIDER',
+        );
+        await tester.pumpWidget(
+          KeyedSubtree(key: ValueKey(parcel), child: riderApp(s.api)),
+        );
+        await press(tester, find.byTooltip('Refresh trip and offers'));
+        await press(tester, find.text('2 left'));
+        expect(
+          find.text(
+            parcel
+                ? 'Parcel delivery • \u2068منى\u2069'
+                : 'Drop-off • Customer',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          appTexts(tester)
+              .where((text) => !RegExp('كشري|شارع|منى').hasMatch(text))
+              .where(arabic.hasMatch)
+              .toList(),
+          isEmpty,
+        );
+        await s.close(tester);
+      }
+      expect(stopTitle('نقطة الركوب'), 'Pickup point');
+      expect(stopTitle('مكان استلام الطرد'), 'Parcel pickup point');
+      expect(stopTitle('مخبز البركة'), 'مخبز البركة');
+      expect(stopTitle(null), isNull);
     },
   );
 

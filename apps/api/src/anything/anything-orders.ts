@@ -16,8 +16,8 @@ import { commissionDue } from '../cod/commission-due';
 import { assertLiveRegion } from '../cod/live-config';
 import { coordinate, integer, object, text } from '../validation';
 import { requestOrigin } from '../request-context';
-import { AnythingRules, assertAnythingRegion, receiptAnswerUntil } from './anything-config';
-import { assertSwitchedOn, switchedOff } from '../management/region-services';
+import { AnythingRules, assertAnythingRegion, receiptAnswerUntil, refusedGoods } from './anything-config';
+import { assertSwitchedOn, regionsSwitchedOff, switchedOff } from '../management/region-services';
 import { restrictedTerms } from './restricted';
 import { anythingNoticeTitles } from './anything-notices';
 import { anythingChatOpen } from '../chat/anything-chat';
@@ -43,14 +43,16 @@ import { anythingChatOpen } from '../chat/anything-chat';
  */
 
 type Tx = Prisma.TransactionClient;
-type Row = Prisma.AnythingOrderGetPayload<{ include: { rider: { include: { user: { select: { displayName: true } } } }; customer: { select: { displayName: true } }; receiptImage: { select: { bytesDeletedAt: true } }; refusal: { select: { id: true; createdAt: true } } } }>;
+type Row = Prisma.AnythingOrderGetPayload<{ include: { rider: { include: { user: { select: { displayName: true } } } }; customer: { select: { displayName: true } }; receiptImage: { select: { bytesDeletedAt: true } }; refusal: { select: { id: true; createdAt: true; note: true } } } }>;
 const staffRoles: UserRole[] = ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'];
 const adminRoles: UserRole[] = ['ADMIN', 'SUPER_ADMIN'];
 const answers: CashLedgerAnswer[] = ['CONFIRMED', 'DISPUTED'];
 const holding: AnythingOrderStatus[] = ['ACCEPTED', 'PURCHASED'];
-const include = { rider: { include: { user: { select: { displayName: true } } } }, customer: { select: { displayName: true } }, receiptImage: { select: { bytesDeletedAt: true } }, refusal: { select: { id: true, createdAt: true } } } as const;
+const include = { rider: { include: { user: { select: { displayName: true } } } }, customer: { select: { displayName: true } }, receiptImage: { select: { bytesDeletedAt: true } }, refusal: { select: { id: true, createdAt: true, note: true } } } as const;
 const ledgerKey = (user: Principal, key: unknown, operation: string) => createHash('sha256').update(`${user.id}:${String(key)}:${operation}`).digest('hex');
 const optionalText = (value: unknown, name: string, max: number) => value === undefined || value === null || value === '' ? null : text(value, name, max);
+/** Why a step of the Rider is refused: 'This request is cancelled', 'This request is delivered'… The apps know these words. */
+const notNow = (status: AnythingOrderStatus) => `This request is ${status.toLowerCase()}`;
 const firstName = (name: string) => name.trim().split(/\s+/)[0];
 const answerWindowOpen = (deliveredAt: Date | null, now = new Date()) => { const until = receiptAnswerUntil(deliveredAt); return !!until && now < until; };
 
@@ -85,8 +87,14 @@ async function staffRegion(tx: Tx, user: Principal, regionId: string, roles: Use
 }
 const live = (o: { quoteExpiresAt: Date; status: AnythingOrderStatus }) => o.status !== 'QUOTED' || o.quoteExpiresAt > new Date();
 
-/** What each party sees. The Rider sees earnings; the customer sees the Rider's first name only. */
-function view(o: Row, audience: 'customer' | 'rider' | 'staff') {
+/** The customer and the Rider read why a refused request ended, never support's note about it (older rows carry the note). */
+function cancelReason(o: Row, audience: Audience) {
+  if (!o.cancelReason?.startsWith(refusedGoods)) return o.cancelReason;
+  return audience === 'staff' && o.refusal ? `${refusedGoods}: ${o.refusal.note}` : refusedGoods;
+}
+type Audience = 'customer' | 'rider' | 'staff';
+/** What each party sees. The Rider sees earnings; the customer sees the Rider's first name only. `chatOn`: the region's chat switch (AnythingOrdersService.seen). */
+function view(o: Row, audience: Audience, chatOn = false) {
   const lines = o.items as unknown as Item[];
   return {
     id: o.id, code: o.id.slice(-6).toUpperCase(), status: o.status, version: o.version, regionId: o.regionId,
@@ -101,11 +109,11 @@ function view(o: Row, audience: 'customer' | 'rider' | 'staff') {
     receiptImageDeletedAt: o.receiptImage?.bytesDeletedAt ?? null,
     toPayPiasters: o.receiptPiasters === null ? null : o.receiptPiasters + o.feePiasters,
     quoteExpiresAt: o.quoteExpiresAt, createdAt: o.createdAt, confirmedAt: o.confirmedAt, acceptedAt: o.acceptedAt, purchasedAt: o.purchasedAt, deliveredAt: o.deliveredAt,
-    cancelledAt: o.cancelledAt, cancelReason: o.cancelReason, cancelledBy: o.cancelledBy, receiptAnswer: o.receiptAnswer,
+    cancelledAt: o.cancelledAt, cancelReason: cancelReason(o, audience), cancelledBy: o.cancelledBy, receiptAnswer: o.receiptAnswer,
     // The last moment the customer may confirm or dispute the receipt (receiptAnswerDays after delivery).
     receiptAnswerUntil: receiptAnswerUntil(o.deliveredAt),
     // The customer ↔ Rider conversation (docs/production/CHAT.md): open from acceptance until a day after the end.
-    canChat: audience !== 'staff' && anythingChatOpen(o),
+    canChat: chatOn && audience !== 'staff' && anythingChatOpen(o),
     // D19: support confirmed the customer refused the bought goods (money-gaps.ts); the Rider is paid back by finance.
     refusedAt: o.refusal?.createdAt ?? null,
     ...(audience === 'staff' ? { canConfirmRefusal: !o.refusal && o.receiptPiasters !== null && (o.status === 'PURCHASED' || (o.status === 'CANCELLED' && o.purchasedAt !== null)) } : {}),
@@ -125,6 +133,10 @@ export class AnythingOrdersService {
 
   // ---- Shared ------------------------------------------------------------------------------------------------------
 
+  /** A party's view, with the chat closed while staff keep it off in the request's region (REGION_ROLLOUT.md). */
+  private async seen(db: Tx | PrismaService, o: Row, audience: 'customer' | 'rider') {
+    return view(o, audience, !await switchedOff(db, o.regionId, 'CHAT'));
+  }
   private async locked(tx: Tx, id: string) {
     await tx.$queryRaw`SELECT id FROM "AnythingOrder" WHERE id = ${id} FOR UPDATE`;
     const row = await tx.anythingOrder.findUnique({ where: { id }, include });
@@ -141,7 +153,7 @@ export class AnythingOrdersService {
     const rider = await riderSelf(tx, user);
     const row = await this.locked(tx, id);
     if (row.riderId !== rider.id) throw new NotFoundException();
-    if (!status.includes(row.status)) throw new ConflictException(`This request is ${row.status.toLowerCase()}`);
+    if (!status.includes(row.status)) throw new ConflictException(notNow(row.status));
     return { rider, row };
   }
   private event(tx: Tx, user: Principal, orderId: string, kind: string, detail?: Prisma.InputJsonObject) {
@@ -166,6 +178,8 @@ export class AnythingOrdersService {
     if (rider.status !== 'ACTIVE' || !rider.online) throw new ConflictException('Go online to take requests');
     if (rider.regionId !== row.regionId || rider.vehicleType !== row.vehicleType) throw new ConflictException('This request needs another region or vehicle');
     if (await tx.anythingOrder.count({ where: { riderId: rider.id, status: { in: holding } } })) throw new ConflictException('Finish your current order-anything request first');
+    // The other way round is in rides.ts: a ride is offered only to a Rider who carries nothing.
+    if (await tx.ride.count({ where: { riderId: rider.id, stage: { in: ['ASSIGNED', 'ARRIVED', 'STARTED'] } } })) throw new ConflictException('Finish the ride you are on first');
     if ((await commissionDue(tx, rider.id)).overdue) throw new ConflictException('Commission overdue');
     const policy = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: row.regionId, vehicleType: row.vehicleType } } });
     if (!policy) throw new ServiceUnavailableException('Vehicle policy required');
@@ -234,7 +248,7 @@ export class AnythingOrdersService {
         feePiasters: fee, commissionBps: tariff.commissionBps, commissionPiasters: commission, tariffId: tariff.id, tariffVersion: tariff.version, policyVersion: policy.version,
         maxGoodsPiasters: maxGoods, quoteExpiresAt: expires }, include });
       await this.event(tx, user, row.id, 'QUOTED', { feePiasters: fee, routeMeters: meters, provider });
-      return view(row, 'customer');
+      return this.seen(tx, row, 'customer');
     });
   }
 
@@ -260,25 +274,26 @@ export class AnythingOrdersService {
       const updated = await tx.anythingOrder.update({ where: { id }, data: { status: 'OPEN', confirmedAt: now, restrictedConsentAt: now, version: { increment: 1 } }, include });
       await this.event(tx, user, id, 'CONFIRMED');
       await this.audit(tx, user, 'ANYTHING_ORDER_CONFIRMED', id, { feePiasters: row.feePiasters, maxGoodsPiasters: row.maxGoodsPiasters });
-      return view(updated, 'customer');
+      return this.seen(tx, updated, 'customer');
     });
   }
 
   async customerOrders(user: Principal) {
     await currentCustomer(this.db, user);
     const rows = await this.db.anythingOrder.findMany({ where: { customerId: user.id, NOT: { status: 'QUOTED', quoteExpiresAt: { lte: new Date() } } }, orderBy: { createdAt: 'desc' }, take: 50, include });
-    return rows.map(o => view(o, 'customer'));
+    const chatOff = await regionsSwitchedOff(this.db, 'CHAT');
+    return rows.map(o => view(o, 'customer', !chatOff.has(o.regionId)));
   }
 
   /** The customer, the Rider holding it (or any eligible Rider while it is OPEN), or regional staff. */
   async detail(user: Principal, id: string) {
     const row = await this.db.anythingOrder.findUnique({ where: { id }, include });
     if (!row) throw new NotFoundException();
-    if (user.role === 'CUSTOMER') { await currentCustomer(this.db, user); if (row.customerId !== user.id || !live(row)) throw new NotFoundException(); return view(row, 'customer'); }
+    if (user.role === 'CUSTOMER') { await currentCustomer(this.db, user); if (row.customerId !== user.id || !live(row)) throw new NotFoundException(); return this.seen(this.db, row, 'customer'); }
     if (user.role === 'RIDER') {
       const rider = await riderSelf(this.db, user);
       if (row.riderId !== rider.id && !(row.status === 'OPEN' && row.regionId === rider.regionId && row.vehicleType === rider.vehicleType)) throw new NotFoundException();
-      return view(row, 'rider');
+      return this.seen(this.db, row, 'rider');
     }
     await staffRegion(this.db, user, row.regionId);
     return { ...view(row, 'staff'), events: await this.db.anythingOrderEvent.findMany({ where: { anythingOrderId: id }, orderBy: { createdAt: 'asc' }, select: { kind: true, actorRole: true, detail: true, createdAt: true } }) };
@@ -345,7 +360,7 @@ export class AnythingOrdersService {
       const updated = await tx.anythingOrder.update({ where: { id }, data: { ...(input.approve ? { maxGoodsPiasters: requested } : {}), requestedGoodsPiasters: null, requestedNote: null, version: { increment: 1 } }, include });
       await this.event(tx, user, id, input.approve ? 'BUDGET_APPROVED' : 'BUDGET_REFUSED', { requestedGoodsPiasters: requested });
       await this.notify(tx, row, 'ANYTHING_BUDGET_ANSWERED', `budget-answer:${id}:${row.version}`, ['rider']);
-      return view(updated, 'customer');
+      return this.seen(tx, updated, 'customer');
     });
   }
 
@@ -384,9 +399,10 @@ export class AnythingOrdersService {
     else open = await this.db.anythingOrder.findMany({ where: { regionId: rider.regionId, vehicleType: rider.vehicleType, status: 'OPEN' }, orderBy: { confirmedAt: 'asc' }, take: 30, include });
     const here = rider.latitude === null || rider.longitude === null ? null : { lat: Number(rider.latitude), lng: Number(rider.longitude) };
     const distance = (o: Row) => here ? crowMeters(here, o.storeLat === null ? { lat: Number(o.destinationLat), lng: Number(o.destinationLng) } : { lat: Number(o.storeLat), lng: Number(o.storeLng!) }) : null;
+    const chatOff = await regionsSwitchedOff(this.db, 'CHAT');
     return {
       reason,
-      mine: mine.map(o => view(o, 'rider')),
+      mine: mine.map(o => view(o, 'rider', !chatOff.has(o.regionId))),
       open: open.map(o => ({ ...view(o, 'rider'), distanceMeters: distance(o) })).sort((a, b) => (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0)),
     };
   }
@@ -397,13 +413,15 @@ export class AnythingOrdersService {
       const rider = await riderSelf(tx, user);
       await tx.$queryRaw`SELECT id FROM "Rider" WHERE id = ${rider.id} FOR UPDATE`;
       const row = await this.locked(tx, id);
+      // Pressed again after the first answer was lost: the request is already this Rider's, so the answer is the same.
+      if (row.riderId === rider.id && holding.includes(row.status)) return this.seen(tx, row, 'rider');
       if (row.status !== 'OPEN' || row.version !== expectedVersion) throw new ConflictException('Another Rider took this request, or it changed');
       assertAnythingRegion(row.regionId);
       await this.eligible(tx, rider, row);
       const updated = await tx.anythingOrder.update({ where: { id }, data: { status: 'ACCEPTED', riderId: rider.id, acceptedAt: new Date(), version: { increment: 1 } }, include });
       await this.event(tx, user, id, 'ACCEPTED', { riderId: rider.id });
       await this.notify(tx, updated, 'ANYTHING_ACCEPTED', `accept:${id}:${updated.version}`, ['customer']);
-      return view(updated, 'rider');
+      return this.seen(tx, updated, 'rider');
     });
   }
 
@@ -415,7 +433,7 @@ export class AnythingOrdersService {
       const updated = await tx.anythingOrder.update({ where: { id }, data: { status: 'OPEN', riderId: null, acceptedAt: null, requestedGoodsPiasters: null, requestedNote: null, version: { increment: 1 } }, include });
       await this.event(tx, user, id, 'RELEASED', { reason });
       await this.notify(tx, row, 'ANYTHING_RELEASED', `release:${id}:${row.version}`, ['customer']);
-      return view(updated, 'rider');
+      return this.seen(tx, updated, 'rider');
     });
   }
 
@@ -429,14 +447,16 @@ export class AnythingOrdersService {
       const updated = await tx.anythingOrder.update({ where: { id }, data: { requestedGoodsPiasters: amount, requestedNote: note, version: { increment: 1 } }, include });
       await this.event(tx, user, id, 'BUDGET_REQUESTED', { amountPiasters: amount, note });
       await this.notify(tx, row, 'ANYTHING_BUDGET_REQUEST', `budget:${id}:${row.version}`, ['customer']);
-      return view(updated, 'rider');
+      return this.seen(tx, updated, 'rider');
     });
   }
 
   async uploadReceipt(user: Principal, id: string, key: unknown, request: Parameters<typeof readPicture>[0]) {
     const rider = await riderSelf(this.db, user);
-    const owned = await this.db.anythingOrder.findFirst({ where: { id, riderId: rider.id, status: 'ACCEPTED' }, select: { id: true } });
+    const owned = await this.db.anythingOrder.findFirst({ where: { id, riderId: rider.id }, select: { status: true } });
     if (!owned) throw new NotFoundException();
+    // The same words as every other step: a Rider in the shop must read that the customer cancelled, not "not found".
+    if (owned.status !== 'ACCEPTED') throw new ConflictException(notNow(owned.status));
     await this.uploads.hit(this.db, user.id);
     const picture = cleanJpeg(await readPicture(request)), sha256 = createHash('sha256').update(picture.bytes).digest('hex');
     return this.mutations.run(user, key, `anything:${id}:receipt-image`, { sha256 }, async tx => {
@@ -469,7 +489,7 @@ export class AnythingOrdersService {
       await this.event(tx, user, id, 'PURCHASED', { receiptPiasters: receipt, imageId, unavailableItems: unavailable, entryId: entry.id });
       await this.audit(tx, user, 'ANYTHING_GOODS_PURCHASED', id, { receiptPiasters: receipt, entryId: entry.id });
       await this.notify(tx, row, 'ANYTHING_PURCHASED', `purchase:${id}`, ['customer']);
-      return view(updated, 'rider');
+      return this.seen(tx, updated, 'rider');
     });
   }
 
@@ -489,7 +509,7 @@ export class AnythingOrdersService {
       await this.event(tx, user, id, 'DELIVERED', { goodsPiasters: goods, feePiasters: fee, entries });
       await this.audit(tx, user, 'ANYTHING_ORDER_DELIVERED', id, { goodsPiasters: goods, feePiasters: fee, commissionPiasters: row.commissionPiasters, entries });
       await this.notify(tx, row, 'ANYTHING_DELIVERED', `deliver:${id}`, ['customer']);
-      return { ...view(updated, 'rider'), entries };
+      return { ...await this.seen(tx, updated, 'rider'), entries };
     });
   }
 
@@ -532,7 +552,8 @@ export class AnythingOrdersService {
       const updated = await tx.anythingOrder.update({ where: { id }, data: { status: 'ACCEPTED', riderId, acceptedAt: new Date(), version: { increment: 1 } }, include });
       await this.event(tx, user, id, 'ASSIGNED', { riderId, reason });
       await this.audit(tx, user, 'ANYTHING_ORDER_ASSIGNED', id, { riderId, reason });
-      await this.notify(tx, updated, 'ANYTHING_ACCEPTED', `accept:${id}:${updated.version}`, ['customer', 'rider']);
+      await this.notify(tx, updated, 'ANYTHING_ACCEPTED', `accept:${id}:${updated.version}`, ['customer']);
+      await this.notify(tx, updated, 'ANYTHING_ASSIGNED', `assign:${id}:${updated.version}`, ['rider']);
       return view(updated, 'staff');
     });
   }

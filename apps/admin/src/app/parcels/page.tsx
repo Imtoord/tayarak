@@ -5,7 +5,8 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
 import { usePortalTask } from '../portal-task';
-import { Badge, Empty, Icon, PageHead, Segments, TopBar } from '../ui';
+import { AskForm, useAsk } from '../inline-ask';
+import { Badge, Empty, Icon, PageHead, Refresh, RowOpen, Segments } from '../ui';
 import { type WebSession } from '../web-session.mjs';
 import { canUnlock, filterParcels, needsAttention, parcelFilters, parcelPayers, parcelPhotoStages, parcelRefusals, parcelSizes, parcelStages, parcelSummary, parseParcels, staffCanCancel, type ParcelFilter, type ParcelPhoto, type StaffParcel } from '../parcels.mjs';
 
@@ -43,18 +44,16 @@ function Photos({ session, parcel }: { session: WebSession; parcel: StaffParcel 
 
 function Parcels({ session, expired, regionId }: { session: WebSession; expired: () => void; regionId: string }) {
   const { t, money, date } = useI18n();
-  const { busy, error, run } = usePortalTask(expired);
+  const { busy, error, run } = usePortalTask(expired), asking = useAsk();
   const [rows, setRows] = useState<StaffParcel[] | null>(null), [filter, setFilter] = useState<ParcelFilter>('ACTIVE'), [done, setDone] = useState(''), [opened, setOpened] = useState('');
-  const load = useCallback(() => run(async () => setRows(parseParcels(await session.request(`parcels/staff?regionId=${encodeURIComponent(regionId)}`)))), [run, session, regionId]);
-  useEffect(() => { void load(); }, [load]);
+  // Not wrapped in run() itself: inside another run() (after an action) it would be dropped and the list would stay old.
+  const load = useCallback(async () => setRows(parseParcels(await session.request(`parcels/staff?regionId=${encodeURIComponent(regionId)}`))), [session, regionId]);
+  useEffect(() => { void run(load); }, [run, load]);
   const shown = useMemo(() => filterParcels(rows ?? [], filter), [rows, filter]);
   const sum = useMemo(() => parcelSummary(rows ?? []), [rows]);
-  const act = (p: StaffParcel, path: 'cancel' | 'unlock-code', ask: string, message: string) => {
-    const reason = window.prompt(ask)?.trim();
-    if (!reason) return;
-    void run(async () => { await session.request(`parcels/${encodeURIComponent(p.id)}/${path}`, { method: 'POST', body: { reason } }); setDone(message); await load(); });
-  };
-  return <><TopBar><button className="icon-button" disabled={busy} aria-label={t('تحديث')} onClick={() => void load()}><Icon name="refresh" /></button></TopBar>
+  const act = (p: StaffParcel, path: 'cancel' | 'unlock-code', label: string, submit: string, message: string) => asking.open({ id: p.id, field: 'note', danger: path === 'cancel', label, submit,
+    send: reason => void run(async () => { await session.request(`parcels/${encodeURIComponent(p.id)}/${path}`, { method: 'POST', body: { reason } }); setDone(message); await load(); }) });
+  return <><Refresh busy={busy} onClick={() => void run(load)} />
     <section className="kpis" aria-label={t('ملخص الطرود')}>
       <article className="kpi"><span>{t('شغالة دلوقتي')}</span><strong>{sum.active}</strong><span>{t('من آخر 100 طرد في المنطقة')}</span></article>
       <article className="kpi" data-hot={sum.attention > 0 || undefined}><span>{t('محتاجة تدخل')}</span><strong>{sum.attention}</strong><span>{t('من غير مندوب، راجعة، أو كودها مقفول')}</span></article>
@@ -63,7 +62,7 @@ function Parcels({ session, expired, regionId }: { session: WebSession; expired:
     </section>
     <div className="filter-row"><Segments<ParcelFilter> label={t('عرض الطرود')} value={filter} disabled={busy} onChange={next => { setFilter(next); setOpened(''); }} options={(Object.keys(parcelFilters) as ParcelFilter[]).map(value => ({ value, label: value === 'ATTENTION' && sum.attention ? t('محتاجة تدخل ({count})', { count: sum.attention }) : t(parcelFilters[value]) }))} /></div>
     <div className="status-area"><p className="visually-hidden" role="status">{busy ? t('جاري التحديث…') : t(done)}</p>{busy && <div className="progress" aria-hidden="true" />}{error && <p role="alert" className="portal-error">{t(error)}</p>}</div>
-    {rows && !shown.length && <Empty title={filter === 'ATTENTION' ? t('مفيش طرود محتاجة تدخل') : t('مفيش طرود هنا')}>{t('الطرود بتظهر هنا لما العملاء يبعتوها في المنطقة دي.')}</Empty>}
+    {rows && !shown.length && <Empty icon="box" title={filter === 'ATTENTION' ? t('مفيش طرود محتاجة تدخل') : t('مفيش طرود هنا')}>{t('الطرود بتظهر هنا لما العملاء يبعتوها في المنطقة دي.')}</Empty>}
     {shown.length > 0 && <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('الطرود')}</caption><thead><tr><th scope="col">{t('الطرد')}</th><th scope="col">{t('الراسل')}</th><th scope="col">{t('من ولفين')}</th><th scope="col">{t('المندوب')}</th><th scope="col">{t('سعر التوصيل')}</th><th scope="col">{t('الحالة')}</th><th scope="col"><span className="visually-hidden">{t('التفاصيل')}</span></th></tr></thead>
       <tbody>{shown.map(p => { const stage = parcelStages[p.stage], open = opened === p.id, urgent = needsAttention(p); return <Fragment key={p.id}><tr data-current={open || undefined}>
         <td><strong>{t('طرد {code}', { code: code(p.id) })}</strong><small>{date(p.createdAt, 'dayMonthTime')}</small></td>
@@ -72,7 +71,7 @@ function Parcels({ session, expired, regionId }: { session: WebSession; expired:
         <td data-label={t('المندوب')}>{p.riderName ?? '—'}</td>
         <td data-label={t('سعر التوصيل')}><bdi>{money(p.deliveryFeePiasters)}</bdi><small>{t(parcelPayers[p.feePayer])}</small></td>
         <td><Badge tone={p.codeLocked ? 'danger' : stage.tone}>{p.codeLocked ? t('الكود مقفول') : t(stage.label)}</Badge></td>
-        <td className="cell-actions"><button className={urgent && !open ? 'primary' : undefined} aria-expanded={open} aria-label={t('تفاصيل طرد {code}', { code: code(p.id) })} onClick={() => setOpened(open ? '' : p.id)}>{urgent && !open ? t('افتح') : <Icon name="chevron" />}</button></td></tr>
+        <td className="cell-actions">{urgent && !open ? <button className="primary" aria-expanded={false} aria-label={t('تفاصيل طرد {code}', { code: code(p.id) })} onClick={() => setOpened(p.id)}>{t('افتح')}</button> : <RowOpen open={open} label={t('تفاصيل طرد {code}', { code: code(p.id) })} onClick={() => setOpened(open ? '' : p.id)} />}</td></tr>
         {open && <tr className="row-detail"><td colSpan={7}><div className="account-detail">
       <p><strong>{t('من:')}</strong> {p.pickupText}</p><p><strong>{t('لـ:')}</strong> {p.dropoffText}</p>
       <p className="small-note">{t(parcelSizes[p.size])} • {p.collectedPiasters ? t('الكاش المتسجل {amount}', { amount: money(p.collectedPiasters) }) : t('الكاش لسه ماتحصّلش')} {t('• العمولة {amount}', { amount: money(p.commissionAccruedPiasters || p.commissionPiasters) })}{p.riderName ? t(' • المندوب: {name}', { name: p.riderName }) : ''}</p>
@@ -82,14 +81,14 @@ function Parcels({ session, expired, regionId }: { session: WebSession; expired:
       <Photos session={session} parcel={p} />
       {urgent && p.stage === 'AWAITING_RIDER' && <p className="hint">{t('لو مفيش مندوب قريب، اعرضه يدوي من «العمليات والتوزيع».')}</p>}
       <div className="button-row">
-        {canUnlock(p) && <button disabled={busy} onClick={() => act(p, 'unlock-code', t('اتأكدت من الراسل؟ اكتب سبب فتح الكود'), msg('الكود اتفتح'))}>{t('فتح الكود')}</button>}
-        {staffCanCancel(p) && <button className="danger" disabled={busy} onClick={() => act(p, 'cancel', t('سبب إلغاء الطرد (بيتحفظ في سجل المراجعة)'), msg('الطرد اتلغى'))}>{t('إلغاء الطرد')}</button>}
-      </div></div></td></tr>}</Fragment>; })}</tbody></table></div>}
+        {canUnlock(p) && <button disabled={busy} onClick={() => act(p, 'unlock-code', t('اتأكدت من الراسل؟ اكتب سبب فتح الكود'), t('افتح الكود'), msg('الكود اتفتح'))}>{t('فتح الكود')}</button>}
+        {staffCanCancel(p) && <button className="danger" disabled={busy} onClick={() => act(p, 'cancel', t('سبب إلغاء الطرد (بيتحفظ في سجل المراجعة)'), t('أيوه، الغي الطرد'), msg('الطرد اتلغى'))}>{t('إلغاء الطرد')}</button>}
+      </div><AskForm asking={asking} id={p.id} busy={busy} /></div></td></tr>}</Fragment>; })}</tbody></table></div>}
   </>;
 }
 
 export default function Page() {
   const t = useT();
-  return <SessionGate title={t('الطرود')} roles={['ADMIN', 'SUPER_ADMIN', 'SUPPORT']}>{(session, expired) => <><PageHead title={t('الطرود')}>{t('طرود العملاء من عنوان لعنوان: المتابعة، فتح الكود المقفول، والإلغاء قبل الاستلام.')}</PageHead>
+  return <SessionGate title={t('الطرود')} roles={['ADMIN', 'SUPER_ADMIN', 'SUPPORT']}>{(session, expired) => <><PageHead title={t('الطرود')}>{t('متابعة الطرود، فتح الكود المقفول، والإلغاء قبل الاستلام.')}</PageHead>
     <RegionScope session={session} expired={expired}>{regionId => <Parcels session={session} expired={expired} regionId={regionId} />}</RegionScope></>}</SessionGate>;
 }

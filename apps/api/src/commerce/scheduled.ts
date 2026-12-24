@@ -239,7 +239,7 @@ async function activateOne(tx: Tx, id: string): Promise<boolean> {
   if (order.dispatchJob || !order.dispatchAt || order.dispatchAt.getTime() > Date.now() || order.cancellations.length || order.scheduleIssue || !['PENDING_CONFIRMATION', 'CONFIRMED'].includes(order.status)) return false;
   if (!order.stockReserved) {
     const need = new Map<string, number>();
-    for (const v of order.vendorOrders) if (!['CANCELLED', 'RETURNED'].includes(v.status)) for (const item of v.items) if (item.productId) need.set(item.productId, (need.get(item.productId) ?? 0) + item.qty);
+    for (const v of order.vendorOrders) if (!['CANCELLED', 'RETURNED'].includes(v.status)) for (const item of v.items) if (item.productId && item.qty > item.removedQty) need.set(item.productId, (need.get(item.productId) ?? 0) + item.qty - item.removedQty);
     const ids = [...need.keys()].sort();
     // Same product order as checkout, so the two never wait for each other.
     for (const productId of ids) await tx.$queryRaw`SELECT id FROM "Product" WHERE id = ${productId} FOR UPDATE`;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arabic, directionOf, documentAttributes, fill, formatDate, formatMoney, formatNumber, LOCALE_COOKIE, preferenceCookie, readLocale, readTheme, THEME_COOKIE, translate, translator } from '../src/l10n/l10n.mjs';
+import { arabic, directionOf, documentAttributes, fill, formatDate, formatMoney, formatNumber, formatSignedMoney, LOCALE_COOKIE, preferenceCookie, readLocale, readTheme, THEME_COOKIE, translate, translator } from '../src/l10n/l10n.mjs';
 import { english } from '../src/l10n/en/index.mjs';
 
 test('Arabic is the default; only a kept "en" turns English on', () => {
@@ -46,6 +46,14 @@ test('text built with fill in a helper is translated from its template, values t
   const outer = Object.keys(english).find(k => k === '{label}: الرقم خارج الحدود المسموحة.');
   if (outer) assert.equal(t(fill(outer, { label: 'الكود' })), fill(english[outer], { label: english['الكود'] ?? 'الكود' }));
   assert.equal(t('باقي {count} طلب', { count: 3 }), english['باقي {count} طلب'] ? fill(english['باقي {count} طلب'], { count: 3 }) : 'باقي 3 طلب');
+});
+test('a net below zero keeps its minus on the number, in both directions; a price below zero is still refused', () => {
+  assert.equal(formatSignedMoney('ar', -2000), '\u2066-20.00\u2069 ج.م');
+  assert.equal(formatSignedMoney('en', -5), 'EGP \u2066-0.05\u2069');
+  assert.equal(formatSignedMoney('ar', 1250), formatMoney('ar', 1250)); assert.equal(formatSignedMoney('en', 0), 'EGP 0.00');
+  // Inside a longer sentence the number still follows the language.
+  assert.equal(translate('en', formatSignedMoney('ar', -2000)), 'EGP \u2066-20.00\u2069');
+  for (const bad of [-1.5, NaN, -2147483648, 2147483648, undefined]) assert.throws(() => formatSignedMoney('ar', bad));
 });
 test('numbers keep Latin digits; money and dates follow the language in Cairo time', () => {
   assert.equal(formatNumber('ar', 1234.5), '1,234.5');

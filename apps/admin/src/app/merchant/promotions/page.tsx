@@ -3,13 +3,13 @@ import { useI18n, useT } from '../../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { accepted, parseProducts, parseVendors, type Product } from '../../management.mjs';
-import { offerPercent } from '../../menu.mjs';
+import { offerPercent, offerState } from '../../menu.mjs';
 import { consequence, describeRule, merchantAnswers, parseMerchantPromotions, type Promotion, promotionStates, usageLine } from '../../promotions.mjs';
 import RecoveryStatus from '../../recovery-status';
 import SessionGate from '../../session-gate';
-import { Badge, Empty, Icon, PageHead, Skeleton } from '../../ui';
+import { Badge, Empty, PageHead, Refresh, Skeleton } from '../../ui';
 import { useRecovery } from '../../use-recovery';
-import type { WebSession } from '../../web-session.mjs';
+import { readAllPages, type WebSession } from '../../web-session.mjs';
 
 /** The promotions a shop pays for: it accepts or declines a draft, and sees what it has given so far. */
 function ShopPromotions({ session, expired }: { session: WebSession; expired: () => void }) {
@@ -20,9 +20,10 @@ function ShopPromotions({ session, expired }: { session: WebSession; expired: ()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
   const answer = (row: Promotion, accept: boolean) => { desk.send(`merchant/promotions/${encodeURIComponent(row.id)}/decision`, { expectedVersion: row.version, accept, ...(note.trim() ? { note: note.trim() } : {}) }, accept ? t('وافقت على العرض. الإدارة هتشغّله.') : t('رفضت العرض، ومش هيشتغل على فرعك.'), load); setNote(''); };
-  return <><PageHead title={t('عروض فروعك')} actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('العروض اللي فرعك بيتحمل خصمها. مفيش عرض بيشتغل على حسابك من غير موافقتك.')}</PageHead>
+  return <><Refresh busy={desk.busy} onClick={() => read(load)} />
+    <PageHead title={t('عروض فروعك')}>{t('العروض اللي فرعك بيتحمل خصمها. مفيش عرض بيشتغل على حسابك من غير موافقتك.')}</PageHead>
     <RecoveryStatus {...desk} />{!rows && desk.busy && <Skeleton />}
-    {rows && !rows.length && <Empty title={t('مفيش عروض على حساب فروعك')} />}
+    {rows && !rows.length && <Empty icon="megaphone" title={t('مفيش عروض على حساب فروعك')}>{t('لما الإدارة تقترح عرض هيظهر هنا علشان توافق أو ترفض.')}</Empty>}
     <section className="statement-layout" aria-label={t('العروض')}>{rows?.map(row => { const state = promotionStates[row.status]; return <article className="case-card" key={row.id}>
       <header><div><h3 dir="ltr">{row.code}</h3><p>{row.branchLabel} • {t(describeRule(row))}</p></div><Badge tone={state.tone}>{t(state.label)}</Badge></header>
       <p>{t('من {from} لحد {to} • {perCustomer} مرة للعميل • لحد {total} طلب', { from: date(row.startsAt, 'dateTime'), to: date(row.endsAt, 'dateTime'), perCustomer: row.perCustomerLimit, total: row.totalLimit })}</p>
@@ -38,31 +39,26 @@ function ShopPromotions({ session, expired }: { session: WebSession; expired: ()
 }
 /**
  * «منتجات عليها عرض» (design v5): every product of the shop's branches with a price before the offer. The customer pays
- * the price; the old one is only shown struck out. The offer is changed on the product, in «المنيو».
+ * the price; the old one is only shown struck out. The offer is changed on the product, in «المنيو». One that has ended
+ * stays listed as ended, so the shop can renew it or take it off.
  */
 function ProductDeals({ session, expired }: { session: WebSession; expired: () => void }) {
   const { t, money, date } = useI18n();
   const desk = useRecovery(session, expired, accepted), { read } = desk;
   const [rows, setRows] = useState<(Product & { branch: string })[] | null>(null);
   const load = useCallback(async () => {
-    const branches: { id: string; label: string }[] = [];
-    for (let cursor = ''; ;) { const page = parseVendors(await session.request(`vendors${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`)); branches.push(...page.flatMap(vendor => vendor.branches)); if (page.length < 50) break; cursor = page[page.length - 1].id; }
-    const found: (Product & { branch: string })[] = [];
-    for (const branch of branches.slice(0, 10)) for (let cursor = ''; ;) {
-      const page = parseProducts(await session.request(`branches/${encodeURIComponent(branch.id)}/products${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`));
-      found.push(...page.filter(row => row.wasPricePiasters).map(row => ({ ...row, branch: branch.label })));
-      if (page.length < 50 || found.length > 200) break; cursor = page[page.length - 1].id;
-    }
+    const branches = parseVendors(await readAllPages(session, 'vendors')).flatMap(vendor => vendor.branches), found: (Product & { branch: string })[] = [];
+    for (const branch of branches.slice(0, 10)) found.push(...parseProducts(await readAllPages(session, `branches/${encodeURIComponent(branch.id)}/products`)).filter(row => offerState(row)).map(row => ({ ...row, branch: branch.label })));
     setRows(found);
   }, [session]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
   return <section className="screen-part" aria-labelledby="product-deals"><div className="section-head"><h2 id="product-deals">{t('منتجات عليها عرض')}</h2><Link className="button outline" href="/catalog">{t('عدّل العروض من المنيو')}</Link></div>
     <RecoveryStatus {...desk} />
-    {rows && !rows.length && <Empty title={t('مفيش منتجات عليها عرض')}>{t('من «المنيو» اكتب للمنتج «السعر قبل العرض».')}</Empty>}
+    {rows && !rows.length && <Empty icon="price" title={t('مفيش منتجات عليها عرض')}>{t('من «المنيو» اكتب للمنتج «السعر قبل العرض».')}</Empty>}
     {!!rows?.length && <div className="table-card"><table className="data-table stack"><thead><tr><th scope="col">{t('المنتج')}</th><th scope="col">{t('السعر قبل')}</th><th scope="col">{t('السعر دلوقتي')}</th><th scope="col">{t('الخصم')}</th><th scope="col">{t('بينتهي')}</th><th scope="col">{t('الحالة')}</th></tr></thead>
-      <tbody>{rows.map(row => <tr key={row.id}><td className="cell-wide"><strong>{row.name}</strong><small>{row.branch}</small></td><td><s className="muted"><bdi>{money(row.wasPricePiasters!)}</bdi></s></td><td><strong className="red-text"><bdi>{money(row.pricePiasters)}</bdi></strong></td>
-        <td><Badge tone="danger">{t('{percent}%', { percent: offerPercent(row.wasPricePiasters!, row.pricePiasters) })}</Badge></td><td>{row.offerEndsAt ? date(row.offerEndsAt, 'dateTime') : t('مفتوح')}</td>
+      <tbody>{rows.map(row => <tr key={row.id}><td className="cell-wide"><strong>{row.name}</strong><small>{row.branch}</small></td><td><s className="muted"><bdi>{money(row.wasPricePiasters!)}</bdi></s></td><td><strong className={offerState(row) === 'ENDED' ? undefined : 'red-text'}><bdi>{money(row.pricePiasters)}</bdi></strong></td>
+        <td>{offerState(row) === 'ENDED' ? <Badge>{t('العرض خلص')}</Badge> : <Badge tone="danger">{t('{percent}%', { percent: offerPercent(row.wasPricePiasters!, row.pricePiasters) })}</Badge>}</td><td>{row.offerEndsAt ? date(row.offerEndsAt, 'dateTime') : t('مفتوح')}</td>
         <td><Badge tone={row.isAvailable && row.isApproved ? 'success' : 'neutral'}>{!row.isApproved ? t('مستني مراجعة الإدارة') : row.isAvailable ? t('متاح') : t('متوقف')}</Badge></td></tr>)}</tbody></table></div>}
     <p className="small-note">{t('العرض بيظهر للعميل في تبويب «عروض» وعلى صفحة محلك. سعر المنتج بعد العرض هو اللي العميل بيدفعه.')}</p></section>;
 }

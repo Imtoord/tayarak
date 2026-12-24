@@ -23,11 +23,11 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
   after(async () => { await L?.close(); for (const n of names) if (saved[n] === undefined) delete process.env[n]; else process.env[n] = saved[n]; });
 
   /** A real one-shop order, ready for pickup ([accept] false: the shop has not answered yet). */
-  async function placed(accept = true) {
+  async function placed(accept = true, to = 27.009) {
     const customer = await L.user('CUSTOMER');
     let c = await L.ok(customer, '/cart', 'POST', { regionId: L.region.id });
     c = await L.ok(customer, `/cart/items/${L.products[0].id}`, 'PUT', { qty: 1, expectedVersion: c.version });
-    const quote = await L.ok(customer, '/quotes', 'POST', { cartVersion: c.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
+    const quote = await L.ok(customer, '/quotes', 'POST', { cartVersion: c.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: to, destinationLng: 31.009, locationConsent: true });
     const o = await L.ok(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id });
     if (accept) for (const v of await L.db.vendorOrder.findMany({ where: { orderId: o.id } })) {
       let version = v.version;
@@ -162,5 +162,130 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
     // Staff press «ابدأ البحث» on the job that is still searching: a fresh cycle asks both again.
     const again = await L.ok(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Synthetic: ask again' });
     assert.deepEqual(open(again).map(v => v.riderId).sort(), [a.profileId, b.profileId].sort(), 'staff restart asks the Riders who said no');
+  });
+
+  /** The promised delivery time is `ms` from now (before now: the order is late). A trigger keeps this column, so the test lifts it. */
+  const promised = (o, ms) => L.db.$transaction(async tx => {
+    await tx.$executeRaw`ALTER TABLE "Order" DISABLE TRIGGER USER`;
+    await tx.$executeRaw`UPDATE "Order" SET "deliveryBy"=${new Date(Date.now() + ms)} WHERE id=${o.id}`;
+    await tx.$executeRaw`ALTER TABLE "Order" ENABLE TRIGGER USER`;
+  });
+  const search = o => L.ok(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Synthetic matching' });
+  const offerTo = async (o, r) => open(await L.db.dispatchJob.findUniqueOrThrow({ where: { orderId: o.id }, include: { offers: true } })).find(f => f.riderId === r.profileId);
+
+  it('a late order can still be taken, offered by staff and found by a Rider who comes online; the promise stays as it was', async () => {
+    const [r] = await onlyRiders(1), o = await placed();
+    await search(o); await promised(o, -60_000);
+    const { deliveryBy } = await L.db.order.findUniqueOrThrow({ where: { id: o.id } });
+    const taken = await L.api(r, `/dispatch/offers/${(await offerTo(o, r)).id}/accept`, 'POST', {});
+    assert.equal(taken.status, 201, JSON.stringify(taken.body));
+    assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: o.id } })).deliveryBy.toISOString(), deliveryBy.toISOString(), 'late stays late in the figures');
+
+    const [a] = await onlyRiders(1), other = await placed(), first = await search(other);
+    await promised(other, -60_000);
+    const fresh = await L.rider(); riders.push(fresh);
+    await dispatch.advance(first.id);
+    assert.ok(await offerTo(other, fresh), 'the search still finds Riders');
+    const manual = await L.api(L.admin, `/admin/dispatch/jobs/${first.id}/manual-assign`, 'POST', { riderId: a.profileId, reason: 'Synthetic: late, send it now', expectedVersion: (await job(first.id)).version });
+    assert.equal(manual.status, 201, JSON.stringify(manual.body));
+    // Minutes before the promise ends, too: the road takes four of them (the shop, then the customer).
+    const [b] = await onlyRiders(1), close = await placed(); await promised(close, 60_000); await search(close);
+    assert.ok(await offerTo(close, b));
+  });
+
+  it('a Rider carrying a late order still gets the next one, but never one that makes an order on time late', async () => {
+    const routing = L.app.get(RoadRouting), usual = routing.provider;
+    // Ten minutes to the first customer, one minute between any other two places.
+    const far = 27.012, leg = (a, b) => a.lat === b.lat && a.lng === b.lng ? 0 : a.lat === far || b.lat === far ? 600 : 60;
+    routing.provider = { matrix: async (points, vehicle) => { const seconds = points.map(a => points.map(b => leg(a, b))); return { seconds, meters: seconds.map(r => r.map(n => n * 8)), provider: 'test-roads', profile: `osrm-${vehicle.toLowerCase()}`, isMock: false, obtainedAt: Date.now() }; } };
+    try {
+      const [r] = await onlyRiders(1), a = await placed(true, far);
+      await search(a); await L.ok(r, `/dispatch/offers/${(await offerTo(a, r)).id}/accept`, 'POST', {});
+      // Alone it arrives after 11 minutes; with a second delivery on the way after 12.
+      await promised(a, 690_000);
+      const b = await placed(); await search(b);
+      assert.equal(await offerTo(b, r), undefined, 'on time alone, late with the second order');
+      await promised(a, 900_000); await search(b);
+      assert.ok(await offerTo(b, r), 'time for both');
+      await L.ok(r, `/dispatch/offers/${(await offerTo(b, r)).id}/reject`, 'POST', { reason: 'Synthetic' });
+      await promised(a, -60_000);
+      const c = await placed(); await search(c);
+      assert.ok(await offerTo(c, r), 'one late order does not stop the Rider\'s work');
+    } finally { routing.provider = usual; }
+  });
+
+  it('a second tap after a lost answer tells the Rider the order is theirs, and only them', async () => {
+    const [a, b] = await onlyRiders(2), o = await placed(), first = await search(o);
+    const mine = await offerTo(o, a), theirs = await offerTo(o, b);
+    const accept = (r, offer) => L.api(r, `/dispatch/offers/${offer.id}/accept`, 'POST', {});
+    const won = await accept(a, mine); assert.equal(won.status, 201);
+    const again = await accept(a, mine);
+    assert.deepEqual([again.status, again.body], [201, won.body], 'the same answer as the first tap');
+    assert.deepEqual([(await accept(b, theirs)).status, (await accept(b, theirs)).body.message], [409, 'Another Rider already took this order']);
+    assert.equal(await L.db.dispatchEvent.count({ where: { jobId: first.id, action: 'RIDER_ACCEPTED_ASSIGNMENT' } }), 1, 'nothing is written twice');
+    assert.equal(await L.db.dispatchAssignment.count({ where: { orderId: o.id, active: true } }), 1);
+    // Three taps at once, each with its own key.
+    const [c] = await onlyRiders(1), next = await placed(); await search(next);
+    const offer = await offerTo(next, c), taps = await Promise.all([1, 2, 3].map(() => accept(c, offer)));
+    assert.deepEqual(taps.map(t => t.status), [201, 201, 201], JSON.stringify(taps.map(t => t.body)));
+    // Over: neither theirs any more nor anybody else's.
+    await L.ok(L.admin, `/live/orders/${next.id}/cancel`, 'POST', { reason: 'Synthetic' });
+    const late = await accept(c, offer);
+    assert.equal(late.status, 409); assert.notEqual(late.body.message, 'Another Rider already took this order');
+  });
+
+  it('puts the shop back on the Rider\'s route when staff undo its payment', async () => {
+    const [r] = await onlyRiders(1), o = await placed(); await search(o);
+    await L.ok(r, `/dispatch/offers/${(await offerTo(o, r)).id}/accept`, 'POST', {});
+    const [v] = await L.db.vendorOrder.findMany({ where: { orderId: o.id } });
+    const route = async () => (await L.ok(r, '/rider/route')).route, before = await route();
+    const paid = await L.ok(r, `/live/rider/vendor-orders/${v.id}/payment`, 'POST', { amountPiasters: v.itemTotalPiasters }), without = await route();
+    assert.deepEqual(without.stops.map(s => s.kind), ['DROPOFF']);
+    const finance = await L.user('FINANCE'); await L.db.regionMembership.create({ data: { userId: finance.id, regionId: L.region.id } });
+    const request = await L.ok(finance, `/live/ledger/${paid.entryId}/reversal-requests`, 'POST', { reason: 'Synthetic: the Rider never paid' });
+    await L.ok(L.admin, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true });
+    const after_ = await route();
+    assert.deepEqual(after_.stops, before.stops, 'the shop first, then the customer, as before'); assert.ok(after_.version > without.version);
+    assert.equal((await L.ok(o.customer, `/orders/${o.id}/tracking`)).pickups.length, 1, 'the customer sees the shop again');
+    // The plan is whole again: it is timed afresh, and the Rider can take a second order with it.
+    await L.db.$executeRaw`UPDATE "DispatchRoute" SET "updatedAt" = now() - interval '1 hour' WHERE "riderId" = ${r.profileId}`;
+    await L.ok(L.admin, `/admin/dispatch/tick/${L.region.id}`, 'POST', {});
+    const { plan } = await L.db.dispatchRoute.findUniqueOrThrow({ where: { riderId: r.profileId } });
+    assert.deepEqual(Object.keys(plan.arrivals).sort(), [o.id, v.id].sort());
+    const second = await placed(); await search(second);
+    await L.ok(r, `/dispatch/offers/${(await offerTo(second, r)).id}/accept`, 'POST', {});
+    await L.ok(r, `/live/rider/vendor-orders/${v.id}/payment`, 'POST', { amountPiasters: v.itemTotalPiasters });
+    assert.ok(!(await route()).stops.some(s => s.key === v.id));
+  });
+
+  it('goes on looking for a Rider for the orders a shop already has when staff correct its pin', async () => {
+    const [r] = await onlyRiders(1), o = await placed(), [branch] = L.branches, was = await L.db.vendorBranch.findUniqueOrThrow({ where: { id: branch.id }, select: { latitude: true, longitude: true } });
+    const pin = { latitude: Number(was.latitude) + 0.0004, longitude: Number(was.longitude) + 0.0004 };
+    try {
+      await L.ok(L.admin, `/branches/${branch.id}`, 'PATCH', { ...pin, reason: 'Synthetic: the pin was across the street' });
+      await search(o); const offer = await offerTo(o, r); assert.ok(offer, 'offered at the place it was priced with');
+      await L.ok(r, `/dispatch/offers/${offer.id}/accept`, 'POST', {});
+      const shop = async id => (await L.db.dispatchRoute.findUniqueOrThrow({ where: { riderId: r.profileId } })).plan.stops.find(s => s.kind === 'PICKUP' && s.orderId === id);
+      assert.deepEqual((({ lat, lng }) => [lat, lng])(await shop(o.id)), [Number(was.latitude), Number(was.longitude)]);
+      // The next order is priced with the new pin, and the same Rider can take it too.
+      const second = await placed(); await search(second);
+      await L.ok(r, `/dispatch/offers/${(await offerTo(second, r)).id}/accept`, 'POST', {});
+      assert.deepEqual((({ lat, lng }) => [lat, lng])(await shop(second.id)), [pin.latitude, pin.longitude]);
+    } finally { await L.db.vendorBranch.update({ where: { id: branch.id }, data: was }); }
+  });
+
+  it('finishes the round when one order fails: the next order is offered and the worker still reports itself', async () => {
+    const [r] = await onlyRiders(1), broken = await placed(), next = await placed();
+    const jobs = await L.db.dispatchJob.findMany({ where: { orderId: { in: [broken.id, next.id] } } }), of = o => jobs.find(j => j.orderId === o.id).id;
+    // The broken one is the first of the round.
+    await L.db.$executeRaw`UPDATE "DispatchJob" SET "updatedAt" = now() - interval '1 hour' WHERE id = ${of(broken)}`;
+    await L.db.serviceHeartbeat.deleteMany({ where: { name: 'dispatch-worker' } });
+    const { advance } = dispatch, tried = [];
+    dispatch.advance = async (id, ...rest) => { tried.push(id); if (id === of(broken)) throw new Error('Synthetic failure'); return advance.call(dispatch, id, ...rest); };
+    try { assert.equal(await dispatch.leaderTick(), true); } finally { delete dispatch.advance; }
+    assert.ok(tried.indexOf(of(broken)) >= 0 && tried.indexOf(of(broken)) < tried.indexOf(of(next)), 'the failing order came first');
+    assert.deepEqual([open(await job(of(broken))).length, open(await job(of(next))).map(f => f.riderId)], [0, [r.profileId]]);
+    assert.equal(await L.db.serviceHeartbeat.count({ where: { name: 'dispatch-worker' } }), 1);
+    await dispatch.leaderTick(); assert.deepEqual(open(await job(of(broken))).map(f => f.riderId), [r.profileId], 'tried again in the next round');
   });
 });

@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { closeMenu, chooseRegion, expectAccessible, fixture, openMenu, openScreen, signIn, signOut, watchConsole, pick, preferences } from './support';
+import { expect } from '@playwright/test';
+import { closeMenu, chooseRegion, expectAccessible, fixture, openMenu, openScreen, signIn, signOut, test, watchConsole, pick, preferences } from './support';
 
 // Each journey signs in once and walks its screens through the sidebar (see support.ts for why).
 // The journeys are independent; playwright.config.ts runs them one at a time.
@@ -19,6 +19,7 @@ test('landing page is Arabic, right-to-left, accessible, and switches to English
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(page.getByRole('heading', { level: 1, name: 'Every trip, in front of your eyes.' })).toBeVisible();
+    await expect(page).toHaveTitle(/\S/); // the page is read again in the new language, its title last
     await expectAccessible(page, testInfo, 'landing-en');
     await page.getByRole('button', { name: /العربية/ }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
@@ -83,8 +84,8 @@ test('super admin: overview, English and back, regions, orders, support chats, f
   await test.step('regions: list and add a region', async () => {
     await openScreen(page, 'المناطق والخدمات', 'المناطق');
     await expect(page.getByRole('heading', { level: 2, name: 'مناطق الخدمة' })).toBeVisible();
-    // Design v5: the regions are tabs; the chosen one shows its boundary and, beside it, its services.
-    await page.getByRole('group', { name: 'المناطق' }).getByRole('button', { name: world.region.name, exact: true }).click();
+    // The region chosen on the overview is still chosen: its boundary and, beside it, its services are on the page.
+    await expect(page.getByRole('combobox', { name: 'المنطقة' })).toContainText(world.region.name);
     await expect(page.getByRole('heading', { level: 3, name: world.region.name, exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { level: 3, name: `الخدمات في ${world.region.name}` })).toBeVisible();
     const name = `منطقة من المتصفح ${world.run}-${mobile ? 'm' : 'd'}`;
@@ -127,8 +128,10 @@ test('super admin: overview, English and back, regions, orders, support chats, f
     await openScreen(page, 'المراجعة المحاسبية › عمولات الطلبات الحقيقية', 'عمولات الطلبات الحقيقية');
     await expect(page.getByRole('heading', { level: 2, name: 'عمولات الطلبات الحقيقية' })).toBeVisible();
     await chooseRegion(page, world.region.id);
-    // A fresh synthetic region has no commission entries: nothing waits for a second confirmation or a reversal.
-    for (const heading of ['دفعات عمولة مستنية تأكيد تاني', 'طلبات إلغاء قيود', 'تقرير الفترة وملف المحاسب', 'كشف حساب مندوب'])
+    // A fresh synthetic region has no commission entries: one line says that nothing waits, and no empty list is shown.
+    await expect(page.getByRole('heading', { name: 'مفيش فلوس مستنية تأكيد أو قرار' })).toBeVisible();
+    for (const heading of ['دفعات عمولة مستنية تأكيد تاني', 'طلبات إلغاء قيود']) await expect(page.getByRole('heading', { level: 2, name: heading })).toHaveCount(0);
+    for (const heading of ['تقرير الفترة وملف المحاسب', 'كشف حساب مندوب'])
       await expect(page.getByRole('heading', { level: 2, name: heading })).toBeVisible();
     await expect(page.getByRole('button', { name: 'اعرض الكشف' })).toBeDisabled();
     await expect(page.locator('.skeletons')).toHaveCount(0);
@@ -204,11 +207,11 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
     const name = `عدس تجريبي ${world.run}-${mobile ? 'm' : 'd'}`;
     await form.getByLabel('اسم المنتج').fill(name);
     await form.getByLabel('السعر بالجنيه').fill('35');
-    // The quick form (owner, 17 December 2026): a size band instead of weight and volume; quantity under «تفاصيل أكتر».
-    await form.getByRole('button', { name: 'متوسط' }).click();
+    // The size for delivery and the quantity wait under «تفاصيل أكتر» with their usual answers.
     await form.getByText('تفاصيل أكتر').click();
+    await form.getByRole('button', { name: 'متوسط' }).click();
     await form.getByLabel('الكمية المتاحة').fill('7');
-    await form.getByRole('button', { name: 'حفظ المنتج' }).click();
+    await form.getByRole('button', { name: 'احفظ المنتج' }).click();
     await expect(form.locator('.quick-done', { hasText: `${name} اتحفظ، وهيظهر للعملاء بعد مراجعة الإدارة.` })).toBeVisible();
     const card = page.getByRole('row').filter({ hasText: name });
     await expect(card).toContainText('مستني مراجعة الإدارة');
@@ -271,7 +274,7 @@ test('a real order is cancelled by support, and an old stuck one is closed by it
     await waiting.getByRole('button', { name: 'البضاعة رجعت الفرع' }).click();
     await expect(waiting).toHaveCount(0); // it left the orders to prepare
     await expect(shopCard(open.code)).toHaveCount(0);
-    await page.getByRole('button', { name: 'كل المعروض' }).click();
+    await page.getByRole('group', { name: 'عرض الطلبات' }).getByRole('button', { name: 'الكل', exact: true }).click();
     for (const code of [stuck.code, open.code]) {
       await expect(shopCard(code)).toContainText('محدش دفع فيه حاجة');
       for (const name of ['اقبل الطلب', 'الطلب جاهز', 'مش هقدر أجهّزه', 'البضاعة رجعت الفرع']) await expect(shopCard(code).getByRole('button', { name })).toHaveCount(0);

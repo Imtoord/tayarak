@@ -115,9 +115,11 @@ void main() {
       await tester.tap(find.text('كلّم الصيدلية'));
       await tester.pumpAndSettle();
       expect(calls, contains('POST /api/pharmacy-chats'));
-      // The chat screen: the pharmacy on the other side, the pharmacy note, and questions as ready replies.
+      // The chat screen: the pharmacy on the other side, its name alone in the title and its branch alone under it, the
+      // pharmacy note, and questions as ready replies.
       expect(find.text('الصيدلية'), findsWidgets);
-      expect(find.text('سؤال من غير طلب'), findsOneWidget);
+      expect(find.text('صيدلية تجريبية'), findsOneWidget);
+      expect(find.text('فرع المعادي'), findsOneWidget);
       expect(
         find.textContaining('المحادثة دي للأسئلة بس، ومش طلب دوا'),
         findsOneWidget,

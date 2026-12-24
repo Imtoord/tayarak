@@ -113,6 +113,13 @@ describe('Rider photos', { concurrency: false }, () => {
     assert.equal((await L.db.riderPhoto.count({ where: { riderId: r.profileId, status: 'APPROVED' } })), 1);
   });
 
+  it('refusals do not hide that the photo from before is still in use', async () => {
+    const r = await L.rider(); await take(L.admin, r.profileId, face('milk'));
+    for (let n = 1; n <= 3; n++) await L.ok(L.admin, `/rider-photos/${(await submit(r)).body.id}/review`, 'POST', { approve: false, reason: `Blurred ${n}` });
+    assert.deepEqual(await L.ok(r, '/rider/photo/status'), { inUse: true, waitingSince: null, refusedBecause: 'Blurred 3' });
+    assert.equal((await get('rider/photo', r)).status, 200, 'customers still see it');
+  });
+
   it('a refused photo is dropped and the Rider is told why; staff in person settle a waiting one', async () => {
     const r = await L.rider();
     const sent = (await submit(r)).body;
@@ -131,5 +138,29 @@ describe('Rider photos', { concurrency: false }, () => {
     await assert.rejects(L.db.riderPhoto.create({ data: { ...base, status: 'REJECTED' } }), 'a refusal names who and why');
     await L.db.riderPhoto.create({ data: { ...base, status: 'PENDING', bytes: new Uint8Array(face('box')) } });
     await assert.rejects(L.db.riderPhoto.create({ data: { ...base, status: 'PENDING', bytes: new Uint8Array(face('box')) } }), 'one waiting photo at most');
+  });
+
+  it('no picture of the face stays when the account is deleted, neither the one in use nor the waiting one', async () => {
+    const { hashPassword } = await import('../dist/identity/password.js'), r = await L.rider(), other = await L.rider(), password = randomBytes(12).toString('hex');
+    for (const one of [r, other]) { await take(L.admin, one.profileId, face('milk')); assert.equal((await submit(one)).status, 201); }
+    await L.db.user.update({ where: { id: r.id }, data: { passwordHash: await hashPassword(password) } });
+    const deleted = await fetch(`${base}/api/auth/account/deletion`, { method: 'POST', headers: { Authorization: `Bearer ${await session(r)}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ password, confirm: 'DELETE' }) });
+    assert.equal(deleted.status, 204, await deleted.text());
+    const rows = await L.db.riderPhoto.findMany({ where: { riderId: r.profileId } }); assert.equal(rows.length, 2);
+    for (const p of rows) { assert.deepEqual([p.status, p.bytes === null, p.removedById, p.removeReason], ['REMOVED', true, r.id, 'Account deleted']); assert.ok(p.removedAt); }
+    assert.equal((await L.db.rider.findUniqueOrThrow({ where: { id: r.profileId } })).status, 'INACTIVE');
+    assert.equal(await L.db.riderPhoto.count({ where: { riderId: other.profileId, bytes: { not: null } } }), 2, 'another Rider keeps theirs');
+  });
+
+  it('the migration takes down the pictures of accounts that were closed before, and only those', async () => {
+    const sql = readFileSync(new URL('../prisma/migrations/20261224130000_closed_rider_photos/migration.sql', import.meta.url), 'utf8');
+    const [gone, declined, here] = [await L.rider(), await L.rider(), await L.rider()];
+    for (const one of [gone, declined, here]) { await take(L.admin, one.profileId, face('milk')); await submit(one); }
+    await L.db.user.update({ where: { id: gone.id }, data: { deletedAt: new Date(), isActive: false, phone: `deleted:${gone.id}`, email: null, displayName: 'حساب محذوف' } });
+    await L.db.user.update({ where: { id: declined.id }, data: { isActive: false, phone: `declined:${declined.id}` } });
+    for (let i = 0; i < 2; i++) await L.db.$executeRawUnsafe(sql);
+    const state = async one => (await L.db.riderPhoto.findMany({ where: { riderId: one.profileId }, orderBy: { status: 'asc' } })).map(p => [p.status, p.bytes === null, p.removedById === one.id]);
+    for (const one of [gone, declined]) assert.deepEqual(await state(one), [['REMOVED', true, true], ['REMOVED', true, true]]);
+    assert.deepEqual((await state(here)).map(([status, empty]) => [status, empty]).sort(), [['APPROVED', false], ['PENDING', false]]);
   });
 });

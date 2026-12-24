@@ -20,7 +20,9 @@ import { requestOrigin } from '../request-context';
  */
 type Row = Record<string, unknown>;
 type Planned = { line: number; action: 'CREATE' | 'UPDATE' | 'UNCHANGED'; id?: string; name: string; changes: string[]; needsReview: boolean };
-type Refused = { line: number; problems: string[] };
+/** Why a row is refused, for the portal to say in the person's language; `problems` says the same in English. `line` counts rows, as in the answer. */
+type Reason = { code: 'NOT_A_ROW' | 'UNKNOWN_COLUMN' | 'NOT_IN_BRANCH' | 'NAME' | 'TOO_LONG' | 'NUMBER' | 'YES_OR_NO' | 'PRICE_MISSING' | 'SAME_NAME' | 'NAME_TAKEN' | 'ALREADY_THERE'; field?: string; max?: number; line?: number };
+type Refused = { line: number; problems: string[]; reasons: Reason[] };
 const fields = ['id', 'name', 'section', 'description', 'pricePiasters', 'stockQuantity', 'isAvailable'];
 const perUser = new AttemptLimit('catalog-import', 60, 'Too many imports; try again later', 429, 3600);
 const clean = (value: unknown) => typeof value === 'string' ? value.trim() : value;
@@ -37,28 +39,29 @@ export class CatalogImportService {
     const byId = new Map(existing.map(p => [p.id, p])), byName = new Map(existing.map(p => [norm(p.name), p]));
     const planned: Planned[] = [], refused: Refused[] = [], seen = new Map<string, number>();
     raw.forEach((value, index) => {
-      const line = index + 1, problems: string[] = [];
-      if (!value || typeof value !== 'object' || Array.isArray(value)) { refused.push({ line, problems: ['not a row'] }); return; }
+      const line = index + 1, problems: string[] = [], reasons: Reason[] = [];
+      const refuse = (problem: string, reason: Reason) => { problems.push(problem); reasons.push(reason); };
+      if (!value || typeof value !== 'object' || Array.isArray(value)) { refused.push({ line, problems: ['not a row'], reasons: [{ code: 'NOT_A_ROW' }] }); return; }
       const row = value as Row;
-      for (const key of Object.keys(row)) if (!fields.includes(key)) problems.push(`unknown column ${key}`);
+      for (const key of Object.keys(row)) if (!fields.includes(key)) refuse(`unknown column ${key}`, { code: 'UNKNOWN_COLUMN', field: key });
       const id = clean(row.id) ? String(clean(row.id)) : null, target = id ? byId.get(id) : undefined;
-      if (id && !target) problems.push('no such product in this branch');
+      if (id && !target) refuse('no such product in this branch', { code: 'NOT_IN_BRANCH' });
       const name = clean(row.name) === undefined || clean(row.name) === '' ? target?.name ?? '' : String(clean(row.name));
-      if (!name || name.length > 200) problems.push('name is required (up to 200 characters)');
-      const textField = (key: 'section' | 'description', max: number) => { const v = clean(row[key]); if (v === undefined) return undefined; if (v === null || v === '') return null; if (typeof v !== 'string' || v.length > max) { problems.push(`${key} up to ${max} characters`); return undefined; } return v; };
+      if (!name || name.length > 200) refuse('name is required (up to 200 characters)', { code: 'NAME', max: 200 });
+      const textField = (key: 'section' | 'description', max: number) => { const v = clean(row[key]); if (v === undefined) return undefined; if (v === null || v === '') return null; if (typeof v !== 'string' || v.length > max) { refuse(`${key} up to ${max} characters`, { code: 'TOO_LONG', field: key, max }); return undefined; } return v; };
       const section = textField('section', 60), description = textField('description', 1000);
-      const whole = (key: 'pricePiasters' | 'stockQuantity', max: number) => { const v = clean(row[key]); if (v === undefined || v === '') return undefined; const n = typeof v === 'number' ? v : Number(v); if (!Number.isSafeInteger(n) || n < 0 || n > max || key === 'pricePiasters' && n < 1) { problems.push(`${key} must be a whole number${key === 'pricePiasters' ? ' above 0' : ''} up to ${max}`); return undefined; } return n; };
+      const whole = (key: 'pricePiasters' | 'stockQuantity', max: number) => { const v = clean(row[key]); if (v === undefined || v === '') return undefined; const n = typeof v === 'number' ? v : Number(v); if (!Number.isSafeInteger(n) || n < 0 || n > max || key === 'pricePiasters' && n < 1) { refuse(`${key} must be a whole number${key === 'pricePiasters' ? ' above 0' : ''} up to ${max}`, { code: 'NUMBER', field: key, max }); return undefined; } return n; };
       const price = whole('pricePiasters', 100_000_000), stock = whole('stockQuantity', 1_000_000);
       let available: boolean | undefined;
       const a = clean(row.isAvailable);
-      if (a !== undefined && a !== '') { if (a === true || a === 'true' || a === '1' || a === 'نعم') available = true; else if (a === false || a === 'false' || a === '0' || a === 'لا') available = false; else problems.push('isAvailable must be true or false'); }
-      if (!target && price === undefined) problems.push('a new product needs pricePiasters');
+      if (a !== undefined && a !== '') { if (a === true || a === 'true' || a === '1' || a === 'نعم') available = true; else if (a === false || a === 'false' || a === '0' || a === 'لا') available = false; else refuse('isAvailable must be true or false', { code: 'YES_OR_NO', field: 'isAvailable' }); }
+      if (!target && price === undefined) refuse('a new product needs pricePiasters', { code: 'PRICE_MISSING' });
       const key = norm(name);
-      if (name && seen.has(key)) problems.push(`same name as line ${seen.get(key)}`);
+      if (name && seen.has(key)) refuse(`same name as line ${seen.get(key)}`, { code: 'SAME_NAME', line: seen.get(key) });
       else if (name) seen.set(key, line);
       const clash = byName.get(key);
-      if (name && clash && clash.id !== target?.id) problems.push(target ? 'another product already has this name' : 'already in the branch: add its id to change it');
-      if (problems.length) { refused.push({ line, problems }); return; }
+      if (name && clash && clash.id !== target?.id) { if (target) refuse('another product already has this name', { code: 'NAME_TAKEN' }); else refuse('already in the branch: add its id to change it', { code: 'ALREADY_THERE' }); }
+      if (problems.length) { refused.push({ line, problems, reasons }); return; }
       if (!target) { planned.push({ line, action: 'CREATE', name, changes: ['new'], needsReview: user.role === UserRole.MERCHANT }); return; }
       const changes: string[] = [];
       if (name !== target.name) changes.push('name');

@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_map/flutter_map.dart' show FlutterMap;
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/recently_viewed.dart' show MemoryRecentStorage;
 import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
@@ -11,6 +14,7 @@ import 'package:tayarak_customer/connected_customer.dart';
 import 'package:tayarak_customer/customer_ride.dart';
 import 'package:tayarak_customer/l10n_en.dart';
 import 'package:tayarak_customer/main.dart';
+import 'package:tayarak_customer/saved_area.dart';
 
 import 'accessibility_test.dart' show rideAnswer;
 import 'connected_test.dart' show logged, response;
@@ -298,7 +302,9 @@ void main() {
     },
   );
 
-  testWidgets('a point needs a place and a description', (t) async {
+  testWidgets('a point needs a place; the words for the Rider are optional', (
+    t,
+  ) async {
     phone(t);
     final api = await logged(
       (request) async => request.url.path.endsWith('/customer/addresses')
@@ -317,7 +323,8 @@ void main() {
                   builder: (_) => RidePointPicker(
                     api: api,
                     isPickup: false,
-                    showMap: false,
+                    showMap: true,
+                    current: result,
                   ),
                 ),
               ),
@@ -336,18 +343,35 @@ void main() {
       find.text('حدد المكان على الخريطة أو اختار عنوان محفوظ.'),
       findsOneWidget,
     );
+    // A saved address brings its own words, and they can be changed.
     await t.tap(find.text('الشغل'));
     await t.pump();
-    await t.enterText(find.byType(TextFormField), '   ');
-    await t.tap(find.text('تأكيد الوجهة'));
-    await t.pumpAndSettle();
-    expect(find.text('اكتب وصف قصير للمكان'), findsOneWidget);
-    await t.enterText(find.byType(TextFormField), 'قدام البوابة الرئيسية');
+    expect(find.text('الشغل • شارع تجريبي 2'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'قدام البوابة الرئيسية');
     await t.tap(find.text('تأكيد الوجهة'));
     await t.pumpAndSettle();
     expect(result!.text, 'قدام البوابة الرئيسية');
     expect(result!.latitude, 27.02);
     expect(result!.longitude, 31.02);
+
+    // Another place on the map: the words of the saved address do not go with it, and a pin alone is enough.
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('الشغل'));
+    await t.pump();
+    await t.tapAt(t.getCenter(find.byType(FlutterMap)) + const Offset(60, 40));
+    // The map waits a moment to tell a tap from a double tap.
+    await t.pumpAndSettle(const Duration(milliseconds: 400));
+    expect(find.text('الشغل • شارع تجريبي 2'), findsNothing);
+    await t.tap(find.text('تأكيد الوجهة'));
+    await t.pumpAndSettle();
+    expect(result!.text, 'المكان المحدد على الخريطة');
+    expect(result!.latitude, isNot(27.02));
+
+    // Opened again, the field is empty: those are not the customer's words.
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(find.byType(TextField)).controller!.text, '');
     await close(t, api);
   });
 
@@ -698,39 +722,72 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    // Owner review, 2026-12-17: the home shows the tile only where rides are open.
-    testWidgets('is not shown to a guest', (t) async {
+    // Owner, 24 December 2026: the tile is always on the home, and says what it finds when it is pressed.
+    testWidgets('asks a guest to sign in', (t) async {
       await t.pumpWidget(const TayarakCustomer());
       await t.pumpAndSettle();
-      expect(find.text('مشوار شخصي'), findsNothing);
+      await tapTile(t);
+      expect(
+        find.text('سجّل دخولك علشان نشوف المشاوير متاحة في منطقتك ولا لأ.'),
+        findsOneWidget,
+      );
+      expect(find.text('تسجيل الدخول'), findsWidgets);
     });
 
-    testWidgets('is not shown where rides are closed', (t) async {
+    /// The service for a customer whose cart is in [cartRegion], in areas called «ديروط» and «أسيوط».
+    Future<http.Response> service(
+      http.Request request, {
+      String? cartRegion = 'r1',
+      bool rides = false,
+    }) async {
+      final path = request.url.path;
+      if (path.endsWith('/cart')) {
+        return response({
+          'id': 'c1',
+          'regionId': request.method == 'POST'
+              ? (jsonDecode(request.body) as Map)['regionId']
+              : cartRegion,
+          'version': 0,
+          'productsTotalPiasters': 0,
+          'items': [],
+        });
+      }
+      if (path.endsWith('/regions')) {
+        return response([
+          for (final (id, name) in [('r1', 'ديروط'), ('r2', 'أسيوط')])
+            {'id': id, 'name': name},
+        ]);
+      }
+      if (path.endsWith('/live/rides/active')) return response({'ride': null});
+      if (path.endsWith('/status')) {
+        return response({
+          'regionId': 'r1',
+          'personalRide': rides,
+          'paused': false,
+          'vehicles': rides ? ['MOTORCYCLE'] : [],
+        });
+      }
+      return response({'items': []});
+    }
+
+    testWidgets('says so where rides are closed, and asks for nothing', (
+      t,
+    ) async {
       final seen = <String>[];
-      final api = await logged((request) async {
+      final api = await logged((request) {
         seen.add(request.url.path);
-        if (request.url.path.endsWith('/cart')) {
-          return response({
-            'id': 'c1',
-            'regionId': 'r1',
-            'version': 0,
-            'productsTotalPiasters': 0,
-            'items': [],
-          });
-        }
-        if (request.url.path.endsWith('/status')) {
-          return response({
-            'regionId': 'r1',
-            'personalRide': false,
-            'paused': false,
-            'vehicles': [],
-          });
-        }
-        return response({'items': []});
+        return service(request);
       });
       await t.pumpWidget(app(CustomerHome(client: api)));
       await t.pumpAndSettle();
-      expect(find.text('مشوار شخصي'), findsNothing);
+      await tapTile(t);
+      expect(
+        find.text(
+          'المشاوير لسه مش شغالة في ديروط. أول ما تشتغل هتطلبها من هنا.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(CustomerRideRequest), findsNothing);
       expect(
         seen.any(
           (p) => p.endsWith('/live/rides/quotes') || p.endsWith('/live/rides'),
@@ -740,23 +797,63 @@ void main() {
       await close(t, api);
     });
 
-    testWidgets('is not shown when the status cannot be read', (t) async {
+    testWidgets('a read that fails is not taken for a closed service', (
+      t,
+    ) async {
+      var down = true;
       final api = await logged(
-        (request) async => request.url.path.endsWith('/cart')
-            ? response({
-                'id': 'c1',
-                'regionId': 'r1',
-                'version': 0,
-                'productsTotalPiasters': 0,
-                'items': [],
-              })
-            : response({'message': 'off'}, 503),
+        (request) => down && request.url.path.endsWith('/status')
+            ? throw http.ClientException('no connection')
+            : service(request, rides: true),
       );
       await t.pumpWidget(app(CustomerHome(client: api)));
       await t.pumpAndSettle();
-      expect(find.text('مشوار شخصي'), findsNothing);
+      await tapTile(t);
+      expect(find.text('مفيش اتصال بالخدمة. جرّب تاني.'), findsOneWidget);
+      expect(find.textContaining('لسه مش شغالة'), findsNothing);
+      down = false;
+      await t.tap(find.text('جرّب تاني'));
+      await t.pumpAndSettle();
+      expect(find.byType(CustomerRideRequest), findsOneWidget);
       await close(t, api);
     });
+
+    testWidgets('a customer with no area yet is asked for it', (t) async {
+      final api = await logged(
+        (request) => service(request, cartRegion: null, rides: true),
+      );
+      SavedArea.attach(api, SavedArea(api, storage: MemoryRecentStorage()));
+      await t.pumpWidget(app(CustomerHome(client: api)));
+      await t.pumpAndSettle();
+      await tapTile(t);
+      expect(
+        find.text(
+          'اختار منطقتك الأول، علشان نعرف الخدمة دي شغالة فيها ولا لأ.',
+        ),
+        findsOneWidget,
+      );
+      await t.tap(find.widgetWithText(FilledButton, 'اختار منطقتك').last);
+      await t.pumpAndSettle();
+      expect(find.byType(CustomerMarket), findsOneWidget);
+      await close(t, api);
+    });
+
+    testWidgets(
+      'opens in the area kept on the phone after an order emptied the cart',
+      (t) async {
+        final api = await logged(
+          (request) => service(request, cartRegion: null, rides: true),
+        );
+        final area = SavedArea(api, storage: MemoryRecentStorage());
+        SavedArea.attach(api, area);
+        await area.remember('r1');
+        await t.pumpWidget(app(CustomerHome(client: api)));
+        await t.pumpAndSettle();
+        await tapTile(t);
+        expect(find.byType(CustomerRideRequest), findsOneWidget);
+        await close(t, api);
+      },
+    );
 
     testWidgets(
       'opens the request where rides are open, and the open ride when there is one',
@@ -826,6 +923,42 @@ void main() {
         await t.drag(find.byType(Scrollable).first, const Offset(0, 600));
         await t.pumpAndSettle();
         expect(find.text('عندك مشوار شغال'), findsOneWidget);
+        expect(find.text('المندوب جايلك'), findsOneWidget);
+        // The bar goes on with the ride: its words, and then it leaves the home with it.
+        active = rideAnswer({'stage': 'ARRIVED'});
+        await t.pump(const Duration(seconds: 21));
+        await t.pumpAndSettle();
+        expect(find.text('المندوب وصل ومستنيك'), findsOneWidget);
+        // Also when the ride was asked for on the page that its own page took the place of.
+        active = null;
+        await tapTile(t);
+        expect(
+          find.text('طلبات المشاوير واقفة مؤقتًا في منطقتك. جرّب كمان شوية.'),
+          findsOneWidget,
+        );
+        await t.tap(find.text('تمام'));
+        await t.pumpAndSettle();
+        paused = false;
+        await tapTile(t);
+        final navigator = t.state<NavigatorState>(find.byType(Navigator).first);
+        active = rideAnswer({'stage': 'SEARCHING'});
+        unawaited(
+          navigator.pushReplacement<void, void>(
+            MaterialPageRoute(
+              builder: (_) => CustomerRideScreen(api: api, rideId: 'ride-1'),
+            ),
+          ),
+        );
+        await t.pump();
+        await t.pump(const Duration(seconds: 1));
+        expect(find.byType(CustomerRideScreen), findsOneWidget);
+        active = null;
+        navigator.pop();
+        await t.pump();
+        await t.pump(const Duration(seconds: 1));
+        await t.pump();
+        expect(find.byType(CustomerRideScreen), findsNothing);
+        expect(find.text('عندك مشوار شغال'), findsNothing);
         await close(t, api);
       },
     );
@@ -920,6 +1053,51 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Rides'), findsOneWidget);
     expect(left(), isEmpty);
+    await close(t, api);
+  });
+
+  testWidgets('a paused account is told so, and no new fare is asked for', (
+    t,
+  ) async {
+    phone(t);
+    var quotes = 0;
+    final api = await logged((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/customer/addresses')) return response(addresses);
+      if (path.endsWith('/live/rides/quotes')) {
+        quotes++;
+        return response(quote(), 201);
+      }
+      if (path.endsWith('/live/rides') && request.method == 'POST') {
+        return response({
+          'message': 'New orders are paused on this account; contact support',
+        }, 409);
+      }
+      return response({'items': []});
+    });
+    await t.pumpWidget(
+      app(
+        CustomerRideRequest(
+          api: api,
+          regionId: 'r1',
+          status: open,
+          showMap: false,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await choose(t, 'حدد نقطة الركوب', 'البيت');
+    await choose(t, 'حدد الوجهة', 'الشغل');
+    await t.tap(find.byType(Checkbox));
+    await t.pumpAndSettle();
+    await t.tap(askButton);
+    await t.pumpAndSettle();
+    expect(
+      find.text('الطلبات الجديدة موقوفة على حسابك. كلّم خدمة العملاء.'),
+      findsOneWidget,
+    );
+    expect(find.text('السعر اتحدّث. راجعه واطلب تاني.'), findsNothing);
+    expect(quotes, 1);
     await close(t, api);
   });
 }

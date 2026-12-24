@@ -39,7 +39,7 @@ Region staff put up to 10 wide banners at the top of the customer home (portal p
 - an order;
 - optional start and end times.
 
-Staff make banners themselves, so there is no review step. They can edit everything but the picture (`PATCH banners/:id`, recorded as `BANNER_EDITED`); to show another picture, add a new banner and take the old one down. A banner for a shop that cannot take orders (shut by staff, vendor off, pharmacy) is left out automatically. Taking a banner down keeps who, when and why, and drops the picture.
+Staff make banners themselves, so there is no review step. They can edit everything but the picture (`PATCH banners/:id`, recorded as `BANNER_EDITED`); to show another picture, add a new banner and take the old one down. A banner for a shop that cannot take orders (shut by staff, vendor off, pharmacy) is left out automatically, and the staff list says so («المحل مقفول، البانر مستخبي», `shopClosed`) instead of calling it live. Taking a banner down keeps who, when and why, and drops the picture.
 
 While a region has no banner, the customer home shows its fixed artwork as before. The carousel moves to the next banner every two seconds (owner, 17 December 2026) and starts again after the last. It holds still while a finger is on it and for four seconds after, and never moves by itself when the phone asks for less motion or a screen reader is on. The customer can also swipe or use the dots, which are 44-point targets.
 
@@ -61,9 +61,9 @@ The photo is personal data, so it stays in PostgreSQL. It is never in the bucket
 - the Rider (`GET rider/photo`, shown in the app's account section, and `GET rider/photo/waiting` for a photo they sent that waits);
 - the customer of an order the Rider is carrying right now (`GET orders/:id/rider-photo`), under the same rule as live tracking: a confirmed order, picked up or on its way, with no open cancellation or dispute, the route not frozen, and the Rider active. The tracking screen asks for it once and drops it when the order ends.
 
-Replacing, refusing or removing a photo keeps who, when and why, and drops the picture (`RiderPhoto_state`). At most one photo is in use and one waits for each Rider (`RiderPhoto_one_in_use`, `RiderPhoto_one_waiting`).
+Replacing, refusing or removing a photo keeps who, when and why, and drops the picture (`RiderPhoto_state`). Deleting the Rider's account and declining their sign-up drop both pictures, the one in use and the one waiting. At most one photo is in use and one waits for each Rider (`RiderPhoto_one_in_use`, `RiderPhoto_one_waiting`).
 
-API for the Rider's own photo: `POST rider/photo` with the JPEG as body (an `Idempotency-Key` makes a retry the same photo); `GET rider/photo/status` (`inUse`, `waitingSince`, `refusedBecause`). For staff: `GET admin/regions/:id/rider-photos-to-review`, `GET rider-photos/:id` (the waiting photo), `POST rider-photos/:id/review {approve, reason}`; the Riders list carries `waitingPhotoId`. Audit: `RIDER_PHOTO_SUBMITTED`, `RIDER_PHOTO_APPROVED`, `RIDER_PHOTO_REJECTED`.
+API for the Rider's own photo: `POST rider/photo` with the JPEG as body (an `Idempotency-Key` makes a retry the same photo); `GET rider/photo/status` (`inUse`, `waitingSince`, `refusedBecause`; `inUse` stays true through any number of refused new photos). For staff: `GET admin/regions/:id/rider-photos-to-review`, `GET rider-photos/:id` (the waiting photo), `POST rider-photos/:id/review {approve, reason}`; the Riders list carries `waitingPhotoId`. Audit: `RIDER_PHOTO_SUBMITTED`, `RIDER_PHOTO_APPROVED`, `RIDER_PHOTO_REJECTED`.
 
 ## Small copies
 

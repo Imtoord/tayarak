@@ -7,6 +7,7 @@
  * It follows the "select-only combobox" pattern of the ARIA Authoring Practices: arrows, Home/End, Enter/Space,
  * Escape, Tab and typing the first letters all work, and a screen reader hears the field's label and the choice.
  */
+import { placeName } from './names.mjs';
 import { Children, type CSSProperties, isValidElement, type KeyboardEvent, type ReactElement, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 type Option = { value: string; label: string; disabled: boolean; group?: string };
@@ -36,6 +37,8 @@ export function Select({ name = '', value, defaultValue, onChange, disabled, req
   const [own, setOwn] = useState(() => String(defaultValue ?? options.find(o => !o.disabled)?.value ?? ''));
   const current = value === undefined ? own : String(value);
   const chosen = options.find(o => o.value === current);
+  // Closed, a choice from one of several groups names its group too: two shops may each have a «الفرع الرئيسي».
+  const grouped = !!chosen?.group && options.some(o => o.group !== chosen.group);
   const [open, setOpen] = useState(false), [active, setActive] = useState(-1), [above, setAbove] = useState(false);
   const base = useId(), buttonId = id ?? `${base}-field`, listId = `${base}-list`, button = useRef<HTMLButtonElement>(null), list = useRef<HTMLUListElement>(null), typed = useRef({ text: '', at: 0 });
 
@@ -68,6 +71,16 @@ export function Select({ name = '', value, defaultValue, onChange, disabled, req
     for (let i = from + by; i >= 0 && i < options.length; i += by) if (!options[i].disabled) return i;
     return from;
   };
+  // Typing a choice's first letters moves to it, open or closed, as a native drop-down does.
+  const typing = () => typed.current.text !== '' && Date.now() - typed.current.at <= 700;
+  const type = (letter: string) => {
+    const memory = typed.current;
+    memory.text = typing() ? memory.text + letter : letter; memory.at = Date.now();
+    const start = open ? active : options.findIndex(o => o.value === current);
+    const order = [...options.keys()].map(i => (i + start + (memory.text.length === 1 ? 1 : 0)) % options.length);
+    const found = order.find(i => !options[i].disabled && options[i].label.trim().toLowerCase().startsWith(memory.text.toLowerCase()));
+    if (found !== undefined) { if (open) setActive(found); else choose(options[found]); }
+  };
   const keys = (event: KeyboardEvent) => {
     if (disabled) return;
     const last = options.length - 1;
@@ -80,19 +93,16 @@ export function Select({ name = '', value, defaultValue, onChange, disabled, req
       case 'End': if (open) { event.preventDefault(); setActive(step(last + 1, -1)); } return;
       case 'Enter': case ' ':
         event.preventDefault();
+        // Inside a name of two words the space is a letter like the others.
+        if (event.key === ' ' && typing()) { type(' '); return; }
+        typed.current.text = '';
         if (!open) show(); else if (options[active]) choose(options[active]);
         return;
       case 'Escape': if (open) { event.preventDefault(); setOpen(false); } return;
       case 'Tab': if (open) { if (options[active]) choose(options[active]); setOpen(false); } return;
       default:
         if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
-        // Typing a choice's first letters moves to it, open or closed, as a native drop-down does.
-        { const now = Date.now(), memory = typed.current;
-          memory.text = now - memory.at > 700 ? event.key : memory.text + event.key; memory.at = now;
-          const start = open ? active : options.findIndex(o => o.value === current);
-          const order = [...options.keys()].map(i => (i + start + (memory.text.length === 1 ? 1 : 0)) % options.length);
-          const found = order.find(i => !options[i].disabled && options[i].label.trim().toLowerCase().startsWith(memory.text.toLowerCase()));
-          if (found !== undefined) { if (open) setActive(found); else choose(options[found]); } }
+        type(event.key);
     }
   };
 
@@ -102,7 +112,7 @@ export function Select({ name = '', value, defaultValue, onChange, disabled, req
       aria-activedescendant={open && active >= 0 ? `${base}-${active}` : undefined} aria-required={required || undefined} disabled={disabled}
       aria-label={aria['aria-label']} aria-labelledby={aria['aria-labelledby']} aria-describedby={aria['aria-describedby']}
       onClick={() => (open ? setOpen(false) : show())} onKeyDown={keys}>
-      <span className="select-value">{chosen?.label ?? ''}</span>
+      <span className="select-value" dir="auto">{grouped ? placeName(chosen.group, chosen.label) : chosen?.label ?? ''}</span>
       <svg className="select-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
     </button>
     {/* What a form reads, and what `required` checks; never focused or read out itself. */}

@@ -32,7 +32,7 @@ it('builds the exact API body from the form, in piasters and basis points', () =
 it('describes the rule and its consequences in Egyptian Arabic', () => {
   assert.equal(describeRule(row), '12.5% من المنتجات، بحد أقصى 10.00 ج.م • لطلب منتجاته 50.00 ج.م أو أكتر');
   assert.match(describeRule({ ...row, kind: 'DELIVERY_FEE', percentBps: null, maxDiscountPiasters: null, amountPiasters: 500, minGoodsPiasters: 0 }), /^5\.00 ج\.م من رسوم التوصيل • عمره ما يزيد عن رسوم التوصيل$/);
-  assert.match(consequence('activate', row), /طيارك هي اللي هتتحمل الخصم/); assert.match(consequence('activate', row), /D12/);
+  assert.match(consequence('activate', row), /طيارك هي اللي هتتحمل الخصم/); assert.match(consequence('activate', row), /الطلبات الحقيقية مش هتستخدمه لحد قرار الحسابات/);
   assert.match(consequence('activate', { ...row, funding: 'MERCHANT', branchLabel: 'فرع الدقي' }), /فرع الدقي/);
   assert.match(consequence('end', row), /نهائيًا/); assert.match(consequence('pause', row), /زميل تاني/);
   assert.equal(promotionReasons.OTHER_REGION, promotionReasons.NOT_FOUND, 'another region reads exactly like an unknown code');

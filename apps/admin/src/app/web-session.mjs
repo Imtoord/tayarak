@@ -1,8 +1,11 @@
 import { fill, keepArabic } from '../l10n/text.mjs';
 import { refusalText } from './refusals.mjs';
 
+/** `explained`: the message is the service's own reason in clear words (refusals.mjs), so no screen should replace it. */
+/** What a service that is switched off on this server answers with (503). A screen that knows it shows the way on instead of an error. */
+export const serviceOff = 'الخدمة دي غير مفعّلة حاليًا.';
 export class ApiError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, explained = false) { super(message); this.status = status; this.explained = explained; }
 }
 export class WebSession {
   #token = null;
@@ -18,17 +21,21 @@ export class WebSession {
   renamed(displayName) { if (this.actor) this.actor = { ...this.actor, displayName }; return this.actor; }
   clear() { this.#token = null; this.#expires = 0; this.actor = null; this.#generation++; }
   async request(path, { method = 'GET', body, key, public: isPublic = false, picture, asPicture = false } = {}) {
-    if (!/^[a-zA-Z0-9_/?=&%.-]+$/.test(path) || path.startsWith('/') || path.includes('..') || path.includes('://')) throw new ApiError(0, 'مسار خدمة غير صالح');
+    // encodeURIComponent leaves these as they are, and people search for names that have them: «Papa John's (1)».
+    path = path.replace(/[!'()*~]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+    if (!/^[a-zA-Z0-9_/?=&%.-]+$/.test(path) || path.startsWith('/') || path.split('?', 1)[0].includes('..')) throw new ApiError(0, 'مسار خدمة غير صالح');
     if (!isPublic && (!this.#token || this.#expires <= Date.now())) { this.clear(); throw new ApiError(401, 'الجلسة انتهت. سجّل دخولك من جديد.'); }
-    const epoch = this.#generation;
+    const epoch = this.#generation, sent = picture ?? (body === undefined ? undefined : JSON.stringify(body));
     let response;
     try {
-      response = await this.fetcher(`/api/${path}`, { method, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(picture ? 40000 : 12000), headers: { Accept: 'application/json', ...(picture ? { 'Content-Type': 'image/jpeg' } : body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(isPublic ? {} : { Authorization: `Bearer ${this.#token}` }), ...(key ? { 'Idempotency-Key': key } : {}) }, ...(picture ? { body: picture } : body === undefined ? {} : { body: JSON.stringify(body) }) });
+      response = await this.fetcher(`/api/${path}`, { method, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(picture || sent?.length > 100_000 ? 40000 : 12000), headers: { Accept: 'application/json', ...(picture ? { 'Content-Type': 'image/jpeg' } : body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(isPublic ? {} : { Authorization: `Bearer ${this.#token}` }), ...(key ? { 'Idempotency-Key': key } : {}) }, ...(sent === undefined ? {} : { body: sent }) });
     } catch { throw new ApiError(0, 'مفيش اتصال بالخدمة. حدّث البيانات قبل إعادة أي تعديل.'); }
     if (epoch !== this.#generation) throw new ApiError(401, 'الجلسة اتغيّرت.');
     if (response.status === 401 && isPublic) throw new ApiError(401, 'رقم الموبايل أو كلمة المرور غلط.');
     if (response.status === 401) { this.clear(); throw new ApiError(401, 'الجلسة انتهت. سجّل دخولك من جديد.'); }
-    if (!response.ok) throw new ApiError(response.status, await refusalText(response) ?? ({ 403: 'الحساب مش مسموح له بالخطوة دي.', 404: 'البيانات مش متاحة للحساب.', 409: 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.', 429: 'محاولات كتير. استنى شوية وجرب تاني.', 503: 'الخدمة دي غير مفعّلة حاليًا.' })[response.status] ?? 'تعذّر تنفيذ الخطوة.');
+    const reason = response.ok ? null : await refusalText(response);
+    if (reason) throw new ApiError(response.status, reason, true);
+    if (!response.ok) throw new ApiError(response.status, ({ 403: 'الحساب مش مسموح له بالخطوة دي.', 404: 'البيانات مش متاحة للحساب.', 409: 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.', 429: 'محاولات كتير. استنى شوية وجرب تاني.', 503: serviceOff })[response.status] ?? 'تعذّر تنفيذ الخطوة.');
     if (response.status === 204) return null;
     let data;
     try { data = asPicture ? await response.blob() : await response.json(); } catch { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); }
@@ -66,10 +73,26 @@ export class WebSession {
     if (token) try { await this.fetcher('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000) }); } catch { /* Local session cleared. Server expiry still applies if offline. */ }
   }
 }
-/** Accepts the way people write Egyptian numbers: 010…, ٠١٠…, +20 10… */
+/** The screen's own words for a refused step, by status, unless the service named a reason that says what to do. */
+export async function explain(action, texts) {
+  try { return await action; } catch (problem) { throw problem instanceof ApiError && !problem.explained && texts[problem.status] ? new ApiError(problem.status, texts[problem.status]) : problem; }
+}
+/** Every row of a list the service gives 50 at a time, each page starting after the last id of the one before. `onPage` can show the rows as they come. */
+export async function readAllPages(session, path, onPage) {
+  const rows = [];
+  for (let cursor = ''; ;) {
+    const page = await session.request(cursor ? `${path}${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(cursor)}` : path);
+    if (!Array.isArray(page)) throw new ApiError(502, 'استجابة غير صالحة من الخدمة.');
+    rows.push(...page); onPage?.(page);
+    if (page.length < 50) return rows;
+    cursor = page[page.length - 1].id;
+  }
+}
+/** Accepts the way people write Egyptian numbers: 010…, ٠١٠…, 2010…, +20 10…, and +20 010… with the 0 left in. */
 export function phoneNumber(input) {
-  const digits = String(input ?? '').replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace(/[\s().-]/g, '');
-  const value = /^01\d{9}$/.test(digits) ? `+2${digits}` : digits.startsWith('00') ? `+${digits.slice(2)}` : digits;
+  const digits = String(input ?? '').replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace(/[\s().\-\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
+  const egyptian = /^(?:(?:\+|00)?20)?0?(1\d{9})$/.exec(digits);
+  const value = egyptian && digits !== egyptian[1] ? `+20${egyptian[1]}` : digits.startsWith('00') ? `+${digits.slice(2)}` : digits;
   if (!/^\+[1-9]\d{7,14}$/.test(value)) throw new ApiError(400, 'رقم الموبايل مش مظبوط. اكتبه زي 01012345678.');
   return value;
 }

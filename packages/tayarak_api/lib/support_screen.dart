@@ -272,6 +272,7 @@ class _SupportRequestScreenState extends State<SupportRequestScreen>
   Widget build(BuildContext context) => Scaffold(
     appBar: tayarakBar(context, title: tr('اطلب مساعدة')),
     bottomNavigationBar: BottomBar(
+      problem: error,
       child: FilledButton(
         onPressed: busy ? null : send,
         child: Text(busy ? tr('ثواني…') : tr('إرسال')),
@@ -319,14 +320,17 @@ class _SupportRequestScreenState extends State<SupportRequestScreen>
             minLines: 5,
             maxLines: 10,
             maxLength: 2000,
+            buildCounter: lateCounter,
             decoration: InputDecoration(
               labelText: tr('احكيلنا اللي حصل'),
               alignLabelWithHint: true,
             ),
+            autovalidateMode: recheck,
             validator: (value) => plainMessage(value ?? '').isEmpty
                 ? tr('اكتب المشكلة في سطر على الأقل')
                 : null,
           ),
+          const SizedBox(height: 8),
           Row(
             children: [
               const Icon(Icons.lock_outline, size: 18, color: tayarakMuted),
@@ -340,7 +344,7 @@ class _SupportRequestScreenState extends State<SupportRequestScreen>
             ],
           ),
           const SizedBox(height: 6),
-          ...notices(),
+          if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
         ],
       ),
     ),
@@ -472,6 +476,7 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
               minLines: 2,
               maxLines: 8,
               maxLength: 2000,
+              buildCounter: lateCounter,
               decoration: InputDecoration(
                 labelText: ticket.status == 'RESOLVED'
                     ? tr('لسه في مشكلة؟ اكتب هنا')
@@ -482,6 +487,7 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
           ],
           ...notices(),
           if (ticket != null) ...[
+            const SizedBox(height: 12),
             FilledButton(
               onPressed: busy ? null : send,
               child: Text(tr('إرسال')),

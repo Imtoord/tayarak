@@ -27,9 +27,11 @@ import 'package:tayarak_api/push.dart';
 import 'package:tayarak_api/parcel_screens.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/favorites_screen.dart';
+import 'package:tayarak_api/keep_fresh.dart';
 import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/reviews_screen.dart' hide RatingLine;
 import 'package:tayarak_api/referral_screen.dart';
+import 'package:tayarak_api/substitutions_screen.dart' show OrderLinesList;
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/recently_viewed.dart';
 import 'package:tayarak_api/ui.dart';
@@ -80,8 +82,13 @@ Tone statusTone(String status) => switch (status) {
   _ => Tone.warning,
 };
 
-/// The amount moves to its own line when the text is large.
-Widget amountRow(String label, int piasters, {bool strong = false}) => Wrap(
+/// A name and its amount, on a line of its own when the text is large; [struck] when nobody pays it.
+Widget amountRow(
+  String label,
+  int piasters, {
+  bool strong = false,
+  bool struck = false,
+}) => Wrap(
   alignment: WrapAlignment.spaceBetween,
   spacing: 12,
   children: [
@@ -97,6 +104,8 @@ Widget amountRow(String label, int piasters, {bool strong = false}) => Wrap(
       style: TextStyle(
         fontSize: strong ? 18 : 14.5,
         fontWeight: FontWeight.w800,
+        color: struck ? tayarakMuted : null,
+        decoration: struck ? TextDecoration.lineThrough : null,
       ),
     ),
   ],
@@ -134,6 +143,32 @@ Future<void> openParcel(BuildContext context, TayarakApi api, String id) =>
       ),
     );
 
+/// «اطلب تاني»: what it adds shows in the red cart bar at once, and the cart is one tap from the done message.
+Future<void> openReorder(
+  BuildContext context,
+  TayarakApi api,
+  String orderId,
+) => Navigator.push<void>(
+  context,
+  MaterialPageRoute(
+    builder: (_) => ReorderScreen(
+      api: api,
+      orderId: orderId,
+      onAdded: CartStore.of(api).load,
+      onCart: (context) async {
+        await Navigator.pushReplacement<void, void>(
+          context,
+          MaterialPageRoute(
+            settings: withoutFloatingCart,
+            builder: (_) => CustomerCart(api: api),
+          ),
+        );
+        if (api.authenticated) await CartStore.of(api).load();
+      },
+    ),
+  ),
+);
+
 Future<void> openNotifications(
   BuildContext context,
   TayarakApi api, {
@@ -155,9 +190,14 @@ Future<void> openNotifications(
       onLiveOrder: (context, id) async {
         try {
           await api.parcel(id);
-        } on ApiException catch (_) {
+        } on ApiException catch (e) {
           if (!context.mounted) return;
-          return openOrderTracking(context, api, id);
+          if (e.status == 404) return openOrderTracking(context, api, id);
+          // Not known yet which of the two it is: say so, and the notice stays there to tap again.
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(e.message)));
+          return;
         }
         if (context.mounted) await openParcel(context, api, id);
       },
@@ -167,6 +207,12 @@ Future<void> openNotifications(
           builder: (_) => CustomerRideScreen(api: api, rideId: id),
         ),
       ),
+      onAnything: (context, id) => Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => AnythingOrderScreen(api: api, id: id),
+        ),
+      ),
     ),
   ),
 );
@@ -174,31 +220,18 @@ Future<void> openNotifications(
 mixin ApiWork<T extends StatefulWidget> on State<T> {
   bool busy = false;
   String? error;
-  Timer? _liveTimer;
-  AppLifecycleListener? _lifecycle;
+  KeepFresh? _fresh;
 
-  /// Reads [refresh] again every [every] while this page is the one on screen, and when the app comes back to
-  /// the front, so an order's progress shows without pulling to refresh. [refresh] must be quiet (no spinner).
+  /// Reads [refresh] again every 15 seconds, or as often as [every] says, and whenever the customer comes back to this
+  /// page, so an order's progress shows without pulling to refresh. [refresh] must be quiet (no spinner).
   void keepFresh(
     Future<void> Function() refresh, {
-    Duration every = const Duration(seconds: 15),
-  }) {
-    bool showing() =>
-        mounted && !busy && (ModalRoute.of(context)?.isCurrent ?? true);
-    _liveTimer = Timer.periodic(every, (_) {
-      if (showing()) refresh();
-    });
-    _lifecycle = AppLifecycleListener(
-      onResume: () {
-        if (showing()) refresh();
-      },
-    );
-  }
+    Duration Function()? every,
+  }) => _fresh = KeepFresh(this, refresh, next: every, idle: () => !busy);
 
   @override
   void dispose() {
-    _liveTimer?.cancel();
-    _lifecycle?.dispose();
+    _fresh?.dispose();
     super.dispose();
   }
 
@@ -264,6 +297,12 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
       MaterialPageRoute<void>(builder: (_) => page),
     );
     if (mounted) setState(() {});
+  }
+
+  /// The customer's own details. The account can be deleted there, and it then leaves the phone as after «خروج».
+  Future<void> openDetails() async {
+    await go(AccountScreen(api: widget.api));
+    if (mounted && !widget.api.authenticated) widget.onSignedOut?.call();
   }
 
   Widget favorites() => FavoritesScreen(
@@ -379,7 +418,7 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
                   foregroundColor: tayarakInk,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                 ),
-                onPressed: () => go(AccountScreen(api: api)),
+                onPressed: openDetails,
                 child: Text(tr('تعديل')),
               ),
             const SizedBox(width: 8),
@@ -586,6 +625,15 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
   bool more = false;
   int regionPick = 0;
 
+  /// The newest request for the list wins: an older answer that comes late is dropped.
+  int asked = 0;
+
+  /// The area (and the cart with it) is moving to another one; the list is read again right after.
+  bool moving = false;
+
+  /// The food type of the shops on the screen.
+  late String? listed = cuisineFilter;
+
   /// Design v5: the area is chosen on the home; here it is one quiet line until the customer asks to change it.
   bool changingRegion = false;
 
@@ -606,26 +654,81 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
   }
 
-  void showShops(List<Branch> shops) {
-    branches = shops;
-    more = shops.length == 50;
-    cursor = shops.isEmpty ? null : shops.last.id;
+  /// One [page] of 50 shops of a food type, or the [next] one after those on the screen.
+  void showShops(List<Branch> page, String? cuisine, {bool next = false}) {
+    branches = next ? [...branches, ...page] : page;
+    more = page.length == 50;
+    cursor = page.isEmpty ? null : page.last.id;
+    listed = cuisine;
   }
 
-  Future<void> load() => work(() async {
+  /// Like [work], but a second tap is not dropped: only the newest request may show its answer ([mine]). When it does
+  /// not come, the chips go back to what the list shows.
+  Future<void> newest(Future<void> Function(bool Function() mine) read) async {
+    if (!mounted || moving) return;
+    final number = ++asked;
+    bool mine() => mounted && number == asked;
+    void failed(String message) {
+      if (mine()) {
+        setState(() {
+          error = message;
+          chipsBack();
+        });
+      }
+    }
+
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await read(mine);
+    } on ApiException catch (e) {
+      failed(e.message);
+    } catch (_) {
+      failed(tr('حصلت مشكلة. حدّث البيانات وجرب تاني.'));
+    } finally {
+      if (mine()) setState(() => busy = false);
+    }
+  }
+
+  void chipsBack() {
+    cuisine = listed;
+    if (listed != null) category = 'RESTAURANT';
+  }
+
+  /// The shops for the area and the chips as they are now.
+  Future<void> list() => newest((mine) async {
+    final region = regionId, wanted = cuisineFilter;
+    if (region == null) return;
+    final shops = await widget.api.branches(region, cuisine: wanted);
+    if (mine()) setState(() => showShops(shops, wanted));
+  });
+
+  Future<void> nextPage() => newest((mine) async {
+    final next = await widget.api.branches(
+      regionId!,
+      cursor: cursor,
+      cuisine: listed,
+    );
+    if (mine()) setState(() => showShops(next, listed, next: true));
+  });
+
+  Future<void> load() => newest((mine) async {
     final areas = await widget.api.regions();
     final cart = await widget.api.cart();
     // The cart's area, or the one chosen on this phone before an order emptied the cart (B12).
     final area = await SavedArea.of(widget.api).restore(cart, areas);
     final selected = areas.any((r) => r.id == area) ? area : null;
+    final wanted = cuisineFilter;
     final shops = selected == null
         ? <Branch>[]
-        : await widget.api.branches(selected, cuisine: cuisineFilter);
-    if (mounted) {
+        : await widget.api.branches(selected, cuisine: wanted);
+    if (mine()) {
       setState(() {
         regions = areas;
         regionId = selected;
-        showShops(shops);
+        showShops(shops, wanted);
       });
       if (selected != null) {
         unawaited(loadOffers(selected));
@@ -653,11 +756,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
   Future<void> chooseCuisine(String? id) async {
     if (id == cuisine || regionId == null) return;
     setState(() => cuisine = id);
-    final region = regionId!;
-    await work(() async {
-      final shops = await widget.api.branches(region, cuisine: cuisineFilter);
-      if (mounted && regionId == region) setState(() => showShops(shops));
-    });
+    await list();
   }
 
   Future<void> chooseKind(String? kind) async {
@@ -668,17 +767,23 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
       cuisine = null;
     });
     // Leaving the restaurants with a food type chosen lists every shop again.
-    if (wasRestaurants && regionId != null) {
-      final region = regionId!;
-      await work(() async {
-        final shops = await widget.api.branches(region);
-        if (mounted && regionId == region) setState(() => showShops(shops));
-      });
-    }
+    if (wasRestaurants && regionId != null) await list();
   }
 
   Future<void> select(String id) async {
-    if (busy || id == regionId) return;
+    if (busy || moving || id == regionId) return;
+    moving = true;
+    await move(id);
+    moving = false;
+    if (!mounted) return;
+    if (regionId == id || error == null && cuisineFilter != listed) {
+      await list();
+    } else {
+      setState(chipsBack);
+    }
+  }
+
+  Future<void> move(String id) async {
     Cart? current;
     await work(() async => current = await widget.api.cart());
     if (current == null || !mounted) return;
@@ -713,6 +818,8 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
   }
 
   Future<void> change(String id, Cart current) => work(() async {
+    // The red cart bar counts from the shared cart, so it hears about every step.
+    final store = CartStore.of(widget.api);
     var cart = current;
     for (final line in current.lines) {
       cart = await widget.api.setLine(
@@ -722,15 +829,18 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
         mutationKey(),
         optionIds: line.optionIds,
       );
+      store.replace(cart, changed: true);
     }
-    await widget.api.createCart(id, mutationKey());
+    store.replace(
+      await widget.api.createCart(id, mutationKey()),
+      changed: true,
+    );
     unawaited(SavedArea.of(widget.api).remember(id));
-    final shops = await widget.api.branches(id, cuisine: cuisineFilter);
     if (mounted) {
       setState(() {
         regionId = id;
         offers = const {};
-        showShops(shops);
+        showShops(const [], cuisineFilter);
       });
       unawaited(loadOffers(id));
       widget.onRegionSelected?.call(
@@ -857,7 +967,10 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.only(bottom: 24),
                 children: [
-                  if (regionId == null || changingRegion)
+                  // No area is known yet: there is nothing to choose from.
+                  if (regions.isEmpty)
+                    const SizedBox.shrink()
+                  else if (regionId == null || changingRegion)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
                       child: TayarakSelect<String>(
@@ -885,9 +998,13 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                     )
                   else
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
-                      child: Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        16,
+                        0,
+                        8,
+                        4,
+                      ),
+                      child: Row(
                         children: [
                           const Icon(
                             Icons.location_on,
@@ -895,22 +1012,28 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                             size: 20,
                           ),
                           const SizedBox(width: 6),
-                          Text(
-                            tr('التوصيل لـ {area}', {
-                              'area':
-                                  regions
-                                      .where((r) => r.id == regionId)
-                                      .firstOrNull
-                                      ?.name ??
-                                  '',
-                            }),
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          Expanded(
+                            child: Text(
+                              tr('التوصيل لـ {area}', {
+                                'area':
+                                    regions
+                                        .where((r) => r.id == regionId)
+                                        .firstOrNull
+                                        ?.name ??
+                                    '',
+                              }),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
-                          TextButton(
-                            onPressed: busy
-                                ? null
-                                : () => setState(() => changingRegion = true),
-                            child: Text(tr('غيّر المنطقة')),
+                          Flexible(
+                            child: TextButton(
+                              onPressed: busy
+                                  ? null
+                                  : () => setState(() => changingRegion = true),
+                              child: Text(tr('غيّر المنطقة')),
+                            ),
                           ),
                         ],
                       ),
@@ -926,13 +1049,11 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
                         child: Text(
-                          restaurants
-                              ? tr('{n} مطعم بيوصّل لحد عندك', {
-                                  'n': list.length,
-                                })
-                              : tr('{n} محل بيوصّل لحد عندك', {
-                                  'n': list.length,
-                                }),
+                          tr('{shops} بتوصيل لحد عندك', {
+                            'shops': restaurants
+                                ? restaurantsText(list.length)
+                                : shopsText(list.length),
+                          }),
                           style: const TextStyle(
                             color: tayarakMuted,
                             fontSize: 13,
@@ -940,7 +1061,16 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                         ),
                       ),
                   ],
-                  if (regions.isEmpty && !busy)
+                  // A read that failed says nothing about the areas or the shops.
+                  if (branches.isEmpty && error != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: OutlinedButton(
+                        onPressed: busy ? null : load,
+                        child: Text(tr('إعادة المحاولة')),
+                      ),
+                    )
+                  else if (regions.isEmpty && !busy)
                     EmptyState(
                       icon: Icons.location_off_outlined,
                       title: tr('لسه مفيش مناطق خدمة متاحة للحساب.'),
@@ -985,22 +1115,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                     Padding(
                       padding: const EdgeInsets.all(16),
                       child: OutlinedButton(
-                        onPressed: busy
-                            ? null
-                            : () => work(() async {
-                                final next = await widget.api.branches(
-                                  regionId!,
-                                  cursor: cursor,
-                                  cuisine: cuisineFilter,
-                                );
-                                if (mounted) {
-                                  setState(() {
-                                    branches = [...branches, ...next];
-                                    more = next.length == 50;
-                                    cursor = next.isEmpty ? null : next.last.id;
-                                  });
-                                }
-                              }),
+                        onPressed: busy ? null : nextPage,
                         child: Text(tr('محلات أكتر')),
                       ),
                     ),
@@ -1018,7 +1133,12 @@ class CustomerProducts extends StatefulWidget {
     required this.branch,
     this.product,
     this.productId,
+    this.remembered = false,
   });
+
+  /// [branch] was kept on the phone («شفتها قريب»): its name and logo are shown, but whether it is open now, and
+  /// whether it still delivers here, is read again before anything can be added.
+  final bool remembered;
 
   /// Opens on this product, when it was chosen in a search.
   final Product? product;
@@ -1036,6 +1156,14 @@ class CustomerProducts extends StatefulWidget {
 class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
   List<Product> products = [];
   bool more = false;
+
+  /// The remembered shop as the service has it now; it does not deliver to the customer's area when [away].
+  Branch? fresh;
+  bool away = false;
+  Branch get branch => fresh ?? widget.branch;
+
+  /// Whether [branch] says how the shop is now, not only what the phone kept.
+  bool get known => fresh != null || !widget.remembered;
   late final favorites = FavoriteSet(widget.api);
   late final store = CartStore.of(widget.api);
   final pictures = <String, GlobalKey>{};
@@ -1046,10 +1174,20 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
 
   /// The shop's own discount codes in the customer's area, when it has any.
   List<OfferDiscount> discounts = const [];
+
+  /// Grows with every change of this page: a product's sheet lies over it as a route of its own, and follows it.
+  final changes = ValueNotifier(0);
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    changes.value++;
+  }
+
   @override
   void dispose() {
     favorites.dispose();
     scroll.dispose();
+    changes.dispose();
     super.dispose();
   }
 
@@ -1059,32 +1197,69 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     favorites.load();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await load();
-      final saved = widget.productId == null
-          ? null
-          : products.where((p) => p.id == widget.productId).firstOrNull;
-      if (mounted && error == null && saved != null) {
-        await showProduct(saved);
-      } else if (mounted && error == null && widget.product != null) {
-        // The shop's own list carries the sizes and add-ons; a search result may not.
-        await showProduct(
-          products.where((p) => p.id == widget.product!.id).firstOrNull ??
-              widget.product!,
-        );
-      }
+      final wanted = widget.productId ?? widget.product?.id;
+      if (wanted == null) return;
+      // The shop's own list carries the sizes and add-ons; a search result may not.
+      final found = await find(wanted) ?? widget.product;
+      if (!mounted || error != null || busy) return;
+      if (found != null) return showProduct(found);
+      // «Not available» only when the whole list was read and the shop itself still delivers here.
+      if (away || more) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(tr('المنتج ده مش متاح دلوقتي'))));
     });
   }
 
+  /// The product with this id, reading on while the shop has more: a long menu comes 50 at a time.
+  Future<Product?> find(String id) async {
+    Product? here() => products.where((p) => p.id == id).firstOrNull;
+    for (
+      var page = 0;
+      page < 20 && here() == null && more && mounted && error == null;
+      page++
+    ) {
+      await nextPage();
+    }
+    return here();
+  }
+
+  Future<void> nextPage() => work(() async {
+    final next = await widget.api.products(branch.id, cursor: products.last.id);
+    if (mounted) {
+      setState(() {
+        products = [...products, ...next];
+        more = next.length == 50;
+      });
+    }
+  });
+
+  /// The remembered shop among those that deliver to [region] now.
+  Future<Branch?> shopNow(String? region) async {
+    String? cursor;
+    for (var page = 0; region != null && page < 20; page++) {
+      final rows = await widget.api.branches(region, cursor: cursor);
+      final found = rows.where((b) => b.id == branch.id).firstOrNull;
+      if (found != null || rows.length < 50) return found;
+      cursor = rows.last.id;
+    }
+    return null;
+  }
+
   Future<void> load() => work(() async {
-    final rows = await widget.api.products(widget.branch.id);
+    final rows = await widget.api.products(branch.id);
     // Order funnel (F13.13): in the background, once per shop while the app runs.
     unawaited(
-      widget.api.funnelEvent(FunnelStep.shopViewed, branchId: widget.branch.id),
+      widget.api.funnelEvent(FunnelStep.shopViewed, branchId: branch.id),
     );
     final current = await widget.api.cart();
     store.replace(current);
     if (current.regionId case final region?) unawaited(loadDiscounts(region));
+    final now = widget.remembered ? await shopNow(current.regionId) : null;
     if (mounted) {
       setState(() {
+        fresh = now;
+        away = widget.remembered && now == null;
         products = rows;
         more = rows.length == 50;
       });
@@ -1095,13 +1270,14 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
   Future<void> loadDiscounts(String region) async {
     try {
       final found = (await widget.api.regionOffers(region)).discounts
-          .where((d) => d.branch?.id == widget.branch.id)
+          .where((d) => d.branch?.id == branch.id)
           .toList();
       if (mounted) setState(() => discounts = found);
     } catch (_) {}
   }
 
-  bool get canOrder => store.cart?.id != null && widget.branch.openNow && !busy;
+  bool get canOrder =>
+      store.cart?.id != null && known && branch.openNow && !busy;
 
   /// Sets the quantity of one line ([line] is a [cartLineKey]; the product alone by default); a unit added flies into
   /// the cart bar. [unit] is the price shown until the service answers (a size and its add-ons).
@@ -1134,10 +1310,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     }
     if (qty > before && before == 0) {
       unawaited(
-        widget.api.funnelEvent(
-          FunnelStep.cartAdded,
-          branchId: widget.branch.id,
-        ),
+        widget.api.funnelEvent(FunnelStep.cartAdded, branchId: branch.id),
       );
     }
     if (qty > before) {
@@ -1163,7 +1336,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
 
   Future<void> showProduct(Product product) {
     // Kept on the phone only, for «شفتها قريب» on the home (F10.1).
-    unawaited(RecentlyViewed.of(widget.api).add(product, widget.branch));
+    unawaited(RecentlyViewed.of(widget.api).add(product, branch));
     return _productSheet(product);
   }
 
@@ -1176,13 +1349,19 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     var pick = 1;
     // Sizes and add-ons: the first available size is chosen, no add-ons.
     var chosen = defaultChoice(product);
+    void setSheet(VoidCallback change) {
+      change();
+      changes.value++;
+    }
+
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       clipBehavior: Clip.antiAlias,
       builder: (sheet) {
-        return StatefulBuilder(
-          builder: (sheet, setSheet) {
+        return ListenableBuilder(
+          listenable: Listenable.merge([changes, store]),
+          builder: (sheet, _) {
             final problem = product.hasOptions
                 ? choiceProblem(product, chosen)
                 : null;
@@ -1202,7 +1381,10 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                           Stack(
                             children: [
                               AspectRatio(
-                                aspectRatio: 1.7,
+                                // No picture to look at: the choices come up instead of a tall empty box.
+                                aspectRatio: product.imageId == null
+                                    ? 3.2
+                                    : 1.7,
                                 child: ProductPicture(
                                   api: widget.api,
                                   imageId: product.imageId,
@@ -1216,17 +1398,12 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                               PositionedDirectional(
                                 top: 8,
                                 start: 8,
-                                child: Material(
-                                  color: Colors.white,
-                                  shape: const CircleBorder(),
-                                  elevation: 2,
-                                  shadowColor: const Color(0x33000000),
-                                  child: FavoriteHeart(
-                                    set: favorites,
-                                    product: true,
-                                    id: product.id,
-                                    name: product.name,
-                                  ),
+                                child: FavoriteHeart(
+                                  set: favorites,
+                                  product: true,
+                                  id: product.id,
+                                  name: product.name,
+                                  onPicture: true,
                                 ),
                               ),
                               PositionedDirectional(
@@ -1274,7 +1451,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                                 ),
                                 Text(
                                   tr('من {vendorName}', {
-                                    'vendorName': widget.branch.vendorName,
+                                    'vendorName': branch.vendorName,
                                   }),
                                   style: const TextStyle(
                                     color: tayarakMuted,
@@ -1359,7 +1536,9 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                                     );
                                   },
                             child: Text(
-                              widget.branch.openNow
+                              away
+                                  ? tr('مش متاح دلوقتي')
+                                  : branch.openNow
                                   ? tr('ضيف للسلة • {amount}', {
                                       'amount': egp(
                                         pick * choicePiasters(product, chosen),
@@ -1394,7 +1573,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
 
   /// A grocery or bakery shows its products two to a row (v5 picture 15): a big picture with its «+», the name, the
   /// size line and the price.
-  bool get grid => widget.branch.category != 'RESTAURANT';
+  bool get grid => branch.category != 'RESTAURANT';
 
   Widget productTile(Product product) => Material(
     type: MaterialType.transparency,
@@ -1464,80 +1643,55 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
   );
 
   /// Two tiles to a row; one with large text or on a narrow phone.
-  Widget productGrid(List<Product> list) => LayoutBuilder(
-    builder: (context, box) {
-      final columns =
-          MediaQuery.textScalerOf(context).scale(1) > 1.4 || box.maxWidth < 300
-          ? 1
-          : 2;
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-        child: Column(
-          children: [
-            for (var i = 0; i < list.length; i += columns)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (var j = i; j < i + columns; j++) ...[
-                      if (j > i) const SizedBox(width: 12),
-                      Expanded(
-                        child: j < list.length
-                            ? productTile(list[j])
-                            : const SizedBox.shrink(),
-                      ),
-                    ],
-                  ],
+  List<Widget> gridRows(List<Product> list) {
+    final columns =
+        MediaQuery.textScalerOf(context).scale(1) > 1.4 ||
+            MediaQuery.sizeOf(context).width < 300
+        ? 1
+        : 2;
+    return [
+      for (var i = 0; i < list.length; i += columns)
+        Padding(
+          padding: EdgeInsets.fromLTRB(16, i == 0 ? 10 : 0, 16, 16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var j = i; j < i + columns; j++) ...[
+                if (j > i) const SizedBox(width: 12),
+                Expanded(
+                  child: j < list.length
+                      ? productTile(list[j])
+                      : const SizedBox.shrink(),
                 ),
-              ),
-          ],
+              ],
+            ],
+          ),
         ),
-      );
-    },
-  );
+    ];
+  }
+
+  /// Each row carries its own line, so the rows not measured yet are guessed from rows and not from lines.
+  List<Widget> listRows(List<Product> list) => [
+    for (final (i, product) in list.indexed)
+      i == 0
+          ? productRow(product)
+          : Column(
+              children: [
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                productRow(product),
+              ],
+            ),
+  ];
 
   /// «+» or the count on a product's picture; a product with choices opens its sheet.
   Widget control(Product product) {
     final qty = store.productQty(product.id);
     return product.hasOptions
-        ? Stack(
-            clipBehavior: Clip.none,
-            children: [
-              PlusButton(
-                key: ValueKey('choose-${product.id}'),
-                tooltip: qty > 0
-                    ? tr('في السلة {count} • ضيف تاني', {'count': qty})
-                    : tr('اختار وضيف {name}', {'name': product.name}),
-                onPressed: canOrder ? () => showProduct(product) : null,
-              ),
-              if (qty > 0)
-                PositionedDirectional(
-                  top: 2,
-                  end: 2,
-                  child: IgnorePointer(
-                    child: Container(
-                      constraints: const BoxConstraints(minWidth: 18),
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(
-                        color: tayarakRed,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Text(
-                        '$qty',
-                        textAlign: TextAlign.center,
-                        textScaler: TextScaler.noScaling,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11.5,
-                          height: 1.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+        ? ChooseButton(
+            key: ValueKey('choose-${product.id}'),
+            qty: qty,
+            name: product.name,
+            onPressed: canOrder ? () => showProduct(product) : null,
           )
         : QtyStepper(
             qty: qty,
@@ -1554,59 +1708,83 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     MaterialPageRoute<void>(
       builder: (_) => ShopReviewsScreen(
         api: widget.api,
-        branchId: widget.branch.id,
-        title: widget.branch.vendorName,
+        branchId: branch.id,
+        title: branch.vendorName,
       ),
     ),
   );
 
-  /// Where each section starts, so its tab can scroll to it.
-  final sectionKeys = <String, GlobalKey>{};
-  final tabKeys = <String, GlobalKey>{};
-  String? current;
+  /// Each section's heading and its tab, by place on the page: a shop may name two of them the same.
+  final sectionKeys = <int, GlobalKey>{};
+  final tabKeys = <int, GlobalKey>{};
+  int current = 0;
+
+  /// The jump under way: the strip does not follow the page meanwhile; a newer tap or the finger takes over.
+  Object? jumping;
 
   String sectionName(({String? section, List<Product> products}) g) =>
       g.section ?? tr('منتجات تانية');
 
-  /// Scrolls to a section, just under the strip of sections.
-  void jump(String name) {
-    final at = sectionKeys[name]?.currentContext?.findRenderObject();
-    if (at is! RenderBox || !scroll.hasClients) return;
-    final viewport = RenderAbstractViewport.maybeOf(at);
-    if (viewport == null) return;
-    final to = (viewport.getOffsetToReveal(at, 0).offset - _SectionTabs.height)
-        .clamp(0.0, scroll.position.maxScrollExtent);
-    setState(() => current = name);
-    scroll.animateTo(
-      to,
-      duration: motion(context, 300),
-      curve: Curves.easeOutCubic,
+  /// The scroll that puts a section's heading right under the strip; the viewport already counts the strip itself.
+  double? startOf(int section) {
+    final heading = sectionKeys[section]?.currentContext?.findRenderObject();
+    return heading == null
+        ? null
+        : RenderAbstractViewport.maybeOf(heading)
+              ?.getOffsetToReveal(heading, 0)
+              .offset;
+  }
+
+  void mark(int section) {
+    setState(() => current = section);
+    final tab = tabKeys[section]?.currentContext;
+    if (tab == null) return;
+    // Moves the strip alone: Scrollable.ensureVisible would pull the page along with it.
+    Scrollable.of(tab).position.ensureVisible(
+      tab.findRenderObject()!,
+      alignment: .5,
+      duration: motion(context, 200),
     );
+  }
+
+  Future<void> jump(int section) async {
+    double? target() =>
+        startOf(section)?.clamp(0.0, scroll.position.maxScrollExtent);
+    if (!scroll.hasClients || target() == null) return;
+    final mine = jumping = Object();
+    mark(section);
+    final time = motion(context, 300);
+    if (time > Duration.zero) {
+      await scroll.animateTo(
+        target()!,
+        duration: time,
+        curve: Curves.easeOutCubic,
+      );
+    }
+    // Rows are measured only when they come near the screen, so the way there may turn out longer or shorter.
+    for (var i = 0; i < 4; i++) {
+      if (!mounted || jumping != mine || !scroll.hasClients) return;
+      final to = target();
+      if (to == null || (to - scroll.offset).abs() < 1) break;
+      scroll.jumpTo(to);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (jumping == mine) jumping = null;
   }
 
   /// The section under the strip while the customer scrolls.
   void follow() {
-    final strip = context.findRenderObject();
-    if (strip is! RenderBox) return;
-    final top = strip.localToGlobal(Offset.zero).dy + _SectionTabs.height + 8;
-    String? seen;
-    for (final entry in sectionKeys.entries) {
-      final box = entry.value.currentContext?.findRenderObject();
-      if (box is RenderBox && box.attached) {
-        if (box.localToGlobal(Offset.zero).dy <= top) seen = entry.key;
-      }
+    if (jumping != null) return;
+    bool reached(int section) {
+      final start = startOf(section);
+      return start != null && start <= scroll.offset + 8;
     }
-    if (seen != null && seen != current) {
-      setState(() => current = seen);
-      final tab = tabKeys[seen]?.currentContext;
-      if (tab != null) {
-        Scrollable.ensureVisible(
-          tab,
-          alignment: .5,
-          duration: motion(context, 200),
-        );
-      }
+
+    var seen = 0;
+    while (reached(seen + 1)) {
+      seen++;
     }
+    if (seen != current) mark(seen);
   }
 
   @override
@@ -1617,6 +1795,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
       builder: (context, _) {
         final groups = productSections(products);
         final headed = groups.any((g) => g.section != null);
+        final tabs = headed && groups.length > 1;
         return Scaffold(
           bottomNavigationBar: widget.api.authenticated
               ? CartBar(api: widget.api, onOpen: openCart, countKey: cartKey)
@@ -1627,6 +1806,9 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                   bottom: false,
                   child: NotificationListener<ScrollUpdateNotification>(
                     onNotification: (note) {
+                      if (note.depth == 0 && note.dragDetails != null) {
+                        jumping = null;
+                      }
                       if (note.depth == 0 && headed) follow();
                       return false;
                     },
@@ -1636,18 +1818,23 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                         controller: scroll,
                         physics: const AlwaysScrollableScrollPhysics(),
                         slivers: [
+                          SliverPersistentHeader(
+                            pinned: true,
+                            delegate: _ShopCover(
+                              cover: shopCover(),
+                              name: branch.vendorName,
+                              line: !tabs,
+                              actions: shopActions(),
+                            ),
+                          ),
                           SliverToBoxAdapter(child: shopHeader()),
-                          if (headed && groups.length > 1)
+                          if (tabs)
                             SliverPersistentHeader(
                               pinned: true,
                               delegate: _SectionTabs(
                                 key: const Key('shop-sections'),
                                 names: [for (final g in groups) sectionName(g)],
-                                current:
-                                    current ??
-                                    (groups.isEmpty
-                                        ? null
-                                        : sectionName(groups.first)),
+                                current: math.min(current, groups.length - 1),
                                 keys: tabKeys,
                                 onTap: jump,
                               ),
@@ -1672,74 +1859,59 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                                 ),
                               if (busy && products.isEmpty)
                                 const ProductSkeleton(),
-                              if (products.isEmpty && !busy)
+                              if (products.isEmpty && !busy && error == null)
                                 EmptyState(
                                   icon: Icons.inventory_2_outlined,
                                   title: tr('مفيش منتجات متاحة دلوقتي.'),
                                 ),
-                              for (final group in groups) ...[
-                                if (headed)
-                                  Padding(
-                                    key: sectionKeys[sectionName(group)] ??=
-                                        GlobalKey(),
-                                    padding: const EdgeInsets.fromLTRB(
-                                      16,
-                                      18,
-                                      16,
-                                      2,
-                                    ),
-                                    child: Semantics(
-                                      header: true,
-                                      child: Text(
-                                        sectionName(group),
-                                        style: const TextStyle(
-                                          fontSize: 17.5,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                    ),
+                            ],
+                          ),
+                          // Every heading is laid out from the start, so its place is known; the rows come as the
+                          // customer reaches them.
+                          for (final (i, group) in groups.indexed) ...[
+                            if (headed)
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  key: sectionKeys[i] ??= GlobalKey(),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    18,
+                                    16,
+                                    2,
                                   ),
-                                if (grid)
-                                  productGrid(group.products)
-                                else
-                                  for (final (i, product)
-                                      in group.products.indexed) ...[
-                                    if (i > 0)
-                                      const Divider(
-                                        height: 1,
-                                        indent: 16,
-                                        endIndent: 16,
+                                  child: Semantics(
+                                    header: true,
+                                    child: Text(
+                                      sectionName(group),
+                                      style: const TextStyle(
+                                        fontSize: 17.5,
+                                        fontWeight: FontWeight.w800,
                                       ),
-                                    productRow(product),
-                                  ],
-                              ],
-                              if (more)
-                                Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: OutlinedButton(
-                                    onPressed: busy
-                                        ? null
-                                        : () => work(() async {
-                                            final next = await widget.api
-                                                .products(
-                                                  widget.branch.id,
-                                                  cursor: products.last.id,
-                                                );
-                                            if (mounted) {
-                                              setState(() {
-                                                products = [
-                                                  ...products,
-                                                  ...next,
-                                                ];
-                                                more = next.length == 50;
-                                              });
-                                            }
-                                          }),
-                                    child: Text(tr('منتجات أكتر')),
+                                    ),
                                   ),
                                 ),
-                              const SizedBox(height: 24),
-                            ],
+                              ),
+                            SliverList.list(
+                              children: grid
+                                  ? gridRows(group.products)
+                                  : listRows(group.products),
+                            ),
+                          ],
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                              child: more
+                                  ? Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 16,
+                                      ),
+                                      child: OutlinedButton(
+                                        onPressed: busy ? null : nextPage,
+                                        child: Text(tr('منتجات أكتر')),
+                                      ),
+                                    )
+                                  : null,
+                            ),
                           ),
                         ],
                       ),
@@ -1751,199 +1923,165 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     ),
   );
 
-  /// The cover with its round buttons, and the white sheet over its lower edge.
-  Widget shopHeader() {
-    final branch = widget.branch;
+  /// The shop's cover picture, or its food's own colour and sign.
+  Widget shopCover() {
     final cuisine = branch.cuisines.isEmpty
         ? null
         : Cuisine.of(branch.cuisines.first);
-    const coverHeight = 190.0;
     final cover = branch.cover;
-    return Stack(
-      children: [
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: coverHeight,
-          child: cover == null
-              ? ExcludeSemantics(
-                  child: Container(
-                    color: cuisine?.tint ?? tayarakTint,
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.only(bottom: 24),
-                    child: cuisine == null
-                        ? Icon(
-                            categoryIcon(branch.category),
-                            size: 64,
-                            color: tayarakMuted,
-                          )
-                        : Text(
-                            cuisine.emoji,
-                            textScaler: TextScaler.noScaling,
-                            style: const TextStyle(fontSize: 84),
-                          ),
-                  ),
-                )
-              : Image.network(
-                  widget.api.shopPictureUrl(cover).toString(),
-                  fit: BoxFit.cover,
-                  semanticLabel: tr('صورة غلاف {name}', {
-                    'name': branch.vendorName,
-                  }),
-                  errorBuilder: (_, _, _) =>
-                      ColoredBox(color: cuisine?.tint ?? tayarakTint),
-                ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: coverHeight - 24),
-          child: Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    return cover == null
+        ? ExcludeSemantics(
+            child: Container(
+              color: cuisine?.tint ?? tayarakTint,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.only(bottom: 24),
+              child: cuisine == null
+                  ? Icon(
+                      categoryIcon(branch.category),
+                      size: 64,
+                      color: tayarakMuted,
+                    )
+                  : Text(
+                      cuisine.emoji,
+                      textScaler: TextScaler.noScaling,
+                      style: const TextStyle(fontSize: 84),
+                    ),
             ),
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              branch.vendorName,
-                              style: const TextStyle(
-                                fontSize: 22,
-                                height: 1.35,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          Wrap(
-                            spacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
+          )
+        : Image.network(
+            widget.api.shopPictureUrl(cover).toString(),
+            fit: BoxFit.cover,
+            semanticLabel: tr('صورة غلاف {name}', {'name': branch.vendorName}),
+            errorBuilder: (_, _, _) =>
+                ColoredBox(color: cuisine?.tint ?? tayarakTint),
+          );
+  }
+
+  /// Search and the heart, at the end of the page's bar.
+  List<Widget> shopActions() => [
+    RoundIconButton(
+      icon: Icons.search_rounded,
+      onPicture: true,
+      tooltip: tr('البحث'),
+      onPressed: () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => CustomerSearch(api: widget.api),
+        ),
+      ),
+    ),
+    FavoriteHeart(
+      set: favorites,
+      product: false,
+      id: branch.id,
+      name: branch.vendorName,
+      onPicture: true,
+    ),
+  ];
+
+  /// The shop's name, food, rating and what an order from it takes.
+  Widget shopHeader() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      branch.vendorName,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        height: 1.35,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  if (Cuisine.line(branch.cuisines) case final line
+                      when line.isNotEmpty)
+                    Text(
+                      line,
+                      style: const TextStyle(
+                        color: tayarakMuted,
+                        fontSize: 13.5,
+                      ),
+                    )
+                  else if (branchNote(branch.vendorName, branch.label)
+                      case final note?)
+                    Text(
+                      note,
+                      style: const TextStyle(
+                        color: tayarakMuted,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  Wrap(
+                    spacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      InkWell(
+                        key: const Key('shop-rating'),
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: openReviews,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              InkWell(
-                                key: const Key('shop-rating'),
-                                borderRadius: BorderRadius.circular(10),
-                                onTap: openReviews,
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    minHeight: 48,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      RatingLine(rating: branch.rating),
-                                      const Icon(
-                                        Icons.chevron_right,
-                                        size: 20,
-                                        color: tayarakMuted,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              StatusChip(
-                                branch.openNow ? tr('مفتوح') : tr('مقفول'),
-                                tone: branch.openNow
-                                    ? Tone.success
-                                    : Tone.neutral,
+                              RatingLine(rating: branch.rating),
+                              const Icon(
+                                Icons.chevron_right,
+                                size: 20,
+                                color: tayarakMuted,
                               ),
                             ],
                           ),
-                          if (Cuisine.line(branch.cuisines) case final line
-                              when line.isNotEmpty)
-                            Text(
-                              line,
-                              style: const TextStyle(
-                                color: tayarakMuted,
-                                fontSize: 13.5,
-                              ),
-                            )
-                          else if (branch.label != branch.vendorName)
-                            Text(
-                              branch.label,
-                              style: const TextStyle(
-                                color: tayarakMuted,
-                                fontSize: 13.5,
-                              ),
-                            ),
-                        ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    SmallLogo(api: widget.api, branch: branch),
-                  ],
-                ),
-                if (branch.closedLine() != null) ...[
-                  const SizedBox(height: 4),
-                  Notice(branch.closedLine()!, tone: Tone.warning),
-                ],
-                const SizedBox(height: 12),
-                ShopChatButton(
-                  api: widget.api,
-                  branchId: branch.id,
-                  shopName: branch.vendorName,
-                  builder: (context, chat) => infoStrip(chat),
-                ),
-                for (final discount in discounts) discountStrip(discount),
-                const SizedBox(height: 6),
-              ],
-            ),
-          ),
-        ),
-        PositionedDirectional(
-          top: 6,
-          start: 6,
-          end: 6,
-          child: Row(
-            children: [
-              RoundIconButton(
-                icon: Icons.arrow_back,
-                onPicture: true,
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                onPressed: () => Navigator.maybePop(context),
-              ),
-              const Spacer(),
-              RoundIconButton(
-                icon: Icons.search_rounded,
-                onPicture: true,
-                tooltip: tr('البحث'),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => CustomerSearch(api: widget.api),
+                      if (known)
+                        StatusChip(
+                          branch.openNow ? tr('مفتوح') : tr('مقفول'),
+                          tone: branch.openNow ? Tone.success : Tone.neutral,
+                        ),
+                    ],
                   ),
-                ),
+                ],
               ),
-              Material(
-                color: Colors.white,
-                shape: const CircleBorder(),
-                elevation: 2,
-                shadowColor: const Color(0x33000000),
-                child: FavoriteHeart(
-                  set: favorites,
-                  product: false,
-                  id: branch.id,
-                  name: branch.vendorName,
-                ),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 12),
+            SmallLogo(api: widget.api, branch: branch),
+          ],
         ),
+        if (away
+                ? tr('المحل ده مش بيوصّل لمنطقتك دلوقتي.')
+                : known
+                ? branch.closedLine()
+                : null
+            case final line?) ...[
+          const SizedBox(height: 4),
+          Notice(line, tone: Tone.warning),
+        ],
+        const SizedBox(height: 12),
+        ShopChatButton(
+          api: widget.api,
+          branchId: branch.id,
+          shopName: branch.vendorName,
+          builder: (context, chat) => infoStrip(chat),
+        ),
+        for (final discount in discounts) discountStrip(discount),
+        const SizedBox(height: 6),
       ],
-    );
-  }
+    ),
+  );
 
   /// Delivery from, preparation time and «اسأل المحل», each only when it is known or open.
   Widget infoStrip(Widget? chat) {
-    final branch = widget.branch;
     final cells = <Widget>[
       if (branch.deliveryFromPiasters case final fee?)
         _InfoCell(
@@ -2050,6 +2188,111 @@ class _InfoCell extends StatelessWidget {
   );
 }
 
+/// The shop's cover with the round buttons on it and the edge of the white sheet below. As the page scrolls it closes
+/// to a white bar with the same buttons and the shop's name: in a long menu, back and search stay at hand.
+class _ShopCover extends SliverPersistentHeaderDelegate {
+  const _ShopCover({
+    required this.cover,
+    required this.name,
+    required this.line,
+    required this.actions,
+  });
+  static const height = 184.0, sheet = 24.0, bar = 60.0;
+  final Widget cover;
+  final String name;
+
+  /// Whether the bar draws a line under itself: with no sections there is no strip to do it.
+  final bool line;
+  final List<Widget> actions;
+
+  @override
+  double get minExtent => bar;
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) {
+    // From the moment the sheet touches the buttons until it is as high as they are.
+    final closed = ((shrinkOffset - (height - sheet - bar)) / sheet).clamp(
+      0.0,
+      1.0,
+    );
+    return Stack(
+      clipBehavior: Clip.hardEdge,
+      children: [
+        Positioned(bottom: 0, left: 0, right: 0, height: height, child: cover),
+        const Positioned(
+          // One point lower than the edge, so no line of the picture shows between the two whites.
+          bottom: -1,
+          left: 0,
+          right: 0,
+          height: sheet + 1,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(sheet)),
+            ),
+          ),
+        ),
+        if (closed > 0)
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: closed),
+                border: line && closed == 1
+                    ? const Border(bottom: BorderSide(color: tayarakLine))
+                    : null,
+              ),
+            ),
+          ),
+        PositionedDirectional(
+          top: 6,
+          start: 6,
+          end: 6,
+          child: Row(
+            children: [
+              RoundIconButton(
+                icon: Icons.arrow_back,
+                onPicture: true,
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                onPressed: () => Navigator.maybePop(context),
+              ),
+              Expanded(
+                child: closed == 0
+                    ? const SizedBox.shrink()
+                    // The sheet already says it, as the page's heading.
+                    : ExcludeSemantics(
+                        child: Opacity(
+                          opacity: closed,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Text(
+                              name,
+                              key: const Key('shop-bar-name'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 17,
+                                height: 1.35,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+              ...actions,
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  bool shouldRebuild(_ShopCover old) => true;
+}
+
 /// The shop's sections in one line that stays on top while the products scroll; the current one is underlined red.
 class _SectionTabs extends SliverPersistentHeaderDelegate {
   const _SectionTabs({
@@ -2062,9 +2305,9 @@ class _SectionTabs extends SliverPersistentHeaderDelegate {
   static const height = 50.0;
   final Key key;
   final List<String> names;
-  final String? current;
-  final Map<String, GlobalKey> keys;
-  final ValueChanged<String> onTap;
+  final int current;
+  final Map<int, GlobalKey> keys;
+  final ValueChanged<int> onTap;
 
   @override
   double get minExtent => height;
@@ -2072,57 +2315,60 @@ class _SectionTabs extends SliverPersistentHeaderDelegate {
   double get maxExtent => height;
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlaps) =>
-      Container(
-        key: key,
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(bottom: BorderSide(color: tayarakLine)),
-        ),
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          children: [
-            for (final name in names)
-              Semantics(
-                selected: name == current,
-                button: true,
-                child: InkWell(
-                  key: keys[name] ??= GlobalKey(),
-                  onTap: () => onTap(name),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minWidth: 48),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(
-                            color: name == current
-                                ? tayarakRed
-                                : Colors.transparent,
-                            width: 3,
-                          ),
-                        ),
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlaps,
+  ) => Container(
+    key: key,
+    decoration: const BoxDecoration(
+      color: Colors.white,
+      border: Border(bottom: BorderSide(color: tayarakLine)),
+    ),
+    // All of them at once: a tab far along the strip can be brought into view.
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, name) in names.indexed)
+            Semantics(
+              selected: i == current,
+              button: true,
+              child: InkWell(
+                key: keys[i] ??= GlobalKey(),
+                onTap: () => onTap(i),
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: i == current ? tayarakRed : Colors.transparent,
+                        width: 3,
                       ),
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        style: TextStyle(
-                          color: name == current ? tayarakInk : tayarakMuted,
-                          fontSize: 14.5,
-                          fontWeight: name == current
-                              ? FontWeight.w800
-                              : FontWeight.w600,
-                        ),
-                      ),
+                    ),
+                  ),
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: i == current ? tayarakInk : tayarakMuted,
+                      fontSize: 14.5,
+                      fontWeight: i == current
+                          ? FontWeight.w800
+                          : FontWeight.w600,
                     ),
                   ),
                 ),
               ),
-          ],
-        ),
-      );
+            ),
+        ],
+      ),
+    ),
+  );
 
   @override
   bool shouldRebuild(_SectionTabs old) =>
@@ -2439,28 +2685,78 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
   @override
   void initState() {
     super.initState();
+    store.addListener(findOrder);
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
   }
 
-  /// Real cash-on-delivery orders are open in the cart's region (roadmap F3i), and whether «استلام من المحل» is on.
-  bool live = false, pickup = false, promotionCodes = false;
-  List<String>? vehicles;
-  Future<void> load() => work(() async {
-    final value = await widget.api.cart();
-    final region = value.regionId;
-    final status = region == null
-        ? const LiveRegionStatus()
-        : await widget.api.liveRegionStatus(region);
-    store.replace(value);
-    if (mounted) {
-      setState(() {
-        live = status.live;
-        pickup = status.pickup;
-        promotionCodes = status.promotionCodes;
-        vehicles = status.vehicles;
-      });
+  @override
+  void dispose() {
+    store.removeListener(findOrder);
+    super.dispose();
+  }
+
+  /// What the cart's region offers for real cash-on-delivery orders (roadmap F3i); null until it was asked. «Closed» is
+  /// only said when the service says it: an answer that did not come offers to try again.
+  LiveRegionStatus? region;
+  bool get live => region?.live ?? false;
+  bool get pickup => region?.pickup ?? false;
+  bool get promotionCodes => region?.promotionCodes ?? false;
+  List<String>? get vehicles => region?.vehicles;
+  Future<void> load() async {
+    await work(() async {
+      final value = await widget.api.cart();
+      final id = value.regionId;
+      final status = id == null
+          ? const LiveRegionStatus()
+          : await widget.api.liveRegionStatus(id);
+      store.replace(value);
+      // A later read that fails keeps the last answer: the service checks it again with the order.
+      if (mounted && (status.known || region == null)) {
+        setState(() => region = status);
+      }
+    });
+    await findOrder();
+  }
+
+  /// The customer looks at this page, so an order's page may take its place.
+  bool get onTop => mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+
+  /// The cart came back empty while a confirmation has no answer yet: the service may have made the order. The same
+  /// confirmation goes out again. An empty cart makes no order, so the answer is the order that was made, and its page
+  /// opens, or a refusal. Without an answer it stays open, and the page says so.
+  Future<void> findOrder() async {
+    if (busy || !onTop || !store.maybeOrdered) return;
+    final api = widget.api, epoch = api.sessionRevision;
+    String? found;
+    await work(() async {
+      for (final sent in store.unanswered) {
+        if (api.sessionRevision != epoch) return;
+        try {
+          found = await sent.send(api, refused: () => store.refused(sent));
+          return;
+        } on ApiException catch (_) {
+          // The next one may be the order's.
+        }
+      }
+    });
+    if (found case final id? when onTop && api.sessionRevision == epoch) {
+      openPlaced(id);
     }
-  });
+  }
+
+  /// The order just made takes this page's place, on its map. Its cart is empty now, and is read again behind it.
+  void openPlaced(String id) {
+    store.ordered();
+    unawaited(
+      Navigator.of(context).pushReplacement<void, void>(
+        MaterialPageRoute(
+          settings: withoutFloatingCart,
+          builder: (_) => CustomerOrderTracking(api: widget.api, orderId: id),
+        ),
+      ),
+    );
+    unawaited(store.load());
+  }
 
   Future<void> reviewDelivery() async {
     final api = widget.api, epoch = widget.api.sessionRevision;
@@ -2527,22 +2823,33 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
     }
   }
 
-  /// Removing a line asks nothing: it can be undone from the message.
+  /// The page's own messages, so «تراجع» never stays on screen after the cart it belongs to.
+  final messages = GlobalKey<ScaffoldMessengerState>();
+
+  /// Removing a line asks nothing: it can be undone from the message for a few seconds, unless the shop no longer has
+  /// it.
   void remove(CartLine line) {
     final before = store.qtyOf(line.key);
     store.setQty(line.key, 0);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+    messages.currentState
+      ?..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(tr('شلنا {name} من السلة', {'name': line.name})),
-          action: SnackBarAction(
-            label: tr('تراجع'),
-            onPressed: () => store.setQty(line.key, before),
-          ),
+          duration: const Duration(seconds: 5),
+          persist: false,
+          action: line.available
+              ? SnackBarAction(
+                  label: tr('تراجع'),
+                  onPressed: () => store.setQty(line.key, before),
+                )
+              : null,
         ),
       );
   }
+
+  /// The region's answer is on its way, or about to be asked.
+  bool get waiting => busy || (region == null && error == null);
 
   bool get blocked =>
       cart == null ||
@@ -2563,86 +2870,104 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
     child: Text(
       groups.length == 1
-          ? tr('{count} منتجات من محل واحد', {'count': store.count})
-          : tr('{count} منتجات من {shops} محلات، في طلب واحد ومندوب واحد', {
-              'count': store.count,
-              'shops': groups.length,
+          ? tr('{products} من محل واحد', {
+              'products': productsText(store.count),
+            })
+          : tr('{products} من {shops}، في طلب واحد ومندوب واحد', {
+              'products': productsText(store.count),
+              'shops': shopsText(groups.length),
             }),
       style: const TextStyle(color: tayarakMuted, fontSize: 13),
     ),
   );
 
   @override
-  Widget build(BuildContext context) => CartMessages(
-    api: widget.api,
-    child: ListenableBuilder(
-      listenable: store,
-      builder: (context, _) {
-        final groups = <String, List<CartLine>>{};
-        for (final line in cart?.lines ?? <CartLine>[]) {
-          if (store.qtyOf(line.key) > 0) {
-            (groups[line.branchId] ??= []).add(line);
-          }
+  Widget build(BuildContext context) => ScaffoldMessenger(
+    key: messages,
+    child: CartMessages(api: widget.api, child: cartPage()),
+  );
+
+  Widget cartPage() => ListenableBuilder(
+    listenable: store,
+    builder: (context, _) {
+      final groups = <String, List<CartLine>>{};
+      for (final line in cart?.lines ?? <CartLine>[]) {
+        if (store.qtyOf(line.key) > 0) {
+          (groups[line.branchId] ??= []).add(line);
         }
-        final filled = groups.isNotEmpty && cart != null;
-        // Real orders open here: the cart and the confirmation are one screen (owner, 18 December 2026), with the
-        // lines still editable above the address, the price and «أكّد الطلب».
-        if (live && filled && widget.api.authenticated) {
-          return oneScreen(groups);
-        }
-        return Scaffold(
-          appBar: AppBar(title: Text(tr('السلة')), actions: [refresh()]),
-          bottomNavigationBar: widget.api.authenticated && filled
-              ? summary()
-              : null,
-          body: !widget.api.authenticated
-              ? sessionLost(context)
-              : ListView(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  children: [
+      }
+      final filled = groups.isNotEmpty && cart != null;
+      // Real orders open here: the cart and the confirmation are one screen (owner, 18 December 2026), with the
+      // lines still editable above the address, the price and «أكّد الطلب».
+      if (live && filled && widget.api.authenticated) {
+        return oneScreen(groups);
+      }
+      return Scaffold(
+        appBar: AppBar(title: Text(tr('السلة')), actions: [refresh()]),
+        bottomNavigationBar: widget.api.authenticated && filled
+            ? summary()
+            : null,
+        body: !widget.api.authenticated
+            ? sessionLost(context)
+            : ListView(
+                padding: const EdgeInsets.only(bottom: 16),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: stateNotice(),
+                  ),
+                  if (error != null)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: stateNotice(),
+                      child: OutlinedButton(
+                        onPressed: busy ? null : load,
+                        child: Text(tr('تحديث السلة قبل المحاولة')),
+                      ),
                     ),
-                    if (error != null)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: OutlinedButton(
-                          onPressed: busy ? null : load,
-                          child: Text(tr('تحديث السلة قبل المحاولة')),
-                        ),
+                  if (store.maybeOrdered && !busy)
+                    EmptyState(
+                      icon: Icons.receipt_long_outlined,
+                      title: tr('ممكن طلبك يكون اتسجّل'),
+                      message: tr(
+                        'الرد ماوصلش. شوف «طلباتي» قبل ما تطلب تاني.',
                       ),
-                    if (groups.isEmpty && !busy && error == null)
-                      EmptyState(
-                        icon: Icons.shopping_bag_outlined,
-                        title: tr('السلة لسه فاضية'),
-                        message: tr('ضيف احتياجاتك من أي عدد محلات في منطقتك.'),
-                        action: FilledButton.icon(
-                          onPressed: browse,
-                          icon: const Icon(Icons.storefront_outlined),
-                          label: Text(tr('تصفح المحلات')),
-                        ),
+                      action: FilledButton(
+                        onPressed: openOrders,
+                        child: Text(tr('طلباتي')),
                       ),
-                    if (filled) countLine(groups),
-                    for (final (i, group) in groups.values.indexed) ...[
-                      if (i > 0) const GreyBand(margin: 4),
-                      shopCard(group),
-                    ],
-                    if (filled && !live)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Notice(
-                          tr(
-                            'الطلب الحقيقي لسه مش متاح في منطقتك. تقدر تشوف سعر التوصيل بس.',
-                          ),
-                          tone: Tone.info,
-                        ),
+                    )
+                  else if (groups.isEmpty && !busy && error == null)
+                    EmptyState(
+                      icon: Icons.shopping_bag_outlined,
+                      title: tr('السلة لسه فاضية'),
+                      message: tr('ضيف احتياجاتك من أي عدد محلات في منطقتك.'),
+                      action: FilledButton.icon(
+                        onPressed: browse,
+                        icon: const Icon(Icons.storefront_outlined),
+                        label: Text(tr('تصفح المحلات')),
                       ),
+                    ),
+                  if (filled) countLine(groups),
+                  for (final (i, group) in groups.values.indexed) ...[
+                    if (i > 0) const GreyBand(margin: 4),
+                    shopCard(group),
                   ],
-                ),
-        );
-      },
-    ),
+                  if (region case final region? when filled && !live)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Notice(
+                        region.known
+                            ? tr(
+                                'الطلب الحقيقي لسه مش متاح في منطقتك. تقدر تشوف سعر التوصيل بس.',
+                              )
+                            : tr('مقدرناش نعرف الطلب متاح في منطقتك ولا لأ.'),
+                        tone: region.known ? Tone.info : Tone.warning,
+                      ),
+                    ),
+                ],
+              ),
+      );
+    },
   );
 
   /// «السلة» and «تأكيد الطلب» together: the editable lines on top of [LiveCheckoutScreen].
@@ -2654,6 +2979,11 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       title: tr('السلة'),
       actions: [refresh()],
       settling: blocked,
+      onStale: store.load,
+      onUnanswered: (sent) {
+        if (api.sessionRevision == epoch) store.keepUnanswered(sent);
+      },
+      onRefused: store.refused,
       pickupAvailable: pickup,
       promotionCodes: promotionCodes,
       vehicles: vehicles,
@@ -2681,20 +3011,19 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
           builder: (_) => AddressForm(api: api, current: address),
         ),
       ),
-      onPlaced: (id) async {
-        // The cart is empty now; the order just placed takes this screen's place, on its map.
-        try {
-          store.replace(await api.cart());
-        } on ApiException catch (_) {}
-        if (!mounted || api.sessionRevision != epoch) return;
-        await Navigator.of(context).pushReplacement<void, void>(
-          MaterialPageRoute(
-            settings: withoutFloatingCart,
-            builder: (_) => CustomerOrderTracking(api: api, orderId: id),
-          ),
-        );
+      onPlaced: (id) {
+        if (mounted && api.sessionRevision == epoch) openPlaced(id);
       },
     );
+  }
+
+  /// «طلباتي», to see whether the order is there. Back here the cart is read again, and the order looked for.
+  Future<void> openOrders() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => CustomerOrders(api: widget.api)),
+    );
+    if (mounted) await load();
   }
 
   /// One shop's lines: its name (with «+ ضيف أصناف» back to it), each line, and the shop's products total. [inset]
@@ -2839,9 +3168,13 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 QtyStepper(
                   qty: qty,
                   name: line.name,
-                  enabled: !busy && !line.priceChanged,
-                  onSet: (value) =>
-                      value == 0 ? remove(line) : store.setQty(line.key, value),
+                  enabled: !busy,
+                  // More of it waits for the customer's review; taking less, or none, is never locked.
+                  canAdd: line.available && !line.priceChanged,
+                  // A choice the shop no longer has cannot be ordered in any quantity.
+                  onSet: (value) => value == 0 || line.optionsProblem != null
+                      ? remove(line)
+                      : store.setQty(line.key, value),
                 ),
               ],
             ),
@@ -2851,10 +3184,14 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 tr(
                   'الحجم أو الإضافات اللي اخترتها اتغيّرت. احذف المنتج وضيفه تاني من المحل.',
                 ),
+                action: removeButton(line),
               ),
             ] else if (!line.available) ...[
               const SizedBox(height: 8),
-              Notice(tr('المنتج مش متاح بالكمية دي. احذفه أو حدّث السلة.')),
+              Notice(
+                tr('المنتج مش متاح بالكمية دي. احذفه أو حدّث السلة.'),
+                action: removeButton(line),
+              ),
             ],
             if (line.priceChanged && line.optionsProblem == null) ...[
               const SizedBox(height: 8),
@@ -2863,12 +3200,16 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                   'amount': egp(line.currentPiasters),
                 }),
                 tone: Tone.warning,
-                action: OutlinedButton(
-                  onPressed: busy
-                      ? null
-                      : () => store.setQty(line.key, line.qty, force: true),
-                  child: Text(tr('الموافقة على السعر الجديد')),
-                ),
+                // The service refuses the new price too while there is not enough of the product.
+                action: !line.available
+                    ? null
+                    : OutlinedButton(
+                        onPressed: busy
+                            ? null
+                            : () =>
+                                  store.setQty(line.key, line.qty, force: true),
+                        child: Text(tr('الموافقة على السعر الجديد')),
+                      ),
               ),
             ],
           ],
@@ -2876,6 +3217,12 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       ),
     );
   }
+
+  /// What a line's notice asks for, as a button: the swipe says nothing to a new customer or a screen reader.
+  Widget removeButton(CartLine line) => OutlinedButton(
+    onPressed: busy ? null : () => remove(line),
+    child: Text(tr('احذف المنتج')),
+  );
 
   Widget summary() => DecoratedBox(
     decoration: const BoxDecoration(
@@ -2903,7 +3250,12 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
               ),
               const SizedBox(height: 10),
-              if (live)
+              if (region?.known != true)
+                FilledButton(
+                  onPressed: waiting ? null : load,
+                  child: Text(waiting ? tr('جاري التحديث') : tr('جرّب تاني')),
+                )
+              else if (live)
                 FilledButton(
                   onPressed: busy || blocked ? null : reviewDelivery,
                   child: Text(
@@ -2933,6 +3285,17 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
 /// The kinds of things «طلباتي» lists (design v5, picture 8).
 enum OrdersPart { orders, anything, parcels, rides }
 
+/// The real orders still on their way, the newest first: each has its card on «طلباتي», and the home's bar tells of
+/// them.
+List<LiveCustomerOrder> movingOrders(Iterable<LiveCustomerOrder> real) =>
+    real
+        .where(
+          (o) =>
+              !const ['DELIVERED', 'CANCELLED', 'DISPUTED'].contains(o.status),
+        )
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
 class CustomerOrders extends StatefulWidget {
   const CustomerOrders({super.key, required this.api, this.onSignIn});
   final TayarakApi api;
@@ -2943,16 +3306,17 @@ class CustomerOrders extends StatefulWidget {
   State<CustomerOrders> createState() => _CustomerOrdersState();
 }
 
-/// «طلباتي»: the order on its way on top with its progress and «تابع الطلب»; the earlier ones under it with their
-/// status, «اطلب تاني» and «قيّم»; «اطلب أي حاجة» requests and parcels in their own parts.
+/// «طلباتي»: every order on its way on top, each with its progress and «تابع الطلب»; the earlier ones under them with
+/// their status, «اطلب تاني» and «قيّم»; «اطلب أي حاجة» requests and parcels in their own parts. Each card says whose
+/// goods they are, what was ordered and what it comes to, and opens the order's one page (owner, 24 December 2026).
 class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   List<OrderSummary> orders = [];
 
   /// «اطلب أي حاجة» requests (owner, 16 December 2026), in their own part of the page.
   List<AnythingOrder> anything = [];
 
-  /// The real order on its way, with its shops and progress, for the card on top.
-  LiveCustomerOrder? moving;
+  /// The real orders as their own page has them: the ones on their way, and what a delivered one still offers.
+  List<LiveCustomerOrder> real = const [];
 
   /// Personal rides, in their own part once the customer has taken one.
   List<RideSummary> rides = const [];
@@ -2976,18 +3340,10 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     }
   }
 
-  Future<void> loadMoving() async {
+  Future<void> loadReal() async {
     try {
-      final found = (await widget.api.liveCustomerOrders())
-          .where(
-            (o) => !const [
-              'DELIVERED',
-              'CANCELLED',
-              'DISPUTED',
-            ].contains(o.status),
-          )
-          .firstOrNull;
-      if (mounted) setState(() => moving = found);
+      final rows = await widget.api.liveCustomerOrders();
+      if (mounted) setState(() => real = rows);
     } catch (_) {
       // Real orders closed in this area: the list alone.
     }
@@ -3007,7 +3363,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   /// Newest page again, in place: shown orders get their new status, new ones come on top, older pages stay.
   Future<void> quietRefresh() async {
     unawaited(loadAnything());
-    unawaited(loadMoving());
+    unawaited(loadReal());
     unawaited(loadRides());
     try {
       final page = await widget.api.orders();
@@ -3029,7 +3385,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   Future<void> load([bool next = false]) => work(() async {
     if (!next) {
       unawaited(loadAnything());
-      unawaited(loadMoving());
+      unawaited(loadReal());
       unawaited(loadRides());
     }
     final page = await widget.api.orders(cursor: next ? cursor : null);
@@ -3040,6 +3396,8 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
       });
     }
   });
+
+  /// Asks to cancel a practice order. A real one is cancelled at the end of its own page.
   Future<void> cancel(OrderSummary order) async {
     var reason = '';
     final form = GlobalKey<FormState>();
@@ -3076,19 +3434,18 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                       reason = value;
                     },
                     maxLength: 500,
+                    buildCounter: lateCounter,
                     decoration: InputDecoration(labelText: tr('سبب الإلغاء')),
+                    autovalidateMode: recheck,
                     validator: (value) => (value?.trim().isNotEmpty ?? false)
                         ? null
                         : tr('اكتب السبب'),
                   ),
+                  const SizedBox(height: 4),
                   Notice(
-                    order.sandbox
-                        ? tr(
-                            'الطلب ده يشمل كل المحلات. طلب الإلغاء مش تأكيد استرداد فلوس؛ المرتجعات والمبالغ بتتراجع بشكل منفصل.',
-                          )
-                        : tr(
-                            'الإلغاء بيشمل كل المحلات. لو المندوب لسه ما استلمش حاجة، الطلب بيتلغى. لو استلم، طلبك بيروح لخدمة العملاء.',
-                          ),
+                    tr(
+                      'الطلب ده يشمل كل المحلات. طلب الإلغاء مش تأكيد استرداد فلوس؛ المرتجعات والمبالغ بتتراجع بشكل منفصل.',
+                    ),
                     tone: Tone.info,
                   ),
                   const SizedBox(height: 8),
@@ -3127,13 +3484,8 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     final value = reason.trim();
     if (confirmed == true && mounted) {
       await work(() async {
-        Json? answer;
         try {
-          answer = await widget.api.requestCancellation(
-            order.id,
-            value,
-            mutationKey(),
-          );
+          await widget.api.requestCancellation(order.id, value, mutationKey());
         } finally {
           // Refused or done, the list shows the order as it is now (the shop or support may have been first).
           try {
@@ -3147,11 +3499,6 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
           } on ApiException {
             // The cancellation's own answer matters more; pulling down reads the list again.
           }
-        }
-        if (mounted && !order.sandbox) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(cancellationOutcome(answer))));
         }
       });
     }
@@ -3189,46 +3536,108 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     child: Icon(icon, color: tayarakMuted, size: 24),
   );
 
-  /// The order on its way: its shops, what is paid, its progress and «تابع الطلب».
+  /// An order's day and number, beside its state.
+  String dayAndCode(DateTime? at, String code) => at == null
+      ? tr('رقم {code}', {'code': code})
+      : tr('{day} • رقم {code}', {'day': cairoListDay(at), 'code': code});
+
+  /// The top of an order's card: what it is, with the sign that the card opens, then its state beside a quiet [note].
+  Widget cardHead(IconData icon, String title, Widget state, String note) =>
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          badge(icon),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          height: 1.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.chevron_right,
+                        size: 20,
+                        color: tayarakMuted,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    state,
+                    Text(
+                      note,
+                      style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+
+  /// What was ordered, in one short line under the card's top; nothing when it is not known.
+  Widget itemsRow(String items) => items.isEmpty
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text(
+            items,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 14, height: 1.6),
+          ),
+        );
+
+  /// What an order comes to. The delivery is in it, and the words say so.
+  Widget totalText(int piasters, {bool delivery = true, String after = ''}) =>
+      Text(
+        (delivery
+                ? tr('{amount} بالتوصيل', {'amount': egp(piasters)})
+                : egp(piasters)) +
+            after,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+      );
+
+  /// An order on its way: its shops, its goods, what is paid, its progress and «تابع الطلب».
   Widget movingCard(LiveCustomerOrder order) => frame(
     edge: tayarakRed,
     onTap: () => openTracking(order.id),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            badge(Icons.delivery_dining),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    orderShops(order).isEmpty ? tr('طلبك') : orderShops(order),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      height: 1.4,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  Text(
-                    tr('{amount} كاش', {'amount': egp(order.toPayPiasters)}),
-                    style: const TextStyle(color: tayarakMuted, fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
-            Flexible(
-              child: StatusChip(
-                liveStatusLabel(order.status, order.shops.length),
-                tone: Tone.info,
-              ),
-            ),
-          ],
+        cardHead(
+          order.isPickup ? Icons.storefront_outlined : Icons.delivery_dining,
+          order.shopsLine.isEmpty ? tr('طلبك') : order.shopsLine,
+          StatusChip(customerOrderState(order), tone: Tone.info),
+          dayAndCode(order.createdAt, orderCode(order.id)),
         ),
+        itemsRow(order.itemsLine),
+        const SizedBox(height: 6),
+        totalText(order.totalPiasters, delivery: !order.isPickup),
         if (stepsReached(order) case final done?) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           StepBars(
             steps: order.isPickup ? pickupSteps : deliverySteps,
             done: done,
@@ -3237,7 +3646,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
         ],
         const SizedBox(height: 14),
         FilledButton(
-          key: const Key('orders-follow'),
+          key: Key('orders-follow-${order.id}'),
           onPressed: () => openTracking(order.id),
           child: Text(tr('تابع الطلب')),
         ),
@@ -3245,9 +3654,15 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     ),
   );
 
+  /// The order's one page; the list then shows what changed there.
   Future<void> openTracking(String id) async {
-    await openOrderTracking(context, widget.api, id);
-    if (mounted) unawaited(loadMoving());
+    await openOrderTracking(
+      context,
+      widget.api,
+      id,
+      known: real.where((o) => o.id == id).firstOrNull,
+    );
+    if (mounted) await quietRefresh();
   }
 
   /// A «اطلب أي حاجة» request, shaped like the other order cards.
@@ -3270,41 +3685,11 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              badge(Icons.shopping_basket_outlined),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr('اطلب أي حاجة'),
-                      style: const TextStyle(
-                        fontSize: 15.5,
-                        height: 1.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Text(
-                      [
-                        if (request.createdAt != null)
-                          cairoDay(request.createdAt!),
-                        tr('طلب رقم {code}', {'code': request.code}),
-                      ].join(' • '),
-                      style: const TextStyle(color: tayarakMuted, fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: StatusChip(
-                  request.statusLabel,
-                  tone: anythingTone(request.status),
-                ),
-              ),
-            ],
+          cardHead(
+            Icons.shopping_basket_outlined,
+            tr('اطلب أي حاجة'),
+            StatusChip(request.statusLabel, tone: anythingTone(request.status)),
+            dayAndCode(request.createdAt, request.code),
           ),
           if (first.isNotEmpty)
             Padding(
@@ -3316,29 +3701,15 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                         'n': '$more',
                       })
                     : first,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: tayarakMuted),
+                style: const TextStyle(fontSize: 14, height: 1.6),
               ),
             ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  tr('توصيل {amount}', {'amount': egp(request.feePiasters)}),
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: tayarakDeepRed),
-                onPressed: open,
-                child: Text(tr('تفاصيل الطلب')),
-              ),
-            ],
+          const SizedBox(height: 6),
+          Text(
+            tr('توصيل {amount}', {'amount': egp(request.feePiasters)}),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
           ),
         ],
       ),
@@ -3346,14 +3717,28 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   }
 
   Widget orderCard(OrderSummary order) {
-    void details() => Navigator.push(
-      context,
-      // A placed order is not the cart: no floating cart over it (owner, 15 December 2026).
-      MaterialPageRoute<void>(
-        settings: withoutFloatingCart,
-        builder: (_) => CustomerOrderDetail(api: widget.api, orderId: order.id),
-      ),
-    );
+    void open() {
+      if (!order.sandbox) return unawaited(openTracking(order.id));
+      Navigator.push(
+        context,
+        // A placed order is not the cart: no floating cart over it (owner, 15 December 2026).
+        MaterialPageRoute<void>(
+          settings: withoutFloatingCart,
+          builder: (_) =>
+              CustomerOrderDetail(api: widget.api, orderId: order.id),
+        ),
+      );
+    }
+
+    // An older service names neither the goods nor the whole price: the order's own page has them.
+    final own = real.where((o) => o.id == order.id).firstOrNull;
+    final shops = order.shops.isEmpty ? own?.shopsLine ?? '' : order.shops;
+    final items = order.itemsLine.isEmpty
+        ? own?.itemsLine ?? ''
+        : order.itemsLine;
+    final total = order.totalPiasters ?? own?.totalPiasters;
+    final pickup = order.isPickup || (own?.isPickup ?? false);
+    final trial = order.sandbox ? tr(' • تجريبي') : '';
     final small = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(Size(48, 44)),
       tapTargetSize: MaterialTapTargetSize.padded,
@@ -3378,15 +3763,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
           BorderSide(color: tayarakRed, width: 1.5),
         ),
       ),
-      onPressed: busy
-          ? null
-          : () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    ReorderScreen(api: widget.api, orderId: order.id),
-              ),
-            ),
+      onPressed: busy ? null : () => openReorder(context, widget.api, order.id),
       icon: const Icon(Icons.replay_rounded, size: 18),
       label: Text(tr('اطلب تاني')),
     );
@@ -3405,50 +3782,23 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
       label: Text(tr('قيّم')),
     );
     return frame(
-      onTap: details,
+      onTap: open,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              badge(orderStatusIcon(order.status)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      order.vendors == 1
-                          ? tr('طلب من محل واحد')
-                          : tr('طلب من {count} محلات', {
-                              'count': order.vendors,
-                            }),
-                      style: const TextStyle(
-                        fontSize: 15.5,
-                        height: 1.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Text(
-                      tr('{day} • طلب رقم {code}', {
-                        'day': cairoDay(order.createdAt),
-                        'code': order.code,
-                      }),
-                      style: const TextStyle(color: tayarakMuted, fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: StatusChip(
-                  statusLabel(order.status),
-                  tone: statusTone(order.status),
-                ),
-              ),
-            ],
+          cardHead(
+            orderStatusIcon(order.status),
+            shops.isEmpty
+                ? tr('طلب من {shops}', {'shops': shopsText(order.vendors)})
+                : shops,
+            StatusChip(
+              statusLabel(order.status),
+              tone: statusTone(order.status),
+            ),
+            dayAndCode(order.createdAt, order.code),
           ),
-          if (order.cancellation != null)
+          itemsRow(items),
+          if (order.sandbox && order.cancellation != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
@@ -3466,14 +3816,18 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(
-                tr('منتجات {amount}', {'amount': egp(order.productsPiasters)}) +
-                    (order.sandbox ? tr(' • تجريبي') : ''),
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+              total == null
+                  ? Text(
+                      tr('منتجات {amount}', {
+                            'amount': egp(order.goodsPiasters),
+                          }) +
+                          trial,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    )
+                  : totalText(total, delivery: !pickup, after: trial),
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
@@ -3481,29 +3835,20 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
               ),
             ],
           ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Wrap(
-              spacing: 4,
-              children: [
-                TextButton(
-                  style: TextButton.styleFrom(foregroundColor: tayarakInk),
-                  onPressed: details,
-                  child: Text(tr('تفاصيل الطلب')),
-                ),
-                if (order.cancellable &&
-                    !const [
-                      'REQUESTED',
-                      'PROCESSING',
-                      'DISPUTED',
-                    ].contains(order.cancellation))
-                  TextButton(
-                    onPressed: busy ? null : () => cancel(order),
-                    child: Text(tr('طلب إلغاء الطلب بالكامل')),
-                  ),
-              ],
+          if (order.sandbox &&
+              order.cancellable &&
+              !const [
+                'REQUESTED',
+                'PROCESSING',
+                'DISPUTED',
+              ].contains(order.cancellation))
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: busy ? null : () => cancel(order),
+                child: Text(tr('طلب إلغاء الطلب بالكامل')),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -3512,34 +3857,13 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   /// A parcel: it opens on its own page.
   Widget parcelCard(OrderSummary order) => frame(
     onTap: () => openParcel(context, widget.api, order.id),
-    child: Row(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        badge(Icons.local_shipping_outlined),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                tr('طرد'),
-                style: const TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              Text(
-                tr('{day} • رقم {code}', {
-                  'day': cairoDay(order.createdAt),
-                  'code': order.code,
-                }),
-                style: const TextStyle(color: tayarakMuted, fontSize: 13),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: StatusChip(
+        cardHead(
+          Icons.local_shipping_outlined,
+          tr('طرد'),
+          StatusChip(
             parcelOrderStatusLabel(order.status),
             tone: switch (order.status) {
               'DELIVERED' => Tone.success,
@@ -3547,7 +3871,16 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
               _ => Tone.info,
             },
           ),
+          dayAndCode(order.createdAt, order.code),
         ),
+        if (order.totalPiasters case final fee?)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              tr('توصيل {amount}', {'amount': egp(fee)}),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+          ),
       ],
     ),
   );
@@ -3557,6 +3890,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     final tab = widget.onSignIn != null;
     final shops = orders.where((o) => o.kind != 'PARCEL').toList();
     final parcels = orders.where((o) => o.kind == 'PARCEL').toList();
+    final moving = movingOrders(real);
     final parts = [
       (OrdersPart.orders, tr('الطلبات')),
       if (anything.isNotEmpty) (OrdersPart.anything, tr('اطلب أي حاجة')),
@@ -3567,15 +3901,16 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     // Nothing among the shop orders: the first part that has something opens instead.
     if (showing == OrdersPart.orders &&
         shops.isEmpty &&
-        moving == null &&
+        moving.isEmpty &&
         parts.length > 1) {
       showing = parts[1].$1;
     }
-    final listed = shops
+    final onTheWay = {for (final order in moving) order.id};
+    final earlier = shops.where((o) => !onTheWay.contains(o.id)).toList();
+    final listed = earlier
         .where(
           (o) => filter == OrderFilter.all || orderGroup(o.status) == filter,
         )
-        .where((o) => o.id != moving?.id)
         .toList();
     void help() => Navigator.push(
       context,
@@ -3600,7 +3935,10 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.only(
-                bottom: (tab ? 96 : 24) + MediaQuery.paddingOf(context).bottom,
+                bottom:
+                    (tab ? 96 : 24) +
+                    FootBarScope.roomOf(context) +
+                    MediaQuery.paddingOf(context).bottom,
               ),
               children: [
                 if (tab)
@@ -3623,7 +3961,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                   ),
                 if (orders.isEmpty &&
                     anything.isEmpty &&
-                    moving == null &&
+                    moving.isEmpty &&
                     !busy &&
                     error == null)
                   EmptyState(
@@ -3631,8 +3969,8 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                     title: tr('لسه مفيش طلبات في حسابك.'),
                   ),
                 if (showing == OrdersPart.orders) ...[
-                  if (moving case final order?) movingCard(order),
-                  if (shops.isNotEmpty) ...[
+                  for (final order in moving) movingCard(order),
+                  if (earlier.isNotEmpty) ...[
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                       child: Text(
@@ -3656,7 +3994,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                       onSelected: (value) => setState(() => filter = value),
                     ),
                   ],
-                  if (shops.isNotEmpty && listed.isEmpty)
+                  if (earlier.isNotEmpty && listed.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 18),
                       child: Text(
@@ -3711,6 +4049,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   }
 }
 
+/// The page of a practice order (sandbox). A real order has its own page, [CustomerOrderTracking].
 class CustomerOrderDetail extends StatefulWidget {
   const CustomerOrderDetail({
     super.key,
@@ -3803,6 +4142,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
       });
     }
   });
+
   @override
   void dispose() {
     sessionTimer?.cancel();
@@ -3920,15 +4260,17 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       onTap: () => chat('rider', tr('محادثة المندوب')),
                     ),
                   const SizedBox(height: 8),
-                  for (final child in objects(value['vendorOrders']))
-                    branchCard(child, sandbox),
+                  // The shops whose goods came, then any that refused its part.
+                  for (final billed in [true, false])
+                    for (final child in objects(value['vendorOrders']))
+                      if ((child['billed'] != false) == billed)
+                        branchCard(child, sandbox),
                   const SizedBox(height: 8),
                   // Only the delivery fee: each shop's goods are in its own card above (owner, 15 December 2026).
                   if (value['deliveryFeePiasters'] != null)
                     amountRow(
                       tr('التوصيل'),
                       integer(value['deliveryFeePiasters']),
-                      strong: true,
                     ),
                   const SizedBox(height: 8),
                   Center(
@@ -3982,9 +4324,13 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  child['branchLabel'] is String
-                      ? child['branchLabel'] as String
-                      : tr('محل'),
+                  switch (shopPlace(
+                    child['vendorName'] as String? ?? '',
+                    child['branchLabel'] as String?,
+                  )) {
+                    '' => tr('محل'),
+                    final place => place,
+                  },
                   style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
@@ -3994,22 +4340,26 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
               ],
             ),
             const Divider(),
-            for (final item in objects(child['items']))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${text(item['productNameSnapshot'])} × ${integer(item['qty'])}',
-                      ),
-                    ),
-                    Text(egp(integer(item['totalPiasters']))),
-                  ],
-                ),
-              ),
+            // What is still in the order, as everywhere else: units taken out, chosen sizes and replacements.
+            OrderLinesList(
+              lines: [
+                for (final (i, item) in objects(child['items']).indexed)
+                  OrderLine.fromJson({
+                    ...item,
+                    // Without the lines' ids a replacement cannot name what it replaced.
+                    if (item['id'] == null) ...{
+                      'id': '$i',
+                      'replacesItemId': null,
+                    },
+                  }),
+              ],
+            ),
             const Divider(),
-            amountRow(tr('منتجات المحل'), integer(child['itemTotalPiasters'])),
+            amountRow(
+              tr('منتجات المحل'),
+              integer(child['itemTotalPiasters']),
+              struck: child['billed'] == false,
+            ),
             if (sandbox)
               Wrap(
                 spacing: 8,
@@ -4115,9 +4465,7 @@ class ShopRow extends StatelessWidget {
     final food = Cuisine.line(branch.cuisines);
     final kind = food.isNotEmpty
         ? food
-        : branch.label != branch.vendorName
-        ? branch.label
-        : null;
+        : branchNote(branch.vendorName, branch.label);
     return Semantics(
       button: true,
       label: [

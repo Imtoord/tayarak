@@ -68,7 +68,7 @@ export function optionsBody(drafts, expectedVersion, reason) {
       if (label.length > 60) fail(fill('اسم «{slice}…» طويل.', { slice: label.slice(0, 20) }));
       if (optionNames.has(same(label))) fail(fill('«{label}» متكرر في «{title}».', { label, title }));
       optionNames.add(same(label));
-      const pricePiasters = scaled(option.price, 100, fill('سعر «{label}»', { label }), { max: 10_000_000 });
+      const pricePiasters = scaled(option.price, 100, fill('سعر «{label}»', { label }), { min: group.kind === 'SIZE' ? 1 : 0, max: 10_000_000 });
       return { ...(option.id ? { id: option.id } : {}), name: label, pricePiasters, isAvailable: option.isAvailable !== false };
     });
     if (group.kind === 'SIZE') {
@@ -86,6 +86,12 @@ export function optionsBody(drafts, expectedVersion, reason) {
 /** One short line for a product card: «الأحجام: صغير، وسط، كبير • إضافات: 3». */
 export function optionsSummary(groups) {
   return groups.map(group => group.kind === 'SIZE' ? `${group.name}: ${group.options.map(o => o.name).join('، ')}` : `${group.name}: ${group.options.length}`).join(' • ');
+}
+/** What the customer pays at least. A size's price takes the place of the product's own, so a product with sizes starts at its cheapest open size. */
+export function startingPrice(pricePiasters, groups) {
+  const sizes = groups.filter(group => group.kind === 'SIZE').flatMap(group => group.options), open = sizes.filter(option => option.isAvailable);
+  const prices = (open.length ? open : sizes).map(option => option.pricePiasters);
+  return prices.length ? { piasters: Math.min(...prices), from: new Set(prices).size > 1 } : { piasters: pricePiasters, from: false };
 }
 /** A rule in words, shown under an add-on group. */
 export function choiceRule(group) {

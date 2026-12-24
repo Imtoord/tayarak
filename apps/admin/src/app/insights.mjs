@@ -41,15 +41,16 @@ export function rangeProblem(from, to) {
 
 // Western digits, like every amount the portal and the apps show (one numeral system, UI-09).
 const group = text => text.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-/** Whole piasters (a number, or a decimal string from the API for very large sums) as Egyptian pounds. */
-export function formatEgp(piasters) {
+/** Whole piasters (a number, or a decimal string from the API for very large sums) as pounds, without the currency. */
+export function formatPounds(piasters) {
   if (typeof piasters === 'number' && !Number.isSafeInteger(piasters)) return bad();
   if (typeof piasters === 'string' && !/^-?\d{1,30}$/.test(piasters)) return bad();
   if (typeof piasters !== 'number' && typeof piasters !== 'string') return bad();
   const value = BigInt(piasters), negative = value < 0n, abs = negative ? -value : value;
   const whole = group(String(abs / 100n)), cents = abs % 100n;
-  return fill('{amount} ج.م', { amount: `${negative ? '-' : ''}${whole}${cents ? `.${String(cents).padStart(2, '0')}` : ''}` });
+  return `${negative ? '-' : ''}${whole}${cents ? `.${String(cents).padStart(2, '0')}` : ''}`;
 }
+export const formatEgp = piasters => fill('{amount} ج.م', { amount: formatPounds(piasters) });
 export const formatCount = value => group(String(value));
 /** A metric value as text, by its unit. */
 export const formatValue = (unit, value) => unit === 'piasters' ? formatEgp(value) : formatCount(value);
@@ -78,7 +79,7 @@ export const metricInfo = {
   averageOrderValue: { label: 'متوسط ثمن البضاعة في الطلب', definition: 'متوسط ثمن البضاعة في الطلب الواحد من الطلبات اللي اتعملت في الفترة، من غير رسوم التوصيل.' },
   grossMerchandiseValue: { label: 'قيمة البضاعة المسلّمة (مش إيراد المنصة)', definition: 'قيمة البضاعة في الطلبات اللي اتسلمت في الفترة. دي فلوس المحلات مش إيراد المنصة.' },
   deliveryFees: { label: 'رسوم التوصيل المحصّلة', definition: 'رسوم التوصيل اللي اتحصّلت من العملاء في الطلبات اللي اتسلمت في الفترة. المنصة بتاخد منها العمولة بس.' },
-  platformCommissionAccrued: { label: 'عمولة مستحقة للمنصة', definition: 'العمولة المستحقة للمنصة على الطلبات اللي اتسلمت في الفترة. دي مستحقة مش اتحصّلت.' },
+  platformCommissionAccrued: { label: 'عمولة مستحقة للمنصة', definition: 'العمولة المستحقة للمنصة على كل اللي اتسلم في الفترة: الطلبات والطرود و«اطلب أي حاجة» والمشاوير. دي مستحقة مش اتحصّلت.' },
   commissionCollected: { label: 'عمولة اتحصّلت', definition: 'العمولة اللي المندوبين دفعوها واتأكدت من موظف في الفترة. اللي لسه مستني تأكيد أو متنازع عليه مش محسوب.' },
   activeCustomers: { label: 'عملاء نشطين', definition: 'عدد العملاء المختلفين اللي عملوا طلب حقيقي في الفترة.' },
   returningCustomers: { label: 'عملاء رجعوا تاني', definition: 'عملاء طلبوا في الفترة دي وكانوا طلبوا كمان في الفترة اللي قبلها.' },
@@ -137,8 +138,10 @@ export function dayLabel(date, locale = 'ar') {
 }
 
 export const auditLabels = {
-  VENDOR_CREATED: 'إضافة محل', BRANCH_CREATED: 'إضافة فرع', BRANCH_UPDATED: 'تعديل فرع', BRANCH_OPENED: 'فتح فرع', BRANCH_CLOSED: 'قفل فرع',
+  VENDOR_CREATED: 'إضافة محل', BRANCH_CREATED: 'إضافة فرع', BRANCH_UPDATED: 'تعديل فرع', BRANCH_OPENED: 'فتح فرع', BRANCH_CLOSED: 'قفل فرع', BRANCH_PLACE_SET: 'تغيير مكان فرع',
   PRODUCT_CREATED: 'إضافة منتج', PRODUCT_UPDATED: 'تعديل منتج', PRODUCT_IMAGE_UPLOADED: 'رفع صورة منتج', PRODUCT_IMAGE_APPROVED: 'قبول صورة منتج', PRODUCT_IMAGE_REJECTED: 'رفض صورة منتج', PRODUCT_IMAGE_REMOVED: 'حذف صورة منتج',
+  SHOP_IMAGE_UPLOADED: 'رفع صورة لمحل', SHOP_IMAGE_APPROVED: 'قبول صورة لمحل', SHOP_IMAGE_REJECTED: 'رفض صورة لمحل', SHOP_IMAGE_REMOVED: 'حذف صورة لمحل', BANNER_CREATED: 'إضافة بانر', BANNER_EDITED: 'تعديل بانر', BANNER_REMOVED: 'حذف بانر',
+  RIDER_PHOTO_TAKEN: 'تصوير مندوب', RIDER_PHOTO_SUBMITTED: 'مندوب بعت صورته', RIDER_PHOTO_APPROVED: 'قبول صورة لمندوب', RIDER_PHOTO_REJECTED: 'رفض صورة لمندوب', RIDER_PHOTO_REMOVED: 'حذف صورة لمندوب',
   VEHICLE_POLICY_SET: 'تعديل حدود مركبة', TARIFF_VERSION_CREATED: 'إصدار سعر جديد', RIDER_SETTINGS_SET: 'تعديل مندوب', RIDER_STOPPED: 'إيقاف مندوب',
   ACCOUNT_CREATED: 'إنشاء حساب', ACCOUNT_UPDATED: 'تعديل حساب', ACCOUNT_DISABLED: 'إيقاف حساب', ACCOUNT_ENABLED: 'تفعيل حساب', ACCOUNT_SETUP_CODE_ISSUED: 'إصدار كود إعداد', ACCOUNT_MFA_RESET: 'إعادة ضبط التحقق بخطوتين',
   SANDBOX_RETURN_POLICY_SET: 'تعديل سياسة المرتجعات التجريبية', REGION_SERVICE_SET: 'قفل أو فتح خدمة في منطقة', AUDIT_LOG_VIEWED: 'فتح سجل المراجعة',
@@ -147,7 +150,7 @@ export const auditLabels = {
   LIVE_VENDOR_ORDER_REFUSED: 'المحل رفض طلب', LIVE_GOODS_HANDED_OVER: 'تسليم بضاعة للمندوب', LIVE_GOODS_RETURNED: 'رجوع بضاعة',
   PICKUP_COLLECTED_STATED_BY_SHOP: 'المحل قال إن العميل استلم ودفع', PICKUP_NO_SHOW_CANCELLED: 'المحل لغى علشان العميل ما جاش', SANDBOX_CANCELLATION_RESOLVED: 'إنهاء إلغاء تجريبي', CHAT_REPORT_REVIEWED: 'مراجعة بلاغ محادثة',
 };
-export const entityLabels = { Vendor: 'محل', VendorBranch: 'فرع', Product: 'منتج', Logistics: 'توصيل', User: 'حساب', Region: 'منطقة', Order: 'طلب', VendorOrder: 'جزء طلب من فرع', CashLedgerEntry: 'قيد نقدي', Rider: 'مندوب', AuditLog: 'سجل المراجعة' };
+export const entityLabels = { Vendor: 'محل', VendorBranch: 'فرع', Product: 'منتج', HomeBanner: 'بانر', Logistics: 'توصيل', User: 'حساب', Region: 'منطقة', Order: 'طلب', VendorOrder: 'جزء طلب من فرع', CashLedgerEntry: 'قيد نقدي', Rider: 'مندوب', AuditLog: 'سجل المراجعة', ChatReport: 'بلاغ محادثة', PharmacyChatReport: 'بلاغ محادثة', CancellationRequest: 'طلب إلغاء' };
 export function parseAudit(page) {
   if (!page || !Array.isArray(page.items) || !Array.isArray(page.actions) || !Array.isArray(page.entities)) bad();
   const text = value => typeof value === 'string' ? value : bad(), maybe = value => value === null ? null : text(value);

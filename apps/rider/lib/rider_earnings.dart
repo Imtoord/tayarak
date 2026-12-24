@@ -403,8 +403,8 @@ class CommissionDueCard extends StatelessWidget {
                         : dueBy != null
                         ? tr('سدّدها للمالية قبل {date}', {'date': dueBy})
                         : dueDays != null
-                        ? tr('سدّدها للمالية خلال {days} يوم من التوصيلة', {
-                            'days': dueDays,
+                        ? tr('سدّدها للمالية خلال {time} من التوصيلة', {
+                            'time': daysText(dueDays!),
                           })
                         : tr('بتسدّدها للمالية، مش من التطبيق'),
                     style: TextStyle(
@@ -486,7 +486,10 @@ class EarningRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Flexible(
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.45,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [

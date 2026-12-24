@@ -7,7 +7,9 @@
 #   postgres → db-roles (roles.sql + passwords) → migrate (check-migrations, then migrate deploy as the migrator)
 #   → db-grants (grants.sql) → api (as tayarak_app) → portal → caddy
 # Only Caddy publishes ports (80 and 443). PostgreSQL is on an internal network with no route out.
-# Nothing here enables sandbox features, real payments or the dispatch worker.
+# Nothing here enables sandbox features, real payments or the dispatch worker. A server that takes orders also needs
+# routing/compose.routing.yml and the worker profile, in every command: use `$compose` from
+# docs/production/runbooks/README.md, or an `up` drops the road prices and leaves the worker on its old version.
 
 name: tayarak
 
@@ -78,6 +80,7 @@ x-api-environment: &api-environment
   SMTP_PORT: ${SMTP_PORT:-}
   SMTP_USER: ${SMTP_USER:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
   ROUTE_GEOMETRY_ENABLED: ${ROUTE_GEOMETRY_ENABLED:-false}
   OSRM_MATRIX_BLOCK: ${OSRM_MATRIX_BLOCK:-}
   PROTOMAPS_API_KEY: ${PROTOMAPS_API_KEY:-}
@@ -100,6 +103,8 @@ x-api-environment: &api-environment
   WEB_PUSH_PRIVATE_KEY: ${WEB_PUSH_PRIVATE_KEY:-}
   WEB_PUSH_SUBJECT: ${WEB_PUSH_SUBJECT:-}
   LIVE_RETURN_WINDOW_HOURS: ${LIVE_RETURN_WINDOW_HOURS:-}
+  # The `backup` service works by this; the staff page needs it to say when a backup is late.
+  BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
 
 services:
   postgres:
@@ -247,8 +252,8 @@ services:
       db-grants: { condition: service_completed_successfully }
     logging: *logging
 
-  # The dispatch worker stays off until roadmap phase F3 is accepted:
-  #   docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod --profile worker up -d worker
+  # The dispatch worker stays off until roadmap phase F3 is accepted. It needs the routing file too, so start it with
+  # `$compose up -d worker` ($compose: docs/production/runbooks/README.md).
   worker:
     image: tayarak-api:${TAYARAK_VERSION:-local}
     profiles: [worker]

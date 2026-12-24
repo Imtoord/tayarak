@@ -251,7 +251,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
                       : tr('مفيش بلاغات مفتوحة'),
                   message: !closed && !rider
                       ? tr(
-                          'لو في مشكلة في طلب اتسلم، افتح الطلب واختار «بلّغ عن مشكلة».',
+                          'لو في مشكلة في طلب اتسلم، افتح الطلب واختار «رجّع منتجات».',
                         )
                       : null,
                 ),
@@ -418,9 +418,7 @@ class _ReturnCard extends StatelessWidget {
         ),
         if (row.actions.any(_stepLabels.containsKey)) ...[
           const SizedBox(height: 6),
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
+          ButtonRow(
             children: [
               for (final (index, action)
                   in row.actions.where(_stepLabels.containsKey).indexed)
@@ -539,6 +537,7 @@ class _StepSheetState extends State<_StepSheet> {
           const SizedBox(height: 4),
           TextField(
             maxLength: 500,
+            buildCounter: lateCounter,
             minLines: 2,
             maxLines: 4,
             onChanged: (value) => note = value,
@@ -547,6 +546,7 @@ class _StepSheetState extends State<_StepSheet> {
               helperText: tr('من غير أرقام أو بيانات شخصية'),
             ),
           ),
+          const SizedBox(height: 4),
           CheckboxListTile(
             value: agreed,
             contentPadding: EdgeInsets.zero,
@@ -756,6 +756,7 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
                     TextField(
                       enabled: pending == null,
                       maxLength: 500,
+                      buildCounter: lateCounter,
                       minLines: 2,
                       maxLines: 4,
                       onChanged: (value) => note = value,
@@ -764,6 +765,7 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
                         alignLabelWithHint: true,
                       ),
                     ),
+                    const SizedBox(height: 4),
                     CheckboxListTile(
                       value: agreed,
                       contentPadding: EdgeInsets.zero,

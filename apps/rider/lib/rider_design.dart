@@ -18,9 +18,9 @@ export 'package:tayarak_api/rider_kit.dart';
 /// Map art only: the Rider's own arrow on the trip map, blue so it never reads as a stop or the route.
 const mapRiderBlue = Color(0xFF2563EB);
 
-/// The top of «الطلبات» (design v5 ١): the Rider's photo, «أهلاً يا …», the receive-offers state in one line, and
-/// the big switch. The words and the switch are one control, so a tap on either toggles it and a screen reader hears
-/// one switch.
+/// The top of «الطلبات»: the Rider's photo and «أهلاً يا …» with the page's buttons, and under them one wide bar with
+/// the receive-offers state and its switch — the control a Rider uses most, green while it is on. The whole bar is one
+/// control, so a tap anywhere on it toggles it and a screen reader hears one switch.
 class RiderHeader extends StatelessWidget {
   const RiderHeader({
     super.key,
@@ -45,34 +45,15 @@ class RiderHeader extends StatelessWidget {
     return Material(
       color: tayarakSurface,
       child: Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(16, top + 4, 8, 10),
+        padding: EdgeInsetsDirectional.fromSTEB(16, top + 6, 10, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Text(
-                    tr('طيارك'),
-                    style: const TextStyle(
-                      color: tayarakDeepRed,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-                Flexible(
-                  flex: 3,
-                  child: Wrap(alignment: WrapAlignment.end, children: actions),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
                 Container(
-                  width: 52,
-                  height: 52,
+                  width: 48,
+                  height: 48,
                   decoration: const BoxDecoration(
                     color: infoSoft,
                     shape: BoxShape.circle,
@@ -81,80 +62,104 @@ class RiderHeader extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: MergeSemantics(
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        excludeFromSemantics: true,
-                        onTap: onChanged == null || online == null
-                            ? null
-                            : () => onChanged!(!on),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 56),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      greeting,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w800,
-                                        height: 1.35,
-                                      ),
-                                    ),
-                                    Text(
-                                      status,
-                                      style: TextStyle(
-                                        color: on ? successInk : tayarakMuted,
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('طيارك'),
+                        style: const TextStyle(
+                          color: tayarakDeepRed,
+                          fontSize: 13,
+                          height: 1.4,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        greeting,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ...actions,
+              ],
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: MergeSemantics(
+                child: Material(
+                  color: on ? successSoft : tayarakCanvas,
+                  borderRadius: BorderRadius.circular(16),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    excludeFromSemantics: true,
+                    onTap: onChanged == null || online == null
+                        ? null
+                        : () => onChanged!(!on),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 56),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          16,
+                          4,
+                          14,
+                          4,
+                        ),
+                        child: Row(
+                          children: [
+                            ExcludeSemantics(
+                              child: Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: on ? successInk : tayarakField,
                                 ),
                               ),
-                              if (online != null)
-                                Padding(
-                                  padding: const EdgeInsetsDirectional.only(
-                                    start: 8,
-                                    end: 6,
-                                  ),
-                                  child: Transform.scale(
-                                    scale: 1.15,
-                                    child: Switch(
-                                      value: on,
-                                      activeThumbColor: Colors.white,
-                                      activeTrackColor: successInk,
-                                      inactiveThumbColor: tayarakField,
-                                      inactiveTrackColor: tayarakTint,
-                                      trackOutlineColor:
-                                          WidgetStateProperty.resolveWith(
-                                            (states) =>
-                                                states.contains(
-                                                  WidgetState.selected,
-                                                )
-                                                ? successInk
-                                                : tayarakField,
-                                          ),
-                                      onChanged: onChanged,
-                                    ),
-                                  ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                status,
+                                style: TextStyle(
+                                  color: on ? successInk : tayarakInk,
+                                  fontSize: 15,
+                                  height: 1.4,
+                                  fontWeight: FontWeight.w800,
                                 ),
-                            ],
-                          ),
+                              ),
+                            ),
+                            if (online != null)
+                              Switch(
+                                value: on,
+                                activeThumbColor: Colors.white,
+                                activeTrackColor: successInk,
+                                inactiveThumbColor: tayarakField,
+                                inactiveTrackColor: tayarakSurface,
+                                trackOutlineColor:
+                                    WidgetStateProperty.resolveWith(
+                                      (states) =>
+                                          states.contains(WidgetState.selected)
+                                          ? successInk
+                                          : tayarakField,
+                                    ),
+                                onChanged: onChanged,
+                              ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
           ],
         ),
@@ -217,9 +222,9 @@ class _NextStopCashState extends State<NextStopCash> {
   }
 }
 
-/// Today's three figures on «الطلبات» (design v5 ١): deliveries, what the Rider earned, and Tayarak's commission
-/// still on them. Each tile comes from the service (the performance answer and the Rider's own statement); a tile
-/// whose answer fails is not shown, and the row is not shown when none answered. The work screen never waits for it.
+/// Today's three figures on «الطلبات» (design v5 ١): the jobs done (orders, parcels and rides), what the Rider earned
+/// on them, and Tayarak's commission still on them. All three come from the Rider's own statement, as «فلوسي» does, so
+/// the two never disagree. Nothing is shown when it does not answer: the work screen never waits for it.
 class RiderTodayFigures extends StatefulWidget {
   const RiderTodayFigures({super.key, required this.api, this.clock});
   final TayarakApi api;
@@ -229,7 +234,7 @@ class RiderTodayFigures extends StatefulWidget {
 }
 
 class _RiderTodayFiguresState extends State<RiderTodayFigures> {
-  int? delivered, earned, commission;
+  ({int jobs, int earned, int commission})? figures;
   @override
   void initState() {
     super.initState();
@@ -237,47 +242,39 @@ class _RiderTodayFiguresState extends State<RiderTodayFigures> {
   }
 
   Future<void> load() async {
-    final now = cairoClock((widget.clock ?? DateTime.now)());
-    final today = riderDay(now);
-    await Future.wait([
-      () async {
-        try {
-          final value = await widget.api.myPerformance(today, today);
-          if (mounted) setState(() => delivered = value.completed);
-        } catch (_) {
-          // Informational only.
-        }
-      }(),
-      () async {
-        try {
-          final statement = await widget.api.liveStatement(weekOf: today);
-          final todays = earningsOf(statement)
-              .where((e) => riderDay(cairoClock(e.at)) == today);
-          if (!mounted) return;
-          setState(() {
-            earned = todays.fold<int>(0, (sum, e) => sum + e.piasters);
-            commission = statement.commissionOutstanding;
-          });
-        } catch (_) {
-          // Informational only.
-        }
-      }(),
-    ]);
+    final today = riderDay(cairoClock((widget.clock ?? DateTime.now)()));
+    try {
+      final statement = await widget.api.liveStatement(weekOf: today);
+      final todays = [
+        for (final earning in earningsOf(statement))
+          if (riderDay(cairoClock(earning.at)) == today) earning.piasters,
+      ];
+      if (!mounted) return;
+      setState(
+        () => figures = (
+          jobs: todays.length,
+          earned: todays.fold(0, (sum, piasters) => sum + piasters),
+          commission: statement.commissionOutstanding,
+        ),
+      );
+    } catch (_) {
+      // Informational only.
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final tiles = [
-      if (delivered != null)
-        StatTile(value: '$delivered', label: tr('طلبات النهارده')),
-      if (earned != null) StatTile(value: egp(earned!), label: tr('مكسبك')),
-      if (commission != null)
-        StatTile(value: egp(commission!), label: tr('عمولة عليك')),
-    ];
-    if (tiles.isEmpty) return const SizedBox.shrink();
+    final today = figures;
+    if (today == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 4),
-      child: TileRow(children: tiles),
+      child: TileRow(
+        children: [
+          StatTile(value: '${today.jobs}', label: tr('طلبات النهارده')),
+          StatTile(value: egp(today.earned), label: tr('مكسبك')),
+          StatTile(value: egp(today.commission), label: tr('عمولة عليك')),
+        ],
+      ),
     );
   }
 }

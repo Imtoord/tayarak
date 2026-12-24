@@ -4,20 +4,22 @@ import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { regionAdmin } from '../logistics/controls';
 import { Mutations } from '../management/mutations';
-import { productPicture, shopPictures, shownShopImages } from '../media/links';
+import { shopPictures, shownShopImages } from '../media/links';
 import { promotionsApproved } from '../promotions/gate';
 import { requestOrigin } from '../request-context';
 import { ratings } from '../reviews/reviews';
 import { integer, object, text } from '../validation';
-import { activeBranch, customer, shownImage } from './access';
-import { hoursInclude, withOpen } from './hours';
+import { activeBranch, customer, shelfProduct, shelfSelect } from './access';
+import { branchesWhere, hoursInclude, openState, withOpen } from './hours';
+import { lowestPriceSql } from './options';
+import { shopPlace } from './shop-place';
 
 type Db = Prisma.TransactionClient;
 /** A region curates at most this many categories; the home shows them in one row. */
 export const maxCategories = 30;
 /** At most this many shops are featured at once in a region: one row on the home. */
 export const maxFeatured = 12;
-/** A category page shows at most this many products, cheapest first. */
+/** A category page shows at most this many products: open shops first, then the lowest price a customer can pay. */
 export const categoryPage = 60;
 const maxSections = 20;
 
@@ -120,25 +122,22 @@ export class HomeDiscovery {
       .map(({ branch, ...row }) => ({ ...row, shop: branch ? { id: branch.id, label: branch.label, vendorName: branch.vendor.name } : null }));
   }
 
-  /** The products of one category across the region's shops: open shops first, then the lower price. */
+  /** The products of one category across the region's shops, as each shop's own page shows them: open shops first, then
+   * the lower price. The database puts them in that order before the limit, so a dearer open shop is never cut out. */
   async categoryProducts(user: Principal, rawId: string) {
     customer(user);
     const id = text(rawId, 'categoryId', 64), now = new Date();
-    const category = await this.db.productCategory.findFirst({ where: { id, removedAt: null, region: { isActive: true } }, select: { id: true, nameAr: true, nameEn: true } });
+    const category = await this.db.productCategory.findFirst({ where: { id, removedAt: null, region: { isActive: true } }, select: { id: true, regionId: true, nameAr: true, nameEn: true } });
     if (!category) throw new NotFoundException();
-    const hits = await this.db.$queryRaw<{ id: string; branchId: string; name: string; pricePiasters: number }[]>`
-      SELECT p.id, p."branchId", p.name, p."pricePiasters" FROM "ProductCategory" c
+    const openNow = await branchesWhere(this.db, category.regionId, branch => openState(branch, now).open);
+    const order = (await this.db.$queryRaw<{ id: string }[]>`
+      SELECT p.id FROM "ProductCategory" c
       JOIN "VendorBranch" b ON b."regionId"=c."regionId" AND b."isActive"
       JOIN "Vendor" v ON v.id=b."vendorId" AND v."isActive" AND v.category<>'PHARMACY'
       JOIN "Product" p ON p."branchId"=b.id AND p."isApproved" AND p."isAvailable" AND p."stockQuantity">0 AND tayarak_search_form(btrim(p.section)) = ANY(c.sections)
-      WHERE c.id=${id} ORDER BY p."pricePiasters", p.id LIMIT ${categoryPage}`;
-    const [branches, pictures] = await Promise.all([
-      this.db.vendorBranch.findMany({ where: { id: { in: [...new Set(hits.map(row => row.branchId))] } }, select: branchSelect }),
-      this.db.product.findMany({ where: { id: { in: hits.map(row => row.id) } }, select: { id: true, images: shownImage } }),
-    ]);
-    const shops = new Map(branches.map(row => [row.id, shown(row, now)]));
-    const products = hits.map(row => ({ ...row, ...productPicture(pictures.find(p => p.id === row.id)?.images[0]), branch: shops.get(row.branchId)! }))
-      .sort((a, b) => Number(b.branch.openNow) - Number(a.branch.openNow));
+      WHERE c.id=${id} ORDER BY b.id = ANY(${openNow}::text[]) DESC, ${lowestPriceSql}, p.id LIMIT ${categoryPage}`).map(row => row.id);
+    const rows = await this.db.product.findMany({ where: { id: { in: order } }, select: { ...shelfSelect, branch: { select: branchSelect } } });
+    const products = rows.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).map(({ branch, ...row }) => ({ ...shelfProduct(row, now), branch: shown(branch, now) }));
     return { category: { id: category.id, name: category.nameAr, nameEn: category.nameEn }, products };
   }
 
@@ -223,7 +222,7 @@ export class HomeDiscovery {
     return rows.map(({ branch, ...row }) => {
       const ended = row.endsAt !== null && row.endsAt <= now, orderable = branch.isActive && branch.vendor.isActive && branch.vendor.category !== 'PHARMACY' && branch.products.length > 0;
       // `shown` is what customers see now; a featured shop that is switched off or has nothing to sell drops out by itself.
-      return { ...row, shopName: `${branch.vendor.name} – ${branch.label}`, ended, shown: !ended && orderable };
+      return { ...row, shopName: shopPlace(branch, ' – '), ended, shown: !ended && orderable };
     });
   }
 

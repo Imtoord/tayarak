@@ -13,10 +13,11 @@ const riderEnglish = <String, String>{
   'مفيش رحلة مقبولة حاليًا': "No accepted trip right now",
   'المسار متوقف للمراجعة • متبدأش استلام جديد':
       "Route paused for review • Don't start a new pickup",
-  'الموقع أو خطة المسار قديمة • محتاجة تحديث من الخدمة': "Location or route plan is out of date • Needs an update from the service",
+  'مستنيين موقعك علشان نرسم الطريق':
+      "Waiting for your location to draw the road",
   'عرض خط الطرق لسه غير مفعّل': "Road line display isn't turned on yet",
-  'مزوّد الطرق مش متاح • مفيش مسافة أو وقت تقديري بديل':
-      "Routing provider unavailable • No substitute distance or time estimate",
+  'خط الطريق مش متاح دلوقتي • المحطات على الخريطة صح':
+      "The road line isn't available now • The stops on the map are right",
   'خط الطرق من الخدمة • السعر الأصلي محفوظ':
       "Road line from the service • Original price kept",
   'رحلتك': "Your trip",
@@ -25,6 +26,11 @@ const riderEnglish = <String, String>{
   'إشعارات الطلبات': "Order notifications",
   'جرّب محاكاة': "Try a simulation",
   'رحلتي': "My trip",
+  'رايح للراسل': "Going to the sender",
+  'رايح للمستلم': "Going to the recipient",
+  'راجع للراسل': "Going back to the sender",
+  'استلم من الراسل': "Pick up from the sender",
+  'رجّع الطرد بالكود': "Return the parcel with the code",
   'فلوسي': "My money",
   'حسابي': "My account",
   'جاري التحديث': "Updating",
@@ -61,7 +67,7 @@ const riderEnglish = <String, String>{
   'تسجيل الخروج': "Sign out",
   'رجوع': "Back",
   'تقفل استقبال العروض؟': "Stop receiving offers?",
-  'الطلبات اللي معاك هتفضل معاك لحد ما تسلّمها. مش هتجيلك عروض جديدة.': "The orders you're carrying stay with you until you deliver them. You won't get new offers.",
+  'الطلبات اللي معاك هتفضل معاك لحد ما تسلّمها. مش هتجيلك عروض جديدة، ومكانك مش هيبان للعميل ولا على الخريطة.': "The orders you're carrying stay with you until you deliver them. You won't get new offers, and neither the customer nor the map will show where you are.",
   'مش هتجيلك عروض لحد ما تتصل تاني.':
       "You won't get offers until you go online again.",
   'قفل الاستقبال': "Stop receiving",
@@ -82,20 +88,18 @@ const riderEnglish = <String, String>{
   'مش متصل': "Offline",
   'الإدارة موقفة حسابك عن استقبال العروض. كلّمهم.': "The admin team has stopped your account from receiving offers. Contact them.",
   'تحديث الرحلة والعروض': "Refresh trip and offers",
-  'طلب من {count} محلات': "Order from {count} shops",
   'عرض طلب جديد': "New order offer",
-  'متبقي {seconds} ثانية': "{seconds} seconds left",
   'مستني ردك': "Waiting for your answer",
   'العرض انتهى • حدّث القائمة': "Offer expired • Refresh the list",
   'نصيبك': "Your share",
   'من أول محل للعميل': "From the first shop to the customer",
   'خُد من العميل': "Take from the customer",
   'مش لاقي العنوان': "I can't find the address",
-  '{km} كم': "{km} km",
   'كاش تدفعه للمحلات': "Cash you pay the shops",
   'مفيش': "None",
   'هتستلم من:': "You'll pick up from:",
-  'و{count} محلات تانية': "and {count} more shops",
+  'ولسه {shops}': 'and {shops} more',
+  'طلب من {shops}': 'Order from {shops}',
   'عنوان العميل بيظهر بعد القبول.':
       "The customer's address shows after you accept.",
   'قبول العرض': "Accept offer",
@@ -111,7 +115,9 @@ const riderEnglish = <String, String>{
   'باقي محطتين في الرحلة': "2 stops left on the trip",
   'باقي {count} محطات في الرحلة': "{count} stops left on the trip",
   'باقي {count} محطة في الرحلة': "{count} stops left on the trip",
-  'افتح الطريق في تطبيق الخرايط': "Open the route in a maps app",
+  'وجّهني بتطبيق الخرايط': "Directions in the maps app",
+  'كبّر الخريطة': "Bigger map",
+  'اعرض الخطوة كلها': "Show the whole step",
   'ادفع واستلم من المحل': "Pay the shop and take the order",
   'دفع تمن البضاعة للمحل': "Pay the shop for the goods",
   'سلّم الطلب وحصّل الفلوس': "Hand over and collect the cash",
@@ -122,6 +128,7 @@ const riderEnglish = <String, String>{
   'الخريطة من غير شوارع لحد ما خادم الخرايط يتفعّل':
       "The map has no streets until the map server is turned on",
   'كل محطات المسار': "All route stops",
+  'قرّب الخريطة على مكانك': "Bring the map close to you",
   'افتح الخريطة': "Open the map",
   'التفاصيل': "Details",
   'الطلب اتلغى • شوف تعمل إيه': "Order cancelled • see what to do",
@@ -144,6 +151,7 @@ const riderEnglish = <String, String>{
   'شغّل الـ GPS من إعدادات الموبايل الأول.':
       "Turn on GPS in your phone settings first.",
   'من غير إذن الموقع مش هتجيلك عروض. تقدر تديه من إعدادات التطبيق.': "Without location permission you won't get offers. You can allow it in the app settings.",
+  'التطبيق واخد إذن بمكان تقريبي بس. شغّل «الموقع الدقيق» من إعدادات التطبيق، في إذن الموقع.': "The app is only allowed an approximate location. Turn on precise location in the app's settings, under the location permission.",
   'طيارك المندوب • بتستقبل عروض': "Tayarak Rider • Receiving offers",
   'بنشارك موقعك لحد ما تقفل الاستقبال.':
       "We share your location until you stop receiving.",
@@ -186,8 +194,8 @@ const riderEnglish = <String, String>{
   'اختبار موقع قديم': "Test an out-of-date location",
   'محاكاة طلب إلغاء أ': "Simulate cancellation request A",
   'لا سعر أو ETA حقيقي. الخط مسار مخترع داخل شبكة مخترعة، وليس ناتج مزوّد طرق. المتبقي هو خطوات محاكاة فقط.': "No real price or ETA. The line is a made-up route in a made-up network, not output from a routing provider. What remains is simulation steps only.",
-  'آخر موقع وصل من {n} دقيقة. لو فضل كده مش هتجيلك عروض: اتأكد من النت والـ GPS.': "Your last position arrived {n} min ago. If this goes on you will get no offers: check the internet and the GPS.",
-  '{m} متر': "{m} m",
+  'موقعك لسه ماوصلش للخدمة، فمش هتجيلك عروض. اتأكد من النت والـ GPS، وجرّب في مكان مكشوف.': "Your position has not reached us yet, so you will get no offers. Check the internet and the GPS, and try in an open place.",
+  'الموبايل شغّال بموقع وهمي، فموقعك مش بيتبعت ومش هتجيلك عروض. اقفل برنامج الموقع الوهمي.': "The phone is using a mock location, so your position is not sent and you will get no offers. Turn the mock-location app off.",
   '{first} و{n} حاجات تانية': "{first} and {n} more",
   'تاخد الطلب ده؟': "Take this request?",
   'هتشتري من فلوسك لحد {max}، وتحصّلها من العميل مع التوصيل. مكسبك {earn}.': "You buy with your own cash up to {max} and collect it from the customer with the delivery. You earn {earn}.",
@@ -203,8 +211,9 @@ const riderEnglish = <String, String>{
   'طلبك الحالي': "Your current request",
   '«اطلب أي حاجة» مش مفعّلة في منطقتك':
       "\"Order anything\" is not open in your area",
-  'اتصل الأول من «رحلتي» علشان تشوف الطلبات اللي حواليك.':
-      "Go online from \"My trip\" first to see requests around you.",
+  'اتصل الأول من «{tab}» علشان تشوف الطلبات اللي حواليك.':
+      "Go online from \"{tab}\" first to see requests around you.",
+  'المكان على الخريطة': "The place on the map",
   'طلبات قريبة منك': "Requests near you",
   'مفيش طلبات دلوقتي': "No requests right now",
   'الصفحة بتتحدّث لوحدها.': "This page refreshes by itself.",
@@ -222,7 +231,7 @@ const riderEnglish = <String, String>{
   'تسيب الطلب؟': "Give the request back?",
   'إيه الحاجة الممنوعة؟': "What is forbidden?",
   'اللي العميل طالبه': "What the customer asked for",
-  'علّم لو مش موجود': "Tick if it isn't available",
+  'مش موجود': "Not available",
   'ملاحظة العميل: {note}': "Customer's note: {note}",
   'متصرفش أكتر من': "Don't spend more than",
   'طلبت تصرف لحد {amount}. مستنيين رد العميل.':
@@ -260,8 +269,6 @@ const riderEnglish = <String, String>{
   'استلم الطرد من الراسل': 'Pick up the parcel from the sender',
   'سلّم الطرد بالكود': 'Deliver the parcel with the code',
   // Personal ride (rider_ride.dart).
-  '{n} متر': "{n} m",
-  '{n} كم': "{n} km",
   'الركوب': "Pickup",
   'الوجهة': "Destination",
   'مشوار شخصي': "Personal ride",
@@ -355,7 +362,6 @@ const riderEnglish = <String, String>{
   'جاري التحميل': "Loading",
   'مستني موافقة الإدارة': "Waiting for approval",
   'عرض جديد': "New offer",
-  '{count} عروض': "{count} offers",
   'الرحلة الشغالة': "Trip in progress",
   'أول ما يجيلك عرض هيظهر هنا، وهيوصلك إشعار.':
       "When an offer comes, it shows here and you get a notification.",
@@ -386,10 +392,6 @@ const riderEnglish = <String, String>{
   'مستني طلب': "Waiting for an order",
   'إنت متصل، أول ما يجي عرض هيظهر هنا على طول.':
       "You're online. An offer shows here as soon as it comes.",
-  'الموقع بيتبعت • آخر تحديث من {n} ثانية':
-      "Location is being sent • last update {n} s ago",
-  'الموقع بيتبعت • آخر تحديث من {n} دقيقة':
-      "Location is being sent • last update {n} min ago",
   'لو النت قطع، العروض هتظهر أول ما يرجع.':
       "If the internet drops, offers show as soon as it's back.",
   'أرباحي': "My earnings",
@@ -466,8 +468,10 @@ const riderEnglish = <String, String>{
   "مفيش مشاوير دلوقتي": "No rides right now",
   "هتكسب": "You'll earn",
   "وصّل طلبات واكسب كل يوم": "Deliver orders and earn every day",
-  "{count} أصناف": "{count} items",
-  "{count} عرض جديد مستنيك": "{count} new offers waiting",
+  "عرض جديد مستنيك": "A new offer is waiting",
+  "عرضين جداد مستنيينك": "2 new offers waiting",
+  "{n} عروض جديدة مستنياك": "{n} new offers waiting",
+  "{n} عرض جديد مستنيك": "{n} new offers waiting",
   "أخدت من العميل": "Took from the customer",
   "اترفضت": "Refused",
   "اتسلّم، تسلم إيدك": "Delivered, well done",
@@ -501,8 +505,6 @@ const riderEnglish = <String, String>{
   "رسوم التوصيل": "Delivery fee",
   "رسوم التوصيل اللي حصّلتها": "Delivery fee you collected",
   'سدّدها للمالية قبل {date}': 'Pay it to finance before {date}',
-  "سدّدها للمالية خلال {days} يوم من التوصيلة":
-      "Settle it with finance within {days} days of the delivery",
   "شوفهم": "See them",
   "صورتك": "Your photo",
   "صورتك بتتراجع": "Your photo is in review",
@@ -516,7 +518,7 @@ const riderEnglish = <String, String>{
   "عملت الحساب": "You made the account",
   "عمولة {amount}": "Commission {amount}",
   "عمولة طيارك عليها": "Tayarak's commission on it",
-  "عمولة عليك": "Commission you owe",
+  "عمولة عليك": "You owe",
   "كسبت من التوصيلة دي": "You earned on this delivery",
   "كشف الحساب": "Statement",
   "كلّم الإدارة علشان ترجع تستقبل": "Contact staff to receive offers again",
@@ -539,4 +541,12 @@ const riderEnglish = <String, String>{
   "الوجهة • طول المشوار {distance}": "Destination • ride length {distance}",
   "مسافة التوصيل {distance}": "Delivery distance {distance}",
   "هتكسب {amount}": "You'll earn {amount}",
+  'رايح لنقطة الركوب': 'Going to the pickup point',
+  'عند نقطة الركوب': 'At the pickup point',
+  'رايح للوجهة': 'Going to the destination',
+  'آخر موقع وصل من {time}. لو فضل كده مش هتجيلك عروض: اتأكد من النت والـ GPS.': 'Your last position arrived {time} ago. If this goes on you will get no offers: check the internet and the GPS.',
+  'الموقع بيتبعت • آخر تحديث من {time}':
+      'Location is being sent • last update {time} ago',
+  'سدّدها للمالية خلال {time} من التوصيلة':
+      'Settle it with finance within {time} of the delivery',
 };

@@ -90,6 +90,8 @@ test('sandbox chat enforces scope, replay, unread, pagination, revocation, reten
   // A real order's chat needs LIVE_CHAT_ENABLED (off here): the sandbox switch never opens it.
   await db.order.update({where:{id:order.id},data:{createdAt:new Date(),isSandbox:false}}); assert.equal((await call(customer)).status,503);
   process.env.CHAT_SANDBOX_ENABLED='false'; assert.equal((await call(customer)).status,503);
+  // Chat switched off since: what was reported before still waits for its region's staff, and only for them.
+  assert.equal((await safety(admin,`chat-reports/${report.body.id}`)).status,200); assert.equal((await safety(customer,`chat-reports/${report.body.id}`)).status,404);
  } finally {
   if(app) await app.close();
   if(order) {await db.dispatchAssignment.deleteMany({where:{orderId:order.id}});await db.vendorOrder.deleteMany({where:{orderId:order.id}});await db.order.delete({where:{id:order.id}});}

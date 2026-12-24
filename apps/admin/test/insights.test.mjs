@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { it } from 'node:test';
-import { auditLabels, cairoDay, changePercent, changeText, chartScale, formatCount, formatEgp, metricInfo, metricOrder, niceMax, parseAudit, parseDay, parseMetrics, presetRange, rangeProblem, unavailableReasons } from '../src/app/insights.mjs';
+import { auditLabels, cairoDay, entityLabels, changePercent, changeText, chartScale, formatCount, formatEgp, formatPounds, metricInfo, metricOrder, niceMax, parseAudit, parseDay, parseMetrics, presetRange, rangeProblem, unavailableReasons } from '../src/app/insights.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 
 it('finds the Cairo calendar day, also just after Cairo midnight in summer and winter', () => {
@@ -21,6 +21,7 @@ it('builds preset ranges ending today and validates custom ranges', () => {
 it('formats piasters as pounds exactly, including strings beyond the safe integer range', () => {
   assert.equal(formatEgp(0), '0 ج.م'); assert.equal(formatEgp(5), '0.05 ج.م'); assert.equal(formatEgp(12345), '123.45 ج.م'); assert.equal(formatEgp(100000000), '1,000,000 ج.م');
   assert.equal(formatEgp('900719925474099312345'), '9,007,199,254,740,993,123.45 ج.م');
+  assert.equal(formatPounds(12345), '123.45'); assert.equal(formatPounds(-2002000), '-20,020'); assert.equal(formatPounds(0), '0');
   for (const value of [1.5, 'x', null, 2 ** 60]) assert.throws(() => formatEgp(value), ApiError);
   assert.equal(formatCount(1234567), '1,234,567');
 });
@@ -52,6 +53,15 @@ it('keeps the definition texts identical to docs/production/METRICS.md', () => {
   const doc = readFileSync(new URL('../../../docs/production/METRICS.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   for (const [key, info] of Object.entries(metricInfo)) { const section = doc.split(`### ${key}\n`)[1]?.split('\n### ')[0]; assert.ok(section, key); assert.ok(section.includes(`Portal text (Arabic): ${info.definition}`), key); }
   for (const [code, text] of Object.entries(unavailableReasons)) assert.ok(doc.includes(`| \`${code}\` | ${text} |`), code);
+});
+it('names every event and record the service lets an auditor filter on, and every kind of record those events are about', () => {
+  const read = file => readFileSync(new URL(`../../api/src/management/${file}`, import.meta.url), 'utf8'), names = text => [...text.matchAll(/'([A-Za-z_]+)'/g)].map(m => m[1]);
+  const listed = [...names(read('overview.ts').match(/export const actions = \[([^\]]+)\]/)[1]), ...names(read('audit-explorer.ts').match(/explorerActions = \[([^\]]+)\]/)[1])];
+  const entities = names(read('audit-explorer.ts').match(/explorerEntities = \[([^\]]+)\]/)[1]);
+  assert.ok(listed.length > 40 && entities.includes('HomeBanner'));
+  assert.deepEqual(listed.filter(action => !auditLabels[action]), []);
+  // A report and a cancellation are not filters, but CHAT_REPORT_REVIEWED and SANDBOX_CANCELLATION_RESOLVED are written on them.
+  assert.deepEqual([...entities, 'ChatReport', 'PharmacyChatReport', 'CancellationRequest'].filter(kind => !entityLabels[kind]), []);
 });
 it('checks the audit page and has a label for every allowlisted action it knows', () => {
   const row = { id: 'a1', action: 'BRANCH_UPDATED', entityKind: 'VendorBranch', entityId: 'b1', actorId: 'u1', actorName: 'س', actorRole: 'ADMIN', reason: null, createdAt: '2026-07-10T10:00:00.000Z' };

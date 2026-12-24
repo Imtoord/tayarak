@@ -2,7 +2,9 @@
 // Pure helpers, so the rules are tested without a browser.
 import { fill } from '../l10n/text.mjs';
 
-export const kinds = { CUSTOMER_RIDER: 'العميل والمندوب', CUSTOMER_SHOP: 'العميل والمحل', RIDER_SHOP: 'المندوب والمحل', ANYTHING: 'اطلب أي حاجة' };
+export const kinds = { CUSTOMER_RIDER: 'العميل والمندوب', CUSTOMER_SHOP: 'العميل والمحل', RIDER_SHOP: 'المندوب والمحل', ANYTHING: 'اطلب أي حاجة', SHOP: 'محادثة مع محل', PHARMACY: 'محادثة مع صيدلية' };
+/** A shop with its branch, the shop's name once when the branch's name already has it. */
+export const shopLine = (shop, branch) => !branch ? shop : branch.includes(shop) ? branch : `${shop} • ${branch}`;
 export const roleNames = { CUSTOMER: 'العميل', RIDER: 'المندوب', MERCHANT: 'المحل', SUPPORT: 'دعم طيارك', ADMIN: 'دعم طيارك', SUPER_ADMIN: 'دعم طيارك' };
 export const states = [
   { value: '', label: 'الكل' },
@@ -34,7 +36,7 @@ export function parseHistory(page) {
   if (!page || !Array.isArray(page.items)) throw new TypeError('history');
   return {
     items: page.items.map(parseMessage),
-    closed: page.closed === true, blocked: page.blocked === true, held: page.held === true, moderated: page.moderated === true,
+    closed: page.closed === true, blocked: page.blocked === true, blockedByMe: page.blocked === true && page.blockedByMe !== false, held: page.held === true, moderated: page.moderated === true,
     isSandbox: page.isSandbox === true, staffCanRead: page.staffCanRead === true,
     unreadCount: Number.isInteger(page.unreadCount) ? page.unreadCount : 0,
     peerReadSequence: Number.isInteger(page.peerReadSequence) ? page.peerReadSequence : 0,
@@ -46,6 +48,12 @@ export function parseHistory(page) {
     orderStatus: typeof page.orderStatus === 'string' ? page.orderStatus : null,
     regionName: typeof page.regionName === 'string' ? page.regionName : null,
   };
+}
+
+/** A refresh brings the newest page. The older messages a person opened stay above it, unless so much arrived that the two no longer meet. */
+export function refreshHistory(old, next) {
+  const from = next.items[0]?.sequence, kept = old?.items.filter(row => row.sequence < from) ?? [];
+  return kept.length && old.items[old.items.length - 1].sequence >= from ? { ...next, items: [...kept, ...next.items], nextBefore: old.nextBefore } : next;
 }
 
 /** The staff inbox list. */

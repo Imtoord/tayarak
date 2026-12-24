@@ -157,7 +157,7 @@ class RiderPageBar extends StatelessWidget {
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(
+              child: OneLine(
                 title,
                 style: const TextStyle(
                   fontSize: 24,
@@ -167,10 +167,11 @@ class RiderPageBar extends StatelessWidget {
               ),
             ),
           ),
-          Flexible(
-            flex: 2,
-            child: Wrap(alignment: WrapAlignment.end, children: actions),
-          ),
+          if (actions.isNotEmpty)
+            Flexible(
+              flex: 2,
+              child: Wrap(alignment: WrapAlignment.end, children: actions),
+            ),
         ],
       ),
     ),
@@ -188,56 +189,73 @@ class StatTile extends StatelessWidget {
   final String value, label;
   final bool good;
   @override
-  Widget build(BuildContext context) => Expanded(
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      decoration: BoxDecoration(
-        color: good ? successSoft : tayarakCanvas,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: good ? successSoft : tayarakCanvas,
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // A long amount shrinks to fit; its line stays as tall as the tiles beside it, so the labels stay level.
+        SizedBox(
+          height: MediaQuery.textScalerOf(context).scale(19) * 1.35,
+          child: OneLine(
             value,
             style: TextStyle(
               color: good ? successInk : tayarakInk,
               fontSize: 19,
               fontWeight: FontWeight.w800,
-              height: 1.3,
-            ),
-          ),
-          Text(
-            label,
-            style: TextStyle(
-              color: good ? successInk : tayarakMuted,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
               height: 1.35,
             ),
           ),
-        ],
-      ),
+        ),
+        Text(
+          label,
+          style: TextStyle(
+            color: good ? successInk : tayarakMuted,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            height: 1.35,
+          ),
+        ),
+      ],
     ),
   );
 }
 
-/// Tiles side by side with an even gap.
+/// Tiles side by side, the same width and height with an even gap; one under the other when the text is so large
+/// that three figures would not be readable side by side.
 class TileRow extends StatelessWidget {
   const TileRow({super.key, required this.children});
   final List<Widget> children;
   @override
-  Widget build(BuildContext context) => IntrinsicHeight(
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (index, child) in children.indexed) ...[
-          if (index > 0) const SizedBox(width: 8),
-          child,
+  Widget build(BuildContext context) {
+    if (children.length > 2 &&
+        MediaQuery.textScalerOf(context).scale(10) > 15) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, child) in children.indexed) ...[
+            if (index > 0) const SizedBox(height: 8),
+            child,
+          ],
         ],
-      ],
-    ),
-  );
+      );
+    }
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, child) in children.indexed) ...[
+            if (index > 0) const SizedBox(width: 8),
+            Expanded(child: child),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// A small soft tag, as «طلب جديد» on an offer.
@@ -273,7 +291,7 @@ class OfferCountdown extends StatelessWidget {
       '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
   @override
   Widget build(BuildContext context) => Semantics(
-    label: tr('باقي {seconds} ثانية على العرض', {'seconds': seconds}),
+    label: tr('باقي {time} على العرض', {'time': secondsText(seconds)}),
     excludeSemantics: true,
     child: Row(
       mainAxisSize: MainAxisSize.min,
@@ -444,21 +462,45 @@ class CashRow extends StatelessWidget {
   );
 }
 
-/// «١ استلم من المحل › ٢ وصّل للعميل • باقي N»: where the Rider is in the trip. [onStops] opens every stop.
+/// «1 استلم من المحل › 2 وصّل للعميل • باقي N»: where the Rider is in the trip. [onStops] opens every stop.
 class StepChips extends StatelessWidget {
   const StepChips({
     super.key,
     required this.pickup,
     required this.left,
+    this.parcel = false,
+    this.returning = false,
     this.onStops,
   });
 
-  /// True while the next stop is a shop.
+  /// True while the next stop is a pickup.
   final bool pickup;
   final int left;
+
+  /// A parcel has a sender and a recipient, not a shop and a customer; [returning] when it goes back to its sender.
+  final bool parcel, returning;
   final VoidCallback? onStops;
   @override
   Widget build(BuildContext context) {
+    final (first, firstNow, second, spoken) = parcel
+        ? (
+            tr('استلم الطرد'),
+            tr('1 استلم الطرد'),
+            returning ? tr('2 رجّع الطرد للراسل') : tr('2 سلّم الطرد'),
+            pickup
+                ? tr('الخطوة 1 من 2: استلم الطرد')
+                : returning
+                ? tr('الخطوة 2 من 2: رجّع الطرد للراسل')
+                : tr('الخطوة 2 من 2: سلّم الطرد'),
+          )
+        : (
+            tr('استلم من المحل'),
+            tr('1 استلم من المحل'),
+            tr('2 وصّل للعميل'),
+            pickup
+                ? tr('الخطوة 1 من 2: استلم من المحل')
+                : tr('الخطوة 2 من 2: وصّل للعميل'),
+          );
     Widget chip(String text, {bool now = false, bool done = false}) =>
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
@@ -498,26 +540,17 @@ class StepChips extends StatelessWidget {
       children: [
         Expanded(
           child: Semantics(
-            label: pickup
-                ? tr('الخطوة ١ من ٢: استلم من المحل')
-                : tr('الخطوة ٢ من ٢: وصّل للعميل'),
+            label: spoken,
             excludeSemantics: true,
             child: Wrap(
               spacing: 4,
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                pickup
-                    ? chip(tr('١ استلم من المحل'), now: true)
-                    : chip(tr('استلم من المحل'), done: true),
-                Icon(
-                  Directionality.of(context) == TextDirection.rtl
-                      ? Icons.chevron_left
-                      : Icons.chevron_right,
-                  size: 18,
-                  color: tayarakMuted,
-                ),
-                chip(tr('٢ وصّل للعميل'), now: !pickup),
+                pickup ? chip(firstNow, now: true) : chip(first, done: true),
+                // Flutter mirrors a chevron in Arabic by itself.
+                const Icon(Icons.chevron_right, size: 18, color: tayarakMuted),
+                chip(second, now: !pickup),
               ],
             ),
           ),
@@ -563,7 +596,11 @@ class SectionTitle extends StatelessWidget {
         ),
         if (note != null) ...[
           const SizedBox(width: 8),
-          Flexible(
+          // Only the room its words need, so the title keeps the rest of the line.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.4,
+            ),
             child: Text(
               note!,
               textAlign: TextAlign.end,
@@ -913,15 +950,16 @@ class KitRow extends StatelessWidget {
             ),
             if (trailing != null) ...[
               const SizedBox(width: 8),
-              Flexible(child: trailing!),
-            ],
-            if (onTap != null && trailing == null)
-              Icon(
-                Directionality.of(context) == TextDirection.rtl
-                    ? Icons.chevron_left
-                    : Icons.chevron_right,
-                color: tayarakMuted,
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.42,
+                ),
+                child: trailing!,
               ),
+            ],
+            // Flutter mirrors a chevron in Arabic by itself.
+            if (onTap != null && trailing == null)
+              const Icon(Icons.chevron_right, color: tayarakMuted),
           ],
         ),
       ),
@@ -1036,7 +1074,7 @@ class DarkFigure extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          OneLine(
             value,
             style: const TextStyle(
               color: Colors.white,
@@ -1075,34 +1113,58 @@ class KvLine extends StatelessWidget {
   Widget build(BuildContext context) => MergeSemantics(
     child: Padding(
       padding: EdgeInsets.symmetric(vertical: strong ? 8 : 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: strong ? 17 : 14.5,
-                fontWeight: strong ? FontWeight.w800 : FontWeight.w500,
+      child: LayoutBuilder(
+        builder: (context, box) => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: color,
+                  fontSize: strong ? 17 : 14.5,
+                  fontWeight: strong ? FontWeight.w800 : FontWeight.w500,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: TextStyle(
-                color: color,
-                fontSize: strong ? 18 : 14.5,
-                fontWeight: strong ? FontWeight.w900 : FontWeight.w600,
+            const SizedBox(width: 10),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+              child: Text(
+                value,
+                textAlign: TextAlign.end,
+                style: TextStyle(
+                  color: color,
+                  fontSize: strong ? 18 : 14.5,
+                  fontWeight: strong ? FontWeight.w900 : FontWeight.w600,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
+  );
+}
+
+/// The tick that must be there before a button works: the box at the start, the sentence beside it.
+class ConsentRow extends StatelessWidget {
+  const ConsentRow({
+    super.key,
+    required this.value,
+    required this.text,
+    required this.onChanged,
+  });
+  final bool value;
+  final String text;
+  final ValueChanged<bool>? onChanged;
+  @override
+  Widget build(BuildContext context) => CheckboxListTile(
+    value: value,
+    onChanged: onChanged == null ? null : (v) => onChanged!(v == true),
+    contentPadding: EdgeInsets.zero,
+    controlAffinity: ListTileControlAffinity.leading,
+    title: Text(text, style: const TextStyle(fontSize: 14, height: 1.5)),
   );
 }
 
@@ -1247,9 +1309,9 @@ class KitSegments extends StatelessWidget {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 48),
                     child: Center(
-                      child: Text(
+                      child: OneLine(
                         label,
-                        textAlign: TextAlign.center,
+                        alignment: Alignment.center,
                         style: TextStyle(
                           color: index == selected ? tayarakInk : tayarakMuted,
                           fontWeight: index == selected

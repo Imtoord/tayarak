@@ -146,11 +146,17 @@ describe('Per-region rollout', { concurrency: false }, () => {
       assert.equal((await say()).status, 201);
       const mine = async () => (await L.ok(customer, '/live/customer/orders')).find(o => o.id === placed.body.id).chatAvailable;
       assert.equal(await mine(), true);
+      // The same for an order-anything request a Rider holds, in every answer the two of them read.
+      const asker = await L.user('CUSTOMER'), buyer = await L.rider(), priced = await L.ok(asker, '/anything/quotes', 'POST', anythingBody());
+      const request = await L.ok(asker, `/anything/orders/${priced.id}/confirm`, 'POST', { expectedVersion: priced.version, restrictedConsent: true });
+      const held = await L.ok(buyer, `/anything/rider/orders/${request.id}/accept`, 'POST', { expectedVersion: request.version });
+      const canChat = async () => [(await L.ok(asker, `/anything/orders/${request.id}`)).canChat, (await L.ok(asker, '/anything/orders'))[0].canChat, (await L.ok(buyer, `/anything/orders/${request.id}`)).canChat, (await L.ok(buyer, '/anything/rider/board')).mine[0].canChat];
+      assert.equal(held.canChat, true); assert.deepEqual(await canChat(), [true, true, true, true]);
       await flip('CHAT', false, 'Synthetic: chat abuse wave');
-      assert.equal((await say()).status, 503); assert.equal(await mine(), false);
+      assert.equal((await say()).status, 503); assert.equal(await mine(), false); assert.deepEqual(await canChat(), [false, false, false, false]);
       assert.equal((await L.ok(r, '/live/rider/orders')).find(o => o.id === placed.body.id).chatAvailable, false);
       await flip('CHAT', true);
-      assert.equal((await say()).status, 201); assert.equal(await mine(), true);
+      assert.equal((await say()).status, 201); assert.equal(await mine(), true); assert.deepEqual(await canChat(), [true, true, true, true]);
     } finally { delete process.env.LIVE_CHAT_ENABLED; }
   });
 
@@ -164,6 +170,31 @@ describe('Per-region rollout', { concurrency: false }, () => {
     assert.equal((await L.ok(customer, `/live/regions/${L.region.id}/status`)).liveCashOnDelivery, false);
     await flip('SHOP_ORDERS', true, 'Synthetic: reopen');
     assert.equal((await L.ok(customer, `/live/regions/${L.region.id}/status`)).liveCashOnDelivery, true);
+  });
+
+  it('says a service is closed while the service it depends on is switched off', async () => {
+    openAll(); process.env.LIVE_CHAT_ENABLED = 'true';
+    const inside = { SHOP_PICKUP: 'SHOP_ORDERS', PHARMACY_CHAT: 'CHAT', SHOP_CHAT: 'CHAT' };
+    try {
+      for (const [service, parent] of Object.entries(inside)) {
+        await flip(service, true); assert.equal((await serviceOf(service)).open, true, service);
+        await flip(parent, false);
+        const state = await serviceOf(service); assert.deepEqual([state.open, state.closedBy, state.switch.enabled], [false, 'PARENT_CLOSED', true], service);
+        await flip(service, false); assert.equal((await serviceOf(service)).closedBy, 'STAFF_SWITCH', 'its own switch comes first');
+        await flip(parent, true); assert.equal((await serviceOf(parent)).open, true);
+      }
+    } finally { delete process.env.LIVE_CHAT_ENABLED; }
+  });
+
+  it('shows a pause while shop orders are switched off, and any region admin can lift it', async () => {
+    openAll();
+    const pause = paused => L.ok(L.admin, `/live/regions/${L.region.id}/pause`, 'POST', { paused, reason: 'Synthetic incident' });
+    const plan = async () => (await rollout(L.admin)).regions.find(r => r.id === L.region.id), parcels = async () => (await plan()).services.find(s => s.service === 'PARCELS');
+    await pause(true); await flip('SHOP_ORDERS', false, 'Synthetic: shops stay closed');
+    assert.deepEqual([(await plan()).paused, (await parcels()).closedBy, (await parcels()).serverOpen], [true, 'REGION_PAUSED', true], 'the pause control reads this answer');
+    await pause(false);
+    assert.deepEqual([(await plan()).paused, (await parcels()).open], [false, true]);
+    await flip('SHOP_ORDERS', true);
   });
 
   it('keeps a paused or inactive region closed whatever the switch says', async () => {

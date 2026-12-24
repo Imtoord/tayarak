@@ -1,65 +1,104 @@
 'use client';
 /**
- * Add one product at a time (owner, 17 December 2026): name, price, details and, if wanted, a picture. A size band
- * stands in for weight and volume; quantity is under «تفاصيل أكتر». No file, no reason to type, no approval box: staff
- * products show at once, a shop's waits for review. Each save keeps its idempotency keys until it succeeds, so pressing
- * «حفظ» again after a lost answer never makes a second product.
+ * Add products the easy way (owner, 17 and 23 December 2026): the picture first, then name and price; details and the
+ * section if wanted; the size for delivery and the quantity wait under «تفاصيل أكتر» with their usual answers. No file, no
+ * reason to type, no approval box: staff products show at once, a shop's waits for review. «ضيف كذا منتج» does the same
+ * for several pictures at once (quick-many.tsx). Each save keeps its idempotency keys until it succeeds. If only the
+ * picture did not arrive, the same keys send it again until something else is typed: that is the next product (menu.mjs).
  */
 import { useT } from '../../l10n/provider';
-import { type FormEvent, useId, useRef, useState } from 'react';
-import { type FormValues, productSizes, quickProduct } from '../management.mjs';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { AskForm } from '../inline-ask';
+import { showOpened, showPart } from '../into-view';
+import { quickProduct } from '../management.mjs';
+import { keysAfterChange, type QuickKeys } from '../menu.mjs';
 import { preparePicture } from '../picture.mjs';
-import { Segments } from '../ui';
+import { newKeys, refused, saveQuick, starterSections } from '../quick-save.mjs';
+import { Icon } from '../ui';
 import { ApiError, type WebSession } from '../web-session.mjs';
+import QuickMany from './quick-many';
+import { MoreFields, PictureButtons, type QuickHold, SectionChips, type Size } from './quick-parts';
 
-type Size = keyof typeof productSizes;
+type Picture = { blob: Blob; url: string };
+const empty = { name: '', price: '', description: '' };
 
-export default function QuickProduct({ session, branch, staff, sections, onSaved, onClose }: { session: WebSession; branch: string; staff: boolean; sections: string[]; onSaved: (message: string) => Promise<void>; onClose: () => void }) {
+export default function QuickProduct({ session, expired, branch, staff, category, sections, hold, locked, onSaved, onClose }: { session: WebSession; expired: () => void; branch: string; staff: boolean; category?: string; sections: string[]; hold: QuickHold; locked: boolean; onSaved: () => void; onClose: () => void }) {
+  const t = useT(), { asking, saving, setSaving, onTyped } = hold;
+  const [many, setMany] = useState(false), [section, setSection] = useState(''), names = sections.length ? sections : starterSections(category);
+  const shared = { session, expired, branch, staff, sections: names, section, onSection: setSection, saving, setSaving, onTyped, onSaved, onClose: () => hold.leave('quick-end', onClose) };
+  // The question on top may change the branch, which waits for the page's own steps. Closing the form waits for nothing but its own save.
+  const question = (id: 'quick-top' | 'quick-end') => asking.ask?.id === id && <div ref={showPart} className="quick-ask"><AskForm asking={asking} id={id} busy={saving || (locked && id === 'quick-top')} /></div>;
+  // Both forms stay, so changing over loses nothing of either. The one that is not shown is out of the keyboard's way too.
+  return <section ref={showOpened} className="panel quick-product"><header><h3>{many ? t('كذا منتج مرة واحدة') : t('منتج جديد')}</h3><button type="button" className="link-button" disabled={saving} onClick={() => setMany(!many)}>{many ? t('منتج واحد بس') : t('ضيف كذا منتج مرة واحدة')}</button></header>
+    {question('quick-top')}<OneProduct {...shared} hidden={many} /><QuickMany {...shared} hidden={!many} />{question('quick-end')}</section>;
+}
+export type QuickProps = { session: WebSession; expired: () => void; branch: string; staff: boolean; sections: string[]; section: string; onSection: (section: string) => void; hidden: boolean; onSaved: () => void; onClose: () => void } & Pick<QuickHold, 'saving' | 'setSaving' | 'onTyped'>;
+
+function OneProduct({ session, expired, branch, staff, sections, section, onSection, hidden, saving: busy, setSaving: setBusy, onTyped, onSaved, onClose }: QuickProps) {
   const t = useT();
-  const [size, setSize] = useState<Size>('SMALL'), [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [preview, setPreview] = useState(''), [done, setDone] = useState('');
-  const form = useRef<HTMLFormElement>(null), keys = useRef<{ product: string; picture: string; id?: string } | null>(null), list = useId(), file = useId();
+  const [values, setValues] = useState(empty), [size, setSize] = useState<Size>('SMALL'), [stock, setStock] = useState(''), [picture, setPicture] = useState<Picture | null>(null), [drawing, setDrawing] = useState(false);
+  const [problem, setProblem] = useState(''), [done, setDone] = useState<{ message: string; url: string } | null>(null);
+  const keys = useRef<QuickKeys | null>(null), sent = useRef<Blob | null>(null), focused = useRef<HTMLElement | null>(null), start = useRef<HTMLInputElement>(null), turn = useRef(0);
+  const urls = useRef<string[]>([]);
+  useEffect(() => { const made = urls.current; return () => { made.forEach(url => URL.revokeObjectURL(url)); }; }, []);
+  const typed = !!picture || drawing || [...Object.values(values), stock].some(text => text.trim()), held = !typed ? 'NOTHING' : keys.current?.id ? 'PICTURE' : 'UNSAVED';
+  useEffect(() => { onTyped('one', held); return () => onTyped('one', 'NOTHING'); }, [onTyped, held]);
+  // The section is chosen for both forms: with another one, a product that is not saved yet is another request.
+  useEffect(() => { if (!keys.current?.id) keys.current = null; }, [section]);
 
-  // A changed form is a new product, unless the product is already saved and only its picture is left to send.
-  const fresh = () => { if (!keys.current?.id) keys.current = null; };
+  const changed = (field: string) => {
+    const saved = keys.current?.id;
+    keys.current = keysAfterChange(keys.current, field, () => crypto.randomUUID());
+    if (!saved || keys.current) return;
+    // The next product starts here, so the picture that did not arrive must not go with it.
+    setProblem(''); setPicture(old => old && old.blob === sent.current ? null : old);
+  };
+  const choose = async ([file]: File[]) => {
+    const mine = ++turn.current; setProblem(''); setDrawing(true);
+    try {
+      const blob = await preparePicture(file); if (mine !== turn.current) return;
+      const url = URL.createObjectURL(blob); urls.current.push(url); setPicture({ blob, url }); changed('picture');
+    } catch (error) { if (mine === turn.current) setProblem(error instanceof ApiError ? error.message : t('الصورة مااتفتحتش.')); } finally { if (mine === turn.current) setDrawing(false); }
+  };
+  // The locked form drops the focus: it goes to the picture of the next product, or after a refusal back to where it was.
+  useEffect(() => {
+    if (busy || !focused.current) return;
+    (done ? start.current : focused.current)?.focus(); focused.current = null;
+  }, [busy, done]);
   const save = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); setProblem(''); setDone('');
-    const element = event.currentTarget, values: FormValues = { ...Object.fromEntries(new FormData(element)), size };
-    let body: Record<string, unknown>;
-    try { body = quickProduct(values, staff); } catch (error) { setProblem(error instanceof ApiError ? error.message : t('راجع البيانات.')); return; }
-    const picture = (element.elements.namedItem('picture') as HTMLInputElement).files?.[0];
-    keys.current ??= { product: crypto.randomUUID(), picture: crypto.randomUUID() };
+    event.preventDefault(); setProblem(''); setDone(null);
+    let body: ReturnType<typeof quickProduct>;
+    try { body = quickProduct({ ...values, section, size, stock }, staff); } catch (error) { setProblem(error instanceof ApiError ? error.message : t('راجع البيانات.')); return; }
+    keys.current ??= newKeys(() => crypto.randomUUID()); sent.current = picture?.blob ?? null; focused.current = document.activeElement as HTMLElement | null;
     setBusy(true);
     try {
-      if (!keys.current.id) keys.current.id = (await session.request<{ id: string }>(`branches/${encodeURIComponent(branch)}/products`, { method: 'POST', body, key: keys.current.product })).id;
-      if (picture) await session.request(`products/${encodeURIComponent(keys.current.id)}/image`, { method: 'POST', picture: await preparePicture(picture), key: keys.current.picture });
-      const message = staff ? t('{name} ظهر للعملاء.', { name: String(body.name) }) : t('{name} اتحفظ، وهيظهر للعملاء بعد مراجعة الإدارة.', { name: String(body.name) });
-      keys.current = null; element.reset(); setSize('SMALL'); setPreview(''); setDone(message);
-      element.querySelector<HTMLInputElement>('input[name=name]')?.focus();
-      await onSaved(message);
+      await saveQuick(session, branch, keys.current, body, picture?.blob);
+      setDone({ message: staff ? t('{name} ظهر للعملاء.', { name: body.name }) : t('{name} اتحفظ، وهيظهر للعملاء بعد مراجعة الإدارة.', { name: body.name }), url: picture?.url ?? '' });
+      keys.current = null; setValues(empty); setSize('SMALL'); setStock(''); setPicture(null);
+      onSaved();
     } catch (error) {
-      setProblem(keys.current?.id ? t('المنتج اتحفظ، بس الصورة ماوصلتش. دوس «حفظ المنتج» تاني علشان تبعت الصورة، أو ضيفها من كارت المنتج.') : error instanceof ApiError ? error.message : t('المنتج مااتحفظش. جرّب تاني.'));
-      // A refusal means nothing was kept: the next try is a new request. Anything else may have been kept: reuse the keys.
-      if (error instanceof ApiError && [400, 403, 404, 409, 413, 415].includes(error.status) && !keys.current?.id) fresh();
+      if (error instanceof ApiError && error.status === 401) { expired(); return; }
+      const kept = !!keys.current?.id; if (kept) onSaved();
+      setProblem(kept ? t('المنتج اتحفظ، بس الصورة ماوصلتش. دوس «احفظ المنتج» تاني علشان تبعت الصورة، أو ضيفها من كارت المنتج.') : error instanceof ApiError ? error.message : t('المنتج مااتحفظش. جرّب تاني.'));
+      if (refused(error) && !kept) keys.current = null;
     } finally { setBusy(false); }
   };
+  const type = (field: keyof typeof empty, value: string) => { setValues(old => ({ ...old, [field]: value })); changed(field); };
 
-  return <section className="panel quick-product"><h3>{t('منتج جديد')}</h3>
-    <form ref={form} className="edit-form" onSubmit={save} onChange={fresh}>
+  return <form className="edit-form" hidden={hidden} inert={busy} onSubmit={save}>
+    {done && <div role="status" className="quick-done">{done.url ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={done.url} alt="" width={44} height={44} /> : <Icon name="check" />}<div><strong>{t('اتحفظ — ضيف منتج تاني')}</strong><span>{done.message}</span></div></div>}
+    <div className="quick-photo" data-empty={!picture || undefined} aria-busy={drawing}>
+      {picture ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={picture.url} alt={t('الصورة اللي اخترتها')} /> : <p><Icon name="camera" />{drawing ? t('بنجهّز الصورة…') : t('ابدأ بصورة المنتج')}<small>{t('صورة واضحة للمنتج لوحده.')}</small></p>}
+      <PictureButtons chosen={!!picture} disabled={drawing || busy} onFiles={files => void choose(files)} first={start} />
+      {picture && <button type="button" className="icon-button" aria-label={t('شيل الصورة')} onClick={() => { setPicture(null); changed('picture'); start.current?.focus(); }}><Icon name="close" /></button>}</div>
+    <div className="quick-fields">
       <div className="quick-grid">
-        <label>{t('اسم المنتج')}<input name="name" required minLength={2} maxLength={200} autoComplete="off" autoFocus placeholder={t('مثلًا: كشري وسط')} /></label>
-        <label>{t('السعر بالجنيه')}<input name="price" required inputMode="decimal" dir="ltr" maxLength={12} autoComplete="off" placeholder="30" /></label>
-        <label className="wide">{t('التفاصيل (اختياري)')}<textarea name="description" maxLength={1000} rows={2} placeholder={t('اللي العميل محتاج يعرفه عن المنتج')} /></label>
-        <label>{t('القسم (اختياري)')}<input name="section" list={list} maxLength={60} autoComplete="off" placeholder={t('مثلًا: مشروبات')} /><datalist id={list}>{sections.map(name => <option key={name} value={name} />)}</datalist></label>
-        <div className="quick-picture"><span>{t('صورة (اختياري)')}</span>
-          <div className="quick-picture-row">{preview && /* eslint-disable-next-line @next/next/no-img-element */ <img src={preview} alt="" width={56} height={56} />}
-            <label className="button" htmlFor={file}>{preview ? t('غيّر الصورة') : t('اختار صورة')}</label>
-            <input id={file} className="visually-hidden" name="picture" type="file" accept="image/*" aria-label={t('صورة المنتج')} onChange={event => { const chosen = event.target.files?.[0]; setPreview(old => { if (old) URL.revokeObjectURL(old); return chosen ? URL.createObjectURL(chosen) : ''; }); }} /></div></div>
-      </div>
-      <div className="quick-size"><Segments label={t('حجم المنتج في التوصيل')} value={size} onChange={value => { setSize(value); fresh(); }} options={(Object.keys(productSizes) as Size[]).map(key => ({ value: key, label: t(productSizes[key].label) }))} />
-        <small>{t(productSizes[size].hint)}</small></div>
-      <details><summary>{t('تفاصيل أكتر')}</summary><label>{t('الكمية المتاحة')}<input name="stock" inputMode="numeric" dir="ltr" maxLength={7} placeholder="100" autoComplete="off" /><small>{t('لو سبتها فاضية: 100')}</small></label></details>
+        <label>{t('اسم المنتج')}<input name="name" required minLength={2} maxLength={200} autoComplete="off" value={values.name} onChange={event => type('name', event.target.value)} placeholder={t('مثلًا: كشري وسط')} /></label>
+        <label>{t('السعر بالجنيه')}<input name="price" required inputMode="decimal" dir="ltr" maxLength={12} autoComplete="off" value={values.price} onChange={event => type('price', event.target.value)} placeholder="30" /></label></div>
+      <SectionChips value={section} sections={sections} onChange={name => { onSection(name); changed('section'); }} />
+      <label>{t('التفاصيل (اختياري)')}<textarea name="description" maxLength={1000} rows={2} value={values.description} onChange={event => type('description', event.target.value)} placeholder={t('اللي العميل محتاج يعرفه عن المنتج')} /></label>
+      <MoreFields size={size} onSize={value => { setSize(value); changed('size'); }} stock={stock} onStock={value => { setStock(value); changed('stock'); }} />
       {problem && <p role="alert" className="portal-error">{t(problem)}</p>}
-      {done && <p role="status" className="quick-done">{done}</p>}
-      <div className="button-row"><button className="primary" disabled={busy}>{busy ? t('بيتحفظ…') : t('حفظ المنتج')}</button><button type="button" disabled={busy} onClick={onClose}>{t('قفل')}</button></div>
-    </form></section>;
+      <div className="button-row"><button className="primary" disabled={busy || drawing}>{busy ? t('بيتحفظ…') : t('احفظ المنتج')}</button><button type="button" disabled={busy} onClick={onClose}>{t('قفل')}</button></div></div>
+  </form>;
 }

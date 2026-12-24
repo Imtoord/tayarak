@@ -49,21 +49,6 @@ Map<String, String> get settlementEventLabels => {
   'RIDER_DISPUTED': tr('اعترضت على الكشف'),
   'DISPUTE_ANSWERED': tr('الرد على اعتراضك'),
 };
-String ordersText(int n) => switch (n) {
-  1 => tr('طلب واحد'),
-  2 => tr('طلبين'),
-  _ when _few(n) => tr('{n} طلبات', {'n': n}),
-  _ => tr('{n} طلب', {'n': n}),
-};
-String shopsText(int n) => switch (n) {
-  1 => tr('محل واحد'),
-  2 => tr('محلين'),
-  _ when _few(n) => tr('{n} محلات', {'n': n}),
-  _ => tr('{n} محل', {'n': n}),
-};
-
-/// Arabic counts 3 to 10 (and 103 to 110 …) take the plural form.
-bool _few(int n) => n % 100 >= 3 && n % 100 <= 10;
 Map<String, String> get settlementCycleLabels => {
   'WEEKLY': tr('أسبوعي'),
   'MONTHLY': tr('شهري'),
@@ -118,8 +103,8 @@ class Settlement {
       cycle = _settlementKnown(v['cycle'], settlementCycleLabels),
       version = integer(v['version']),
       deliveries = integer(v['deliveries']),
-      fromCairo = text(v['periodStartCairo']),
-      toCairo = text(v['periodEndCairo']),
+      fromCairo = serverDay(v['periodStart'], text(v['periodStartCairo'])),
+      toCairo = serverDay(v['periodEnd'], text(v['periodEndCairo']), end: true),
       money = RiderEarnings.fromJson(v),
       adjustments = _signed(v['adjustmentsPiasters']),
       paid = _total(v['paidPiasters']),
@@ -151,8 +136,8 @@ class Settlement {
 class SettlementAccrual {
   SettlementAccrual.fromJson(Json v)
     : cycle = _settlementKnown(v['cycle'], settlementCycleLabels),
-      fromCairo = text(v['periodStartCairo']),
-      toCairo = text(v['periodEndCairo']),
+      fromCairo = serverDay(v['periodStart'], text(v['periodStartCairo'])),
+      toCairo = serverDay(v['periodEnd'], text(v['periodEndCairo']), end: true),
       ended = v['periodEnded'] == true,
       deliveries = integer(v['deliveries']),
       money = RiderEarnings.fromJson(v),

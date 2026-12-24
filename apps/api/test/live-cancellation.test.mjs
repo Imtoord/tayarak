@@ -118,7 +118,10 @@ describe('Cancelling a real order', { concurrency: false }, () => {
     assert.equal((await L.ok(L.admin, `/orders/${o.id}`)).status, 'CANCELLED');
     const mine = (await L.ok(o.customer, '/live/customer/orders')).find(x => x.id === o.id);
     assert.deepEqual([mine.status, mine.canCancel, mine.toPayPiasters], ['CANCELLED', false, 0]);
-    assert.equal((await L.ok(o.customer, '/orders')).items.find(x => x.id === o.id).canRequestCancellation, false);
+    const listed = (await L.ok(o.customer, '/orders')).items.find(x => x.id === o.id), kept = await order(o);
+    assert.equal(listed.canRequestCancellation, false);
+    assert.equal(listed.totalPiasters, kept.productsTotalPiasters + kept.deliveryFeePiasters, 'what the cancelled order was for');
+    assert.ok(listed.items.length > 0, 'and what was in it');
     assert.equal(await notices(o, shop, 'ORDER_CANCELLATION'), 1, 'the shop is told once');
   });
 

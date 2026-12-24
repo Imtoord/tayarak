@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { calculateDeliveryQuote } from '../../api/src/domain/pricing.mjs';
-import { accepted, attention, needsReview, orderStates, parseActivity, parseLogistics, parseOrders, parseOverview, parseProducts, parseRiders, parseVendors, policyFields, policyFrom, productChanges, riderChanges, riderStates, scaled, tariffExample, tariffFrom, unscaled, vehicleKinds, vendorCategories, newRider, preparationSeconds } from '../src/app/management.mjs';
+import { accepted, attention, foundOrder, limitText, needsReview, orderStates, parseActivity, parseLogistics, parseOrders, parseOverview, parseProducts, parseRiders, parseVendors, policyFields, policyFrom, productChanges, riderChanges, riderStates, scaled, tariffExample, tariffFrom, unscaled, vehicleKinds, vendorCategories, newRider, preparationSeconds } from '../src/app/management.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 
 const product = { id: 'p1', name: 'عيش', pricePiasters: 1050, stockQuantity: 5, isAvailable: true, isApproved: true, version: 3, weightGrams: 500, volumeCm3: 1200, cargoClass: 'GENERAL' };
@@ -18,6 +18,7 @@ it('sends only changed product fields and never approves for a merchant', () => 
   assert.throws(() => productChanges(product, form, 'x', true), /مفيش تغيير/);
   assert.deepEqual(productChanges(product, { ...form, price: '11' }, 'x', false), { pricePiasters: 1100, expectedVersion: 3, reason: 'x' });
   const renamed = productChanges(product, { ...form, name: 'عيش بلدي', isApproved: true }, 'x', false); assert.equal('isApproved' in renamed, false); assert.equal(needsReview(renamed), true); assert.equal(needsReview({ pricePiasters: 1 }), false);
+  assert.throws(() => productChanges(product, { ...form, price: '0' }, 'x', false), /السعر/, 'a product is never free');
   assert.equal(productChanges({ ...product, isApproved: false }, form, 'x', true).isApproved, true);
   const created = productChanges(null, form, 'x', false); assert.equal('expectedVersion' in created, false); assert.equal(created.weightGrams, 500);
 });
@@ -57,6 +58,9 @@ it('refuses malformed rows instead of showing guesses', () => {
   assert.equal(preparationSeconds('١٥'), 900); assert.throws(() => preparationSeconds('')); assert.throws(() => preparationSeconds('1441'));
   assert.deepEqual(riderChanges(newRider('u1', 'g1'), { vehicleType: 'CAR', status: 'ACTIVE', settlementCycle: 'WEEKLY', weight: '20', volume: '30', cash: '500', maxOrders: '' }, 'first profile'), { userId: 'u1', regionId: 'g1', expectedVersion: 0, vehicleType: 'CAR', status: 'ACTIVE', settlementCycle: 'WEEKLY', capacityWeightGrams: 20000, capacityVolumeCm3: 30000, cashLimitPiasters: 50000, maxOrdersOverride: null, cargoClasses: ['GENERAL'], reason: 'first profile' });
   assert.equal(parseOrders({ items: [{ id: 'o1', status: 'DELIVERED', vendorOrderCount: 30, productsTotalPiasters: 5 }], pageInfo: { nextCursor: null } }).nextCursor, null);
+  // The goods without a shop that refused its part; an older service only has the whole order's total.
+  const goods = more => parseOrders({ items: [{ id: 'o1', status: 'DELIVERED', vendorOrderCount: 3, productsTotalPiasters: 96800, ...more }], pageInfo: {} }).items[0].goodsPiasters;
+  assert.equal(goods({ goodsPiasters: 5000 }), 5000); assert.equal(goods({}), 96800); assert.throws(() => goods({ goodsPiasters: -1 }), ApiError);
   for (const bad of [() => parseProducts([{ ...product, pricePiasters: -1 }]), () => parseProducts([{ ...product, isApproved: 1 }]), () => parseRiders([{ ...rider, status: 'GONE' }]), () => parseRiders([{ ...rider, settlementCycle: 'DAILY' }]), () => parseVendors([{ id: 'v1', category: 'x', branches: [] }]), () => parseOrders({ items: [] }), () => parseLogistics({ policies: null, tariffs: [] }), () => accepted(null)]) assert.throws(bad, ApiError);
 });
 it('has Arabic wording for every value', () => { for (const map of [vehicleKinds, vendorCategories, riderStates, orderStates]) for (const value of Object.values(map)) assert.match(value.label ?? value, /[؀-ۿ]/); });
@@ -66,6 +70,19 @@ it('links every waiting count to a screen and refuses unknown or missing overvie
   const row = { id: 'a1', action: 'TARIFF_VERSION_CREATED', subject: 'CAR', reason: null, actorName: null, actorRole: null, createdAt: '2026-12-02T10:00:00.000Z' };
   assert.equal(parseActivity({ items: [row], nextBefore: null }).items[0].subject, 'عربية');
   for (const bad of [{ action: 'UNKNOWN' }, { createdAt: 'x' }, { subject: 1 }]) assert.throws(() => parseActivity({ items: [{ ...row, ...bad }] }), ApiError);
+});
+
+it('the overview lists every kind the bell counts, under the same words and on the same screen', async () => {
+  const { readFileSync } = await import('node:fs'), { inboxLabels } = await import('../src/app/inbox.mjs');
+  const api = readFileSync(new URL('../../api/src/management/inbox.ts', import.meta.url), 'utf8');
+  const kinds = JSON.parse(api.match(/inboxKinds = (\[[^\]]+\])/)[1].replace(/'/g, '"')), pages = Object.fromEntries([...api.match(/inboxPages[^{]+\{([\s\S]+?)\};/)[1].matchAll(/(\w+): '([^']+)'/g)].map(m => [m[1], m[2]]));
+  assert.deepEqual(kinds.map(kind => { const row = attention.find(a => a.key === kind); return [kind, row?.label, row?.href]; }), kinds.map(kind => [kind, inboxLabels[kind], pages[kind]]));
+});
+it('a search result names its kind, says its state in Arabic and opens the page of that kind', () => {
+  const found = { id: 'o/1', code: 'ABC123', status: 'PICKING_UP', customerName: 'منى', createdAt: '2026-12-19T10:00:00.000Z', isSandbox: false };
+  assert.deepEqual(['STORE', 'PARCEL', 'RIDE'].map(kind => foundOrder({ ...found, kind })).map(o => [o.kind, o.href]), [['طلب', '/orders?id=o%2F1'], ['طرد', '/parcels'], ['مشوار', '/rides']]);
+  for (const status of Object.keys(orderStates)) assert.equal(foundOrder({ ...found, kind: 'STORE', status }).state, orderStates[status]);
+  assert.deepEqual([foundOrder({ ...found, kind: 'NEW_KIND', status: 'NEW_STATUS' }).href, foundOrder({ ...found, status: 'NEW_STATUS' }).state.label], ['/orders?id=o%2F1', 'الحالة محتاجة تحديث']);
 });
 
 it('the quick product form: name, price and details; a size band instead of weight and volume (owner, 17 December 2026)', async () => {
@@ -84,4 +101,13 @@ it('the activity log knows every action the service lists for it', async () => {
   const listed = JSON.parse(api.match(/export const actions = (\[[^\]]+\])/)[1].replace(/'/g, '"'));
   const row = { id: 'a1', subject: 'x', createdAt: '2026-12-19T10:00:00.000Z' };
   for (const action of listed) assert.doesNotThrow(() => parseActivity({ items: [{ ...row, action }], nextBefore: null }), action);
+});
+
+it('shows a saved limit in the unit people say, and never rounds it', () => {
+  const field = name => policyFields.find(row => row.name === name), text = (name, stored) => { const { value, unit } = limitText(field(name), stored); return `${value} ${unit}`; };
+  assert.equal(text('maxDetourSeconds', 1800), '30 دقيقة'); assert.equal(text('quoteTtlSeconds', 60), '1 دقيقة');
+  assert.equal(text('quoteTtlSeconds', 45), '45 ثانية'); assert.equal(text('quoteTtlSeconds', 90), '90 ثانية', 'not a whole minute');
+  assert.equal(text('searchMaxMeters', 15000), '15 كم'); assert.equal(text('searchMaxMeters', 1500), '1.5 كم');
+  assert.equal(text('searchMaxMeters', 1250), '1250 متر'); assert.equal(text('searchStartMeters', 800), '800 متر');
+  assert.equal(text('maxWeightGrams', 50000), '50 كجم'); assert.equal(text('maxCashPiasters', 500000), '5000 ج.م');
 });

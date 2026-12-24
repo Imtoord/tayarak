@@ -71,10 +71,14 @@ class FavoriteHeart extends StatelessWidget {
     required this.product,
     required this.id,
     required this.name,
+    this.onPicture = false,
   });
   final FavoriteSet set;
   final bool product;
   final String id, name;
+
+  /// Over a photo: a white disc of the same size as the round buttons beside it.
+  final bool onPicture;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: set,
@@ -85,6 +89,18 @@ class FavoriteHeart extends StatelessWidget {
             ? tr('شيل {name} من المفضلة', {'name': name})
             : tr('ضيف {name} للمفضلة', {'name': name}),
         isSelected: on,
+        style: onPicture
+            ? IconButton.styleFrom(
+                fixedSize: const Size.square(40),
+                minimumSize: const Size.square(40),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.padded,
+                backgroundColor: Colors.white,
+                disabledBackgroundColor: Colors.white,
+                elevation: 2,
+                shadowColor: const Color(0x33000000),
+              )
+            : null,
         onPressed: set.loaded && !set.busy
             ? () async {
                 await set.toggle(product, id);
@@ -191,7 +207,10 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         ? item.vendorName
         : kinds.isNotEmpty
         ? kinds
-        : item.branchLabel ?? (item.vendorName == null ? null : item.label);
+        : branchNote(
+            item.vendorName ?? '',
+            item.branchLabel ?? (item.vendorName == null ? null : item.label),
+          );
     final (String state, Color ink) = item.isProduct
         ? (!ok || item.piasters == null)
               ? (tr('مش متاح دلوقتي'), tayarakDeepRed)
@@ -362,12 +381,20 @@ class ReorderScreen extends StatefulWidget {
     required this.api,
     required this.orderId,
     this.picture,
+    this.onAdded,
+    this.onCart,
   });
   final TayarakApi api;
   final String orderId;
 
   /// The app draws product pictures; here a plain icon is the fallback.
   final Widget Function(ReorderLine line)? picture;
+
+  /// Something was put in the cart, so the app's own count of it is old.
+  final VoidCallback? onAdded;
+
+  /// Opens the app's cart from the done message.
+  final void Function(BuildContext context)? onCart;
   @override
   State<ReorderScreen> createState() => _ReorderScreenState();
 }
@@ -376,7 +403,13 @@ class _ReorderScreenState extends State<ReorderScreen> {
   ReorderPreview? preview;
   String? error, done;
   bool busy = true, offline = false;
-  String? _key, _sent;
+
+  /// The command that was sent and has no answer. It may have been done, so until the service answers it goes out again
+  /// as it was, with its key: the products are never added twice.
+  ({int cartVersion, List<String> products, String key})? _held;
+
+  /// What «جرّب تاني» does: the step that failed last.
+  late Future<void> Function() _again = load;
   @override
   void initState() {
     super.initState();
@@ -393,6 +426,7 @@ class _ReorderScreenState extends State<ReorderScreen> {
       final next = await widget.api.reorderPreview(widget.orderId);
       if (mounted) setState(() => preview = next);
     } on ApiException catch (e) {
+      _again = load;
       if (mounted) {
         setState(() {
           error = e.message;
@@ -400,6 +434,7 @@ class _ReorderScreenState extends State<ReorderScreen> {
         });
       }
     } catch (_) {
+      _again = load;
       if (mounted) setState(() => error = tr('حصلت مشكلة. جرّب تاني.'));
     } finally {
       if (mounted) setState(() => busy = false);
@@ -419,8 +454,11 @@ class _ReorderScreenState extends State<ReorderScreen> {
         ),
         content: Text(
           tr(
-            'هنضيف {count} منتج للسلة بالأسعار الحالية ({amount}). ده مش طلب؛ التوصيل بيتحسب وانت بتكمّل الطلب.',
-            {'count': lines.length, 'amount': egp(p.totalPiasters)},
+            'هنضيف {products} للسلة بالأسعار الحالية ({amount}). ده مش طلب؛ التوصيل بيتحسب وانت بتكمّل الطلب.',
+            {
+              'products': productsText(lines.length),
+              'amount': egp(p.totalPiasters),
+            },
           ),
         ),
         actions: [
@@ -436,22 +474,26 @@ class _ReorderScreenState extends State<ReorderScreen> {
       ),
     );
     if (ok != true || !mounted) return;
+    _held ??= (cartVersion: p.cartVersion, products: ids, key: mutationKey());
+    await _send();
+  }
+
+  Future<void> _send() async {
+    final command = _held!;
     setState(() {
       busy = true;
       error = null;
+      offline = false;
     });
-    // The same choice is sent with the same key, so a lost answer never adds twice.
-    final signature = '${p.cartVersion}:${ids.join(',')}';
-    if (_sent != signature) _key = null;
-    _sent = signature;
-    _key ??= mutationKey();
     try {
       final result = await widget.api.reorder(
         widget.orderId,
-        p.cartVersion,
-        ids,
-        _key!,
+        command.cartVersion,
+        command.products,
+        command.key,
       );
+      _held = null;
+      if (result.added > 0) widget.onAdded?.call();
       if (mounted) {
         setState(
           () => done = result.skipped == 0
@@ -463,19 +505,22 @@ class _ReorderScreenState extends State<ReorderScreen> {
         );
       }
     } on ApiException catch (e) {
-      if (mounted) {
+      // After a clear refusal nothing was added, and the next choice is a new command.
+      if (const [400, 401, 403, 404, 409].contains(e.status)) _held = null;
+      // The new prices first, then why they are here: reading them clears the last message.
+      if (e.status == 409 && mounted) await load();
+      if (mounted && (e.status != 409 || error == null)) {
         setState(() {
           error = e.status == 409
               ? tr('السلة اتغيّرت. راجع الأسعار تاني وبعدين كمّل.')
               : e.message;
           offline = e.status == 0;
         });
-        if (const [400, 401, 403, 404, 409].contains(e.status)) _key = null;
-        if (e.status == 409) await load();
       }
     } catch (_) {
       if (mounted) setState(() => error = tr('حصلت مشكلة. جرّب تاني.'));
     } finally {
+      _again = _held == null ? load : _send;
       if (mounted) setState(() => busy = false);
     }
   }
@@ -575,7 +620,7 @@ class _ReorderScreenState extends State<ReorderScreen> {
                   : error!,
               tone: offline ? Tone.warning : Tone.danger,
               action: OutlinedButton(
-                onPressed: busy ? null : load,
+                onPressed: busy ? null : _again,
                 child: Text(tr('جرّب تاني')),
               ),
             ),
@@ -607,10 +652,28 @@ class _ReorderScreenState extends State<ReorderScreen> {
       ),
       bottomNavigationBar: done != null
           ? BottomBar(
-              child: FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(tr('تمام')),
-              ),
+              child: widget.onCart == null
+                  ? FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: Text(tr('تمام')),
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.pop(context, true),
+                            child: Text(tr('تمام')),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () => widget.onCart!(context),
+                            child: Text(tr('شوف السلة')),
+                          ),
+                        ),
+                      ],
+                    ),
             )
           : p != null && ready > 0
           ? BottomBar(

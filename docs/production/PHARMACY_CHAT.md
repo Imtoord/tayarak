@@ -22,8 +22,8 @@ to declare (docs/release/DATA_SAFETY.md, point 10).
 | Region switch `PHARMACY_CHAT` | **closed** in every region (like `SHOP_PICKUP`) | a super admin opens it per region at `/rollout`, with a reason (audit `REGION_SERVICE_SET`) |
 | Region switch `CHAT` | open unless closed | switching chat off in a region closes pharmacy chat there too |
 
-Closed means: the customer app keeps the old «شراء الأدوية غير مفعّل» message, the pharmacy list answers
-`{ open: false }`, and every conversation call answers 503 — including conversations that already exist.
+Closed means: «صيدليات» stays on the customer's home and says, when it is pressed, that the chat is not open in the area
+yet and that buying medicine is off; the pharmacy list answers `{ open: false }`, and every conversation call answers 503 — including conversations that already exist.
 
 ## Who sees what
 
@@ -68,16 +68,18 @@ branch, dates), read markers and reports stay. The retention login has SELECT an
 | `GET /api/pharmacy-chats[?branchId=]` | customer or pharmacy merchant: conversations with unread counts; a merchant also gets `branches` (its pharmacy branches and whether each is open) |
 | `GET/POST /api/pharmacy-chats/:id/chat`, `POST …/chat/photos`, `GET …/chat/photos/:messageId`, `POST …/chat/read`, `…/chat/block`, `…/chat/reports` | the two sides; the same shape as order-anything chat, so the apps' chat screen is reused |
 | `GET /api/pharmacy-chat-reports?regionId=`, `GET /api/pharmacy-chat-reports/:id`, `GET …/:id/photo`, `POST …/:id` `{ status: PAUSED\|DISMISSED, expectedVersion, reason }` | support, admin, super admin of the region |
+| `GET /api/chat-reports?regionId=&state=OPEN&before=`, `GET /api/chat-reports/:id`, `GET …/:id/photo`, `POST …/:id` (same body) | the same staff; the reports of every conversation, used by the portal ([CHAT.md](CHAT.md)) |
 
 The customer's «محادثاتي» (`GET /api/chats`) lists pharmacy conversations with channel `pharmacy`.
 
 ## Screens
 
-- Customer app: home «صيدليات» opens the pharmacies of the customer's region where the switch is open, each with
+- Customer app: «صيدليات» is always on the home (owner, 24 December 2026). It opens the pharmacies of the customer's region where the switch is open, each with
   «كلّم الصيدلية»; the conversation is the usual chat screen with the pharmacy line, pharmacy ready replies and photos.
   Conversations are also in «محادثاتي» and in the notices.
 - Portal: «محادثات العملاء» (`/merchant/pharmacy-chats`) for pharmacy staff: list with unread counts, thread, text and
-  photo, report and block. Staff moderation of reports has the API above; a portal screen for it is not built yet.
+  photo, report and block. Staff decide reports in «البلاغات» (`/support/reports`), together with the reports of every
+  other conversation: the reported message or its photo, who wrote it, and pause or dismiss ([STAFF_INBOX.md](STAFF_INBOX.md)).
 
 ## Data
 

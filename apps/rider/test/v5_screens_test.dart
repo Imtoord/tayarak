@@ -11,6 +11,7 @@ import 'package:tayarak_rider/l10n_en.dart';
 import 'package:tayarak_rider/rider_design.dart';
 import 'package:tayarak_rider/rider_earnings.dart';
 import 'package:tayarak_rider/rider_home.dart';
+import 'package:tayarak_rider/rider_profile.dart' show ProfileFacts;
 
 import 'connected_test.dart' show response;
 
@@ -164,14 +165,15 @@ void main() {
   testWidgets('the problem sheet lists the topics the service knows', (
     t,
   ) async {
-    var topics = 0, support = 0;
+    var support = 0;
+    final topics = <String>[];
     await t.pumpWidget(
       host(
         Scaffold(
           body: ProblemSheet(
             code: 'TTE88Y',
             place: 'كشري أبو علي',
-            onTopic: () => topics++,
+            onTopic: topics.add,
             onSupport: () => support++,
           ),
         ),
@@ -187,7 +189,8 @@ void main() {
     await t.ensureVisible(find.text('كلّم الدعم'));
     await t.pumpAndSettle();
     await t.tap(find.text('كلّم الدعم'));
-    expect((topics, support), (1, 1));
+    expect(topics, ['LATE']);
+    expect(support, 1);
     await expectLater(t, meetsGuideline(androidTapTargetGuideline));
   });
 
@@ -211,7 +214,12 @@ void main() {
             Scaffold(
               body: ListView(
                 children: [
-                  ApprovalSteps(api: api, onPhoto: () {}, onSupport: () {}),
+                  ApprovalSteps(
+                    api: api,
+                    facts: ValueNotifier(ProfileFacts()),
+                    onPhoto: () {},
+                    onSupport: () {},
+                  ),
                 ],
               ),
             ),

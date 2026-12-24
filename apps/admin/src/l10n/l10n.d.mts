@@ -25,3 +25,4 @@ export type DatePreset = keyof typeof datePresets | Intl.DateTimeFormatOptions;
 export function formatNumber(locale: unknown, value: number, options?: Intl.NumberFormatOptions): string;
 export function formatDate(locale: unknown, value: string | number | Date, preset?: DatePreset): string;
 export function formatMoney(locale: unknown, piasters: number): string;
+export function formatSignedMoney(locale: unknown, piasters: number): string;

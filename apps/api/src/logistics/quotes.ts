@@ -22,7 +22,9 @@ export function cartFingerprint(cart: CartData): string {
 
 @Injectable()
 export class QuoteService {
-  private readonly attempts = new AttemptLimit('quote:create', 10, 'Quote rate limit; retry later', 503);
+  /** The cart screen asks for a new price after every change of a quantity, vehicle or address, so this leaves room for
+   * ordinary editing and only stops a loop. 429 means "wait a little"; a 503 reads as "this service is not open". */
+  private readonly attempts = new AttemptLimit('quote:create', 30, 'Quote rate limit; retry later');
   constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations) {}
   async create(user: Principal, key: unknown, body: unknown, syntheticOnly=false) {
     await currentCustomer(this.db,user);if(syntheticOnly)assertSandboxJourney();

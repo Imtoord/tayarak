@@ -92,6 +92,25 @@ String liveStatusLabel(String status, int shops) => shops == 1
       }
     : liveStatusLabels[status] ?? status;
 
+/// What comes before a Rider: the order's shops answer it, however many they are.
+String shopsAnswerFirst(int shops) => shops > 1
+    ? tr('المحلات هتأكّد الطلب الأول، وبعدها المندوب يتحرك.')
+    : tr('المحل هيأكّد الطلب الأول، وبعدها المندوب يتحرك.');
+
+/// The order as its customer reads it: once the shops accepted, what they are doing now, the same as the step under it.
+String customerOrderState(LiveCustomerOrder order) {
+  final shops = order.shops.where((shop) => shop.status != 'CANCELLED');
+  if (order.status == 'CONFIRMED' && shops.isNotEmpty) {
+    if (shops.every((shop) => shop.status == 'READY')) return tr('طلبك جاهز');
+    if (shops.any(
+      (shop) => const ['PREPARING', 'READY'].contains(shop.status),
+    )) {
+      return tr('طلبك بيتجهز');
+    }
+  }
+  return liveStatusLabel(order.status, order.shops.length);
+}
+
 /// The same order as its Rider reads it: the goods are on the way to the customer, not to them.
 String riderLiveStatusLabel(String status, int shops) => switch (status) {
   'PICKING_UP' => tr('بتستلم الطلب'),
@@ -182,27 +201,62 @@ String _clock(DateTime at) {
   return '${l.year}-${two(l.month)}-${two(l.day)} ${two(l.hour)}:${two(l.minute)}';
 }
 
-/// The statement's lines, in the order the screen and the file show them.
-List<(String, String)> liveStatementLines(LiveStatement s) {
+/// One line of the statement. [overall]: it counts every period, not this one alone. [empty]: a movement most Riders
+/// never have, and this one has not either; the screen leaves it out, the file keeps it.
+typedef StatementLine = ({
+  String label,
+  String value,
+  bool overall,
+  bool empty,
+});
+
+/// The statement's lines, in the order the file shows them.
+List<StatementLine> liveStatementLines(LiveStatement s) {
   final m = s.summary!;
+  StatementLine money(
+    String label,
+    int piasters, {
+    bool overall = false,
+    bool rare = false,
+  }) => (
+    label: label,
+    value: plainPounds(piasters),
+    overall: overall,
+    empty: rare && piasters == 0,
+  );
   return [
-    (tr('عدد المشاوير'), '${m.trips}'),
-    (tr('كاش البضاعة من العملاء'), plainPounds(m.goodsCollected)),
-    (tr('رسوم التوصيل من العملاء'), plainPounds(m.feesCollected)),
-    (tr('إجمالي الكاش اللي اتحصّل'), plainPounds(m.cashCollected)),
-    (tr('دفعته للمحلات'), plainPounds(m.paidToShops)),
-    (tr('المحلات رجّعته'), plainPounds(m.refundedByShops)),
-    (tr('عمولة اتحسبت عليك'), plainPounds(m.commissionAccrued)),
-    (tr('عمولة دفعتها'), plainPounds(m.commissionPaid)),
-    (tr('صافي الكاش معاك (كل الفترات)'), plainPounds(s.netCash)),
-    (tr('عمولة لسه عليك (كل الفترات)'), plainPounds(s.commissionOutstanding)),
     (
-      tr('المنصة رجّعتلك مشتريات العميل رفضها'),
-      plainPounds(m.refusalsReimbursed),
+      label: tr('عدد المشاوير'),
+      value: '${m.trips}',
+      overall: false,
+      empty: false,
     ),
-    (tr('غرامات خطأ اتحسبت عليك'), plainPounds(m.faultCharges)),
-    (tr('غرامات دفعتها'), plainPounds(m.chargesPaid)),
-    (tr('غرامات لسه عليك (كل الفترات)'), plainPounds(s.chargesOutstanding)),
+    money(tr('كاش البضاعة من العملاء'), m.goodsCollected),
+    money(tr('رسوم التوصيل من العملاء'), m.feesCollected),
+    money(tr('إجمالي الكاش اللي اتحصّل'), m.cashCollected),
+    money(tr('دفعته للمحلات'), m.paidToShops),
+    money(tr('المحلات رجّعته'), m.refundedByShops, rare: true),
+    money(tr('عمولة اتحسبت عليك'), m.commissionAccrued),
+    money(tr('عمولة دفعتها'), m.commissionPaid, rare: true),
+    money(tr('صافي الكاش معاك (كل الفترات)'), s.netCash, overall: true),
+    money(
+      tr('عمولة لسه عليك (كل الفترات)'),
+      s.commissionOutstanding,
+      overall: true,
+    ),
+    money(
+      tr('المنصة رجّعتلك مشتريات العميل رفضها'),
+      m.refusalsReimbursed,
+      rare: true,
+    ),
+    money(tr('غرامات خطأ اتحسبت عليك'), m.faultCharges, rare: true),
+    money(tr('غرامات دفعتها'), m.chargesPaid, rare: true),
+    money(
+      tr('غرامات لسه عليك (كل الفترات)'),
+      s.chargesOutstanding,
+      overall: true,
+      rare: true,
+    ),
   ];
 }
 
@@ -219,7 +273,7 @@ String liveStatementCsv(LiveStatement s) {
     ]),
     line([tr('المبالغ بالجنيه. البضاعة والتوصيل والعمولة منفصلين. القيود الملغية مش محسوبة في الملخص.')]),
     '',
-    for (final (label, value) in liveStatementLines(s)) line([label, value]),
+    for (final l in liveStatementLines(s)) line([l.label, l.value]),
     '',
     line([tr('الوقت'), tr('النوع'), tr('المبلغ (ج.م)'), tr('الطلب'), tr('المرجع'), tr('ملغي')]),
     for (final r in s.rows) line([r.recordedAt == null ? '' : _clock(r.recordedAt!), liveKindLabels[r.kind] ?? r.kind, plainPounds(r.amountPiasters), r.orderId ?? '', r.evidence, r.reversed ? tr('نعم') : '']),
@@ -231,25 +285,48 @@ class LiveShop {
     : id = text(v['id']),
       status = text(v['status']),
       version = v['version'] is int ? v['version'] as int : _badLive(),
-      // What the Rider pays this shop and collects for it: the goods minus a discount the shop funds. An older
-      // service sends no cashPiasters, and then it is the goods total.
+      // What the Rider pays this shop and collects for it: the goods minus a discount the shop funds. The customer's
+      // list and an older service send no cashPiasters: then it is worked out here.
       goodsPiasters = v['cashPiasters'] == null
-          ? _piasters(v['itemTotalPiasters'])
+          ? _piasters(v['itemTotalPiasters']) -
+                (v['shopDiscountPiasters'] == null
+                    ? 0
+                    : _piasters(v['shopDiscountPiasters']))
           : _piasters(v['cashPiasters']),
       discountPiasters = v['shopDiscountPiasters'] == null
           ? 0
           : _piasters(v['shopDiscountPiasters']),
-      name = v['branch'] is Map
-          ? '${((v['branch'] as Map)['vendor'] as Map?)?['name'] ?? ''} • ${(v['branch'] as Map)['label'] ?? ''}'
-          : '',
+      shopName = _shopOf(v),
+      name = shopPlace(_shopOf(v), _branchOf(v)),
       address = v['branch'] is Map
           ? ((v['branch'] as Map)['addressText'] as String? ?? '')
           : '',
+      place = _place(v['branch']),
       lines = v['items'] == null
           ? const []
           : objects(v['items']).map(OrderLine.fromJson).toList(),
       canRemoveItems = v['canRemoveItems'] == true;
-  final String id, status, name, address;
+  static String _shopOf(Json v) => switch (v['branch']) {
+    {'vendor': {'name': final String name}} => name,
+    _ => '',
+  };
+  static String? _branchOf(Json v) => switch (v['branch']) {
+    {'label': final String label} => label,
+    _ => null,
+  };
+  final String id, status, address;
+
+  /// Where the shop stands; null when the service does not say. Its two numbers come as text.
+  final ({double lat, double lng})? place;
+  static ({double lat, double lng})? _place(Object? branch) {
+    double? part(String key) =>
+        branch is Map ? double.tryParse('${branch[key]}') : null;
+    final lat = part('latitude'), lng = part('longitude');
+    return lat == null || lng == null ? null : (lat: lat, lng: lng);
+  }
+
+  /// The shop's own name, and the same with its branch when that says something more.
+  final String shopName, name;
   final int version, goodsPiasters;
 
   /// The shop's own discount on this part (already taken off [goodsPiasters]); 0 when none.
@@ -330,9 +407,7 @@ class LivePickup {
   final DateTime? readyBy, readyAt;
 
   /// The shop as people say it: its name, and the branch when it is not the same.
-  String get place => branchLabel.isEmpty || branchLabel == shopName
-      ? shopName
-      : '$shopName • $branchLabel';
+  String get place => shopPlace(shopName, branchLabel);
 
   /// A map search for the shop's point, opened by the phone's maps app or the browser.
   Uri? get mapUri => latitude == null || longitude == null
@@ -358,9 +433,11 @@ class LiveRegionStatus {
     this.pickup = false,
     this.promotionCodes = false,
     this.vehicles,
+    this.known = true,
   });
   LiveRegionStatus.fromJson(Json v)
-    : live = v['liveCashOnDelivery'] == true,
+    : known = true,
+      live = v['liveCashOnDelivery'] == true,
       paused = v['paused'] == true,
       pickup = v['liveCashOnDelivery'] == true && v['shopPickup'] == true,
       promotionCodes =
@@ -372,6 +449,10 @@ class LiveRegionStatus {
             ]
           : null;
   final bool live, paused, pickup;
+
+  /// False when the service could not be asked. Nothing is ordered then, but a screen must not say the region is
+  /// closed either: it offers to try again.
+  final bool known;
 
   /// The real checkout takes a discount code (shop-funded product discounts only). False from an older service.
   final bool promotionCodes;
@@ -403,7 +484,8 @@ class LiveCustomerOrder {
       toPayPiasters = _piasters(v['toPayPiasters']),
       shops = objects(v['vendorOrders']).map(LiveShop.fromJson).toList(),
       preference = v['substitutionPreference'] as String? ?? 'CONTACT_ME',
-      chatAvailable = v['chatAvailable'] == true,
+      // A disputed order's conversations are closed (support answers it), whatever an older service says.
+      chatAvailable = v['chatAvailable'] == true && v['status'] != 'DISPUTED',
       riderAssigned = v['riderAssigned'] == true,
       returnsOpen = v['returnsOpen'] == true,
       deliveryPhotos = OrderPhoto.list(v['deliveryPhotos']),
@@ -440,6 +522,38 @@ class LiveCustomerOrder {
   final DateTime? receivedConfirmedAt;
   List<Substitution> get waiting =>
       substitutions.where((s) => s.needsCustomer).toList();
+
+  /// The shops the customer pays for: one that refused its part is not paid, so its goods are not in the bill. A wholly
+  /// cancelled order keeps them all; its own line says that nothing is paid.
+  List<LiveShop> get billed => [
+    for (final s in shops)
+      if (const ['CANCELLED', 'CANCELLATION_REQUESTED'].contains(status) ||
+          !const ['CANCELLED', 'RETURNED'].contains(s.status))
+        s,
+  ];
+
+  /// The shops whose goods are coming, by name; all of them when none is left («كشري أبو علي + فرن الأمل»).
+  String get shopsLine =>
+      shopNames((billed.isEmpty ? shops : billed).map((s) => s.shopName));
+
+  /// What was ordered from them, in one line («5× كشري كبير»).
+  String get itemsLine => itemsText([
+    for (final shop in billed)
+      for (final line in shop.lines)
+        if (!line.gone) (qty: line.remaining, label: line.label),
+  ]);
+
+  /// The goods and the delivery together: what is paid at the door, and for a cancelled order what it was for.
+  int get totalPiasters => billed.fold(
+    isPickup ? 0 : feePiasters,
+    (sum, s) => sum + s.goodsPiasters,
+  );
+
+  /// Where [shop]'s part stands, as the customer reads it: what the Rider picked up is with the Rider, and an order
+  /// collected at the shop is in the customer's hands.
+  String shopState(LiveShop shop) => shop.status == 'PICKED_UP' && !isPickup
+      ? tr('مع المندوب')
+      : liveShopStatusLabels[shop.status] ?? shop.status;
 
   /// Scheduled orders (F10.7): the slot in Cairo time, or null for an order delivered now.
   final String? scheduledDay, scheduledTime, scheduleIssue;
@@ -552,7 +666,8 @@ extension LiveCalls on TayarakApi {
     ),
   );
 
-  /// Whether real orders and «استلام من المحل» are open in a region. Any failure means closed.
+  /// Whether real orders and «استلام من المحل» are open in a region. Any failure means closed, and
+  /// [LiveRegionStatus.known] says whether the service itself answered (404: it has no such region).
   Future<LiveRegionStatus> liveRegionStatus(String regionId) async {
     try {
       return LiveRegionStatus.fromJson(
@@ -563,8 +678,8 @@ extension LiveCalls on TayarakApi {
           ),
         ),
       );
-    } on ApiException {
-      return const LiveRegionStatus();
+    } on ApiException catch (e) {
+      return LiveRegionStatus(known: e.status == 404);
     }
   }
 
@@ -669,6 +784,20 @@ extension LiveCalls on TayarakApi {
       objects(await _request('GET', 'live/customer/orders'))
           .map(LiveCustomerOrder.fromJson)
           .toList();
+
+  /// One real order of the customer, however old; null when it is not one of theirs. An older service answers with its
+  /// newest orders, and this one is looked for among them.
+  Future<LiveCustomerOrder?> liveCustomerOrder(String id) async =>
+      objects(
+            await _request(
+              'GET',
+              'live/customer/orders',
+              query: {'orderId': id},
+            ),
+          )
+          .where((order) => order['id'] == id)
+          .map(LiveCustomerOrder.fromJson)
+          .firstOrNull;
 
   /// Cancels before any pickup. Once the Rider carries goods it opens one support request instead
   /// (`needsSupport`), and nothing is cancelled, refunded or paid (FIN-01).

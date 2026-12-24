@@ -4,20 +4,20 @@ import { PrismaService } from '../database/prisma.service';
 import { Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, object, text } from '../validation';
-import { activeBranch, branchScope, customer, managedBranch, optionGroupsSelect, productSelect, shownImage } from './access';
+import { activeBranch, branchScope, customer, managedBranch, productSelect, shelfProduct, shelfSelect } from './access';
 import { hoursInclude, withOpen } from './hours';
 import { productView } from './images';
-import { liveOffer } from './offers';
 import { Cuisine } from './cuisines';
 import { ratings } from '../reviews/reviews';
 import { requestOrigin } from '../request-context';
-import { productPicture } from '../media/links';
 import { shopPictures, shownShopImages } from '../media/links';
 
 /** Far above any real shelf, and far below the column limit that a returned quantity could overflow. */
 /** Optional shop text: empty clears it. */
 export const optionalText = (value: unknown, name: string, max: number) => value === null || value === undefined || (typeof value === 'string' && !value.trim()) ? null : text(value, name, max);
 const stock = (value: unknown) => { const count = integer(value, 'stockQuantity'); if (count > 1_000_000) throw new BadRequestException('Invalid stockQuantity'); return count; };
+/** Never 0: the Rider pays the shop its goods in cash, and a shop part worth nothing could never be picked up. */
+const price = (value: unknown) => integer(value, 'pricePiasters', 1);
 /** «عروض» (docs/production/OFFERS.md): the price before the offer; null ends the offer. Display only. */
 const wasPrice = (value: unknown) => value === null ? null : integer(value, 'wasPricePiasters', 1);
 const offerEnd = (value: unknown, now = new Date()) => {
@@ -56,10 +56,9 @@ export class CatalogService {
       const branch = await this.db.vendorBranch.findFirst({ where: { id: branchId, ...activeBranch }, select: { id: true } });
       if (!branch) throw new NotFoundException();
       const rows = await this.db.product.findMany({ where: { branchId, branch: activeBranch, isAvailable: true, isApproved: true, stockQuantity: { gt: 0 }, ...(cursor ? { id: { gt: cursor } } : {}) },
-        select: { id: true, branchId: true, name: true, section: true, description: true, pricePiasters: true, wasPricePiasters: true, offerEndsAt: true, images: shownImage, optionGroups: optionGroupsSelect }, take: 50, orderBy: { id: 'asc' } });
+        select: shelfSelect, take: 50, orderBy: { id: 'asc' } });
       const now = new Date();
-      // A product on offer carries the price before it (docs/production/OFFERS.md); a priced-by-size product never does.
-      return rows.map(({ images, wasPricePiasters, offerEndsAt, ...row }) => ({ ...row, ...(row.optionGroups.some(g => g.kind === 'SIZE') ? null : liveOffer({ pricePiasters: row.pricePiasters, wasPricePiasters, offerEndsAt }, now)), ...productPicture(images[0]) }));
+      return rows.map(row => shelfProduct(row, now));
     }
     await managedBranch(this.db, user, branchId);
     return (await this.db.product.findMany({ where: { branchId, branch: branchScope(user), ...(cursor ? { id: { gt: cursor } } : {}) }, select: productSelect, take: 50, orderBy: { id: 'asc' } })).map(productView);
@@ -68,7 +67,7 @@ export class CatalogService {
     await managedBranch(this.db, user, branchId);
     const input = object(body, ['name', 'section', 'description', 'pricePiasters', 'wasPricePiasters', 'offerEndsAt', 'stockQuantity', 'isAvailable', 'isApproved', 'reason','weightGrams','volumeCm3','cargoClass']);
     if (user.role === UserRole.MERCHANT && input.isApproved !== undefined) throw new ForbiddenException('Product approval requires a region administrator');
-    const data = { name: text(input.name, 'name'), section: optionalText(input.section, 'section', 60), description: optionalText(input.description, 'description', 1000), pricePiasters: integer(input.pricePiasters, 'pricePiasters'), stockQuantity: stock(input.stockQuantity),
+    const data = { name: text(input.name, 'name'), section: optionalText(input.section, 'section', 60), description: optionalText(input.description, 'description', 1000), pricePiasters: price(input.pricePiasters), stockQuantity: stock(input.stockQuantity),
       isAvailable: input.isAvailable === undefined ? true : boolean(input.isAvailable, 'isAvailable'), isApproved: input.isApproved === undefined ? false : boolean(input.isApproved, 'isApproved'), weightGrams: input.weightGrams === undefined ? null : integer(input.weightGrams,'weightGrams',1), volumeCm3: input.volumeCm3 === undefined ? null : integer(input.volumeCm3,'volumeCm3',1), cargoClass: input.cargoClass === undefined ? null : text(input.cargoClass,'cargoClass',40),
       wasPricePiasters: input.wasPricePiasters === undefined ? null : wasPrice(input.wasPricePiasters), offerEndsAt: input.offerEndsAt === undefined ? null : offerEnd(input.offerEndsAt) };
     checkOffer(data);
@@ -102,7 +101,7 @@ export class CatalogService {
       data[field] = optionalText(input[field], field, max);
       if (user.role === UserRole.MERCHANT) data.isApproved = false;
     }
-    if (input.pricePiasters !== undefined) data.pricePiasters = integer(input.pricePiasters, 'pricePiasters');
+    if (input.pricePiasters !== undefined) data.pricePiasters = price(input.pricePiasters);
     if (input.wasPricePiasters !== undefined) data.wasPricePiasters = wasPrice(input.wasPricePiasters);
     if (input.offerEndsAt !== undefined) data.offerEndsAt = offerEnd(input.offerEndsAt);
     // Ending an offer ends its date too.

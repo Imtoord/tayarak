@@ -1,11 +1,13 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpException, Injectable, NotFoundException, Param, Post, Query, Req, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { writeConflict } from '../database/conflicts';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { switchedOff } from '../management/region-services';
 import { requestOrigin } from '../request-context';
 import { boolean, integer, object, text } from '../validation';
-import { cairo, chatPicture, ChatPicture, liveChatEnabled, photoBody, photoData, photoFile, photoUploads, preview, rowSelect, shown, staffRoles } from './chat-common';
+import { blockState, cairo, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, NoticeRow, photoBody, photoData, photoFile, photoUploads, preview, rowSelect, shown, staffRoles } from './chat-common';
+import { reportDecision } from './chat-reports';
 
 /**
  * Customer ↔ shop conversation before an order (owner, 18 December 2026: «يكون في شات وتقدر تبعت صور للمطاعم والمحلات
@@ -78,20 +80,24 @@ export class PharmacyChatService {
     const merchant = actor.role === 'MERCHANT' && !!await tx.branchMembership.findUnique({ where: { userId_branchId: { userId: actor.id, branchId: c.branchId } } });
     if (!customer && !merchant) throw new NotFoundException();
     await this.gate(tx, c.branch);
-    return { c, state: await this.state(tx, c) };
+    return { c, state: await this.state(tx, c, actor.id) };
   }
-  private async state(tx: Tx, c: Conversation) {
-    const blocked = !!await tx.pharmacyChatBlock.findFirst({ where: { conversationId: c.id, blocked: true } });
+  private async state(tx: Tx, c: Conversation, actorId: string) {
+    const blocks = await tx.pharmacyChatBlock.findMany({ where: { conversationId: c.id, blocked: true }, select: { actorId: true } });
+    const here = blocks.length ? [c.customerId, ...await this.workers(tx, c.branchId)] : null;
+    const { blocked, blockedByMe } = blockState(blocks, here, actorId);
     const moderated = !!await tx.pharmacyChatReport.findFirst({ where: { conversationId: c.id, status: 'PAUSED' } });
-    return { closed: blocked || moderated || !usable(c.branch), blocked, moderated, held: false, isSandbox: false, kind: pharmacy(c.branch) ? 'PHARMACY' as const : 'SHOP' as const };
+    return { closed: blocked || moderated || !usable(c.branch), blocked, blockedByMe, moderated, held: false, isSandbox: false, kind: pharmacy(c.branch) ? 'PHARMACY' as const : 'SHOP' as const };
   }
   private lock(tx: Tx, id: string) {
     return tx.$queryRaw`SELECT id FROM "PharmacyConversation" WHERE id = ${id} FOR UPDATE`;
   }
   /** The other side of a message: the customer, or every active member of the pharmacy branch. */
   private async recipients(tx: Tx, c: { customerId: string; branchId: string }, actor: Principal) {
-    if (actor.role !== 'CUSTOMER') return [c.customerId];
-    return (await tx.branchMembership.findMany({ where: { branchId: c.branchId, user: { isActive: true, role: 'MERCHANT' } }, select: { userId: true } })).map(m => m.userId);
+    return actor.role !== 'CUSTOMER' ? [c.customerId] : this.workers(tx, c.branchId);
+  }
+  private async workers(tx: Tx, branchId: string) {
+    return (await tx.branchMembership.findMany({ where: { branchId, user: { isActive: true, role: 'MERCHANT' } }, select: { userId: true } })).map(m => m.userId);
   }
   /** Messages from the other side not yet read. A pharmacy reads as one side: any member's read marker counts. */
   private async unread(tx: Tx, actor: Principal, c: { id: string; customerId: string }) {
@@ -171,7 +177,7 @@ export class PharmacyChatService {
       return { ...this.view(c), created: !existing, retentionDays: pharmacyChatDays() };
     }, { isolationLevel: 'Serializable' }).catch(async e => {
       // Two taps at once: the unique pair makes the second create fail; the conversation exists, so answer with it.
-      if (e instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2034'].includes(e.code)) {
+      if (writeConflict(e) || (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')) {
         const c = await this.db.pharmacyConversation.findUnique({ where: { customerId_branchId: { customerId: actor.id, branchId } }, select: conversationSelect });
         if (c) return { ...this.view(c), created: false, retentionDays: pharmacyChatDays() };
       }
@@ -208,7 +214,7 @@ export class PharmacyChatService {
     const items = [];
     for (const c of rows) {
       if (!await branchChatOpen(tx, c.branch)) continue;
-      const state = await this.state(tx, c);
+      const state = await this.state(tx, c, actor.id);
       const last = await tx.pharmacyChatMessage.findFirst({ where: { conversationId: c.id }, orderBy: { sequence: 'desc' }, select: rowSelect });
       items.push({ ...this.view(c), orderId: c.id, channel: pharmacyChannel, kind: state.kind, shopName: c.branch.vendor.name, customerName: actor.role === 'MERCHANT' ? c.customer.displayName : null,
         closed: state.closed, isSandbox: false, unread: await this.unread(tx, actor, c), last: last ? { ...shown(last, actor.id), body: preview(last.body) } : null });
@@ -309,17 +315,14 @@ export class PharmacyChatService {
 
   // ---- Notices (ChatService.notifications lists them with the order notices) ---------------------------------------
 
-  /** This person's pharmacy notices of the last 24 hours, newest first, after the cursor; ones they can no longer open are left out. */
-  async notices(tx: Tx, actor: Principal, cursor: { createdAt: Date; id: string } | null, take: number) {
-    const rows = await tx.pharmacyChatNotice.findMany({ where: { recipientId: actor.id, createdAt: { gt: new Date(Date.now() - 24 * 3600000) }, ...(cursor ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] } : {}) },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take, select: { id: true, conversationId: true, kind: true, messageId: true, readAt: true, createdAt: true } });
-    const items = [];
-    for (const row of rows) {
-      try { await this.noticeAccess(tx, actor, row.conversationId); } catch (e) { if (e instanceof NotFoundException || e instanceof ServiceUnavailableException) continue; throw e; }
+  /** This person's pharmacy notices of the last 24 hours, newest first, after the cursor. */
+  async notices(tx: Tx, actor: Principal, cursor: NoticeCursor | null): Promise<NoticeRow[]> {
+    const rows = await tx.pharmacyChatNotice.findMany({ ...noticePage(actor.id, cursor), select: { id: true, conversationId: true, kind: true, messageId: true, readAt: true, createdAt: true } });
+    return rows.map(row => ({ id: row.id, createdAt: row.createdAt, show: async () => {
+      try { await this.noticeAccess(tx, actor, row.conversationId); } catch (e) { if (e instanceof NotFoundException || e instanceof ServiceUnavailableException) return null; throw e; }
       const sender = await tx.pharmacyChatMessage.findUnique({ where: { id: row.messageId }, select: { senderRole: true, ...messageCategory } });
-      items.push({ id: row.id, kind: row.kind, resourceType: 'PHARMACY_CHAT', isSandbox: false, title: pharmacyNoticeTitle(sender?.senderRole, sender?.conversation.branch.vendor.category), orderId: row.conversationId, conversationId: row.conversationId, channel: pharmacyChannel, read: !!row.readAt, createdAt: row.createdAt });
-    }
-    return items;
+      return { id: row.id, kind: row.kind, resourceType: 'PHARMACY_CHAT', isSandbox: false, title: pharmacyNoticeTitle(sender?.senderRole, sender?.conversation.branch.vendor.category), orderId: row.conversationId, conversationId: row.conversationId, channel: pharmacyChannel, read: !!row.readAt, createdAt: row.createdAt };
+    } }));
   }
   async noticeCursor(tx: Tx, actor: Principal, id: string) {
     return tx.pharmacyChatNotice.findFirst({ where: { id, recipientId: actor.id }, select: { id: true, createdAt: true } });
@@ -363,8 +366,7 @@ export class PharmacyChatService {
       if (!report) throw new NotFoundException();
       await this.lock(tx, report.conversationId);
       if (body !== undefined) {
-        const input = object(body, ['status', 'expectedVersion', 'reason']), status = text(input.status, 'status', 20), version = integer(input.expectedVersion, 'expectedVersion'), reason = text(input.reason, 'reason', 500);
-        if (!['PAUSED', 'DISMISSED'].includes(status)) throw new BadRequestException();
+        const { status, version, reason } = reportDecision(body);
         const updated = await tx.pharmacyChatReport.updateMany({ where: { id, version }, data: { status, version: { increment: 1 } } });
         if (updated.count !== 1) throw new ConflictException('Report changed');
         await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: `CHAT_REPORT_${status}`, entityKind: 'PharmacyChatReport', entityId: id, detailJson: { previousVersion: version, reason } } });

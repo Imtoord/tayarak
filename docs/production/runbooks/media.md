@@ -28,7 +28,7 @@ The worker moves them by itself, about 8 every 30 seconds per queue. To see prog
 $compose run --rm --no-deps api node scripts/media.mjs status
 $compose run --rm --no-deps api node scripts/media.mjs move
 ```
-`onlyInDatabase` falls to 0 and `inBucket` rises. The backup that runs next is smaller by the same amount.
+There is one line for each kind of picture: product photos (`ProductImage`), shop logos and covers (`ShopImage`), and home banners (`HomeBanner`). On all three, `onlyInDatabase` falls to 0 and `inBucket` rises. `retiredStillInBucket` falls to 0 too: those are removed pictures that the public address still serves. The backup that runs next is smaller by the same amount.
 
 ## Check from outside
 

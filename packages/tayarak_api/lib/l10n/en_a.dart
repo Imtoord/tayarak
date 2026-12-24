@@ -14,7 +14,7 @@ const enA = <String, String>{
       'This number already has an account. Sign in or recover your password.',
   'مفيش حساب بالرقم ده يترجع من هنا.':
       'There is no account with this number that can be recovered here.',
-  'الكود أو الرقم غلط، أو الكود خلص وقته. اطلب كود جديد من الإدارة.': 'The code or number is wrong, or the code has expired. Ask the admin for a new code.',
+  'الكود أو الرقم غلط، أو الكود خلص وقته. يمكن حسابك اتفعّل خلاص، فجرّب تسجّل دخولك بكلمة المرور اللي اخترتها دلوقتي. لو منفعش، اطلب كود جديد من الإدارة.': 'The code or number is wrong, or the code has expired. Your account may already be active, so try signing in with the password you just chose. If that fails, ask the admin for a new code.',
   'كلمة المرور الحالية غلط، أو الجديدة زي القديمة.': 'Your current password is wrong, or the new one is the same as the old one.',
   'الرقم ده عليه حساب تاني.': 'This number already belongs to another account.',
   'كلمة المرور غلط.': 'The password is wrong.',
@@ -217,7 +217,6 @@ const enA = <String, String>{
       'Go back and sign in with the Rider account.',
   'لسه مفيش توصيلات سابقة.': 'No past deliveries yet.',
   'المعروض: {n}': 'Shown: {n}',
-  'طلب من {n} محل': 'Order from {n} shop(s)',
   'خلص': 'Complete',
   'العميل أكّد': 'Customer confirmed',
   'مستنيين العميل يأكد': 'Waiting for the customer to confirm',
@@ -374,7 +373,7 @@ const enA = <String, String>{
   'مفيش مرتجعات مقفولة': 'No closed returns',
   'مفيش بضاعة معاك محتاجة ترجع': 'You have no goods that need returning',
   'مفيش بلاغات مفتوحة': 'No open reports',
-  'لو في مشكلة في طلب اتسلم، افتح الطلب واختار «بلّغ عن مشكلة».': 'If there is a problem with a delivered order, open the order and choose “Report a problem”.',
+  'لو في مشكلة في طلب اتسلم، افتح الطلب واختار «رجّع منتجات».': 'If there is a problem with a delivered order, open the order and choose “Return products”.',
   'مرتجعات أقدم': 'Older returns',
   'سلّمت البضاعة للفرع': 'I handed the goods to the branch',
   'في مشكلة': 'There is a problem',
@@ -470,7 +469,6 @@ const enA = <String, String>{
   '{n} دقيقة': '{n} min',
   'ساعة': '1 hour',
   '{n} ساعات': '{n} hours',
-  '{hours} و{minutes} دقيقة': '{hours} {minutes} min',
   'حصلت مشكلة. جرّب تاني.': 'Something went wrong. Try again.',
   'طلبات اتسلّمت': 'Orders delivered',
   'عدد الطلبات الحقيقية اللي سلّمتها للعميل في الفترة دي.':
@@ -651,6 +649,8 @@ const enA = <String, String>{
   'المحادثة متوقفة لحد ما الدعم يراجع بلاغ.':
       'This chat is paused until support reviews a report.',
   'الرسايل متوقفة في المحادثة دي.': 'Messages are blocked in this chat.',
+  'الطرف التاني وقّف الرسايل في المحادثة دي.':
+      'The other person blocked messages in this chat.',
   'دعم طيارك ممكن يراجع المحادثة للأمان والجودة.':
       'Tayarak support may review this chat for safety and quality.',
   'دعم طيارك': 'Tayarak support',

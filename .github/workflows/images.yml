@@ -11,6 +11,9 @@ on:
       - 'pnpm-workspace.yaml'
       - '.dockerignore'
       - 'deploy/**'
+      # Their commands are rehearsed below.
+      - 'docs/production/runbooks/README.md'
+      - 'docs/production/runbooks/rollback.md'
       - '.github/workflows/images.yml'
   push:
     branches: [main]
@@ -22,6 +25,8 @@ on:
       - 'pnpm-workspace.yaml'
       - '.dockerignore'
       - 'deploy/**'
+      - 'docs/production/runbooks/README.md'
+      - 'docs/production/runbooks/rollback.md'
       - '.github/workflows/images.yml'
   workflow_dispatch:
 permissions:
@@ -103,8 +108,15 @@ jobs:
           TAYARAK_VERSION=ci
           EOF
           chmod 600 deploy/.env.prod
-          compose="docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod"
-          $compose config --quiet
+          docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod config --quiet
+          # Some of GitHub's machines hold port 443 on 127.0.0.2, so here the stack takes its ports on 127.0.0.1 alone.
+          sudo ss -Hltnp '( sport = :80 or sport = :443 )' || true
+          cat > ci-ports.yml <<EOF
+          services:
+            caddy:
+              ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443", "127.0.0.1:443:443/udp"]
+          EOF
+          compose="docker compose -f deploy/compose.prod.yml -f ci-ports.yml --env-file deploy/.env.prod"
           $compose up -d
           for i in $(seq 1 60); do $compose cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt 2>/dev/null && break; sleep 2; done
           api="curl -fsS --cacert ca.crt --resolve api.example.test:443:127.0.0.1"
@@ -150,12 +162,50 @@ jobs:
           DRILL_EXPECT_SQL="SELECT EXISTS (SELECT 1 FROM drill.marker WHERE v = 'after the base backup')"             $compose --profile drill run --rm restore-drill | tee drill.log
           grep -q restore_drill.expectation_met drill.log
           echo "Restore drill passed"
+      - name: Lose the backup's place in the WAL, then expect a new slot, a new base backup and a working restore
+        run: |
+          compose="docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod"
+          psql="$compose exec -T postgres psql -U tayarak_admin -d tayarak -X -At -v ON_ERROR_STOP=1"
+          $compose stop backup
+          # As after a real restore; a slot past max_slot_wal_keep_size takes the same path (scripts/backup.test.mjs).
+          for i in $(seq 1 30); do $psql -c "SELECT pg_drop_replication_slot('tayarak_backup')" && break; sleep 1; done
+          $psql -c "INSERT INTO drill.marker VALUES ('while no backup listened')" -c "SELECT pg_switch_wal()" -c "CHECKPOINT"
+          before=$($compose logs backup | grep -c base_backup.done)
+          $compose start backup
+          for i in $(seq 1 60); do test "$($compose logs backup | grep -c base_backup.done)" -gt "$before" && break; sleep 3; done
+          $compose logs backup | grep wal.gap
+          test "$($compose logs backup | grep -c base_backup.done)" -gt "$before"
+          test "$($psql -c "SELECT active FROM pg_replication_slots WHERE slot_name = 'tayarak_backup'")" = t
+          DRILL_EXPECT_SQL="SELECT EXISTS (SELECT 1 FROM drill.marker WHERE v = 'while no backup listened')" \
+            $compose --profile drill run --rm restore-drill | grep restore_drill.expectation_met
+      - name: Roll back to a version that has no file for the newest migration (runbooks/rollback.md)
+        run: |
+          # The runbooks' own command: routing file and dispatch worker included. OSRM needs a map, so it is not started.
+          compose=$(sed -n 's/^compose="\(.*\)"$/\1/p' docs/production/runbooks/README.md)
+          for service in worker osrm-car osrm-bicycle; do $compose config --services | grep -qx "$service"; done
+          $compose exec -T postgres psql -U tayarak_admin -d tayarak -X -v ON_ERROR_STOP=1 -c \
+            "INSERT INTO _prisma_migrations (id, checksum, migration_name, started_at, finished_at, applied_steps_count) VALUES ('rehearsal', 'rehearsal', '99990101000000_newer_release', now(), now(), 1)"
+          $compose run --rm --no-deps migrate 2>&1 | tee migrate.log
+          grep -q 'STOP: ' migrate.log || { echo "migrate accepted a history it does not know"; exit 1; }
+          docker tag tayarak-api:ci tayarak-api:previous
+          docker tag tayarak-portal:ci tayarak-portal:previous
+          export TAYARAK_VERSION=previous
+          rollback=$(sed -n 's/^\$compose up -d --no-deps //p' docs/production/runbooks/rollback.md)
+          test -n "$rollback"
+          $compose up -d --no-deps $rollback
+          for i in $(seq 1 30); do curl -fsS --cacert ca.crt --resolve api.example.test:443:127.0.0.1 https://api.example.test/api/ready && break; sleep 2; done
+          curl -fsS --cacert ca.crt --resolve api.example.test:443:127.0.0.1 https://api.example.test/api/ready
+          test "$(docker ps --filter label=com.docker.compose.project=tayarak --filter status=running --format '{{.Image}}' | grep -c ':previous$')" = 4
+          $compose exec -T worker node -p 'process.env.ROUTES_PROVIDER' | grep -qx osrm
+          echo "Rollback rehearsal passed"
       - name: Stack logs
         if: always()
         run: |
-          docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod ps -a || true
-          docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod logs --no-color --tail 40 || true
-          docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod down -v || true
+          # The rollback rehearsal also started the worker.
+          compose="docker compose -f deploy/compose.prod.yml -f deploy/routing/compose.routing.yml --env-file deploy/.env.prod --profile worker"
+          $compose ps -a || true
+          $compose logs --no-color --tail 40 || true
+          $compose down -v || true
           rm -f deploy/.env.prod
       - name: Install Trivy (pinned release, checksum verified)
         run: |

@@ -4,10 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/slot_picker.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
+
+import 'order_page.dart';
 
 // Directive F10.7: the slot picker and the reschedule action. Synthetic data only.
 http.Response json(Object body, [int status = 200]) => http.Response(
@@ -145,6 +146,51 @@ void main() {
       await tester.tap(find.text('حدد ميعاد'));
       await tester.pumpAndSettle();
       expect(find.textContaining('تحديد ميعاد مش متاح دلوقتي'), findsOneWidget);
+      expect(choices.last, (later: false, slot: null), reason: 'only now');
+    },
+  );
+
+  testWidgets(
+    'a chosen time that is gone when the choice is drawn again is not kept; a failed read can be tried again',
+    (tester) async {
+      final choices = <({bool later, String? slot})>[];
+      var down = true;
+      await tester.pumpWidget(
+        app(
+          DeliveryTimeChoice(
+            later: true,
+            // Full in the fresh list.
+            slot: '2026-12-10T09:00:00.000Z',
+            load: () async => down
+                ? throw const ApiException(0, 'مفيش اتصال')
+                : SlotList.fromJson(slots),
+            onChanged: choices.add,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('مفيش اتصال'), findsOneWidget);
+      expect(choices.last, (later: true, slot: null));
+      down = false;
+      await tester.tap(find.text('حدد ميعاد'));
+      await tester.pumpAndSettle();
+      expect(find.text('مفيش اتصال'), findsNothing);
+      expect(find.byType(SlotPicker), findsOneWidget);
+
+      choices.clear();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        app(
+          DeliveryTimeChoice(
+            later: true,
+            slot: '2026-12-10T09:00:00.000Z',
+            load: () async => SlotList.fromJson(slots),
+            onChanged: choices.add,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(choices, [(later: true, slot: null)]);
     },
   );
 
@@ -202,7 +248,7 @@ void main() {
         theme: tayarakTheme(),
         builder: (context, child) =>
             Directionality(textDirection: TextDirection.rtl, child: child!),
-        home: CustomerLiveOrdersScreen(api: api),
+        home: OrderPage(api: api),
       ),
     );
     await tester.pumpAndSettle();

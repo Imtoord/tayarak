@@ -51,7 +51,14 @@ it('counts only this region and only today in Cairo', async () => {
   await order(region.id, 'DELIVERED', old); await order(region.id, 'DISPUTED', old); await order(region.id, 'DRAFT', today); await order(other.id, 'CONFIRMED', today);
   await db.product.create({ data: { branchId: branch.id, name: 'Waiting', pricePiasters: 1 } });
   const now = await counts();
-  assert.deepEqual([now.newToday, now.activeOrders, now.waitingMerchant, now.productsToReview, now.deliveredToday, now.ridersActive], [1, 2, 1, 1, 0, 0]);
+  // A disputed order was delivered: it is a case for support, not an order on the road.
+  assert.deepEqual([now.newToday, now.activeOrders, now.waitingMerchant, now.productsToReview, now.deliveredToday, now.ridersActive], [1, 1, 1, 1, 0, 0]);
+});
+it('does not count a real order as active again when its customer disputes the delivery', async () => {
+  const before = (await counts()).activeOrders;
+  const o = await db.order.create({ data: { customerId: customer.id, regionId: region.id, status: 'OUT_FOR_DELIVERY', isSandbox: false, destinationText: 'Synthetic', destinationLat: 30, destinationLng: 31, idempotencyKey: randomUUID() } });
+  assert.equal((await counts()).activeOrders, before + 1);
+  for (const status of ['DELIVERED', 'DISPUTED']) { await db.order.update({ where: { id: o.id }, data: { status } }); assert.equal((await counts()).activeOrders, before, status); }
 });
 it('counts real shop orders and parcels delivered today, not only sandbox ones (B4; order-anything is read from its own deliveredAt)', async () => {
   const before = (await counts()).deliveredToday, yesterday = new Date(Date.now() - 2 * 86400000);

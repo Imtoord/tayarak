@@ -72,7 +72,7 @@ All rules are in migration `20261206003000_production_cash_ledger` and hold what
    - Commission payments are not limited: a Rider may pay in several parts.
 7. **Reversals.** A `REVERSAL` names the row it cancels (`reversalOfId`, unique), with the **same amount and parties**.
    - A row can be reversed once.
-   - A reversal cannot itself be reversed: record the original again instead.
+   - A reversal cannot itself be reversed: record the original again instead («Undoing a row, and recording it again» below).
    - There are no partial reversals: reverse the row, then record the right amount.
 8. **Answers** (`CashLedgerAcknowledgement`) are the other party's confirmation or dispute of one row:
    - the shop answers its goods payment or refund;
@@ -86,6 +86,23 @@ Every row records:
 - `occurredAt`, the time the movement happened, as declared;
 - `recordedAt` and `createdTransactionId`, set by the database;
 - `idempotencyKey` (unique), so a retried request cannot record twice.
+
+## Undoing a row, and recording it again
+
+Code: `apps/api/src/cod/live-cod.ts`. Two different staff members (FINANCE, ADMIN or SUPER_ADMIN of the region) take part in both.
+
+- **Undo:** one asks with a reason (`POST /api/live/ledger/:id/reversal-requests`), another decides (`POST /api/live/reversal-requests/:id/decision`). Only an approval writes the `REVERSAL`.
+- **What happens next depends on the step:**
+  - a shop's payment undone before the delivery: the goods go back to `READY` and the Rider pays again;
+  - a shop's refund to a customer (`SHOP_CUSTOMER_REFUND`): the shop records it again on the same return, and the customer, told by a notice, is asked again;
+  - commission and charge payments, fee refunds, reimbursements: finance records a new one the normal way.
+- **Record again:** once the delivery that writes a row is over, nobody can write that row any more. If it was undone by mistake, or the money moved after it was undone, one staff member asks to record it again with a reason (`POST /api/live/ledger/:id/record-again`, on the undone row) and another decides on the same list and route as a reversal. An approval writes exactly the same row as the next `revision`: kind, parties, order, shop part, amount, receipt and the time it happened. So a commission's due date and a return window do not start over.
+  - Only for the rows a delivery writes: a shop's payment and refund, the customer's goods and fee, the commission, and an order-anything purchase and its collection.
+  - Refused (409) while the row still counts, when a newer row replaced it, and while the Rider can still record it in the app.
+  - Another amount is not possible here. Whether staff may record a corrected amount after a delivery is a question for the owner and the accountant.
+  - The request is a `CashLedgerReversalRequest` on a row that is already reversed; `reversalId` stays empty. Audit: `LIVE_RECORD_AGAIN_REQUESTED`, `_APPROVED`, `_REFUSED`.
+
+**The same payment sent twice.** A Rider may pay commission or charges in several parts, so PostgreSQL does not limit them. The API refuses (409) a second payment that still counts with the same Rider, kind, receipt (`evidenceReference`) and amount, also when both arrive at the same moment (they wait for each other on the Rider's row). A real second payment has its own receipt.
 
 ## Positions
 
@@ -127,7 +144,7 @@ Code: `apps/api/src/cod/live-returns.ts` (the shop's refund), `apps/api/src/cod/
 - a reimbursement: a confirmed refusal at the receipt amount, recorded by someone other than the confirmer, the Rider's purchase still standing, and no goods collection from the customer;
 - answers to the new refund and reimbursement rows come from the receiver, or from staff with a written note; never from whoever recorded the row.
 
-Screens: the portal's returns card (shop: record the refund; staff: "Rider at fault", answer for the customer with evidence), `/finance/live` (fault decisions, fee refunds to pay, reimbursements to pay, charge payments to confirm, charge payments in the Rider statement), `/anything` (confirm a refusal, paused customers); the customer app's return screen (refund and fee refund, with confirm or "not received"); the Rider app's statement (reimbursement to confirm, charges lines).
+Screens: the portal's returns card (shop: record the refund; staff: "Rider at fault", answer for the customer with evidence; money roles also: ask to reverse a refund the customer says never came), `/finance/live` (refunds the customer says never came, with the same request, fault decisions, fee refunds to pay, reimbursements to pay, charge payments to confirm, charge payments in the Rider statement), `/anything` (confirm a refusal, paused customers); the customer app's return screen (refund and fee refund, with confirm or "not received"); the Rider app's statement (reimbursement to confirm, charges lines).
 
 Questions for the accountant: should commission on a fee refunded for a Rider fault be waived automatically? Where are the platform's own payouts (fee refunds, reimbursements) booked, since the platform has no cash book yet (question 1 below)?
 

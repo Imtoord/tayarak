@@ -22,8 +22,21 @@ export const closedReasons = {
   SERVER_RULES_MISSING: 'المنطقة في إعدادات السيرفر بس ناقصها قواعد الفلوس، فهي مقفولة لحد ما تتظبط.',
   REGION_INACTIVE: 'المنطقة نفسها مقفولة.',
   STAFF_SWITCH: 'اتقفلت من هنا.',
+  PARENT_CLOSED: 'الخدمة اللي بتشتغل جواها مقفولة في المنطقة دي.',
   REGION_PAUSED: 'الطلبات الجديدة في المنطقة موقوفة مؤقتًا من صفحة المناطق.',
 };
+/** Services that work only inside another one, and what to open first. */
+const parentClosed = {
+  SHOP_PICKUP: 'محتاجة «طلبات المحلات» تبقى مفتوحة الأول، وهي مقفولة هنا.',
+  PHARMACY_CHAT: 'محتاجة «المحادثة في الطلبات الحقيقية» تبقى مفتوحة الأول، وهي مقفولة هنا.',
+  SHOP_CHAT: 'محتاجة «المحادثة في الطلبات الحقيقية» تبقى مفتوحة الأول، وهي مقفولة هنا.',
+};
+/** What a region's pause stops (docs/production/runbooks/disable-region.md): everything new but chat. */
+const pausable = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'SHOP_PICKUP'];
+/** Whether to offer the pause: to lift one, or to stop anything the server settings let run here, whichever services staff switched off. */
+export const canPause = region => region.paused || region.services.some(row => row.serverOpen && pausable.includes(row.service));
+/** Whether anything new really comes in here now: staff may have switched every one of them off without a pause. */
+export const takesOrders = region => region.services.some(row => row.open && pausable.includes(row.service));
 const text = value => typeof value === 'string' ? value : bad();
 const maybe = value => value === null ? null : text(value);
 export function parseRollout(body) {
@@ -57,6 +70,7 @@ export function switchAction(row) {
 /** Why it is closed; a service closed by default that nobody opened yet says so instead of "closed from here". */
 export function closedText(row) {
   if (!row.closedBy) return '';
+  if (row.closedBy === 'PARENT_CLOSED' && parentClosed[row.service]) return parentClosed[row.service];
   return row.closedBy === 'STAFF_SWITCH' && row.closedByDefault && row.switch.version === 0 ? 'مقفولة لحد ما المدير العام يفتحها من هنا.' : closedReasons[row.closedBy];
 }
 export function stateLabel(row) {

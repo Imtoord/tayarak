@@ -19,7 +19,7 @@ Map<String, String> get substitutionPreferenceHints => {
 };
 Map<String, String> get substitutionStatusLabels => {
   'PENDING': tr('مستني ردك'),
-  'APPLIED': tr('اتطبق'),
+  'APPLIED': tr('تم التعديل'),
   'REJECTED': tr('رفضت البديل'),
   'EXPIRED': tr('الوقت خلص'),
   'CANCELLED': tr('اتقفل مع الطلب'),

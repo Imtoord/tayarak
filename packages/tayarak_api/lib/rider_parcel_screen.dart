@@ -293,7 +293,7 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
     child: ListTile(
       leading: const Icon(Icons.person_outline, color: tayarakMuted),
       title: Text(name, style: const TextStyle(fontWeight: FontWeight.w800)),
-      subtitle: Text('$role • ${isolate(phone)}'),
+      subtitle: Text('$role • ${isolate(shownPhone(phone))}'),
       trailing: widget.call == null
           ? null
           : IconButton.filledTonal(
@@ -336,6 +336,7 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
     child: TextField(
       controller: codeFor(p.id),
       keyboardType: TextInputType.number,
+      inputFormatters: [latinDigits],
       maxLength: 4,
       textAlign: TextAlign.center,
       textDirection: TextDirection.ltr,
@@ -595,6 +596,7 @@ class _RefuseDialogState extends State<_RefuseDialog> {
           TextField(
             controller: field,
             maxLength: 300,
+            buildCounter: lateCounter,
             decoration: InputDecoration(hintText: tr('تفاصيل (اختياري)')),
           ),
         ],
@@ -645,6 +647,7 @@ class _FailedDialogState extends State<_FailedDialog> {
             controller: field,
             autofocus: true,
             maxLength: 500,
+            buildCounter: lateCounter,
             decoration: InputDecoration(
               hintText: tr('مثلًا: محدش فتح والموبايل مقفول'),
             ),

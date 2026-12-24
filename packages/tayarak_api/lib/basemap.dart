@@ -14,11 +14,11 @@ import 'dart:convert';
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:vector_map_tiles/vector_map_tiles.dart';
 import 'package:vector_tile_renderer/vector_tile_renderer.dart' as vtr;
 
 import 'l10n.dart';
 import 'map/protomaps_style.g.dart';
+import 'map/streets.dart';
 
 const mapProvider = String.fromEnvironment('MAP_PROVIDER');
 const mapTileUrl = String.fromEnvironment('MAP_TILE_URL');
@@ -63,6 +63,10 @@ final _themes = <AppLanguage, vtr.Theme>{};
 /// The Protomaps light style with labels in [language], read once per language.
 vtr.Theme protomapsTheme(AppLanguage language, {vtr.Logger? logger}) {
   vtr.Theme read() => vtr.ThemeReader(logger: logger).read({
+    // Drawn tiles are kept on the phone under this name, so each language has its own; raise the version with the
+    // style (map/protomaps_style.g.dart) or the way it is drawn (map/streets.dart), or phones keep the old pictures.
+    'id': 'tayarak-${language.name}',
+    'metadata': {'version': 2},
     'version': 8,
     'sources': {
       'protomaps': {'type': 'vector'},
@@ -74,24 +78,23 @@ vtr.Theme protomapsTheme(AppLanguage language, {vtr.Logger? logger}) {
   return logger == null ? _themes.putIfAbsent(language, read) : read();
 }
 
-/// The basemap layers and the attribution OpenStreetMap's licence (ODbL) requires, or nothing.
+/// The basemap layers and the attribution OpenStreetMap's licence (ODbL) requires, or nothing. Where the page lies over
+/// the map's foot, [coveredFoot] says how much of it, so the credit stays in view above that.
 List<Widget> basemap({
   String provider = mapProvider,
   String rasterUrl = mapTileUrl,
   String apiBase = configuredApiBase,
+  double coveredFoot = 0,
 }) => switch (basemapKind(provider: provider, rasterUrl: rasterUrl)) {
   BasemapKind.protomaps => [
-    VectorTileLayer(
+    StreetLayer(
       key: ValueKey('protomaps-${appLanguage.value.name}'),
       theme: protomapsTheme(appLanguage.value),
-      tileProviders: TileProviders({
-        'protomaps': NetworkVectorTileProvider(
-          urlTemplate: protomapsTileUrl(apiBase),
-          maximumZoom: protomapsMaxZoom,
-        ),
-      }),
+      source: 'protomaps',
+      urlTemplate: protomapsTileUrl(apiBase),
+      maximumZoom: protomapsMaxZoom,
     ),
-    const MapAttribution(protomapsAttribution),
+    MapAttribution(protomapsAttribution, coveredFoot: coveredFoot),
   ],
   BasemapKind.raster => [
     TileLayer(
@@ -99,21 +102,26 @@ List<Widget> basemap({
       userAgentPackageName: 'tayarak',
       maxNativeZoom: 19,
     ),
-    const MapAttribution('© OpenStreetMap contributors'),
+    MapAttribution('© OpenStreetMap contributors', coveredFoot: coveredFoot),
   ],
   BasemapKind.none => const [],
 };
 
+/// Room around the pins in the first view of a map: more at its foot, where the credit line is.
+EdgeInsets pinRoom(double side) =>
+    EdgeInsets.fromLTRB(side, side, side, side + 20);
+
 /// The credit OpenStreetMap's licence requires, in a corner of the map. It wraps instead of overflowing on a narrow
 /// phone or with large text, and stays in the same corner in both languages.
 class MapAttribution extends StatelessWidget {
-  const MapAttribution(this.text, {super.key});
+  const MapAttribution(this.text, {super.key, this.coveredFoot = 0});
   final String text;
+  final double coveredFoot;
   @override
   Widget build(BuildContext context) => Align(
     alignment: AlignmentDirectional.bottomStart,
     child: Container(
-      margin: const EdgeInsets.all(4),
+      margin: EdgeInsets.fromLTRB(4, 4, 4, 4 + coveredFoot),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: const Color(0xDDFFFFFF),

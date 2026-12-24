@@ -7,6 +7,7 @@ import { activeBranch, customer, managedBranch } from '../commerce/access';
 import { integer, object, text } from '../validation';
 import { reviewWindowDays } from './review-config';
 import { requestOrigin } from '../request-context';
+import { shopPlace } from '../commerce/shop-place';
 
 type Db = Prisma.TransactionClient | PrismaService;
 const kinds: ReviewSubjectKind[] = ['SHOP', 'RIDER'], reasons = ['ABUSIVE', 'SPAM', 'FAKE', 'PRIVACY', 'OTHER'], staffRoles = ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'], day = 86_400_000;
@@ -57,7 +58,7 @@ export class ReviewService {
   /** Only what really belongs to the order: shops whose part was delivered, and the rider who delivered it. */
   private subjects(order: Awaited<ReturnType<ReviewService['ownOrder']>>) {
     if (order.status !== 'DELIVERED') return [];
-    const shops = order.vendorOrders.filter(part => part.status === 'DELIVERED').map(part => ({ kind: 'SHOP' as const, subjectId: part.branchId, name: part.branch.vendor.name === part.branch.label ? part.branch.label : `${part.branch.vendor.name} • ${part.branch.label}` }));
+    const shops = order.vendorOrders.filter(part => part.status === 'DELIVERED').map(part => ({ kind: 'SHOP' as const, subjectId: part.branchId, name: shopPlace(part.branch) }));
     const riderId = order.dispatchAssignment?.route.riderId;
     return riderId ? [...shops, { kind: 'RIDER' as const, subjectId: riderId, name: 'المندوب' }] : shops;
   }
@@ -241,14 +242,35 @@ export class ReviewService {
     return rating(this.db, 'RIDER', id);
   }
 
-  /** Reported reviews and open appeals of one region. No writer is named; the report reasons are listed without who sent them.
+  /** Reported reviews and appeals of one region, 50 at a time. WAITING (the default): what nobody decided yet, that is an
+   *  open appeal (these come first, the bell counts them) or a report newer than the last decision on the review; oldest
+   *  first. HANDLED: the rest, newest first. No writer is named; the report reasons are listed without who sent them.
    *  `source` says whether the rating came from an order or an order-anything request; neither id is returned. */
   async queue(user: Principal, query: unknown) {
-    const regionId = await this.deskRegion(this.db, user, object(query, ['regionId']).regionId);
-    const rows = await this.db.review.findMany({ where: { regionId, OR: [{ reports: { some: {} } }, { appeal: { status: 'OPEN' } }] }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 50,
+    const input = object(query, ['regionId', 'state', 'after']), regionId = await this.deskRegion(this.db, user, input.regionId);
+    const state = input.state === undefined ? 'WAITING' : input.state;
+    if (state !== 'WAITING' && state !== 'HANDLED') throw new BadRequestException('Invalid state');
+    // The cursor says which part of the list it was in, because an appeal may be decided between two pages.
+    const after = input.after === undefined ? null : /^([01])-([a-z0-9]{1,64})$/.exec(text(input.after, 'after', 80));
+    if (input.after !== undefined && !after) throw new BadRequestException('Invalid after');
+    const from = after && await this.db.review.findFirst({ where: { id: after[2], regionId }, select: { id: true, createdAt: true } });
+    if (after && !from) throw new NotFoundException();
+    const found = await this.db.$queryRaw<{ id: string; part: number }[]>`
+      SELECT q.id, q.part FROM (
+        SELECT r.id, r."createdAt", CASE WHEN a.status = 'OPEN' THEN 0 ELSE 1 END AS part,
+          COALESCE(a.status = 'OPEN', false) OR EXISTS (SELECT 1 FROM "ReviewReport" p WHERE p."reviewId" = r.id
+            AND p."createdAt" >= COALESCE((SELECT max(e."createdAt") FROM "ReviewModerationEvent" e WHERE e."reviewId" = r.id), '-infinity')) AS waiting
+        FROM "Review" r LEFT JOIN "ReviewAppeal" a ON a."reviewId" = r.id
+        WHERE r."regionId" = ${regionId} AND (a.id IS NOT NULL OR EXISTS (SELECT 1 FROM "ReviewReport" p WHERE p."reviewId" = r.id))
+      ) q WHERE q.waiting = ${state === 'WAITING'}
+        ${!from ? Prisma.empty : state === 'WAITING' ? Prisma.sql`AND (q.part, q."createdAt", q.id) > (${Number(after![1])}::int, ${from.createdAt}::timestamptz, ${from.id})` : Prisma.sql`AND (q."createdAt", q.id) < (${from.createdAt}::timestamptz, ${from.id})`}
+      ORDER BY ${state === 'WAITING' ? Prisma.sql`q.part, q."createdAt", q.id` : Prisma.sql`q."createdAt" DESC, q.id DESC`} LIMIT 51`;
+    const page = found.slice(0, 50), last = page.at(-1);
+    const unsorted = await this.db.review.findMany({ where: { id: { in: page.map(r => r.id) } },
       select: { id: true, kind: true, anythingOrderId: true, rating: true, comment: true, status: true, version: true, isSandbox: true, createdAt: true, reports: { orderBy: { createdAt: 'asc' }, select: { reasonCode: true, note: true } }, appeal: { select: { status: true, note: true, outcome: true } },
         events: { orderBy: { createdAt: 'desc' }, take: 3, select: { action: true, outcome: true, reason: true, createdAt: true } } } });
-    return { items: rows.map(row => ({ id: row.id, kind: row.kind, source: row.anythingOrderId ? 'ANYTHING' : 'ORDER', rating: row.rating, comment: row.comment, status: row.status, version: row.version, synthetic: row.isSandbox, createdAt: row.createdAt, reports: row.reports, appeal: row.appeal, events: row.events })) };
+    const rows = page.flatMap(({ id }) => unsorted.find(row => row.id === id) ?? []);
+    return { nextAfter: found.length > 50 && last ? `${last.part}-${last.id}` : null, items: rows.map(row => ({ id: row.id, kind: row.kind, source: row.anythingOrderId ? 'ANYTHING' : 'ORDER', rating: row.rating, comment: row.comment, status: row.status, version: row.version, synthetic: row.isSandbox, createdAt: row.createdAt, reports: row.reports, appeal: row.appeal, events: row.events })) };
   }
   private async scoped(tx: Prisma.TransactionClient, user: Principal, id: string) {
     const row = await tx.review.findFirst({ where: { id, region: this.regions(user) }, select: { id: true, status: true, version: true } });

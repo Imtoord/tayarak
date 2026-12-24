@@ -39,7 +39,7 @@ void main() {
   test('counts, durations, rates and labels follow the language', () {
     expect(ordersText(1), 'طلب واحد');
     expect(ordersText(5), '5 طلبات');
-    expect(durationLabel(65 * 60), 'ساعة و5 دقيقة');
+    expect(durationLabel(65 * 60), 'ساعة و5 دقايق');
     useEnglish();
     expect(ordersText(1), '1 order');
     expect(ordersText(5), '5 orders');

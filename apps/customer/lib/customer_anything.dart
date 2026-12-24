@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/map/place_pin.dart';
 import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
@@ -81,8 +84,6 @@ class _Steps extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       names[i],
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: i == current
@@ -140,6 +141,7 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
 
   /// One key per input: a retry after a lost answer is the same request.
   String? key, sent;
+  final page = ScrollController();
 
   @override
   void initState() {
@@ -155,10 +157,12 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
     storeName.dispose();
     notes.dispose();
     customLimit.dispose();
+    page.dispose();
     super.dispose();
   }
 
   Future<void> start() async {
+    if (!loading) setState(() => loading = true);
     await work(() async {
       final regions = await widget.api.regions();
       var id = (await widget.api.cart()).regionId;
@@ -190,6 +194,17 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
         ?.$2;
     return forVehicle ?? service?.maxGoodsPiasters ?? 0;
   }
+
+  /// A vehicle with a lower limit brings the chosen amount down with it, so what is sent is always on the screen.
+  void chooseVehicle(String type) => setState(() {
+    vehicle = type;
+    final most = maxLimit ~/ 100;
+    limitPounds = _limits.lastWhere(
+      (l) => l <= limitPounds && l <= most,
+      orElse: () => math.min(limitPounds, most),
+    );
+    quote = null;
+  });
 
   int? get limitPiasters {
     if (!customLimitOn) return limitPounds * 100;
@@ -236,14 +251,15 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
 
   Future<void> pin() async {
     final center =
-        store ??
         (place == null ? null : LatLng(place!.latitude, place!.longitude)) ??
         (region?.centerLat == null
             ? null
             : LatLng(region!.centerLat!, region!.centerLng!));
     final point = await Navigator.push<LatLng>(
       context,
-      MaterialPageRoute(builder: (_) => StorePinScreen(start: center)),
+      MaterialPageRoute(
+        builder: (_) => StorePinScreen(start: center, current: store),
+      ),
     );
     if (point != null && mounted) {
       setState(() {
@@ -270,45 +286,82 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
     });
   }
 
-  Future<void> price() => work(() async {
-    final input = [
-      written.map((l) => '${l.text}×${l.qty}').join('|'),
-      storeName.text,
-      notes.text,
-      pinStore ? '${store?.latitude},${store?.longitude}' : '',
-      place?.id,
-      vehicle,
-      limitPiasters,
-    ].join('/');
-    if (input != sent) key = mutationKey();
-    sent = input;
-    final name = plainMessage(storeName.text), note = plainMessage(notes.text);
-    final value = await widget.api.anythingQuote(
-      regionId: regionId!,
-      lines: written,
-      storeName: name.isEmpty ? null : name,
-      storeLat: pinStore ? store?.latitude : null,
-      storeLng: pinStore ? store?.longitude : null,
-      notes: note.isEmpty ? null : note,
-      destination: place!,
-      vehicle: vehicle!,
-      maxGoodsPiasters: limitPiasters!,
-      key: key!,
-    );
-    if (!mounted) return;
-    setState(() {
-      quote = value;
-      consent = false;
-      step = 2;
+  Future<void> price() async {
+    await work(() async {
+      final input = [
+        written.map((l) => '${l.text}×${l.qty}').join('|'),
+        storeName.text,
+        notes.text,
+        pinStore ? '${store?.latitude},${store?.longitude}' : '',
+        place?.id,
+        vehicle,
+        limitPiasters,
+      ].join('/');
+      if (input != sent) key = mutationKey();
+      sent = input;
+      final name = plainMessage(storeName.text),
+          note = plainMessage(notes.text);
+      final value = await widget.api.anythingQuote(
+        regionId: regionId!,
+        lines: written,
+        storeName: name.isEmpty ? null : name,
+        storeLat: pinStore ? store?.latitude : null,
+        storeLng: pinStore ? store?.longitude : null,
+        notes: note.isEmpty ? null : note,
+        destination: place!,
+        vehicle: vehicle!,
+        maxGoodsPiasters: limitPiasters!,
+        key: key!,
+      );
+      // Answered: the next question is a new one even for the same list, since a price does not last.
+      sent = null;
+      confirmKey = null;
+      if (!mounted) return;
+      setState(() {
+        quote = value;
+        consent = false;
+        step = 2;
+      });
     });
-  });
+    showError();
+  }
 
   String? confirmKey;
-  Future<void> confirm() => work(() async {
-    confirmKey ??= mutationKey();
-    final order = await widget.api.anythingConfirm(quote!, confirmKey!);
-    if (mounted) Navigator.pop(context, order.id);
-  });
+  Future<void> confirm() async {
+    final offered = quote!;
+    var over = false;
+    await work(() async {
+      confirmKey ??= mutationKey();
+      try {
+        final order = await widget.api.anythingConfirm(offered, confirmKey!);
+        if (mounted) Navigator.pop(context, order.id);
+      } on ApiException catch (e) {
+        if (e.known || (e.status != 404 && e.status != 409)) rethrow;
+        over = true;
+      }
+    });
+    if (over && mounted) {
+      // This price ran out or changed: a new one is asked for, and the customer reviews it before confirming.
+      await price();
+      if (!mounted) return;
+      setState(() {
+        if (identical(quote, offered)) {
+          quote = null;
+          step = 1;
+        } else {
+          error = tr('السعر اتحدّث. راجعه وأكّد تاني.');
+        }
+      });
+    }
+    showError();
+  }
+
+  /// What went wrong is written at the top, and the page may be scrolled down to the button.
+  void showError() {
+    if (mounted && error != null && page.hasClients) page.jumpTo(0);
+  }
+
+  void back() => setState(() => step--);
 
   Widget unavailable() {
     final paused = service?.paused == true;
@@ -501,6 +554,7 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
     TextField(
       controller: storeName,
       maxLength: 120,
+      buildCounter: lateCounter,
       onChanged: (_) => changed(),
       decoration: InputDecoration(
         labelText: tr('اسم المحل (اختياري)'),
@@ -508,6 +562,7 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
         prefixIcon: const Icon(Icons.storefront_outlined),
       ),
     ),
+    const SizedBox(height: 8),
     if (pinStore) ...[
       if (store == null)
         OutlinedButton.icon(
@@ -536,6 +591,7 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
     TextField(
       controller: notes,
       maxLength: 500,
+      buildCounter: lateCounter,
       minLines: 2,
       maxLines: 4,
       onChanged: (_) => changed(),
@@ -593,10 +649,7 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
           ChoiceChip(
             label: Text(liveVehicles[v.$1] ?? v.$1),
             selected: vehicle == v.$1,
-            onSelected: (_) => setState(() {
-              vehicle = v.$1;
-              quote = null;
-            }),
+            onSelected: (_) => chooseVehicle(v.$1),
           ),
       ],
     ),
@@ -610,7 +663,11 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
       spacing: 8,
       runSpacing: 4,
       children: [
-        for (final pounds in _limits.where((l) => l * 100 <= maxLimit))
+        // A region or vehicle may allow less than the smallest ready-made amount: that amount is then the one choice.
+        for (final pounds in {
+          if (!_limits.contains(limitPounds)) limitPounds,
+          ..._limits.where((l) => l * 100 <= maxLimit),
+        })
           ChoiceChip(
             label: Text(egp(pounds * 100)),
             selected: !customLimitOn && limitPounds == pounds,
@@ -636,8 +693,12 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
         child: TextField(
           controller: customLimit,
           keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          inputFormatters: [
+            latinDigits,
+            FilteringTextInputFormatter.digitsOnly,
+          ],
           maxLength: 7,
+          buildCounter: lateCounter,
           onChanged: (_) => changed(),
           decoration: InputDecoration(
             labelText: tr('المبلغ بالجنيه'),
@@ -649,35 +710,6 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
         ),
       ),
   ];
-
-  Widget row(String label, String value, {bool strong = false}) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontWeight: strong ? FontWeight.w900 : FontWeight.w500,
-              fontSize: strong ? 16.5 : 15,
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: TextStyle(
-              fontWeight: strong ? FontWeight.w900 : FontWeight.w700,
-              fontSize: strong ? 16.5 : 15,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
 
   List<Widget> stepThree() {
     final q = quote!;
@@ -715,13 +747,13 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              row(tr('التوصيل (سعر ثابت)'), egp(q.feePiasters)),
-              row(
+              KvRow(tr('التوصيل (سعر ثابت)'), egp(q.feePiasters)),
+              KvRow(
                 tr('المشتريات'),
                 tr('حسب الفاتورة، لحد {max}', {'max': egp(q.maxGoodsPiasters)}),
               ),
               const Divider(height: 18),
-              row(tr('أقصى إجمالي'), egp(q.maxToPayPiasters), strong: true),
+              KvRow(tr('أقصى إجمالي'), egp(q.maxToPayPiasters), total: true),
             ],
           ),
         ),
@@ -757,31 +789,23 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
       1 => (tr('احسب سعر التوصيل'), stepTwoDone ? price : null),
       _ => (tr('أكّد الطلب'), consent ? confirm : null),
     };
-    return SafeArea(
-      top: false,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: tayarakLine)),
-        ),
-        child: Row(
-          children: [
-            if (step > 0) ...[
-              OutlinedButton(
-                onPressed: busy ? null : () => setState(() => step--),
-                child: Text(tr('رجوع')),
-              ),
-              const SizedBox(width: 10),
-            ],
-            Expanded(
-              child: FilledButton(
-                onPressed: busy || action == null ? null : action,
-                child: Text(label),
-              ),
+    return BottomBar(
+      child: Row(
+        children: [
+          if (step > 0) ...[
+            OutlinedButton(
+              onPressed: busy ? null : back,
+              child: Text(tr('رجوع')),
             ),
+            const SizedBox(width: 10),
           ],
-        ),
+          Expanded(
+            child: FilledButton(
+              onPressed: busy || action == null ? null : action,
+              child: Text(label),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -790,39 +814,57 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
   Widget build(BuildContext context) {
     final ready =
         !loading && service != null && service!.usable && regionId != null;
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('اطلب أي حاجة'))),
-      bottomNavigationBar: ready ? bottomBar() : null,
-      body: !widget.api.authenticated
-          ? sessionLost(context)
-          : PageBody(
-              children: [
-                if (ready) ...[_Steps(step), const SizedBox(height: 10)],
-                stateNotice(),
-                if (!loading && !ready && error == null) unavailable(),
-                if (ready)
-                  ...switch (step) {
-                    0 => stepOne(),
-                    1 => stepTwo(),
-                    _ => quote == null ? stepTwo() : stepThree(),
-                  },
-                const SizedBox(height: 24),
-              ],
-            ),
+    // The first read failed: nothing to write on yet, only a way to try again.
+    final failed = !loading && service == null && error != null;
+    return PopScope(
+      // The phone's back button goes one step back, like «رجوع»; only the first step leaves the page.
+      canPop: step == 0,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && !busy) back();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: Text(tr('اطلب أي حاجة'))),
+        bottomNavigationBar: ready ? bottomBar() : null,
+        body: !widget.api.authenticated
+            ? sessionLost(context)
+            : PageBody(
+                controller: page,
+                children: [
+                  if (ready) ...[_Steps(step), const SizedBox(height: 10)],
+                  if (failed)
+                    ErrorState(message: error!, onRetry: start)
+                  else
+                    stateNotice(),
+                  if (!loading && !ready && error == null) unavailable(),
+                  if (ready)
+                    ...switch (step) {
+                      0 => stepOne(),
+                      1 => stepTwo(),
+                      _ => quote == null ? stepTwo() : stepThree(),
+                    },
+                  const SizedBox(height: 24),
+                ],
+              ),
+      ),
     );
   }
 }
 
 /// A pin on the map for the shop. Pops the point.
 class StorePinScreen extends StatefulWidget {
-  const StorePinScreen({super.key, this.start});
+  const StorePinScreen({super.key, this.start, this.current});
+
+  /// Where the map opens: near the customer. It is not the shop, so nothing is marked until they touch the map.
   final LatLng? start;
+
+  /// The shop's place as chosen before.
+  final LatLng? current;
   @override
   State<StorePinScreen> createState() => _StorePinScreenState();
 }
 
 class _StorePinScreenState extends State<StorePinScreen> {
-  late LatLng? point = widget.start;
+  late LatLng? point = widget.current;
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(tr('مكان المحل'))),
@@ -837,6 +879,7 @@ class _StorePinScreenState extends State<StorePinScreen> {
     ),
     body: Column(
       children: [
+        const OwnsFoot(),
         Padding(
           padding: const EdgeInsets.all(16),
           child: Text(tr('دوس على الخريطة مكان المحل بالظبط.')),
@@ -844,27 +887,18 @@ class _StorePinScreenState extends State<StorePinScreen> {
         Expanded(
           child: FlutterMap(
             options: MapOptions(
-              initialCenter: point ?? const LatLng(30.0444, 31.2357),
-              initialZoom: point == null ? 12 : 16,
+              initialCenter:
+                  point ?? widget.start ?? const LatLng(30.0444, 31.2357),
+              initialZoom: point != null
+                  ? 16
+                  : (widget.start != null ? 14 : 11),
               onTap: (_, p) => setState(() => point = p),
             ),
             children: [
               ...basemap(),
               if (point != null)
                 MarkerLayer(
-                  markers: [
-                    Marker(
-                      point: point!,
-                      width: 44,
-                      height: 44,
-                      child: Icon(
-                        Icons.storefront,
-                        size: 40,
-                        color: tayarakRed,
-                        semanticLabel: tr('مكان المحل'),
-                      ),
-                    ),
-                  ],
+                  markers: [placePin(point!, label: tr('مكان المحل'))],
                 ),
             ],
           ),
@@ -903,6 +937,18 @@ String _explain(AnythingOrder o) => switch (o.status) {
         : tr('الطلب ده اتلغى.'),
   _ => '',
 };
+
+/// Why staff cancelled it, as they wrote it for the customer. A refused purchase is closed with the service's own
+/// words, which are not a message to the customer.
+String? _staffReason(AnythingOrder o) {
+  final reason = o.cancelReason?.trim() ?? '';
+  return o.status != 'CANCELLED' ||
+          o.cancelledBy != 'STAFF' ||
+          reason.isEmpty ||
+          reason.startsWith('Customer refused the bought goods')
+      ? null
+      : reason;
+}
 
 class _Progress extends StatelessWidget {
   const _Progress(this.status);
@@ -972,6 +1018,7 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
           controller: field,
           autofocus: true,
           maxLength: 500,
+          buildCounter: lateCounter,
           decoration: InputDecoration(hintText: hint),
         ),
         actions: [
@@ -1177,6 +1224,16 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
                               fontWeight: FontWeight.w800,
                             ),
                           ),
+                          if (_staffReason(o) case final reason?)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                tr('السبب: {reason}', {
+                                  'reason': isolate(reason),
+                                }),
+                                style: const TextStyle(color: tayarakMuted),
+                              ),
+                            ),
                           const SizedBox(height: 16),
                           _Progress(o.status),
                         ],
@@ -1216,15 +1273,16 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
                               }),
                             ),
                           const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
+                          ButtonRow(
                             children: [
                               FilledButton(
                                 onPressed: busy ? null : () => budget(true),
                                 child: Text(tr('موافق')),
                               ),
                               OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: tayarakSurface,
+                                ),
                                 onPressed: busy ? null : () => budget(false),
                                 child: Text(tr('لأ، خليه في الحد')),
                               ),

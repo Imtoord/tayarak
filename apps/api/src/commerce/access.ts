@@ -1,6 +1,7 @@
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma, UserRole } from '@prisma/client';
 import { Principal } from '../identity/identity';
+import { productPicture } from '../media/links';
 
 /**
  * Owner decision D19: once support confirms a customer refused an order-anything purchase, the customer places no new real
@@ -43,3 +44,17 @@ export const productSelect = { id: true, branchId: true, name: true, section: tr
   images: { where: { status: { not: 'REMOVED' as const } }, select: { id: true, status: true, reviewNote: true, storedAt: true }, orderBy: { uploadedAt: 'desc' as const } } } satisfies Prisma.ProductSelect;
 /** The one picture that customers see, if there is one. */
 export const shownImage = { where: { status: 'APPROVED' as const }, select: { id: true, storedAt: true }, take: 1 } satisfies Prisma.Product$imagesArgs;
+
+/** A product's offer as customers see it, or nothing: a price before it above the price, and an end not passed. */
+export function liveOffer(row: { pricePiasters: number; wasPricePiasters: number | null; offerEndsAt: Date | null }, now = new Date()) {
+  if (row.wasPricePiasters === null || row.wasPricePiasters <= row.pricePiasters) return null;
+  if (row.offerEndsAt !== null && row.offerEndsAt <= now) return null;
+  return { wasPricePiasters: row.wasPricePiasters, offerEndsAt: row.offerEndsAt };
+}
+/** What a customer reads about a product: the same on its shop's page, in a search and in a home category, so that the
+ * product sheet opens with its sizes from any of them. */
+export const shelfSelect = { id: true, branchId: true, name: true, section: true, description: true, pricePiasters: true, wasPricePiasters: true, offerEndsAt: true, images: shownImage, optionGroups: optionGroupsSelect } satisfies Prisma.ProductSelect;
+/** A product on offer carries the price before it (docs/production/OFFERS.md); a priced-by-size product never does. */
+export function shelfProduct({ images, wasPricePiasters, offerEndsAt, ...row }: Prisma.ProductGetPayload<{ select: typeof shelfSelect }>, now = new Date()) {
+  return { ...row, ...(row.optionGroups.some(g => g.kind === 'SIZE') ? null : liveOffer({ pricePiasters: row.pricePiasters, wasPricePiasters, offerEndsAt }, now)), ...productPicture(images[0]) };
+}

@@ -10,7 +10,7 @@ import RegionScope from '../region-scope';
 import { cancelledBy, eventLabel, offerStates, parseRideDetail, parseRides, parseRideTariffs, type RideDetail, type RidePage, rideFareExample, rideFilters, rideLine, rideStages, type RideTariff, rideTariffFrom, type StaffRide } from '../rides.mjs';
 import SessionGate from '../session-gate';
 import { useSharedSession } from '../session-provider';
-import { Badge, Empty, Icon, PageHead, Segments, Skeleton, TopBar } from '../ui';
+import { Badge, Empty, Icon, PageHead, RowOpen, Segments, Skeleton, TopBar } from '../ui';
 import { useRecovery } from '../use-recovery';
 import { type WebSession } from '../web-session.mjs';
 import { Select } from '../select';
@@ -18,7 +18,7 @@ import { Select } from '../select';
 /** Personal rides (مشوار شخصي): what is happening now, one ride's whole story, and the ride fare. */
 const km = (meters: number | null) => meters === null ? '—' : fill('{km} كم', { km: (meters / 1000).toFixed(1) });
 type Filter = 'OPEN' | StaffRide['stage'];
-type FreeRider = { id: string; displayName: string; vehicleType: string; online: boolean; locationFresh: boolean; activeMasterOrderCount: number; status: string };
+type FreeRider = { id: string; displayName: string; vehicleType: string; online: boolean; locationFresh: boolean; activeMasterOrderCount: number; holdsAnything: boolean; status: string };
 
 function RideCard({ ride, session, region, canAct, busy, send, onChanged }: { ride: StaffRide; session: WebSession; region: string; canAct: boolean; busy: boolean; send: ReturnType<typeof useRecovery>['send']; onChanged: () => Promise<void> }) {
   const { t, money, date } = useI18n();
@@ -26,7 +26,7 @@ function RideCard({ ride, session, region, canAct, busy, send, onChanged }: { ri
   const [reason, setReason] = useState(''), [rider, setRider] = useState(''), [error, setError] = useState('');
   const state = rideStages[ride.stage], openRide = !['COMPLETED', 'CANCELLED'].includes(ride.stage);
   const show = async () => { setError(''); try { setDetail(parseRideDetail(await session.request(`admin/rides/${encodeURIComponent(ride.id)}`))); setOpen(true); } catch { setError(msg('تعذّر تحميل تفاصيل المشوار.')); } };
-  const pickRider = async () => { setMode('offer'); setRider(''); setReason(''); try { setRiders((await readRiders<FreeRider>(session, region)).filter(r => r.vehicleType === ride.vehicleType && r.status === 'ACTIVE' && r.online && r.locationFresh && r.activeMasterOrderCount === 0)); } catch { setRiders([]); } };
+  const pickRider = async () => { setMode('offer'); setRider(''); setReason(''); try { setRiders((await readRiders<FreeRider>(session, region)).filter(r => r.vehicleType === ride.vehicleType && r.status === 'ACTIVE' && r.online && r.locationFresh && r.activeMasterOrderCount === 0 && !r.holdsAnything)); } catch { setRiders([]); } };
   return <article className="case-card">
     <header><div><h3>{t('مشوار #{code} • {vehicle}', { code: ride.code, vehicle: vehicleKinds[ride.vehicleType as keyof typeof vehicleKinds] ?? ride.vehicleType })}</h3><p>{t('{at} • العميل {name}', { at: date(ride.createdAt, 'dateTime'), name: ride.customerName })}</p></div><Badge tone={ride.needsStaff ? 'danger' : state.tone}>{ride.needsStaff ? t('محتاج تدخل') : t(state.label)}</Badge></header>
     <ul className="line-items"><li><span>{t('من')}</span><bdi>{ride.pickup.text}</bdi></li><li><span>{t('إلى')}</span><bdi>{ride.destination.text}</bdi></li>
@@ -70,8 +70,8 @@ function Tariffs({ session, expired, region }: { session: WebSession; expired: (
   const preview = (values: FormValues) => { try { const body = rideTariffFrom(values, ''); setDraft({ ...body, id: 'draft', vehicleType: kind, version: 0, effectiveFrom: '' }); } catch { setDraft(null); } };
   const shown = draft ?? current;
   return <>
-    <p className="small-note">{t('أجرة المشوار منفصلة عن رسوم التوصيل. أي مشوار اتطلب بيفضل على أجرته. المركبة من غير أجرة مش بتظهر للعملاء في المشاوير. الأرقام دي قرار صاحب المشروع (D18).')}</p>
-    {data && !data.open && <p className="portal-error" role="note">{t('المشاوير مقفولة في المنطقة دي (LIVE_RIDE_REGIONS). تقدر تجهّز الأجرة من دلوقتي، ومش هتظهر لحد ما الخدمة تتفتح.')}</p>}
+    <p className="small-note">{t('أجرة المشوار منفصلة عن رسوم التوصيل، والمركبة من غير أجرة مش بتظهر للعملاء.')}</p>
+    {data && !data.open && <p className="info-note" role="note">{t('المشاوير مقفولة في المنطقة دي. جهّز الأجرة من دلوقتي، وهتظهر لما الخدمة تتفتح.')}</p>}
     <div className="filter-row"><Segments label={t('المركبة')} value={kind} disabled={locked} onChange={value => { setKind(value); setEditing(false); setDraft(null); }} options={Object.entries(vehicleKinds).map(([value, label]) => ({ value, label }))} /></div>
     <RecoveryStatus {...desk} />{!data && desk.busy && <Skeleton />}
     {data && <article className="case-card"><header><div><h3>{t('أجرة المشوار')}</h3><p>{current ? t('نسخة {version} • من {at}', { version: current.version, at: date(current.effectiveFrom, 'dateTime') }) : t('المركبة دي لسه ملهاش أجرة مشاوير')}</p></div><Badge tone={current ? 'success' : 'warning'}>{current ? t('محددة') : t('مقفولة للعملاء')}</Badge></header>
@@ -96,16 +96,15 @@ function Rides({ session, expired, region, canAct }: { session: WebSession; expi
   const older = async () => { const last = more.at(-1)?.id ?? page?.nextBefore; if (!last) return; const next = parseRides(await session.request(`${path}?stage=${filter}&before=${encodeURIComponent(last)}`)); setMore(rows => [...rows, ...next.items]); setPage(p => p && { ...p, nextBefore: next.nextBefore }); };
   const rows = [...(page?.items ?? []), ...more];
   return <>{view === 'RIDES' && <TopBar><button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(load)}><Icon name="refresh" /></button>{canAct && <button disabled={locked} onClick={() => desk.send(`${path}/tick`, {}, t('اتعمل بحث جديد عن مندوبين.'), load)}>{t('دوّر على مندوبين دلوقتي')}</button>}</TopBar>}
-    <PageHead title={t('المشاوير')}>
-      {t('المشوار الشخصي: العميل بيطلب مندوب يوصّله من مكان لمكان، وبيدفع الأجرة كاش في الآخر. الأجرة والعمولة بيتسجلوا في دفتر الكاش زي رسوم التوصيل.')}</PageHead>
+    <PageHead title={t('المشاوير')} more={<><p>{t('الأجرة والعمولة بيتسجلوا في دفتر الكاش زي رسوم التوصيل.')}</p><p>{t('أي مشوار اتطلب بيفضل على أجرته. أرقام الأجرة وفتح الخدمة قرار صاحب المشروع، من إعداد {name} في السيرفر.', { name: 'LIVE_RIDE_REGIONS' })}</p></>}>{t('العميل بيطلب مندوب يوصّله، وبيدفع الأجرة كاش في الآخر.')}</PageHead>
     <div className="filter-row"><Segments label={t('العرض')} value={view} disabled={locked} onChange={setView} options={[{ value: 'RIDES', label: t('المشاوير') }, ...(canAct ? [{ value: 'TARIFF' as const, label: t('أجرة المشاوير') }] : [])]} /></div>
     {view === 'TARIFF' ? <Tariffs session={session} expired={expired} region={region} /> : <>
-      {page && !page.open && <p className="portal-error" role="note">{t('المشاوير مقفولة في المنطقة دي: العملاء شايفين «الخدمة لسه مش متاحة». بتتفتح بقرار صاحب المشروع (D18) من إعداد LIVE_RIDE_REGIONS.')}</p>}
-      {page && page.open && !page.dispatchEnabled && <p className="portal-error" role="note">{t('توزيع الطلبات مقفول (LOGISTICS_DISPATCH_ENABLED)، فمفيش مشاوير جديدة بتتعرض على المندوبين.')}</p>}
+      {page && !page.open && <p className="info-note" role="note">{t('المشاوير مقفولة في المنطقة دي، والعملاء شايفين «الخدمة لسه مش متاحة».')}</p>}
+      {page && page.open && !page.dispatchEnabled && <p className="info-note" role="note">{t('توزيع الطلبات مقفول من إعدادات السيرفر، فمفيش مشاوير جديدة بتتعرض على المندوبين.')}</p>}
       {page && <section className="kpis" aria-label={t('ملخص')}><article className="kpi"><span>{t('بتدوّر على مندوب')}</span><strong>{page.counts.searching}</strong></article><article className="kpi" data-hot={page.counts.needsStaff > 0 || undefined}><span>{t('محتاجة تدخل')}</span><strong>{page.counts.needsStaff}</strong></article><article className="kpi"><span>{t('مع مندوب دلوقتي')}</span><strong>{page.counts.inHand}</strong></article></section>}
       <div className="filter-row"><Segments label={t('الحالة')} value={filter} disabled={locked} onChange={setFilter} options={rideFilters} /></div>
       <RecoveryStatus {...desk} />{!page && desk.busy && <Skeleton />}
-      {page && !rows.length && <Empty title={t('مفيش مشاوير هنا')} />}
+      {page && !rows.length && <Empty icon="rider" title={t('مفيش مشاوير هنا')} />}
       {rows.length > 0 && <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('المشاوير')}</caption><thead><tr><th scope="col">{t('المشوار')}</th><th scope="col">{t('العميل')}</th><th scope="col">{t('من ولفين')}</th><th scope="col">{t('الأجرة')}</th><th scope="col">{t('الحالة')}</th><th scope="col"><span className="visually-hidden">{t('التفاصيل')}</span></th></tr></thead>
         <tbody>{rows.map(ride => { const state = rideStages[ride.stage], open = opened === ride.id; return <Fragment key={`${ride.id}:${ride.version}`}><tr data-current={open || undefined}>
           <td><strong>{t('مشوار #{code}', { code: ride.code })}</strong><small>{t(vehicleKinds[ride.vehicleType as keyof typeof vehicleKinds] ?? ride.vehicleType)} • {date(ride.createdAt, 'dateTime')}</small></td>
@@ -113,7 +112,7 @@ function Rides({ session, expired, region, canAct }: { session: WebSession; expi
           <td className="cell-wide cell-where">{ride.pickup.text}<small>{t('إلى')} {ride.destination.text}</small></td>
           <td data-label={t('الأجرة')}><bdi>{money(ride.farePiasters)}</bdi><small>{t(km(ride.routeMeters))}</small></td>
           <td><Badge tone={ride.needsStaff ? 'danger' : state.tone}>{ride.needsStaff ? t('محتاج تدخل') : t(state.label)}</Badge></td>
-          <td className="cell-actions"><button className={ride.needsStaff && !open ? 'primary' : undefined} aria-expanded={open} aria-label={t('تفاصيل مشوار #{code}', { code: ride.code })} onClick={() => setOpened(open ? '' : ride.id)}>{ride.needsStaff && !open ? t('افتح') : <Icon name="chevron" />}</button></td></tr>
+          <td className="cell-actions">{ride.needsStaff && !open ? <button className="primary" aria-expanded={false} aria-label={t('تفاصيل مشوار #{code}', { code: ride.code })} onClick={() => setOpened(ride.id)}>{t('افتح')}</button> : <RowOpen open={open} label={t('تفاصيل مشوار #{code}', { code: ride.code })} onClick={() => setOpened(open ? '' : ride.id)} />}</td></tr>
           {open && <tr className="row-detail"><td colSpan={6}><RideCard ride={ride} session={session} region={region} canAct={canAct} busy={locked} send={desk.send} onChanged={load} /></td></tr>}</Fragment>; })}</tbody></table>
         {page?.nextBefore && <div className="table-foot"><button disabled={desk.busy} onClick={() => read(older)}>{t('مشاوير أقدم')}</button></div>}</div>}</>}</>;
 }

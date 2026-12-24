@@ -8,7 +8,7 @@ Status: **built; works wherever `EMAIL_PROVIDER` is set** (RIDER_SIGN_UP.md, "Tu
 2. Name, mobile number and password (8 characters or more).
 3. The customer is signed in and may order at once. Nobody has to accept the account.
 
-A forgotten password goes by email too, and ends every session.
+A forgotten password goes by email too, and ends every session. The app is then signed in with the new password. The Google button is another way in: GOOGLE_SIGN_IN.md.
 
 ## What it does not prove
 

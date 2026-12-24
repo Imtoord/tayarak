@@ -35,19 +35,31 @@ class HomeOpenNow extends StatefulWidget {
 class _HomeOpenNowState extends State<HomeOpenNow> {
   List<Branch> open = const [];
   int _asked = 0;
+  late final KeepFresh fresh;
 
   @override
   void initState() {
     super.initState();
     unawaited(load());
+    // Shops open and close while the home stays open.
+    fresh = KeepFresh(this, load, every: const Duration(minutes: 5));
   }
 
   @override
   void didUpdateWidget(HomeOpenNow old) {
     super.didUpdateWidget(old);
-    if (old.region != widget.region) unawaited(load());
+    if (old.region == widget.region) return;
+    open = const [];
+    unawaited(load());
   }
 
+  @override
+  void dispose() {
+    fresh.dispose();
+    super.dispose();
+  }
+
+  /// A read that fails says nothing new: the last list stays.
   Future<void> load() async {
     final asked = ++_asked;
     var shops = const <Branch>[];
@@ -60,7 +72,9 @@ class _HomeOpenNowState extends State<HomeOpenNow> {
               .take(10)
               .toList();
         }
-      } catch (_) {}
+      } catch (_) {
+        return;
+      }
     }
     if (mounted && asked == _asked) setState(() => open = shops);
   }
@@ -99,23 +113,29 @@ class _HomeOpenNowState extends State<HomeOpenNow> {
   }
 }
 
-/// Orders still moving: not delivered, cancelled or in review.
-const _done = {'DELIVERED', 'CANCELLED', 'DISPUTED'};
-
 /// The dark bar over the bottom of the home while a real order is on its way: «طلبك من … • تابع». It opens the
-/// order's tracking. Nothing shows while there is none.
+/// order's tracking. With more than one it tells of the newest, says how many others there are, and opens «طلباتي».
+/// Nothing shows while there is none.
 class HomeLiveBar extends StatefulWidget {
-  const HomeLiveBar({super.key, required this.api, required this.region});
+  const HomeLiveBar({
+    super.key,
+    required this.api,
+    required this.region,
+    required this.onOrders,
+  });
   final TayarakApi api;
 
   /// The area's name; a change reads again.
   final String? region;
+
+  /// Opens «طلباتي», where every order on its way has its card.
+  final VoidCallback onOrders;
   @override
   State<HomeLiveBar> createState() => _HomeLiveBarState();
 }
 
 class _HomeLiveBarState extends State<HomeLiveBar> {
-  LiveCustomerOrder? active;
+  List<LiveCustomerOrder> moving = const [];
   int _asked = 0;
   late final KeepFresh fresh;
 
@@ -140,24 +160,25 @@ class _HomeLiveBarState extends State<HomeLiveBar> {
 
   Future<void> load() async {
     final asked = ++_asked;
-    LiveCustomerOrder? moving;
+    var orders = const <LiveCustomerOrder>[];
     if (widget.api.authenticated && widget.region != null) {
       try {
-        moving = (await widget.api.liveCustomerOrders())
-            .where((o) => !_done.contains(o.status))
-            .firstOrNull;
-      } catch (_) {
-        // Real orders closed in this area, or an answer this version cannot read: no bar.
+        orders = movingOrders(await widget.api.liveCustomerOrders());
+      } catch (e) {
+        // A refusal: this account has no real orders here. Any other failure says nothing new: the bar stays.
+        if (e is! ApiException || !const [401, 403, 404].contains(e.status)) {
+          return;
+        }
       }
     }
-    if (mounted && asked == _asked) setState(() => active = moving);
+    if (mounted && asked == _asked) setState(() => moving = orders);
   }
 
   @override
   Widget build(BuildContext context) {
-    final order = active;
-    if (order == null) return const SizedBox.shrink();
-    final shops = orderShops(order);
+    if (moving.isEmpty) return const SizedBox.shrink();
+    final order = moving.first, others = moving.length - 1;
+    final shops = order.shopsLine, state = customerOrderState(order);
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: LiveBar(
@@ -165,11 +186,32 @@ class _HomeLiveBarState extends State<HomeLiveBar> {
         title: shops.isEmpty
             ? tr('طلبك')
             : tr('طلبك من {shop}', {'shop': shops}),
-        subtitle: liveStatusLabel(order.status, order.shops.length),
-        onTap: () async {
-          await openOrderTracking(context, widget.api, order.id);
-          if (mounted) unawaited(load());
-        },
+        subtitle: others == 0
+            ? state
+            : counted(
+                others,
+                one: tr('{state} • وطلب كمان', {'state': state}),
+                two: tr('{state} • وطلبين كمان', {'state': state}),
+                few: tr('{state} • و{n} طلبات كمان', {
+                  'state': state,
+                  'n': others,
+                }),
+                many: tr('{state} • و{n} طلب كمان', {
+                  'state': state,
+                  'n': others,
+                }),
+              ),
+        onTap: others > 0
+            ? widget.onOrders
+            : () async {
+                await openOrderTracking(
+                  context,
+                  widget.api,
+                  order.id,
+                  known: order,
+                );
+                if (mounted) unawaited(load());
+              },
       ),
     );
   }

@@ -61,7 +61,7 @@ Future<void> tapParcelTile(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// A tall phone, so the four service tiles are on screen without scrolling.
+/// A tall phone, so the service tiles are on screen without scrolling.
 void phone(WidgetTester tester) {
   tester.view
     ..physicalSize = const Size(412, 2400)
@@ -79,21 +79,20 @@ void main() {
     expect(find.text('تسجيل الدخول'), findsWidgets);
   });
 
-  testWidgets(
-    'where parcels are closed, the same "not available yet" sheet as before',
-    (tester) async {
-      phone(tester);
-      final api = await customer(open: false);
-      await tester.pumpWidget(MaterialApp(home: CustomerHome(client: api)));
-      await tester.pumpAndSettle();
-      await tapParcelTile(tester);
-      expect(
-        find.text('الخدمة دي لسه مش متاحة. هتظهر هنا أول ما تتفعّل.'),
-        findsOneWidget,
-      );
-      expect(find.byType(ParcelHomeScreen), findsNothing);
-    },
-  );
+  testWidgets('where parcels are closed, a sheet says so', (tester) async {
+    phone(tester);
+    final api = await customer(open: false);
+    await tester.pumpWidget(MaterialApp(home: CustomerHome(client: api)));
+    await tester.pumpAndSettle();
+    await tapParcelTile(tester);
+    expect(
+      find.text(
+        'توصيل الطرود لسه مش شغال في منطقتك. أول ما يشتغل هتبعت طرودك من هنا.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(ParcelHomeScreen), findsNothing);
+  });
 
   testWidgets('where parcels are open, the parcel hub opens', (tester) async {
     phone(tester);

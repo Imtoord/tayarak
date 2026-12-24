@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/keep_fresh.dart';
@@ -9,6 +11,9 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/photo.dart';
 import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/ui.dart';
+
+import 'map_tiles.dart';
+import 'rider_map.dart';
 
 // "اطلب أي حاجة" for the Rider (docs/production/ANYTHING_ORDERS.md): take a nearby request, buy it with your own cash
 // within the customer's limit, photograph the receipt, deliver and collect the receipt amount plus the fee.
@@ -51,9 +56,91 @@ mixin _Work<T extends StatefulWidget> on State<T> {
   ];
 }
 
-String _km(int meters) => meters < 1000
-    ? tr('{m} متر', {'m': '$meters'})
-    : tr('{km} كم', {'km': (meters / 1000).toStringAsFixed(1)});
+/// Where to buy and where to deliver, as the customer pinned them. The customer's place shows only once the request is
+/// this Rider's, as with every other offer. Inside a page it is a still picture; on its own screen it moves and zooms.
+class AnythingPlacesMap extends StatelessWidget {
+  const AnythingPlacesMap(this.order, {super.key, this.still = false});
+  final AnythingOrder order;
+  final bool still;
+  @override
+  Widget build(BuildContext context) {
+    final places = [
+      if (order.storePinned)
+        (
+          LatLng(order.storeLat!, order.storeLng!),
+          Icons.storefront,
+          tayarakInk,
+          tr('المحل'),
+        ),
+      if (order.status != 'OPEN' &&
+          order.destinationLat != null &&
+          order.destinationLng != null)
+        (
+          LatLng(order.destinationLat!, order.destinationLng!),
+          Icons.home,
+          successInk,
+          tr('العميل'),
+        ),
+    ];
+    if (places.isEmpty) return const SizedBox.shrink();
+    final points = [for (final (at, _, _, _) in places) at];
+    return FlutterMap(
+      options: MapOptions(
+        initialCenter: points.first,
+        initialZoom: 16,
+        initialCameraFit: points.toSet().length < 2
+            ? null
+            : CameraFit.bounds(
+                bounds: LatLngBounds.fromPoints(points),
+                padding: pinRoom(still ? 28 : 60),
+                maxZoom: 17,
+              ),
+        interactionOptions: still
+            ? const InteractionOptions(flags: InteractiveFlag.none)
+            : mapTouch,
+      ),
+      children: [
+        const ColoredBox(color: Color(0xFFEEF2EE), child: SizedBox.expand()),
+        ...basemap(),
+        MarkerLayer(
+          markers: [
+            for (final (at, icon, color, label) in places.reversed)
+              Marker(
+                point: at,
+                width: 40,
+                height: 40,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 3),
+                  ),
+                  child: Icon(
+                    icon,
+                    color: Colors.white,
+                    size: 20,
+                    semanticLabel: label,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The same map on the whole screen.
+void _openPlaces(BuildContext context, AnythingOrder order) =>
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => Scaffold(
+          appBar: riderBar(context, tr('المكان على الخريطة')),
+          body: SafeArea(top: false, child: AnythingPlacesMap(order)),
+        ),
+      ),
+    );
 
 String _preview(AnythingOrder o) => o.lines.length == 1
     ? o.lines.first.text
@@ -77,11 +164,15 @@ Future<String?> _ask(
         controller: field,
         autofocus: true,
         maxLength: number ? 9 : 300,
+        buildCounter: lateCounter,
         keyboardType: number
             ? const TextInputType.numberWithOptions(decimal: true)
             : TextInputType.text,
         inputFormatters: number
-            ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))]
+            ? [
+                latinDigits,
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+              ]
             : null,
         decoration: InputDecoration(hintText: hint),
       ),
@@ -206,10 +297,17 @@ class _RiderAnythingScreenState extends State<RiderAnythingScreen> with _Work {
     );
     if (!yes || !mounted) return;
     await work(() async {
-      final taken = await widget.api.anythingAccept(
-        o,
-        keyFor('accept:${o.id}'),
-      );
+      final AnythingOrder taken;
+      try {
+        taken = await widget.api.anythingAccept(o, keyFor('accept:${o.id}'));
+      } on ApiException catch (e) {
+        // Taken by someone else or changed: show what is open now, and still say why.
+        if (e.status == 409) {
+          done('accept:${o.id}');
+          await quiet();
+        }
+        rethrow;
+      }
       done('accept:${o.id}');
       if (!mounted) return;
       await read();
@@ -257,7 +355,7 @@ class _RiderAnythingScreenState extends State<RiderAnythingScreen> with _Work {
                       o.storeName ??
                           (o.storePinned ? tr('محل متحدد') : tr('أي محل قريب')),
                       tr('مسافة التوصيل {distance}', {
-                        'distance': _km(o.routeMeters),
+                        'distance': distanceText(o.routeMeters),
                       }),
                     ].join(' • '),
                     style: const TextStyle(color: tayarakMuted, fontSize: 13),
@@ -277,11 +375,20 @@ class _RiderAnythingScreenState extends State<RiderAnythingScreen> with _Work {
             ),
             StatTile(value: egp(o.maxGoodsPiasters), label: tr('هتصرف لحد')),
             if (o.distanceMeters != null)
-              StatTile(value: _km(o.distanceMeters!), label: tr('بعيد عنك')),
+              StatTile(
+                value: distanceText(o.distanceMeters!),
+                label: tr('بعيد عنك'),
+              ),
           ],
         ),
         const SizedBox(height: 12),
         bigButton(tr('اقبل الطلب'), onPressed: busy ? null : () => accept(o)),
+        if (o.storePinned)
+          quietButton(
+            tr('المكان على الخريطة'),
+            icon: Icons.map_outlined,
+            onPressed: () => _openPlaces(context, o),
+          ),
       ],
     ),
   );
@@ -329,7 +436,9 @@ class _RiderAnythingScreenState extends State<RiderAnythingScreen> with _Work {
             )
           else if (b?.reason == 'OFFLINE')
             Notice(
-              tr('اتصل الأول من «رحلتي» علشان تشوف الطلبات اللي حواليك.'),
+              tr('اتصل الأول من «{tab}» علشان تشوف الطلبات اللي حواليك.', {
+                'tab': tr('الطلبات'),
+              }),
               tone: Tone.info,
             )
           else if (b != null) ...[
@@ -506,33 +615,40 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
   }
 
   List<Widget> buying() => [
-    SectionTitle(tr('اللي العميل طالبه'), note: tr('علّم لو مش موجود')),
+    SectionTitle(tr('اللي العميل طالبه')),
     Column(
       children: [
         for (var i = 0; i < order.lines.length; i++) ...[
           if (i > 0) const Divider(height: 1, color: tayarakDivider),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            activeColor: successInk,
-            value: missing.contains(i),
-            onChanged: busy
-                ? null
-                : (v) => setState(() {
-                    if (v == true) {
-                      missing.add(i);
-                    } else {
-                      missing.remove(i);
-                    }
-                  }),
-            title: Text(
-              '${order.lines[i].text}  ×${order.lines[i].qty}',
-              style: TextStyle(
-                decoration: missing.contains(i)
-                    ? TextDecoration.lineThrough
-                    : null,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${order.lines[i].text}  ×${order.lines[i].qty}',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: missing.contains(i) ? tayarakMuted : tayarakInk,
+                    decoration: missing.contains(i)
+                        ? TextDecoration.lineThrough
+                        : null,
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 10),
+              ChoicePill(
+                key: ValueKey('missing-$i'),
+                label: tr('مش موجود'),
+                selected: missing.contains(i),
+                onTap: busy
+                    ? null
+                    : () => setState(
+                        () => missing.contains(i)
+                            ? missing.remove(i)
+                            : missing.add(i),
+                      ),
+              ),
+            ],
           ),
         ],
       ],
@@ -580,7 +696,10 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
     TextField(
       controller: amount,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+      inputFormatters: [
+        latinDigits,
+        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+      ],
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
         labelText: tr('مبلغ الفاتورة بالجنيه'),
@@ -690,6 +809,30 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
             ),
           ],
         ),
+        // Until it is delivered: which shop, and where to take it.
+        if (['ACCEPTED', 'PURCHASED'].contains(order.status) &&
+            (order.storePinned || order.destinationLat != null))
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 12),
+            child: Semantics(
+              button: true,
+              label: tr('المكان على الخريطة'),
+              child: InkWell(
+                onTap: () => _openPlaces(context, order),
+                child: ExcludeSemantics(
+                  child: IgnorePointer(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: SizedBox(
+                        height: 150,
+                        child: AnythingPlacesMap(order, still: true),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (order.canChat)
           AnythingChatTile(
             key: ValueKey('anything-chat-${order.id}'),
@@ -710,32 +853,61 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
   );
 }
 
-/// On «رحلتي»: a way in, with what is waiting. Nothing where the service is closed.
+/// On «الطلبات»: a way in, with what is waiting. Nothing where the service is closed.
 class RiderAnythingTile extends StatefulWidget {
   const RiderAnythingTile({
     super.key,
     required this.api,
     this.photo = cameraPhoto,
+    this.refreshToken = 0,
+    this.onBack,
+    this.title,
   });
   final TayarakApi api;
   final PhotoSource photo;
+
+  /// The section's title, shown only together with the tile.
+  final String? title;
+
+  /// Changes with each read of the home page (its timer, a pull, back in front): the tile reads the board again then,
+  /// because no notice says that a new request is open.
+  final int refreshToken;
+
+  /// Called on the way back from the requests, where a job may have been finished.
+  final VoidCallback? onBack;
   @override
   State<RiderAnythingTile> createState() => _RiderAnythingTileState();
 }
 
 class _RiderAnythingTileState extends State<RiderAnythingTile> {
   AnythingBoard? board;
+  bool reading = false;
   @override
   void initState() {
     super.initState();
     load();
   }
 
+  @override
+  void didUpdateWidget(RiderAnythingTile old) {
+    super.didUpdateWidget(old);
+    // Where the service is closed there is nothing to wait for until the page is opened again.
+    if (old.refreshToken != widget.refreshToken && board?.reason != 'CLOSED') {
+      load();
+    }
+  }
+
+  /// Quiet: a failure keeps what is shown until the next read.
   Future<void> load() async {
+    if (reading) return;
+    reading = true;
     try {
       final value = await widget.api.anythingBoard();
       if (mounted) setState(() => board = value);
-    } on ApiException catch (_) {}
+    } on ApiException catch (_) {
+    } finally {
+      reading = false;
+    }
   }
 
   @override
@@ -750,10 +922,11 @@ class _RiderAnythingTileState extends State<RiderAnythingTile> {
               RiderAnythingScreen(api: widget.api, photo: widget.photo),
         ),
       );
+      widget.onBack?.call();
       await load();
     }
 
-    return RiderPanel(
+    final tile = RiderPanel(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: KitRow(
         icon: Icons.shopping_basket_outlined,
@@ -781,5 +954,11 @@ class _RiderAnythingTileState extends State<RiderAnythingTile> {
         ),
       ),
     );
+    return widget.title == null
+        ? tile
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [SectionTitle(widget.title!), tile],
+          );
   }
 }

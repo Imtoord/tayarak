@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
@@ -37,7 +38,8 @@ class SplashColors {
 ///
 /// The first frame is the same mark, size and place Android's start-up screen shows. Then the pin hops
 /// and lands with a ripple, the speed lines streak, the arc is drawn again, the mark rises and the name
-/// appears. [child] is built underneath from the start, so its first network calls are not delayed.
+/// appears. [child] is built underneath from the start, so its first network calls are not delayed, and
+/// it keeps its place in the tree when the picture goes: the same page stays, with its client and its session.
 /// With reduced motion (the system "remove animations" setting) it only fades.
 class TayarakSplash extends StatefulWidget {
   const TayarakSplash({
@@ -96,12 +98,11 @@ class _TayarakSplashState extends State<TayarakSplash>
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (done) return widget.child;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        widget.child,
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      widget.child,
+      if (!done)
         AnimatedBuilder(
           animation: Listenable.merge([intro, exit]),
           builder: (context, _) {
@@ -110,21 +111,33 @@ class _TayarakSplashState extends State<TayarakSplash>
               ignoring: exit.value > 0,
               child: Opacity(
                 opacity: 1 - fade,
-                child: Semantics(
-                  label: tr('طيارك'),
-                  liveRegion: true,
-                  child: ColoredBox(
-                    color: widget.colors.background,
-                    child: CustomPaint(
-                      painter: _SplashPainter(
-                        t: intro.value,
-                        exit: fade,
-                        colors: widget.colors,
-                        name: tr('طيارك'),
-                        tagline: widget.tagline,
-                        direction: Directionality.of(context),
+                child: AnnotatedRegion<SystemUiOverlayStyle>(
+                  // The phone's bars belong to the brand's colour, and to the app as soon as it shows through.
+                  value: exit.value > 0
+                      ? tayarakSystemBars
+                      : SystemUiOverlayStyle(
+                          statusBarColor: Colors.transparent,
+                          statusBarIconBrightness: Brightness.light,
+                          statusBarBrightness: Brightness.dark,
+                          systemNavigationBarColor: widget.colors.background,
+                          systemNavigationBarIconBrightness: Brightness.light,
+                        ),
+                  child: Semantics(
+                    label: tr('طيارك'),
+                    liveRegion: true,
+                    child: ColoredBox(
+                      color: widget.colors.background,
+                      child: CustomPaint(
+                        painter: _SplashPainter(
+                          t: intro.value,
+                          exit: fade,
+                          colors: widget.colors,
+                          name: tr('طيارك'),
+                          tagline: widget.tagline,
+                          direction: Directionality.of(context),
+                        ),
+                        child: const SizedBox.expand(),
                       ),
-                      child: const SizedBox.expand(),
                     ),
                   ),
                 ),
@@ -132,9 +145,8 @@ class _TayarakSplashState extends State<TayarakSplash>
             );
           },
         ),
-      ],
-    );
-  }
+    ],
+  );
 }
 
 /// [t] runs 0→1 over the intro; [exit] 0→1 while the splash fades away.

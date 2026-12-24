@@ -50,6 +50,19 @@ export function canRequestCancellation(status: string, openCancellation = false)
 }
 
 /**
+ * The shop parts an order comes to: one that refused its part, or took its goods back, is out of it. A wholly cancelled
+ * order keeps them all, because it shows what it was for.
+ */
+export const billedShops = <T extends { status: string }>(orderStatus: string, shops: readonly T[]): T[] =>
+  ['CANCELLED', 'CANCELLATION_REQUESTED'].includes(orderStatus) ? [...shops] : shops.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status));
+
+/** Those parts for a reader: each shop with `billed`, and the goods they add up to. `productsTotalPiasters` counts the shops that are out as well. */
+export function billedView<T extends { status: string; itemTotalPiasters: number }>(orderStatus: string, shops: readonly T[]) {
+  const billed = new Set(billedShops(orderStatus, shops));
+  return { goodsPiasters: [...billed].reduce((sum, v) => sum + v.itemTotalPiasters, 0), isBilled: (shop: T) => billed.has(shop) };
+}
+
+/**
  * B6: what the customer still pays the Rider for a real order: open shop parts plus the delivery fee. A cancelled
  * order, one being cancelled, or one with no shop part left to bring, owes nothing (the fee is only due with a delivery).
  */

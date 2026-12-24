@@ -8,8 +8,13 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_rider/connected_rider.dart';
+import 'package:tayarak_rider/device_position.dart' show PositionSource;
 import 'package:tayarak_rider/l10n_en.dart';
+import 'package:tayarak_rider/rider_design.dart' show RiderHeader;
+import 'package:tayarak_rider/rider_map.dart' show RiderMap;
 import 'package:tayarak_rider/rider_ride.dart';
+
+import 'device_position_test.dart' show FakeSource, at;
 
 // Personal ride, the Rider's side: offers and the four steps. Synthetic answers only.
 
@@ -73,6 +78,16 @@ class Service {
 
   /// The status the next step answers with; 201 by default.
   int stepStatus = 201;
+  String refusal = 'refused';
+
+  /// The next step is recorded, and its answer never arrives.
+  bool dropAnswer = false;
+
+  /// What the page's own read and its read of the rides answer.
+  int selfStatus = 200, ridesStatus = 200;
+
+  /// The rides that have a notice.
+  List<String> notices = [];
 
   late final api = TayarakApi(
     base: Uri.parse('https://synthetic.example/api/'),
@@ -94,6 +109,7 @@ class Service {
         });
       }
       if (path.endsWith('rider/self')) {
+        if (selfStatus != 200) return json({'message': 'down'}, selfStatus);
         return json({
           'activeMasterOrderCount': ride == null ? 0 : 1,
           'rider': {'status': 'ACTIVE', 'online': true},
@@ -101,7 +117,7 @@ class Service {
         });
       }
       if (path.endsWith('rider/route')) {
-        // The ride's own route: a pickup and a dropoff, as the service makes it.
+        // The ride's own route, as the service makes it: a pickup until the trip starts, and a dropoff.
         return json({
           'geometryState': 'DISABLED',
           'route': ride == null
@@ -116,15 +132,16 @@ class Service {
                   'geometry': null,
                   'riderLocation': null,
                   'stops': [
-                    {
-                      'key': 'ride-pickup:ride-1',
-                      'kind': 'PICKUP',
-                      'orderId': 'ride-1',
-                      'lat': 27.002,
-                      'lng': 31.002,
-                      'title': 'نقطة الركوب',
-                      'address': _pickup,
-                    },
+                    if (ride!['stage'] != 'STARTED')
+                      {
+                        'key': 'ride-pickup:ride-1',
+                        'kind': 'PICKUP',
+                        'orderId': 'ride-1',
+                        'lat': 27.002,
+                        'lng': 31.002,
+                        'title': 'نقطة الركوب',
+                        'address': _pickup,
+                      },
                     {
                       'key': 'ride-1',
                       'kind': 'DROPOFF',
@@ -140,6 +157,7 @@ class Service {
       }
       if (path.endsWith('/live/rides/rider')) {
         ridesReads++;
+        if (ridesStatus != 200) return json({'message': 'down'}, ridesStatus);
         return json({'pollAfterSeconds': 5, 'ride': ride, 'offers': offers});
       }
       if (path.endsWith('/live/rides/rider/history')) {
@@ -158,10 +176,27 @@ class Service {
           ],
         });
       }
+      if (path.endsWith('/notifications')) {
+        return json({
+          'items': [
+            for (final id in notices)
+              {
+                'id': 'notice-$id',
+                'kind': 'RIDE_OFFERED',
+                'orderId': id,
+                'read': true,
+                'resourceType': 'RIDER_RIDE',
+                'title': 'إشعار $id',
+                'createdAt': '2026-12-20T10:00:00.000Z',
+              },
+          ],
+          'nextBefore': null,
+        });
+      }
       if (r.method == 'POST' && path.contains('/live/rides/')) {
         steps.add(r);
         if (stepStatus != 201) {
-          return json({'message': 'refused'}, stepStatus);
+          return json({'message': refusal}, stepStatus);
         }
         if (path.endsWith('/accept')) {
           offers = [];
@@ -176,6 +211,10 @@ class Service {
             path.endsWith('/release') ||
             path.endsWith('/no-show')) {
           ride = null;
+        }
+        if (dropAnswer) {
+          dropAnswer = false;
+          throw http.ClientException('the answer was lost');
         }
         return json({'ok': true}, 201);
       }
@@ -214,10 +253,31 @@ Future<Service> open(
   return service;
 }
 
-Future<void> start(WidgetTester t, Service service, {double scale = 1}) async {
-  await t.pumpWidget(app(ConnectedRider(client: service.api), scale: scale));
+Future<void> start(
+  WidgetTester t,
+  Service service, {
+  double scale = 1,
+  bool directions = false,
+  PositionSource gps = const PositionSource(),
+}) async {
+  await t.pumpWidget(
+    app(
+      ConnectedRider(
+        client: service.api,
+        directions: directions,
+        positionSource: gps,
+      ),
+      scale: scale,
+    ),
+  );
   await t.pumpAndSettle();
   await t.tap(find.byTooltip(tr('تحديث الرحلة والعروض')));
+  await t.pumpAndSettle();
+}
+
+/// From the ride's map to the list of «الطلبات».
+Future<void> toList(WidgetTester t) async {
+  await t.tap(find.byTooltip(tr('الطلبات والعروض')));
   await t.pumpAndSettle();
 }
 
@@ -254,14 +314,82 @@ void main() {
         '/api/live/rides/offers/offer-1/accept',
       );
       expect(service.steps.single.headers['Idempotency-Key'], isNotEmpty);
-      // The ride is now in hand, with its own steps; the shop-order trip buttons are not shown for it.
-      expect(find.text('المشوار اللي معاك'), findsOneWidget);
+      // The ride is now in hand, on its map and with its own steps; the shop-order trip buttons are not shown for it.
+      expect(find.text('رايح لنقطة الركوب'), findsOneWidget);
       expect(find.text('روح لنقطة الركوب'), findsOneWidget);
       expect(find.text('العميل: \u2068عميل تجريبي\u2069'), findsOneWidget);
       expect(find.text('مشاوير متاحة'), findsNothing);
       expect(find.text('سلّم الطلب وحصّل الفلوس'), findsNothing);
       expect(find.text('دفع تمن البضاعة للمحل'), findsNothing);
+      await toList(t);
+      expect(find.text('المشوار اللي معاك'), findsOneWidget);
+      expect(find.text('سلّم الطلب وحصّل الفلوس'), findsNothing);
       expect(t.takeException(), isNull);
+      await close(t, service);
+    },
+  );
+
+  testWidgets(
+    'the ride in hand opens on its map: where to go, the way there and the step, until it is over',
+    (t) async {
+      final service = await open(t, size: const Size(420, 900));
+      service.ride = inHand();
+      final gps = FakeSource()..first = at(27.0, 31.0);
+      await start(t, service, directions: true, gps: gps);
+      // The phone does not send its place yet; the sheet offers to start.
+      await t.tap(find.text('ابعت موقعي'));
+      await t.pumpAndSettle();
+      final map = find.byType(RiderMap);
+      expect(map, findsOneWidget);
+      expect(find.text('رايح لنقطة الركوب'), findsOneWidget);
+      expect(find.byTooltip('نقطة الركوب'), findsOneWidget);
+      expect(find.byTooltip('الوجهة'), findsOneWidget);
+      expect(find.byTooltip('وجّهني بتطبيق الخرايط'), findsOneWidget);
+      // Only the place to go to now, and the step's button on the screen without scrolling.
+      expect(find.text(_pickup), findsOneWidget);
+      expect(find.text(_destination), findsNothing);
+      expect(find.text('وصلت لنقطة الركوب').hitTestable(), findsOneWidget);
+      // A closed sheet leaves the map its room and says what to do.
+      await t.tap(find.bySemanticsLabel('كبّر الخريطة'));
+      await t.pumpAndSettle();
+      expect(find.text('روح لنقطة الركوب'), findsOneWidget);
+      expect(find.text('وصلت لنقطة الركوب'), findsNothing);
+      await t.tap(find.bySemanticsLabel('اعرض الخطوة كلها'));
+      await t.pumpAndSettle();
+
+      // The list still has the ride, with the way back to its map.
+      await toList(t);
+      expect(map, findsNothing);
+      expect(find.text('المشوار اللي معاك'), findsOneWidget);
+      expect(find.text(_destination), findsOneWidget);
+      await t.scrollUntilVisible(find.text('افتح الخريطة'), 200);
+      await t.ensureVisible(find.text('افتح الخريطة'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('افتح الخريطة'));
+      await t.pumpAndSettle();
+      expect(map, findsOneWidget);
+
+      await t.tap(find.text('وصلت لنقطة الركوب'));
+      await t.pumpAndSettle();
+      expect(find.text('عند نقطة الركوب'), findsOneWidget);
+      expect(
+        find.byTooltip('وجّهني بتطبيق الخرايط'),
+        findsNothing,
+        reason: 'the Rider is there',
+      );
+      service.ride = inHand({'stage': 'STARTED', 'canRelease': false});
+      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await t.pumpAndSettle();
+      expect(find.text('رايح للوجهة'), findsOneWidget);
+      expect(find.text(_destination), findsOneWidget);
+      expect(find.byTooltip('نقطة الركوب'), findsNothing);
+
+      // Over, whoever ended it: the list, ready for the next offer.
+      service.ride = null;
+      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await t.pumpAndSettle();
+      expect(map, findsNothing);
+      expect(find.text('مستني طلب'), findsOneWidget);
       await close(t, service);
     },
   );
@@ -293,6 +421,47 @@ void main() {
         findsNothing,
         reason: 'what is open now is shown',
       );
+      await close(t, service);
+    },
+  );
+
+  testWidgets(
+    'a notice about a ride leads to its own offer, and to the ride once it is in hand',
+    (t) async {
+      final service = await open(t, size: const Size(360, 800));
+      const here = 'محطة القطر';
+      service
+        ..offers = [
+          offer(),
+          offer({
+            'id': 'offer-2',
+            'rideId': 'ride-2',
+            'pickup': {'text': here, 'lat': 27.002, 'lng': 31.002},
+          }),
+        ]
+        ..notices = ['ride-1', 'ride-2'];
+      await start(t, service);
+      Future<void> tapNotice(String id) async {
+        await t.tap(find.byTooltip('إشعارات الطلبات'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('إشعار $id'));
+        await t.pumpAndSettle();
+      }
+
+      final header = t.getRect(find.byType(RiderHeader)).bottom;
+      await tapNotice('ride-2');
+      expect(find.text(here).hitTestable(), findsOneWidget);
+      expect(find.text(_pickup).hitTestable(), findsNothing);
+      expect(t.getRect(find.text(here)).top, greaterThanOrEqualTo(header));
+      // The ride in hand: its map, also from down the list.
+      service
+        ..ride = inHand()
+        ..offers = [];
+      await t.drag(find.byType(ListView), const Offset(0, -2000));
+      await t.pumpAndSettle();
+      await tapNotice('ride-1');
+      expect(find.text('رايح لنقطة الركوب').hitTestable(), findsOneWidget);
+      expect(find.text('روح لنقطة الركوب').hitTestable(), findsOneWidget);
       await close(t, service);
     },
   );
@@ -377,7 +546,8 @@ void main() {
         t.widget<TextField>(find.byType(TextField)).controller!.text.length,
         lessThanOrEqualTo(4),
       );
-      await t.enterText(find.byType(TextField), '4821');
+      // The digits of an Arabic keyboard are the same code.
+      await t.enterText(find.byType(TextField), '٤٨٢١');
       await t.pump();
       await t.tap(find.widgetWithText(FilledButton, 'ابدأ المشوار'));
       await t.pumpAndSettle();
@@ -412,7 +582,8 @@ void main() {
       await t.pumpAndSettle();
       expect(service.stepPath(2), '/api/live/rides/ride-1/complete');
       expect(service.stepBody(2), {'farePiasters': 3500});
-      expect(find.text('المشوار اللي معاك'), findsNothing);
+      expect(find.text('وصّل العميل للوجهة'), findsNothing);
+      expect(find.text('مستني طلب'), findsOneWidget);
       expect(
         service.steps.map((s) => s.headers['Idempotency-Key']).toSet().length,
         3,
@@ -422,21 +593,103 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a step or an accept whose answer was lost is sent again as the same request',
+    (t) async {
+      final service = await open(t);
+      service.ride = inHand();
+      await start(t, service);
+      service.dropAnswer = true;
+      await t.tap(find.text('وصلت لنقطة الركوب'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('مفيش اتصال بالخدمة'), findsOneWidget);
+      await t.tap(find.text('وصلت لنقطة الركوب'));
+      await t.pumpAndSettle();
+      expect(service.steps, hasLength(2));
+      expect(
+        service.steps.map((s) => s.headers['Idempotency-Key']).toSet(),
+        hasLength(1),
+      );
+
+      service
+        ..ride = null
+        ..offers = [offer()];
+      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await t.pumpAndSettle();
+      service.dropAnswer = true;
+      await t.tap(find.text('قبول المشوار'));
+      await t.pumpAndSettle();
+      // The ride is his already, and an older service calls a second accept "taken".
+      service
+        ..stepStatus = 409
+        ..refusal = 'Another Rider already took this order';
+      await t.tap(find.text('قبول المشوار'));
+      await t.pumpAndSettle();
+      expect(
+        service.steps[2].headers['Idempotency-Key'],
+        service.steps[3].headers['Idempotency-Key'],
+      );
+      expect(find.text('روح لنقطة الركوب'), findsOneWidget);
+      expect(find.textContaining('مندوب تاني'), findsNothing);
+      await close(t, service);
+    },
+  );
+
+  testWidgets('a failed read of the rides keeps the ride in hand', (t) async {
+    final service = await open(t);
+    service.ride = inHand();
+    await start(t, service);
+    expect(find.text('روح لنقطة الركوب'), findsOneWidget);
+    for (final (status, kept) in [(502, true), (503, true), (404, false)]) {
+      service.ridesStatus = status;
+      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('روح لنقطة الركوب'),
+        kept ? findsOneWidget : findsNothing,
+        reason: '$status',
+      );
+      if (kept) expect(find.textContaining('المحل'), findsNothing);
+    }
+    await close(t, service);
+  });
+
+  testWidgets('refusing a ride offer that is gone takes its card away', (
+    t,
+  ) async {
+    final service = await open(t);
+    service.offers = [offer()];
+    await start(t, service);
+    service
+      ..stepStatus = 409
+      ..offers = [];
+    await t.tap(find.text('رفض'));
+    await t.pumpAndSettle();
+    expect(find.text('قبول المشوار'), findsNothing);
+    await close(t, service);
+  });
+
   testWidgets('a wrong code says so and keeps the ride as it was', (t) async {
     final service = await open(t);
     service.ride = inHand({'stage': 'ARRIVED'});
     await start(t, service);
-    service.stepStatus = 409;
+    // The read that follows fails too: the wrong code is still what the Rider is told.
+    service
+      ..stepStatus = 409
+      ..selfStatus = 502
+      ..refusal = 'Wrong start code';
     await t.tap(find.text('ابدأ المشوار بالكود'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), '0000');
     await t.pump();
     await t.tap(find.widgetWithText(FilledButton, 'ابدأ المشوار'));
     await t.pumpAndSettle();
-    expect(find.byType(Notice), findsWidgets);
+    expect(find.textContaining('كود البدء غلط'), findsOneWidget);
     expect(find.text('خد كود البدء من العميل'), findsOneWidget);
     // Another try with another code is another request, with a new key.
-    service.stepStatus = 201;
+    service
+      ..stepStatus = 201
+      ..selfStatus = 200;
     await t.tap(find.text('ابدأ المشوار بالكود'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), '4821');
@@ -469,7 +722,8 @@ void main() {
     await t.pumpAndSettle();
     expect(service.stepPath(0), '/api/live/rides/ride-1/release');
     expect(service.stepBody(0), {'reason': 'عطل في الموتوسيكل'});
-    expect(find.text('المشوار اللي معاك'), findsNothing);
+    expect(find.text('روح لنقطة الركوب'), findsNothing);
+    expect(find.text('مستني طلب'), findsOneWidget);
     await close(t, service);
   });
 
@@ -621,6 +875,19 @@ void main() {
               .toIso8601String(),
         });
         await start(t, service, scale: scale);
+        // First the ride's map with its sheet, then the list.
+        for (var i = 0; i < 4; i++) {
+          await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(t, meetsGuideline(androidTapTargetGuideline));
+          await t.drag(
+            find.byType(SingleChildScrollView).last,
+            const Offset(0, -200),
+            warnIfMissed: false,
+          );
+          await t.pumpAndSettle();
+        }
+        expect(t.takeException(), isNull);
+        await toList(t);
         final page = find.byType(Scrollable).first;
         for (var i = 0; i < 14; i++) {
           await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
@@ -645,6 +912,8 @@ void main() {
       Directionality.of(t.element(find.byType(Scaffold).first)),
       TextDirection.ltr,
     );
+    expect(find.text('Going to the destination'), findsOneWidget);
+    await toList(t);
     expect(find.text('Your ride'), findsOneWidget);
     expect(find.text('Take the customer to the destination'), findsOneWidget);
     expect(find.text('Rides available'), findsOneWidget);

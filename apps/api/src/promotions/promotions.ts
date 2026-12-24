@@ -43,7 +43,7 @@ type Evaluation = { reason: PromotionReason; promotion?: undefined } | { reason:
  * so the reason is stable: existence (a draft, or a code of another region, is NOT_FOUND), pause, dates, shop, minimum,
  * the promotion's limits, then the customer's own limit.
  */
-export async function evaluatePromotion(db: Tx, customerId: string, regionId: string, rawCode: unknown, goods: CartGoods, fee: number | null, now: Date): Promise<Evaluation> {
+export async function evaluatePromotion(db: Tx, customerId: string, regionId: string, rawCode: unknown, goods: CartGoods, fee: number | null, now: Date, realOrder = false): Promise<Evaluation> {
   const code = normalizeCode(rawCode);
   if (!code) return { reason: 'NOT_FOUND' };
   const promotion = await db.promotion.findUnique({ where: { regionId_code: { regionId, code } } });
@@ -55,7 +55,7 @@ export async function evaluatePromotion(db: Tx, customerId: string, regionId: st
   if (promotion.branchId && !goods.byBranch.has(promotion.branchId)) return { reason: 'OTHER_BRANCH' };
   const base = promotion.branchId ? goods.byBranch.get(promotion.branchId)! : goods.total;
   if (base < promotion.minGoodsPiasters) return { reason: 'MIN_TOTAL' };
-  const discount = discountFor(promotion, base, fee), amount = discount.goodsDiscountPiasters + discount.deliveryDiscountPiasters;
+  const discount = discountFor(promotion, base, fee, realOrder), amount = discount.goodsDiscountPiasters + discount.deliveryDiscountPiasters;
   if (promotion.redeemedCount >= promotion.totalLimit || (promotion.budgetPiasters !== null && promotion.spentPiasters + amount > promotion.budgetPiasters)) return { reason: 'LIMIT_REACHED' };
   const usage = await db.promotionCustomerUsage.findUnique({ where: { promotionId_customerId: { promotionId: promotion.id, customerId } } });
   if (usage && usage.count >= promotion.perCustomerLimit) return { reason: 'CUSTOMER_LIMIT' };
@@ -68,14 +68,14 @@ export type PromotionClaim = { promotion: Promotion; discount: Discount };
  * that re-check every limit on the locked row, so parallel orders can never pass the total, the budget or the
  * customer's limit; the loser is refused with the current reason.
  */
-export async function claimPromotion(tx: Tx, customerId: string, regionId: string, rawCode: string, goods: CartGoods, fee: number, now: Date): Promise<PromotionClaim> {
-  const found = await evaluatePromotion(tx, customerId, regionId, rawCode, goods, fee, now);
+export async function claimPromotion(tx: Tx, customerId: string, regionId: string, rawCode: string, goods: CartGoods, fee: number, now: Date, realOrder = false): Promise<PromotionClaim> {
+  const found = await evaluatePromotion(tx, customerId, regionId, rawCode, goods, fee, now, realOrder);
   if (found.reason !== null) throw new PromotionRefused(found.reason);
   const { promotion, discount } = found, amount = checkedMoney(discount.goodsDiscountPiasters + discount.deliveryDiscountPiasters), at = now.toISOString();
   const taken = await tx.$executeRaw`UPDATE "Promotion" SET "redeemedCount" = "redeemedCount" + 1, "spentPiasters" = "spentPiasters" + ${amount}
     WHERE id = ${promotion.id} AND status = 'ACTIVE' AND "startsAt" <= ${at}::timestamptz AND "endsAt" > ${at}::timestamptz
       AND "redeemedCount" < "totalLimit" AND ("budgetPiasters" IS NULL OR "spentPiasters" + ${amount} <= "budgetPiasters")`;
-  if (taken !== 1) { const again = await evaluatePromotion(tx, customerId, regionId, rawCode, goods, fee, now); throw new PromotionRefused(again.reason ?? 'LIMIT_REACHED'); }
+  if (taken !== 1) { const again = await evaluatePromotion(tx, customerId, regionId, rawCode, goods, fee, now, realOrder); throw new PromotionRefused(again.reason ?? 'LIMIT_REACHED'); }
   const mine = await tx.$queryRaw<{ count: number }[]>`INSERT INTO "PromotionCustomerUsage" ("promotionId", "customerId", "count") VALUES (${promotion.id}, ${customerId}, 1)
     ON CONFLICT ("promotionId", "customerId") DO UPDATE SET "count" = "PromotionCustomerUsage"."count" + 1 WHERE "PromotionCustomerUsage"."count" < ${promotion.perCustomerLimit}
     RETURNING "count"`;
@@ -216,7 +216,7 @@ export class PromotionService {
       fee = quote.feePiasters;
     }
     const code = normalizeCode(input.code);
-    const found = await evaluatePromotion(this.db, user.id, cart.regionId, input.code, goods, fee, now);
+    const found = await evaluatePromotion(this.db, user.id, cart.regionId, input.code, goods, fee, now, input.live === true);
     if (found.reason !== null) return { code, eligible: false, reason: found.reason, cartVersion: cart.version };
     const { promotion, discount, base } = found;
     const realOrders = promotionsApproved() && realOrderPromotion(promotion);

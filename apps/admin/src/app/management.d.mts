@@ -1,8 +1,11 @@
 import type { Tone } from './recovery.mjs';
+import type { InboxKind } from './inbox.mjs';
 export type Product = { id: string; branchId: string; name: string; section?: string | null; description?: string | null; pricePiasters: number; wasPricePiasters?: number | null; offerEndsAt?: string | null; stockQuantity: number; isAvailable: boolean; isApproved: boolean; version: number; weightGrams: number | null; volumeCm3: number | null; cargoClass: string | null; imageId?: string | null; imageUrl?: string | null; thumbUrl?: string | null; pendingImageId?: string | null; imageRefusedBecause?: string | null; optionGroups?: import('./product-options.mjs').OptionGroup[] };
 export type WaitingProduct = Product & { vendorName: string; branchLabel: string };
 export function parseWaiting(page: unknown): { items: WaitingProduct[]; nextAfter: string | null };
-export type Branch = { id: string; vendorId: string; regionId: string; label: string; addressText: string; latitude: string; longitude: string; isActive: boolean; closedByStaff: boolean; readyInSeconds: number | null };
+/** `isActive` is the shop's own switch; `openNow` and `nextOpensAt` also follow its weekly hours and closures. */
+export type Branch = { id: string; vendorId: string; regionId: string; label: string; addressText: string; latitude: string; longitude: string; isActive: boolean; openNow?: boolean; nextOpensAt?: string | null; closedByStaff: boolean; readyInSeconds: number | null };
+export function takesOrders(branch: Pick<Branch, 'isActive' | 'openNow'>): boolean;
 export function readRiders<T = unknown>(session: { request<R>(path: string): Promise<R> }, region: string): Promise<T[]>;
 export type PictureLinks = { imageId: string; imageUrl: string; thumbUrl: string };
 export type ShopPictureState = { shown: PictureLinks | null; pendingImageId: string | null; refusedBecause: string | null };
@@ -11,21 +14,23 @@ export type RiderProfile = { id: string; userId: string; displayName?: string; h
 export type Tariff = { basePiasters: number; perStartedKmPiasters: number; extraPickupPiasters: number; minPiasters: number; commissionBps: number };
 export type StoredTariff = Tariff & { id: string; vehicleType: string; version: number; effectiveFrom: string };
 export type Policy = { vehicleType: string; version: number; cargoClasses: string[]; incompatibleCargoPairs: string[] } & Record<string, unknown>;
-export type ShopRef = { branchId: string; name: string; rating?: { average: number | null; count: number } | null };
-export type MasterOrder = { shops?: ShopRef[]; regionId?: string; isSandbox?: boolean; id: string; kind?: 'STORE' | 'PARCEL'; fulfilment?: 'DELIVERY' | 'PICKUP'; status: string; createdAt: string; productsTotalPiasters: number; paymentMethod: string; chosenVehicleType: string | null; vendorOrderCount: number; latestCancellation: { status: string } | null };
-export type Overview = Record<'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'needsDispatch' | 'ridersOnline' | 'ridersActive' | 'cancellations' | 'returnCases' | 'chatReports' | 'supportOpen' | 'productsToReview' | 'branchesClosed', number> & { branchesActive?: number; branchesOpenNow?: number };
+export type ShopRef = { branchId: string; name: string; billed?: boolean; rating?: { average: number | null; count: number } | null };
+export type MasterOrder = { shops?: ShopRef[]; regionId?: string; isSandbox?: boolean; id: string; kind?: 'STORE' | 'PARCEL'; fulfilment?: 'DELIVERY' | 'PICKUP'; status: string; createdAt: string; productsTotalPiasters: number; goodsPiasters: number; paymentMethod: string; chosenVehicleType: string | null; vendorOrderCount: number; latestCancellation: { status: string } | null };
+export type Overview = Record<InboxKind | 'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'ridersOnline' | 'ridersActive' | 'branchesClosed', number> & { branchesActive?: number; branchesOpenNow?: number };
 export type Activity = { id: string; action: string; subject: string; reason: string | null; actorName: string | null; actorRole: string | null; createdAt: string };
 export const activityLabels: Record<string, string>;
 export const attention: { key: keyof Overview; label: string; href: string }[];
 export function parseOverview(row: unknown): Overview;
 export function parseActivity(page: unknown): { items: Activity[]; nextBefore: string | null };
 export type FormValues = Record<string, unknown>;
-export type PolicyField = { name: string; label: string; unit: string; scale: number; min?: number; max?: number };
+export type PolicyField = { name: string; group: string; label: string; unit: string; scale: number; min?: number; max?: number };
 export const vehicleKinds: Record<string, string>;
 export const vendorCategories: Record<string, string>;
 export const riderStates: Record<string, { label: string; tone: Tone }>;
 export const orderStates: Record<string, { label: string; tone: Tone }>;
+export function foundOrder(row: { id: string; kind?: string; status: string }): { kind: string; href: string; state: { label: string; tone: Tone } };
 export const paymentLabels: Record<string, string>;
+export const policyGroups: { key: string; label: string }[];
 export const policyFields: PolicyField[];
 export function parseProducts(rows: unknown): Product[];
 export function parseVendors(rows: unknown): Vendor[];
@@ -44,5 +49,6 @@ export function newRider(userId: string, regionId: string): Pick<RiderProfile, '
 export function riderChanges(rider: Pick<RiderProfile, 'userId' | 'regionId' | 'operationVersion' | 'cargoClasses'>, form: FormValues, reason: string): Record<string, unknown>;
 export function tariffFrom(form: FormValues, reason: string): Tariff & { reason: string };
 export function tariffExample(tariff: Tariff, vendors: number, km: number): { fee: number; commission: number; rider: number };
+export function limitText(field: { unit: string; scale: number }, stored: number): { value: string; unit: string };
 export function policyFrom(current: Policy | null, form: FormValues, reason: string): Record<string, unknown>;
 export function accepted<T>(row: T): T;

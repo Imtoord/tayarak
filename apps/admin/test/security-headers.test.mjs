@@ -39,7 +39,9 @@ test('every portal response gets the fixed headers, and the framework is not nam
   assert.equal(byName['X-Content-Type-Options'], 'nosniff');
   assert.equal(byName['X-Frame-Options'], 'DENY');
   assert.equal(byName['Referrer-Policy'], 'no-referrer');
-  for (const feature of ['camera', 'microphone', 'geolocation', 'payment']) assert.match(byName['Permissions-Policy'], new RegExp(`${feature}=\(\)`));
+  const allowed = Object.fromEntries(byName['Permissions-Policy'].split(', ').map(rule => rule.split('=')));
+  for (const feature of ['camera', 'microphone', 'payment', 'usb']) assert.equal(allowed[feature], '()', feature);
+  assert.equal(allowed.geolocation, '(self)', 'the shop place button works on this site\'s own pages, and in no frame of another site');
 });
 
 test('middleware gives pages a fresh policy and keeps dropping forwarded addresses on /api', () => {

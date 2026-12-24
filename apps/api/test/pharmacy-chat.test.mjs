@@ -161,6 +161,36 @@ describe('Pharmacy chat', { concurrency: false }, () => {
     assert.equal((await say(customer, other.id, 'مرحبا')).status, 409);
   });
 
+  it('a report from a pharmacy or a shop is in the staff’s one list and in the bell, and is decided there', async () => {
+    const customer = await L.user('CUSTOMER'), c = await start(customer);
+    const waiting = async () => (await L.ok(L.admin, '/admin/inbox')).items.find(row => row.key === 'chatReports')?.count ?? 0, before = await waiting();
+    const sent = await upload(pharmacist, c.id), report = await L.ok(customer, `${chat(c.id)}/reports`, 'POST', { messageId: sent.body.id, reason: 'Synthetic picture report' });
+    assert.equal(await waiting(), before + 1);
+    const row = (await L.ok(L.support, `/chat-reports?regionId=${L.region.id}&state=OPEN`)).items.find(r => r.id === report.id);
+    const branch = await L.db.vendorBranch.findUniqueOrThrow({ where: { id: pharmacy.id }, include: { vendor: true } });
+    assert.deepEqual([row.kind, row.orderId, row.shop, row.branch, row.status, row.version], ['PHARMACY', null, branch.vendor.name, branch.label, 'OPEN', 0]);
+    assert.ok(!JSON.stringify(row).includes('Synthetic picture report'), 'the list says where, never the words');
+    const review = await L.ok(L.support, `/chat-reports/${report.id}`);
+    assert.deepEqual([review.reason, review.message.kind, review.message.senderRole], ['Synthetic picture report', 'PHOTO', 'MERCHANT']);
+    const picture = await fetch(`${await L.app.getUrl()}/api/chat-reports/${report.id}/photo`, { headers: { Authorization: `Bearer ${L.tokenOf(L.support)}` } });
+    assert.equal(picture.status, 200); assert.equal(picture.headers.get('content-type'), 'image/jpeg'); assert.match(picture.headers.get('cache-control'), /no-store/);
+    const outsider = await L.user('SUPPORT');
+    for (const actor of [outsider, pharmacist, customer]) {
+      for (const path of [`/chat-reports?regionId=${L.region.id}`, `/chat-reports/${report.id}`, `/chat-reports/${report.id}/photo`]) assert.equal((await L.api(actor, path)).status, 404, `${actor.role} ${path}`);
+      assert.equal((await L.api(actor, `/chat-reports/${report.id}`, 'POST', { status: 'DISMISSED', expectedVersion: 0, reason: 'x' })).status, 404, actor.role);
+    }
+    assert.equal((await L.api(L.support, `/chat-reports/${report.id}`, 'POST', { status: 'DELETED', expectedVersion: 0, reason: 'x' })).status, 400);
+    await L.ok(L.support, `/chat-reports/${report.id}`, 'POST', { status: 'PAUSED', expectedVersion: 0, reason: 'Synthetic moderation' });
+    assert.equal((await L.ok(customer, chat(c.id))).moderated, true); assert.equal(await waiting(), before, 'decided: it leaves the bell');
+    assert.ok(!(await L.ok(L.support, `/chat-reports?regionId=${L.region.id}&state=OPEN`)).items.some(r => r.id === report.id));
+    assert.equal((await L.ok(L.support, `/chat-reports?regionId=${L.region.id}`)).items.find(r => r.id === report.id).status, 'PAUSED');
+    // Switched off since, the region's staff can still take the decision back.
+    await toggle(false);
+    await L.ok(L.support, `/chat-reports/${report.id}`, 'POST', { status: 'DISMISSED', expectedVersion: 1, reason: 'Synthetic second look' });
+    await toggle(true);
+    assert.equal((await L.ok(customer, chat(c.id))).moderated, false);
+  });
+
   it('switching it off closes existing conversations as well (503)', async () => {
     const customer = await L.user('CUSTOMER'), c = await start(customer);
     await say(customer, c.id, 'سؤال');

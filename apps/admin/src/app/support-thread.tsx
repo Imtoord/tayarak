@@ -20,7 +20,7 @@ export default function SupportThread({ session, expired, id, desk, onBack, onOr
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
   const path = `support/tickets/${encodeURIComponent(id)}`;
-  const send = (event: FormEvent) => { event.preventDefault(); const message = plain(draft); if (message) work.send(`${path}/messages`, { message, ...(desk && note ? { internal: true } : {}) }, note ? t('الملاحظة اتحفظت للفريق بس.') : t('الرد اتبعت.'), async () => { setDraft(''); setNote(false); await load(); onChanged?.(); }); };
+  const send = (event: FormEvent) => { event.preventDefault(); const message = plain(draft); if (message) work.send(`${path}/messages`, { message, ...(desk && note ? { internal: true } : {}) }, note ? t('الملاحظة اتحفظت للفريق بس.') : t('الرد اتبعت.'), { done: () => { setDraft(''); setNote(false); }, reload: async () => { await load(); onChanged?.(); } }); };
   const change = (body: Record<string, unknown>, done: string) => work.send(path, { expectedVersion: thread!.version, ...body }, done, async () => { await load(); onChanged?.(); }, 'PATCH');
   const state = thread && ticketState(thread, desk);
   return <><div className="button-row thread-tools"><button onClick={onBack}>{t('رجوع للقايمة')}</button><button disabled={work.busy} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button></div>

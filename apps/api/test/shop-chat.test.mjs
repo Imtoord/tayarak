@@ -81,6 +81,14 @@ describe('Shop chat before an order', { concurrency: false }, () => {
     fakePushOutbox.length = 0; await sendPendingPushes(L.db);
     assert.ok(fakePushOutbox.some(p => p.title === 'رسالة جديدة من عميل'), JSON.stringify(fakePushOutbox.map(p => p.title)));
     assert.ok(fakePushOutbox.every(p => !JSON.stringify(p).includes('تقلية')), 'the text is never pushed');
+    // Only who stopped the messages can allow them again, and a worker who left the shop no longer keeps it closed.
+    const helper = await L.user('MERCHANT', 'helper'); await L.db.branchMembership.create({ data: { userId: helper.id, branchId: restaurant.id } });
+    const state = async actor => { const page = await L.ok(actor, chat(c.id)); return [page.closed, page.blocked, page.blockedByMe]; };
+    await L.ok(helper, `${chat(c.id)}/block`, 'POST', { blocked: true });
+    assert.deepEqual([await state(helper), await state(cook), await state(customer)], [[true, true, true], [true, true, false], [true, true, false]]);
+    await L.db.branchMembership.deleteMany({ where: { userId: helper.id } });
+    assert.deepEqual(await state(customer), [false, false, false]);
+    assert.equal((await say(customer, c.id, 'تمام شكرًا')).status, 201);
   });
 
   it('switching SHOP_CHAT off closes the shop conversations and leaves pharmacy ones to their switch', async () => {

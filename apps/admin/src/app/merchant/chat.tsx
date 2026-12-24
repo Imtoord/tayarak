@@ -2,7 +2,7 @@
 import { msg } from '../../l10n/text.mjs';
 import { useT } from '../../l10n/provider';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type ChatHistory, closedReason, parseHistory } from '../chat.mjs';
+import { type ChatHistory, closedReason, parseHistory, refreshHistory } from '../chat.mjs';
 import { ChatComposer, ChatMessages } from '../chat-thread';
 import { preparePicture } from '../picture.mjs';
 import { ApiError, type WebSession } from '../web-session.mjs';
@@ -20,22 +20,24 @@ function Conversation({ session, id, peer, expired }: { session: WebSession; id:
   const t = useT();
   const path = `vendor-orders/${encodeURIComponent(id)}/chat${peer === 'rider' ? '/rider' : ''}`;
   const [page, setPage] = useState<ChatHistory | null>(null), [error, setError] = useState(''), [draft, setDraft] = useState(''), [busy, setBusy] = useState(false), [reporting, setReporting] = useState(''), [why, setWhy] = useState<string>(reasons[0]);
-  const alive = useRef(true), active = useRef(false), pending = useRef<{ text: string; picture?: Blob; key: string } | null>(null), expiredRef = useRef(expired);
+  const alive = useRef(true), active = useRef(false), refreshing = useRef<Promise<void> | null>(null), pending = useRef<{ text: string; picture?: Blob; key: string } | null>(null), expiredRef = useRef(expired);
   expiredRef.current = expired;
-  /** One request at a time. A background refresh never blocks the message being typed. */
+  /** One request at a time. What the person presses waits for the background refresh that is running; it is never dropped for it. */
   const work = useCallback(async (action: () => Promise<void>, quiet = false) => {
-    if (active.current) return;
-    active.current = true; if (!quiet) { setBusy(true); setError(''); }
+    if (active.current || (quiet && refreshing.current)) return;
+    let refreshed = () => {};
+    if (quiet) refreshing.current = new Promise<void>(free => { refreshed = free; });
+    else { active.current = true; setBusy(true); await refreshing.current; setError(''); }
     try { await action(); } catch (e) {
       if (!alive.current) return;
       setError(e instanceof ApiError ? (e.status === 404 ? (peer === 'rider' ? t('المحادثة مع المندوب بتفتح لما مندوب يقبل الطلب.') : t('المحادثة مش متاحة للطلب ده.')) : e.status === 503 ? t('المحادثات مش مفعّلة دلوقتي.') : e.message) : t('تعذّر الاتصال.'));
       if (e instanceof ApiError && [401, 403, 404, 503].includes(e.status)) { setPage(null); if (e.status === 401) expiredRef.current(); }
-    } finally { active.current = false; if (alive.current && !quiet) setBusy(false); }
+    } finally { if (quiet) { refreshing.current = null; refreshed(); } else { active.current = false; if (alive.current) setBusy(false); } }
   }, [peer, t]);
   const load = useCallback(async (older?: number) => {
     const next = parseHistory(await session.request(`${path}${older ? `?before=${older}` : ''}`));
     if (!alive.current) return;
-    setPage(old => older && old ? { ...next, items: [...next.items, ...old.items] } : next); setError('');
+    setPage(old => older && old ? { ...next, items: [...next.items, ...old.items] } : refreshHistory(old, next)); setError('');
     // What is on the screen has been seen.
     if (!older && next.unreadCount && next.items.length && document.visibilityState === 'visible') await session.request(`${path}/read`, { method: 'POST', body: { sequence: next.items[next.items.length - 1].sequence } });
   }, [session, path]);
@@ -57,7 +59,7 @@ function Conversation({ session, id, peer, expired }: { session: WebSession; id:
     {page && <ChatMessages session={session} path={path} items={page.items} reader="shop" peerRead={page.peerReadSequence} action={row => !row.mine && !row.fromStaff && (reporting === row.id
       ? <span className="chat-report"><label>{t('سبب البلاغ')}<Select value={why} onChange={event => setWhy(event.target.value)}>{reasons.map(text => <option key={text} value={text}>{t(text)}</option>)}</Select></label><button disabled={busy} onClick={() => safety(async () => { await session.request(`${path}/reports`, { method: 'POST', body: { messageId: row.id, reason: why } }); setReporting(''); })}>{t('إرسال البلاغ')}</button><button disabled={busy} onClick={() => setReporting('')}>{t('رجوع')}</button></span>
       : <button className="link-button" disabled={busy} onClick={() => setReporting(row.id)}>{t('بلّغ')}</button>)} />}
-    {page?.closed && <p className="chat-closed" role="status">{t(closedReason(page))}{page.blocked && !page.held && !page.moderated && <button disabled={busy} onClick={() => safety(() => session.request(`${path}/block`, { method: 'POST', body: { blocked: false } }))}>{t('رجّع الرسايل')}</button>}</p>}
+    {page?.closed && <p className="chat-closed" role="status">{t(closedReason(page))}{page.blockedByMe && !page.held && !page.moderated && <button disabled={busy} onClick={() => safety(() => session.request(`${path}/block`, { method: 'POST', body: { blocked: false } }))}>{t('رجّع الرسايل')}</button>}</p>}
     {page && !page.closed && <ChatComposer draft={draft} setDraft={setDraft} busy={busy} pending={!!pending.current} onSend={send} onPhoto={file => send('', file)} quick={quick[peer].map(text => t(text))}
       note={t('متبعتش بيانات طبية أو أرقام بطاقات. الرسايل مش إثبات دفع.') + (page.staffCanRead ? ' ' + t('دعم طيارك ممكن يراجع المحادثة للأمان والجودة.') : '')}>
       <div className="button-row"><button type="button" className="link-button" disabled={busy} onClick={() => safety(() => session.request(`${path}/block`, { method: 'POST', body: { blocked: true } }))}>{t('وقّف الرسايل')}</button></div>

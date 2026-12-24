@@ -4,11 +4,13 @@ import { randomBytes } from 'node:crypto';
 import { endedOrderStatuses } from '../cod/live-config';
 import { PrismaService } from '../database/prisma.service';
 import { object, password, phone, text } from '../validation';
-import { AttemptLimit, AuthRequest, FirstStep, guessOnPhone, IdentityService, isStaff, mfaRequired, onSide, phoneGuessesDaily, Public, sideOf, workerFirst } from './identity';
+import { AttemptLimit, AuthRequest, endSessions, FirstStep, forgetGuesses, guessOnPhone, IdentityService, isStaff, mfaRequired, onSide, Public, sessionStillOpen, sideOf, workerFirst } from './identity';
 import { hashPassword, hashToken, verifyPassword } from './password';
-import { emailAllowance, emailReady, sendEmail } from './email';
+import { emailAllowance, emailReady, passwordChanged, sendEmail } from './email';
+import { googleIdentity } from './google';
 import { base32, codeHash, matchTotp, normalCode, numberCode, sameHash, seal, spokenCode, ticket, unseal } from './secrets';
 import { requestOrigin } from '../request-context';
+import { dropRiderPhotos } from '../media/rider-photos';
 import { longEnough, newPassword, notPhone, passwordMinimum } from './password-policy';
 
 type Db = Prisma.TransactionClient;
@@ -35,7 +37,7 @@ export class AccountService {
   private readonly logger = new Logger('Accounts');
   constructor(private readonly db: PrismaService, private readonly identity: IdentityService) {}
   private audit(tx: Db, actorId: string, action: string) { return tx.auditLog.create({ data: { ...requestOrigin(), actorId, action, entityKind: 'User', entityId: actorId } }); }
-  private async challenge(tx: Db, data: { purpose: IdentityPurpose; phone: string; userId?: string; expiresAt: Date; createdAt: Date }, code: string) {
+  private async challenge(tx: Db, data: { purpose: IdentityPurpose; phone: string; userId?: string; forUserId?: string; expiresAt: Date; createdAt: Date }, code: string) {
     // The id is part of the stored hash, so the row exists before its hash is known.
     const row = await tx.identityChallenge.create({ data: { ...data, codeHash: hashToken(ticket()) }, select: { id: true } });
     await tx.identityChallenge.update({ where: { id: row.id }, data: { codeHash: codeHash(row.id, code) } });
@@ -50,8 +52,9 @@ export class AccountService {
     await this.attempts.hit(this.db, ip);
     const number = phone(rawPhone), side = sideOf(rawSide);
     if (!emailReady()) throw new ServiceUnavailableException('Email codes are not enabled');
-    // One phone may hold a customer and a Rider/shop account (#244): the code goes to the account recover() will pick.
-    const owner = userId ? null : workerFirst(await this.db.user.findMany({ where: { phone: number, isActive: true, ...(side ? onSide(side) : {}) }, select: { role: true, email: true }, take: 2 }))[0];
+    // One phone may hold a customer and a Rider/shop account (#244): the code goes to one of them, and recover()
+    // changes that one only (forUserId).
+    const owner = userId ? null : workerFirst(await this.db.user.findMany({ where: { phone: number, isActive: true, ...(side ? onSide(side) : {}) }, select: { id: true, role: true, email: true }, take: 2 }))[0];
     const to = userId
       ? (await this.db.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } })).email
       : owner && !isStaff(owner.role) ? owner.email : null;
@@ -63,61 +66,68 @@ export class AccountService {
     const challengeId = await this.identity.transaction(async tx => {
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${'code:' + number}, 0))`;
       const recent = await tx.identityChallenge.findMany({ where: { phone: number, purpose: { in: codePurposes }, createdAt: { gt: new Date(now.getTime() - 60 * minute) } }, select: { createdAt: true }, orderBy: { createdAt: 'desc' }, take: 5 });
-      if (recent.length >= 5 || (recent[0] && now.getTime() - recent[0].createdAt.getTime() < minute)) throw new HttpException('Wait before asking for another code', 429);
+      if (recent.length >= 5) throw new HttpException('Too many codes this hour; try again later', 429);
+      if (recent[0] && now.getTime() - recent[0].createdAt.getTime() < minute) throw new HttpException('Wait before asking for another code', 429);
       await tx.identityChallenge.updateMany({ where: { phone: number, purpose, consumedAt: null }, data: { consumedAt: now } });
-      return this.challenge(tx, { purpose, phone: number, userId, expiresAt, createdAt: now }, code);
+      return this.challenge(tx, { purpose, phone: number, userId, forUserId: to && owner ? owner.id : undefined, expiresAt, createdAt: now }, code);
     });
     if (to) {
       const what = purpose === 'RECOVER' ? 'كود تغيير كلمة المرور' : 'كود تأكيد رقم الموبايل الجديد';
       // Sent after the answer, so how long it takes does not tell whether the phone has an account with an email.
       void sendEmail({ to, subject: `كود طيارك: ${code}`, text: `${what} في طيارك: ${code}\nالكود صالح 10 دقايق.\n\nماتقولش الكود لحد، وطيارك عمره ما هيطلبه منك. لو مش انت اللي طلبته، سيب الرسالة.` })
-        .catch(error => this.logger.warn({ event: 'email.code.failed', code: (error as { code?: string })?.code ?? 'unknown' }));
+        .catch(error => this.logger.warn({ event: 'email.code.failed', reason: (error as { code?: string })?.code ?? 'unknown' }));
     }
     return { challengeId, expiresAt, resendAt: new Date(now.getTime() + minute), delivery: 'EMAIL' as const };
   }
+  /**
+   * A right code gives a ticket. Checked again before that ticket is used (its answer may never have arrived), the same
+   * code gives a new ticket in place of the first one, which still ends when the first one would have.
+   */
   async verifyCode(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
     const input = object(body, ['challengeId', 'code']), id = text(input.challengeId, 'challengeId', 64), code = text(input.code, 'code', 12);
-    const value = ticket(), expiresAt = new Date(Date.now() + 15 * minute);
+    const value = ticket(), now = new Date();
     // A wrong guess must stay counted, so it is committed rather than thrown inside the transaction.
-    const ok = await this.identity.transaction(async tx => {
+    const expiresAt = await this.identity.transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "IdentityChallenge" WHERE id = ${id} FOR UPDATE`;
-      const row = await tx.identityChallenge.findFirst({ where: { id, purpose: { in: codePurposes }, verifiedAt: null, consumedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: maxAttempts } } });
-      if (!row?.codeHash) return false;
-      const match = sameHash(row.codeHash, codeHash(id, code));
-      await tx.identityChallenge.update({ where: { id }, data: match ? { verifiedAt: new Date(), ticketHash: hashToken(value), expiresAt } : { attempts: { increment: 1 } } });
-      return match;
+      const row = await tx.identityChallenge.findFirst({ where: { id, purpose: { in: codePurposes }, consumedAt: null, expiresAt: { gt: now }, attempts: { lt: maxAttempts } } });
+      if (!row?.codeHash) return null;
+      if (!sameHash(row.codeHash, codeHash(id, code))) { await tx.identityChallenge.update({ where: { id }, data: { attempts: { increment: 1 } } }); return null; }
+      const until = row.verifiedAt ? row.expiresAt : new Date(now.getTime() + 15 * minute);
+      await tx.identityChallenge.update({ where: { id }, data: { verifiedAt: row.verifiedAt ?? now, ticketHash: hashToken(value), expiresAt: until } });
+      return until;
     });
-    if (!ok) throw invalidCode();
+    if (!expiresAt) throw invalidCode();
     return { ticket: value, expiresAt };
   }
   private async useTicket(tx: Db, value: string, purpose: Code, userId: string | null = null) {
-    const row = await tx.identityChallenge.findFirst({ where: { ticketHash: hashToken(value), purpose, userId, verifiedAt: { not: null }, consumedAt: null, expiresAt: { gt: new Date() } }, select: { id: true, phone: true } });
+    const row = await tx.identityChallenge.findFirst({ where: { ticketHash: hashToken(value), purpose, userId, verifiedAt: { not: null }, consumedAt: null, expiresAt: { gt: new Date() } }, select: { id: true, phone: true, forUserId: true } });
     if (!row || (await tx.identityChallenge.updateMany({ where: { id: row.id, consumedAt: null }, data: { consumedAt: new Date() } })).count !== 1) throw invalidTicket();
-    return row.phone;
+    return row;
   }
   private async setPassword(tx: Db, userId: string, passwordHash: string, keepSession?: string) {
     await tx.user.update({ where: { id: userId }, data: { passwordHash, passwordSetAt: new Date(), version: { increment: 1 } } });
-    await tx.authSession.deleteMany({ where: { userId, ...(keepSession ? { id: { not: keepSession } } : {}) } });
-    await tx.identityChallenge.updateMany({ where: { userId, consumedAt: null }, data: { consumedAt: new Date() } });
+    await endSessions(tx, userId, keepSession);
+    await tx.identityChallenge.updateMany({ where: { OR: [{ userId }, { forUserId: userId }], consumedAt: null }, data: { consumedAt: new Date() } });
   }
 
   /** Staff cannot recover by phone alone: an administrator verifies them and gives a new setup code. */
   async recover(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
     const input = object(body, ['ticket', 'password', 'role']), side = sideOf(input.role), value = ticketValue(input.ticket), secret = newPassword(input.password), passwordHash = await hashPassword(secret);
-    await this.identity.transaction(async tx => {
-      const number = await this.useTicket(tx, value, 'RECOVER');
-      // The portal, the only screen that recovers by phone today, does not say a side: it means the account that is not a customer's.
-      const [user] = workerFirst(await tx.user.findMany({ where: { phone: number, isActive: true, ...(side ? onSide(side) : {}) }, select: { id: true, role: true }, take: 2 }));
+    const user = await this.identity.transaction(async tx => {
+      const { phone: number, forUserId } = await this.useTicket(tx, value, 'RECOVER');
+      // Only the account whose email received the code. A side named here may confirm it, never choose another account.
+      const user = forUserId ? await tx.user.findFirst({ where: { id: forUserId, phone: number, isActive: true, ...(side ? onSide(side) : {}) }, select: { id: true, role: true, email: true, phone: true } }) : null;
       if (!user || isStaff(user.role)) throw new ConflictException('This account cannot be recovered by phone');
       notPhone(secret, number);
       longEnough(secret, user.role);
       await this.setPassword(tx, user.id, passwordHash);
       await this.audit(tx, user.id, 'PASSWORD_RECOVERED');
-      // The phone code proved the number is theirs: the day's password-guess count on it starts again.
-      await phoneGuessesDaily.forget(tx, number);
+      await forgetGuesses(tx, user);
+      return user;
     });
+    if (user.email && (user.role === 'CUSTOMER' || user.role === 'RIDER' || user.role === 'MERCHANT')) void passwordChanged(user.email, user.role, user.phone);
   }
   /** First password of an account made by staff, or a new one after staff verified the person. */
   async activate(body: unknown, ip: string) {
@@ -125,7 +135,7 @@ export class AccountService {
     const input = object(body, ['phone', 'code', 'password']), number = phone(input.phone), code = text(input.code, 'code', 20), secret = newPassword(input.password, number), passwordHash = await hashPassword(secret);
     const ok = await this.identity.transaction(async tx => {
       // A number may hold two accounts, each with its own code (one open code per account): the code says which.
-      const open = await tx.identityChallenge.findMany({ where: { purpose: 'SETUP', phone: number, consumedAt: null, expiresAt: { gt: new Date() }, user: { phone: number, isActive: true } }, orderBy: { createdAt: 'desc' }, take: 2, include: { user: { select: { role: true } } } });
+      const open = await tx.identityChallenge.findMany({ where: { purpose: 'SETUP', phone: number, consumedAt: null, expiresAt: { gt: new Date() }, user: { phone: number, isActive: true } }, orderBy: { createdAt: 'desc' }, take: 2, include: { user: { select: { role: true, email: true } } } });
       // The role's length comes first, and both refusals answer the same: a short password must never tell that a
       // guessed code was right. Wrong guesses are limited by address, not counted on the code: it has 50 random bits,
       // and counting would let anybody who knows the phone number destroy it.
@@ -133,7 +143,7 @@ export class AccountService {
       if (!found?.userId) return false;
       await this.setPassword(tx, found.userId, passwordHash);
       await this.audit(tx, found.userId, 'ACCOUNT_ACTIVATED');
-      await phoneGuessesDaily.forget(tx, number);
+      await forgetGuesses(tx, { phone: number, email: found.user?.email ?? null });
       return true;
     });
     if (!ok) throw activationRefused();
@@ -147,18 +157,30 @@ export class AccountService {
   }
 
   async account(id: string, sessionId: string) {
-    const user = await this.db.user.findUniqueOrThrow({ where: { id }, select: { id: true, phone: true, displayName: true, role: true, createdAt: true,
+    const user = await this.db.user.findUniqueOrThrow({ where: { id }, select: { id: true, phone: true, displayName: true, role: true, createdAt: true, googleSub: true, passwordSetAt: true,
       mfa: { select: { enabledAt: true, _count: { select: { codes: { where: { usedAt: null } } } } } },
-      sessions: { where: { expiresAt: { gt: new Date() } }, select: { id: true, createdAt: true, expiresAt: true }, orderBy: { createdAt: 'desc' }, take: 20 } } });
-    const { mfa, sessions, ...view } = user;
-    return { ...view, mfa: { available: !this.appRole(view.role), required: mfaRequired(view.role), enabled: !!mfa?.enabledAt, recoveryCodesLeft: mfa?.enabledAt ? mfa._count.codes : 0 },
-      sessions: sessions.map(({ id: session, ...row }) => ({ ...row, current: session === sessionId })) };
+      sessions: { where: sessionStillOpen(new Date()), select: { id: true, createdAt: true, expiresAt: true, refreshExpiresAt: true }, orderBy: { createdAt: 'desc' }, take: 20 } } });
+    const { mfa, sessions, googleSub, passwordSetAt, ...view } = user;
+    // An account made with Google has no password until its owner sets one: the apps then confirm with Google instead.
+    return { ...view, google: !!googleSub, hasPassword: !googleSub || !!passwordSetAt, mfa: { available: !this.appRole(view.role), required: mfaRequired(view.role), enabled: !!mfa?.enabledAt, recoveryCodesLeft: mfa?.enabledAt ? mfa._count.codes : 0 },
+      sessions: sessions.map(({ id: session, createdAt, expiresAt, refreshExpiresAt }) => ({ createdAt, expiresAt: refreshExpiresAt ?? expiresAt, current: session === sessionId })) };
   }
   /** The phone apps have no second step, so it is offered only to the roles of the web portal. */
   private appRole(role: UserRole) { return role === 'CUSTOMER' || role === 'RIDER'; }
-  /** Proves that the person at the screen owns the account, not only an open session. */
-  private async owner(req: AuthRequest, raw: unknown) {
+  /**
+   * Proves that the person at the screen owns the account, not only an open session: the password, or a Google token
+   * made in the last ten minutes for the Google account that opens this one.
+   */
+  private async owner(req: AuthRequest, raw: unknown, googleToken?: unknown) {
     await this.attempts.hit(this.db, req.principal.id);
+    if (googleToken !== undefined) {
+      if (raw !== undefined) throw new BadRequestException('Send a password or a Google token, not both');
+      const other = () => new BadRequestException('Confirm with the Google account that opens this account');
+      // Not a 401: the apps read that as the end of a session that is still good.
+      const person = await googleIdentity(googleToken).catch(error => { throw error instanceof UnauthorizedException ? other() : error; }), user = await this.db.user.findUniqueOrThrow({ where: { id: req.principal.id } });
+      if (!user.googleSub || user.googleSub !== person.sub || person.issuedAt < Date.now() - 10 * minute) throw other();
+      return user;
+    }
     const secret = password(raw), user = await this.db.user.findUniqueOrThrow({ where: { id: req.principal.id } });
     if (!await verifyPassword(secret, user.passwordHash)) throw new BadRequestException('The current password is wrong');
     return user;
@@ -173,24 +195,24 @@ export class AccountService {
     return this.account(id, req.sessionId);
   }
   async changePassword(req: AuthRequest, body: unknown) {
-    const input = object(body, ['currentPassword', 'newPassword']), next = longEnough(newPassword(input.newPassword), req.principal.role), user = await this.owner(req, input.currentPassword);
+    const input = object(body, ['currentPassword', 'newPassword', 'googleToken']), next = longEnough(newPassword(input.newPassword), req.principal.role), user = await this.owner(req, input.currentPassword, input.googleToken);
     if (input.currentPassword === next) throw new BadRequestException('Choose a different password');
     notPhone(next, user.phone);
     const passwordHash = await hashPassword(next);
     await this.identity.transaction(async tx => { await this.lockOwner(tx, user); await this.setPassword(tx, user.id, passwordHash, req.sessionId); await this.audit(tx, user.id, 'PASSWORD_CHANGED'); });
   }
   async phoneCode(req: AuthRequest, body: unknown) {
-    const input = object(body, ['phone', 'password']);
-    await this.owner(req, input.password);
+    const input = object(body, ['phone', 'password', 'googleToken']);
+    await this.owner(req, input.password, input.googleToken);
     return this.sendCode('CHANGE_PHONE', input.phone, req.ip ?? 'unknown', req.principal.id);
   }
   async changePhone(req: AuthRequest, body: unknown) {
     const value = ticketValue(object(body, ['ticket']).ticket), id = req.principal.id;
     try {
       await this.identity.transaction(async tx => {
-        const number = await this.useTicket(tx, value, 'CHANGE_PHONE', id);
+        const { phone: number } = await this.useTicket(tx, value, 'CHANGE_PHONE', id);
         await tx.user.update({ where: { id }, data: { phone: number, version: { increment: 1 } } });
-        await tx.authSession.deleteMany({ where: { userId: id, id: { not: req.sessionId } } });
+        await endSessions(tx, id, req.sessionId);
         await this.audit(tx, id, 'PHONE_CHANGED');
       });
     } catch (error) { throw phoneTaken(error); }
@@ -199,16 +221,17 @@ export class AccountService {
   /**
    * Account deletion (roadmap F5e; Google Play requires it in the app and on the web). Customers and Riders delete
    * their own account; shops and staff ask an administrator, who disables it.
-   * - Refused while something is still open: a customer's undelivered order, or a Rider's active order or unsettled cash.
+   * - Refused while something is still open: a customer's undelivered order or order-anything request, or a Rider's active
+   *   one, goods cash, commission or fault charge. The delivery fees a Rider earned are theirs and never count.
    * - Personal fields are replaced (name, phone), and saved addresses, the cart, sessions, codes and two-step sign-in
-   *   are removed. The Rider stops sharing a position, and their last position is cleared.
+   *   are removed. The Rider stops sharing a position, and their last position and the pictures of their face are cleared.
    * - Orders, the cash ledger, the audit log and support threads keep the account's ID only, as a pseudonym, for the
    *   retention period (owner decision D7, docs/production/PRIVACY.md). The phone number can sign up again.
    */
   async deleteAccount(req: AuthRequest, body: unknown) {
-    const input = object(body, ['password', 'confirm']);
+    const input = object(body, ['password', 'confirm', 'googleToken']);
     if (input.confirm !== 'DELETE') throw new BadRequestException('Confirm with DELETE');
-    const user = await this.owner(req, input.password);
+    const user = await this.owner(req, input.password, input.googleToken);
     await this.erase(user);
   }
   /** The same, from the public web page (phone and password instead of a session). Each try is a password guess on
@@ -233,19 +256,27 @@ export class AccountService {
       await this.lockOwner(tx, user);
       // A disputed real order was delivered: it waits only for its open support request, not for ever.
       if (user.role === 'CUSTOMER' && await tx.order.count({ where: { customerId: user.id, OR: [{ status: { notIn: endedOrderStatuses } }, { status: 'DISPUTED', OR: [{ isSandbox: true }, { supportTickets: { some: { status: { not: 'RESOLVED' } } } }] }] } })) throw new ConflictException('Wait until your open orders are delivered or cancelled');
+      if (user.role === 'CUSTOMER') await this.anythingFinished(tx, user.id);
       if (user.role === 'RIDER') {
         const rider = await tx.rider.findUnique({ where: { userId: user.id } });
         if (rider) {
-          if (await tx.dispatchAssignment.count({ where: { active: true, route: { riderId: rider.id } } })) throw new ConflictException('Finish or hand back your orders first');
-          const [position] = await tx.$queryRaw<{ net: bigint; owed: bigint }[]>`SELECT net_cash_piasters AS net, commission_outstanding_piasters AS owed FROM tayarak_cash_ledger_rider_position(${rider.id})`;
-          if (position && (position.net !== 0n || position.owed !== 0n)) throw new ConflictException('Settle your cash with Tayarak first');
-          await tx.rider.update({ where: { id: rider.id }, data: { online: false, latitude: null, longitude: null, locationAt: null, locationConsentAt: null, operationVersion: { increment: 1 } } });
+          if (await tx.dispatchAssignment.count({ where: { active: true, route: { riderId: rider.id } } }) || await tx.anythingOrder.count({ where: { riderId: rider.id, status: { in: ['ACCEPTED', 'PURCHASED'] } } })) throw new ConflictException('Finish or hand back your orders first');
+          // What is still open (docs/production/LEDGER.md): goods money that does not come out even, whoever is owed it,
+          // and unpaid commission or fault charges. net_cash also holds the fees the Rider keeps, so it says nothing here.
+          const [open] = await tx.$queryRaw<{ goods: bigint; commission: bigint; charges: bigint }[]>`
+            SELECT goods_collected_piasters + goods_refunded_by_shops_piasters + refusals_reimbursed_piasters - goods_paid_to_shops_piasters AS goods,
+                   commission_outstanding_piasters AS commission, charges_outstanding_piasters AS charges
+              FROM tayarak_cash_ledger_rider_position(${rider.id})`;
+          if (open && (open.goods !== 0n || open.commission > 0n || open.charges > 0n)) throw new ConflictException('Settle your cash with Tayarak first');
+          await tx.rider.update({ where: { id: rider.id }, data: { status: 'INACTIVE', online: false, latitude: null, longitude: null, locationAt: null, locationConsentAt: null, operationVersion: { increment: 1 } } });
+          await dropRiderPhotos(tx, rider.id, user.id, 'Account deleted');
         }
       }
-      await tx.authSession.deleteMany({ where: { userId: user.id } });
-      await tx.deviceToken.deleteMany({ where: { userId: user.id } });
-      await tx.identityChallenge.deleteMany({ where: { OR: [{ userId: user.id }, { phone: user.phone }] } });
-      if (user.email) await tx.emailChallenge.deleteMany({ where: { email: user.email } });
+      await endSessions(tx, user.id);
+      // Only this account's codes: the number and the email may hold another account too (identity.ts, `Side`), and its
+      // codes stay good. A code that names no account goes with the number.
+      await tx.identityChallenge.deleteMany({ where: { OR: [{ userId: user.id }, { forUserId: user.id }, { phone: user.phone, userId: null, forUserId: null }] } });
+      if (user.email && !await tx.user.count({ where: { email: user.email, id: { not: user.id } } })) await tx.emailChallenge.deleteMany({ where: { email: user.email } });
       await tx.joinRequest.updateMany({ where: { userId: user.id }, data: { userId: null, name: 'حساب محذوف', phone: '+10000000000', email: null, note: null, status: 'DECLINED' } });
       await tx.customerAddress.deleteMany({ where: { customerId: user.id } });
       await tx.favorite.deleteMany({ where: { customerId: user.id } });
@@ -253,13 +284,20 @@ export class AccountService {
       await tx.userMfa.deleteMany({ where: { userId: user.id } });
       // Ratings stay, so a shop's average does not change; the words of the person do not.
       await tx.review.updateMany({ where: { authorId: user.id }, data: { comment: null } });
-      await tx.user.update({ where: { id: user.id }, data: { phone: `deleted:${user.id}`, email: null, displayName: 'حساب محذوف', passwordHash: scrambled, isActive: false, deletedAt: new Date(), version: { increment: 1 } } });
+      await tx.user.update({ where: { id: user.id }, data: { phone: `deleted:${user.id}`, email: null, googleSub: null, displayName: 'حساب محذوف', passwordHash: scrambled, isActive: false, deletedAt: new Date(), version: { increment: 1 } } });
       await this.audit(tx, user.id, 'ACCOUNT_DELETED');
     });
   }
+  /** The order-anything side of `erase`, by the same rule as orders: a disputed request waits for its support ticket. */
+  private async anythingFinished(tx: Db, customerId: string) {
+    const rows = await tx.anythingOrder.findMany({ where: { customerId, status: { in: ['OPEN', 'ACCEPTED', 'PURCHASED', 'DISPUTED'] } }, select: { id: true, status: true } });
+    const disputed = rows.filter(row => row.status === 'DISPUTED');
+    // The ticket names its request at the start of the first message (anything-orders.ts, `receipt`).
+    if (disputed.length < rows.length || disputed.length && await tx.supportTicket.count({ where: { openedById: customerId, status: { not: 'RESOLVED' }, messages: { some: { OR: disputed.map(row => ({ body: { startsWith: `Order anything ${row.id}` } })) } } } })) throw new ConflictException('Wait until your open orders are delivered or cancelled');
+  }
   async endOtherSessions(req: AuthRequest) {
     const id = req.principal.id;
-    await this.identity.transaction(async tx => { await tx.authSession.deleteMany({ where: { userId: id, id: { not: req.sessionId } } }); await this.audit(tx, id, 'OTHER_SESSIONS_ENDED'); });
+    await this.identity.transaction(async tx => { await endSessions(tx, id, req.sessionId); await this.audit(tx, id, 'OTHER_SESSIONS_ENDED'); });
   }
 
   async startMfa(req: AuthRequest, body: unknown) {
@@ -288,7 +326,7 @@ export class AccountService {
       const step = row && matchTotp(unseal(row.secretBox, id), code, row.lastStep);
       if (!step) throw invalidCode();
       await tx.userMfa.update({ where: { userId: id }, data: { enabledAt: new Date(), lastStep: step } });
-      await tx.authSession.deleteMany({ where: { userId: id, id: { not: req.sessionId } } });
+      await endSessions(tx, id, req.sessionId);
       await tx.authSession.update({ where: { id: req.sessionId }, data: { mfaAt: new Date() } });
       await this.audit(tx, id, 'MFA_ENABLED');
       return this.newRecoveryCodes(tx, id);

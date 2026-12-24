@@ -89,6 +89,20 @@ describe('region metrics', () => {
     assert.deepEqual(body.series.previous.map(row => [row.date, row.ordersPlaced, row.ordersDelivered, row.commissionAccruedPiasters, row.commissionCollectedPiasters]), [['2026-07-07', 0, 0, 0, 0], ['2026-07-08', 1, 1, 200, 0], ['2026-07-09', 0, 0, 0, 250]]);
     assert.ok(!JSON.stringify(body).includes('customer private words'));
   });
+  it('counts the commission of order-anything, which has no Order row, in its own region only', async () => {
+    const before = (await metrics('2026-08-10', '2026-08-10')).metrics.platformCommissionAccrued.current; assert.equal(before, 0);
+    const request = async (regionId, amount) => {
+      const x = await L.db.anythingOrder.create({ data: { customerId: customers[0].id, regionId, status: 'ACCEPTED', items: [{ text: 'Synthetic', qty: 1 }], destinationText: 'Synthetic', destinationLat: 27, destinationLng: 31, vehicleType: 'MOTORCYCLE', routeMeters: 100, routeProvider: 'test', feePiasters: 2000, commissionBps: 2000, commissionPiasters: amount, tariffId: 'synthetic', tariffVersion: 1, policyVersion: 1, maxGoodsPiasters: 1000,
+        riderId: rider.profileId, quoteExpiresAt: at('2026-08-10T10:00:00Z'), confirmedAt: at('2026-08-10T09:00:00Z'), acceptedAt: at('2026-08-10T09:05:00Z') } });
+      await L.db.cashLedgerEntry.create({ data: { kind: 'RIDER_COMMISSION_ACCRUAL', amountPiasters: amount, riderId: rider.profileId, anythingOrderId: x.id, actorId: rider.id, actorRole: 'RIDER', occurredAt: at('2026-08-10T10:00:00Z'), idempotencyKey: randomUUID() } });
+    };
+    await request(L.region.id, 400); await request(other.id, 55);
+    const { metrics: m } = await metrics('2026-08-10', '2026-08-10');
+    assert.equal(m.platformCommissionAccrued.current, 400);
+    // The other figures stay about Order rows (METRICS.md).
+    assert.deepEqual([m.ordersPlaced.current, m.deliveryFees.current], [0, 0]);
+    assert.equal((await metrics('2026-08-10', '2026-08-10', foreign, other.id)).metrics.platformCommissionAccrued.current, 55);
+  });
   it('has no orders and null averages in an empty period, and never counts another region', async () => {
     const body = await metrics('2026-01-01', '2026-01-03');
     assert.equal(body.metrics.ordersPlaced.current, 0); assert.equal(body.metrics.averageOrderValue.current, null); assert.equal(body.metrics.averageOrderValue.unavailable, 'NO_ORDERS_IN_PERIOD');

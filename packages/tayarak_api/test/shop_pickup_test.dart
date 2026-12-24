@@ -10,6 +10,9 @@ import 'package:tayarak_api/pickup_card.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'order_page.dart';
+import 'total_line.dart';
+
 http.Response json(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
   status,
@@ -277,6 +280,7 @@ void main() {
               'deliveryFeePiasters': 0,
               'toPayPiasters': 5000,
               'canCancel': false,
+              'chatAvailable': true,
               'vendorOrders': [
                 {
                   'id': 'v1',
@@ -308,7 +312,7 @@ void main() {
       });
       Uri? opened;
       await tester.pumpWidget(
-        app(CustomerLiveOrdersScreen(api: api, openMap: (uri) => opened = uri)),
+        app(OrderPage(api: api, openMap: (uri) => opened = uri)),
       );
       await tester.pumpAndSettle();
       expect(
@@ -318,7 +322,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('شارع المحطة، ديروط'), findsOneWidget);
-      expect(find.text('هتدفع للمحل ${egp(5000)}'), findsOneWidget);
+      expect(totalLine('هتدفع للمحل', egp(5000)), findsOneWidget);
       expect(find.textContaining('منها توصيل'), findsNothing);
       expect(
         find.text('إلغاء الطلب'),
@@ -330,6 +334,12 @@ void main() {
           'المحل قبل طلبك وبيجهّزه. لو عايز تلغي، كلّم المحل أو خدمة العملاء.',
         ),
         findsOneWidget,
+      );
+      expect(find.text('كلّم المحل'), findsOneWidget);
+      expect(
+        find.textContaining('كلّم المندوب'),
+        findsNothing,
+        reason: 'no Rider comes for an order collected at the shop',
       );
       await tester.tap(find.text('افتح مكان المحل على الخريطة'));
       expect(opened?.host, 'www.google.com');

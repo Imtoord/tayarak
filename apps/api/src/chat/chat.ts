@@ -7,9 +7,11 @@ import { liveOrderNoticeTitles, orderNoticeTitles, OrderNoticeKind, sandboxMessa
 import { dispatchNoticeTitles, liveDispatchNoticeTitles } from '../logistics/dispatch-notices';
 import { requestOrigin } from '../request-context';
 import { switchedOff } from '../management/region-services';
-import { cairo, chatPicture, ChatPicture, liveChatEnabled, photoBody, photoData, photoFile, photoUploads, preview, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
+import { blockState, cairo, chatKind, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, noticePageSize, NoticeRow, photoBody, photoData, photoFile, photoUploads, preview, riderShopChannel, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
 import { AnythingChatController, AnythingChatService, anythingChannel } from './anything-chat';
+import { listReports, reportDecision } from './chat-reports';
 import { PharmacyChatController, PharmacyChatReportsController, PharmacyChatService } from './pharmacy-chat';
+import { shopPlace } from '../commerce/shop-place';
 
 export { liveChatEnabled, staffChatEnabled } from './chat-common';
 
@@ -19,10 +21,19 @@ export { liveChatEnabled, staffChatEnabled } from './chat-common';
  * A real order's conversation stays readable for 24 hours after its last change, then closes.
  */
 const finished: OrderStatus[] = ['DELIVERED', 'CANCELLED', 'DISPUTED'];
-/** Rider ↔ shop conversation about one shop's part of an order. */
-export const riderShopChannel = (vendorOrderId: string) => `rs-${vendorOrderId}`;
-export type ChatKind = 'CUSTOMER_RIDER' | 'CUSTOMER_SHOP' | 'RIDER_SHOP';
-export const chatKind = (channel: string): ChatKind => channel === 'rider' ? 'CUSTOMER_RIDER' : channel.startsWith('rs-') ? 'RIDER_SHOP' : 'CUSTOMER_SHOP';
+/** What says which Rider an order's conversations are with. */
+const riderSelect = { status: true, ride: { select: { riderId: true } }, dispatchAssignment: { select: { active: true, route: { select: { riderId: true, rider: { select: { userId: true, status: true } } } } } } } as const;
+/**
+ * The Rider holding the order now or, once it finished, the one who held it to the end: finishing an order ends its
+ * assignment, while its conversations stay readable for a day. A Rider who gave a ride back leaves an ended assignment
+ * too, but the ride no longer names them.
+ */
+function riderOf(order: Prisma.OrderGetPayload<{ select: typeof riderSelect }>) {
+  const held = order.dispatchAssignment;
+  if (!held) return null;
+  const toTheEnd = finished.includes(order.status) && (!order.ride || order.ride.riderId === held.route.riderId);
+  return held.active || toTheEnd ? held.route.rider : null;
+}
 @Injectable()
 export class ChatService {
   constructor(private readonly db: PrismaService, private readonly anything: AnythingChatService, private readonly pharmacy: PharmacyChatService) {}
@@ -46,15 +57,15 @@ export class ChatService {
   }
   /** Who takes part in a conversation, checked on every call. Throws NotFound for anybody else. */
   private async parties(tx: Prisma.TransactionClient, orderId: string, channel: string) {
-    const order = await tx.order.findUnique({ where: { id: orderId }, select: { customerId: true, isSandbox: true, createdAt: true, updatedAt: true, status: true, regionId: true } });
+    const order = await tx.order.findUnique({ where: { id: orderId }, select: { customerId: true, isSandbox: true, ...riderSelect } });
     if (!order) throw new NotFoundException();
     const kind = chatKind(channel);
-    const assignment = kind === 'CUSTOMER_SHOP' ? null : await tx.dispatchAssignment.findFirst({ where: { orderId, active: true }, include: { route: { include: { rider: { select: { userId: true, status: true } } } } } });
-    if (kind !== 'CUSTOMER_SHOP' && (!assignment || assignment.route.rider.status !== 'ACTIVE')) throw new NotFoundException();
+    const rider = kind === 'CUSTOMER_SHOP' ? null : riderOf(order);
+    if (kind !== 'CUSTOMER_SHOP' && rider?.status !== 'ACTIVE') throw new NotFoundException();
     const vendorOrderId = kind === 'CUSTOMER_SHOP' ? channel : kind === 'RIDER_SHOP' ? channel.slice(3) : null;
     const vendor = vendorOrderId ? await tx.vendorOrder.findFirst({ where: { id: vendorOrderId, orderId }, select: { branchId: true, branch: { select: { vendor: { select: { category: true } } } } } }) : null;
     if (vendorOrderId && (!vendor || vendor.branch.vendor.category === 'PHARMACY')) throw new NotFoundException();
-    return { order, kind, riderUserId: assignment?.route.rider.userId ?? null, branchId: vendor?.branchId ?? null };
+    return { order, kind, riderUserId: rider?.userId ?? null, branchId: vendor?.branchId ?? null };
   }
   private async access(tx: Prisma.TransactionClient, actor: Principal, orderId: string, channel: string) {
     this.gate(); text(orderId, 'orderId', 64); text(channel, 'channel', 64);
@@ -70,13 +81,15 @@ export class ChatService {
     const rider = kind !== 'CUSTOMER_SHOP' && actor.role === 'RIDER' && riderUserId === actor.id;
     const merchant = kind !== 'CUSTOMER_RIDER' && actor.role === 'MERCHANT' && !!branchId && !!await tx.branchMembership.findUnique({ where: { userId_branchId: { userId: actor.id, branchId } } });
     if (!customer && !rider && !merchant) throw new NotFoundException();
-    return this.state(tx, order, orderId, channel);
+    return this.state(tx, order, orderId, channel, actor.id);
   }
-  private async state(tx: Prisma.TransactionClient, order: { status: string; isSandbox: boolean }, orderId: string, channel: string) {
-    const blocked = !!await tx.chatBlock.findFirst({ where: { orderId, channel, blocked: true } });
+  private async state(tx: Prisma.TransactionClient, order: { status: string; isSandbox: boolean }, orderId: string, channel: string, actorId?: string) {
+    const blocks = await tx.chatBlock.findMany({ where: { orderId, channel, blocked: true }, select: { actorId: true } });
+    const here = blocks.length ? await this.recipients(tx, orderId, channel).catch(e => { if (e instanceof NotFoundException) return null; throw e; }) : null;
+    const { blocked, blockedByMe } = blockState(blocks, here, actorId);
     const moderated = !!await tx.chatReport.findFirst({ where: { orderId, channel, status: 'PAUSED' } });
     const held = !!await tx.chatHold.findUnique({ where: { orderId_channel: { orderId, channel } } });
-    return { closed: blocked || moderated || held || finished.includes(order.status as OrderStatus), blocked, moderated, held, isSandbox: order.isSandbox, kind: chatKind(channel) };
+    return { closed: blocked || moderated || held || finished.includes(order.status as OrderStatus), blocked, blockedByMe, moderated, held, isSandbox: order.isSandbox, kind: chatKind(channel) };
   }
   /** Everybody who receives a notice of a new message in this conversation. */
   private async recipients(tx: Prisma.TransactionClient, orderId: string, channel: string) {
@@ -154,6 +167,9 @@ export class ChatService {
       if (!await tx.chatMessage.findFirst({ where: { orderId, channel, sequence } })) throw new NotFoundException();
       const current = await tx.chatRead.findUnique({ where: { orderId_channel_actorId: { orderId, channel, actorId: actor.id } } });
       await tx.chatRead.upsert({ where: { orderId_channel_actorId: { orderId, channel, actorId: actor.id } }, create: { orderId, channel, actorId: actor.id, lastSequence: sequence }, update: { lastSequence: Math.max(sequence, current?.lastSequence ?? 0) } });
+      // What was read on the screen is no longer a new notice.
+      const seen = await tx.chatMessage.findMany({ where: { orderId, channel, sequence: { lte: sequence } }, select: { id: true } });
+      await tx.chatNotice.updateMany({ where: { orderId, channel, recipientId: actor.id, kind: 'CHAT_MESSAGE', readAt: null, messageId: { in: seen.map(m => m.id) } }, data: { readAt: new Date() } });
       return { acknowledged: true };
     });
   }
@@ -182,43 +198,46 @@ export class ChatService {
       return report;
     });
   }
+  /** Staff of the order's region, while its conversations can still be read. Chat switched off since keeps no report from them. */
   private async moderator(tx: Prisma.TransactionClient, actor: Principal, orderId: string) {
-    this.gate();
-    if (!['SUPPORT', 'ADMIN', 'SUPER_ADMIN'].includes(actor.role) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true } })) throw new NotFoundException();
+    if (!staffRoles.includes(actor.role) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true } })) throw new NotFoundException();
     const order = await tx.order.findFirst({ where: { id: orderId, ...(actor.role === 'SUPER_ADMIN' ? {} : { region: { members: { some: { userId: actor.id } } } }) }, select: { isSandbox: true, createdAt: true, updatedAt: true, status: true } });
-    if (!order) throw new NotFoundException();
-    try { this.orderGate(order.isSandbox); } catch { throw new NotFoundException(); }
-    if (!this.open(order)) throw new NotFoundException();
+    if (!order || !this.open(order)) throw new NotFoundException();
   }
-  async reports(actor: Principal, regionId: string, before?: string) {
-    this.gate(); text(regionId, 'regionId', 64); if (before) text(before, 'before', 64);
-    return this.db.$transaction(async tx => {
-      if (!['SUPPORT', 'ADMIN', 'SUPER_ADMIN'].includes(actor.role) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true } })) throw new NotFoundException();
-      if (actor.role !== 'SUPER_ADMIN' && !await tx.regionMembership.findUnique({ where: { userId_regionId: { userId: actor.id, regionId } } })) throw new NotFoundException();
-      const day = new Date(Date.now() - 24 * 3600000);
-      const kinds: Prisma.OrderWhereInput[] = [];
-      if (sandboxMessagingEnabled()) kinds.push({ isSandbox: true, createdAt: { gt: day } });
-      if (liveChatEnabled()) kinds.push({ isSandbox: false, OR: [{ status: { notIn: ['DELIVERED', 'CANCELLED', 'DISPUTED'] } }, { updatedAt: { gt: day } }] });
-      const rows = await tx.chatReport.findMany({ where: { ...(before ? { id: { lt: before } } : {}), order: { regionId, OR: kinds } }, orderBy: { id: 'desc' }, take: 21, select: { id: true, status: true, version: true, createdAt: true } });
-      return { items: rows.slice(0, 20), nextBefore: rows.length > 20 ? rows[19].id : null };
-    });
+  /** Reports of every conversation in the region, order or not (chat-reports.ts). */
+  reports(actor: Principal, regionId: string, state?: string, before?: string) { return listReports(this.db, actor, regionId, state, before); }
+  /** The service of the conversation a report was written in, when it is not on an order. */
+  private async elsewhere(id: string) {
+    text(id, 'id', 64);
+    if (await this.db.pharmacyChatReport.count({ where: { id } })) return this.pharmacy;
+    return await this.db.anythingChatReport.count({ where: { id } }) ? this.anything : null;
   }
-  async review(actor: Principal, id: string, body?: unknown) {
+  /** Reads the reported message (audited each time), or decides the report. */
+  async review(actor: Principal, id: string, body?: unknown): Promise<unknown> {
+    const other = await this.elsewhere(id); if (other) return other.review(actor, id, body);
     return this.db.$transaction(async tx => {
       const report = await tx.chatReport.findUnique({ where: { id } }); if (!report) throw new NotFoundException();
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${report.orderId} FOR UPDATE`;
       await this.moderator(tx, actor, report.orderId);
       if (body !== undefined) {
-        const input = object(body, ['status', 'expectedVersion', 'reason']); const status = text(input.status, 'status', 20), version = integer(input.expectedVersion, 'expectedVersion'); const reason = text(input.reason, 'reason', 500);
-        if (!['PAUSED', 'DISMISSED'].includes(status)) throw new BadRequestException();
+        const { status, version, reason } = reportDecision(body);
         const updated = await tx.chatReport.updateMany({ where: { id, version }, data: { status, version: { increment: 1 } } }); if (updated.count !== 1) throw new ConflictException('Report changed');
         await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: `CHAT_REPORT_${status}`, entityKind: 'ChatReport', entityId: id, detailJson: { previousVersion: version, reason } } });
         return { id, status, version: version + 1 };
       }
-      const message = await tx.chatMessage.findFirst({ where: { id: report.messageId, orderId: report.orderId, channel: report.channel }, select: { body: true, createdAt: true, senderRole: true } });
+      const message = await tx.chatMessage.findFirst({ where: { id: report.messageId, orderId: report.orderId, channel: report.channel }, select: { body: true, kind: true, createdAt: true, senderRole: true } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'CHAT_REPORT_REVIEWED', entityKind: 'ChatReport', entityId: id } });
       return { id, status: report.status, version: report.version, reason: report.reason, message };
     });
+  }
+  /** The picture of a reported message, for the staff member reviewing it. */
+  async reportPhoto(actor: Principal, id: string) {
+    const other = await this.elsewhere(id); if (other) return other.reportPhoto(actor, id);
+    return photoFile(await this.db.$transaction(async tx => {
+      const report = await tx.chatReport.findUnique({ where: { id } }); if (!report) throw new NotFoundException();
+      await this.moderator(tx, actor, report.orderId);
+      return tx.chatPhoto.findFirst({ where: { messageId: report.messageId, message: { orderId: report.orderId, channel: report.channel } }, select: { bytes: true } });
+    }));
   }
   /**
    * This person's conversations (newest first, at most 40): each with the other side, the newest message,
@@ -229,26 +248,29 @@ export class ChatService {
     return this.db.$transaction(async tx => {
       const day = new Date(Date.now() - 24 * 3600000);
       const recent: Prisma.OrderWhereInput = { ...(orderId ? { id: orderId } : {}), OR: [{ status: { notIn: finished } }, { updatedAt: { gt: day } }] };
-      const pairs: { orderId: string; channel: string; shop?: string }[] = [];
+      const pairs: { orderId: string; channel: string; shop?: string; over?: boolean }[] = [];
+      // A finished order's conversations with its Rider are listed only when somebody wrote in them.
+      const over = (order: { status: OrderStatus }) => finished.includes(order.status);
       const shopsOf = async (ids: string[]) => new Map((await tx.vendorOrder.findMany({ where: { orderId: { in: ids } }, select: { id: true, orderId: true, branch: { select: { label: true, vendor: { select: { name: true, category: true } } } } } })).map(v => [v.id, v]));
       if (actor.role === 'CUSTOMER') {
-        const orders = await tx.order.findMany({ where: { customerId: actor.id, ...recent }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, dispatchAssignment: { select: { active: true } }, vendorOrders: { select: { id: true, branch: { select: { vendor: { select: { name: true, category: true } } } } } } } });
+        const orders = await tx.order.findMany({ where: { customerId: actor.id, ...recent }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, ...riderSelect, vendorOrders: { select: { id: true, branch: { select: { vendor: { select: { name: true, category: true } } } } } } } });
         for (const o of orders) {
-          if (o.dispatchAssignment?.active) pairs.push({ orderId: o.id, channel: 'rider' });
+          if (riderOf(o)) pairs.push({ orderId: o.id, channel: 'rider', over: over(o) });
           for (const v of o.vendorOrders) if (v.branch.vendor.category !== 'PHARMACY') pairs.push({ orderId: o.id, channel: v.id, shop: v.branch.vendor.name });
         }
       } else if (actor.role === 'RIDER') {
-        const rows = await tx.dispatchAssignment.findMany({ where: { active: true, route: { rider: { userId: actor.id } }, order: recent }, orderBy: { acceptedAt: 'desc' }, take: 20, select: { orderId: true } });
+        // The orders in hand, then the ones this Rider finished in the last day and somebody wrote in.
+        const rows = (await tx.dispatchAssignment.findMany({ where: { route: { rider: { userId: actor.id } }, order: recent, OR: [{ active: true }, { order: { status: { in: finished }, chatMessages: { some: {} } } }] }, orderBy: [{ active: 'desc' }, { acceptedAt: 'desc' }], take: 20, select: { orderId: true, order: { select: riderSelect } } })).filter(r => riderOf(r.order));
         const shops = await shopsOf(rows.map(r => r.orderId));
         for (const r of rows) {
-          pairs.push({ orderId: r.orderId, channel: 'rider' });
-          for (const v of shops.values()) if (v.orderId === r.orderId && v.branch.vendor.category !== 'PHARMACY') pairs.push({ orderId: r.orderId, channel: riderShopChannel(v.id), shop: v.branch.vendor.name });
+          pairs.push({ orderId: r.orderId, channel: 'rider', over: over(r.order) });
+          for (const v of shops.values()) if (v.orderId === r.orderId && v.branch.vendor.category !== 'PHARMACY') pairs.push({ orderId: r.orderId, channel: riderShopChannel(v.id), shop: v.branch.vendor.name, over: over(r.order) });
         }
       } else if (actor.role === 'MERCHANT') {
-        const rows = await tx.vendorOrder.findMany({ where: { branch: { members: { some: { userId: actor.id } }, vendor: { category: { not: 'PHARMACY' } } }, order: recent }, orderBy: { order: { createdAt: 'desc' } }, take: 20, select: { id: true, orderId: true, order: { select: { dispatchAssignment: { select: { active: true } } } } } });
+        const rows = await tx.vendorOrder.findMany({ where: { branch: { members: { some: { userId: actor.id } }, vendor: { category: { not: 'PHARMACY' } } }, order: recent }, orderBy: { order: { createdAt: 'desc' } }, take: 20, select: { id: true, orderId: true, order: { select: riderSelect } } });
         for (const v of rows) {
           pairs.push({ orderId: v.orderId, channel: v.id });
-          if (v.order.dispatchAssignment?.active) pairs.push({ orderId: v.orderId, channel: riderShopChannel(v.id) });
+          if (riderOf(v.order)) pairs.push({ orderId: v.orderId, channel: riderShopChannel(v.id), over: over(v.order) });
         }
       }
       const items: { orderId: string; channel: string; kind: string; shopName: string | null; closed: boolean; isSandbox: boolean; unread: number; last: ReturnType<typeof shown> | null }[] = [];
@@ -256,6 +278,7 @@ export class ChatService {
         let state;
         try { state = await this.access(tx, actor, pair.orderId, pair.channel); } catch (e) { if (e instanceof NotFoundException || e instanceof ServiceUnavailableException) continue; throw e; }
         const last = await tx.chatMessage.findFirst({ where: { orderId: pair.orderId, channel: pair.channel }, orderBy: { sequence: 'desc' }, select: rowSelect });
+        if (!last && pair.over) continue;
         const own = await tx.chatRead.findUnique({ where: { orderId_channel_actorId: { orderId: pair.orderId, channel: pair.channel, actorId: actor.id } } });
         const unread = await tx.chatMessage.count({ where: { orderId: pair.orderId, channel: pair.channel, senderId: { not: actor.id }, sequence: { gt: own?.lastSequence ?? 0 } } });
         items.push({ orderId: pair.orderId, channel: pair.channel, kind: state.kind, shopName: pair.shop ?? null, closed: state.closed, isSandbox: state.isSandbox, unread, last: last ? { ...shown(last, actor.id), body: preview(last.body) } : null });
@@ -341,7 +364,7 @@ export class ChatService {
       }
       if (kind !== 'CUSTOMER_RIDER') {
         const vendor = await tx.vendorOrder.findFirst({ where: { id: kind === 'RIDER_SHOP' ? channel.slice(3) : channel, orderId }, select: { branch: { select: { label: true, vendor: { select: { name: true } } } } } });
-        if (vendor) parties.push({ role: 'MERCHANT', name: `${vendor.branch.vendor.name} • ${vendor.branch.label}` });
+        if (vendor) parties.push({ role: 'MERCHANT', name: shopPlace(vendor.branch) });
       }
       const hold = await tx.chatHold.findUnique({ where: { orderId_channel: { orderId, channel } }, select: { reason: true, createdAt: true } });
       const reports = await tx.chatReport.findMany({ where: { orderId, channel }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, messageId: true, status: true, reason: true, version: true, createdAt: true } });
@@ -401,35 +424,50 @@ export class ChatService {
     });
   }
   /** Notices of real orders always; notices of sandbox orders only while the chat sandbox is on (test databases). */
-  async notifications(actor: Principal, before?: string) {
+  private async orderNotices(tx: Prisma.TransactionClient, actor: Principal, cursor: NoticeCursor | null): Promise<NoticeRow[]> {
+    const rows = await tx.chatNotice.findMany(noticePage(actor.id, cursor));
+    return rows.map(row => ({ id: row.id, createdAt: row.createdAt, show: async () => {
+      let resource: { resourceType: string; regionId?: string; isSandbox: boolean };
+      try { resource = await this.noticeAccess(tx, actor, row); } catch (e) { if (e instanceof NotFoundException) return null; throw e; }
+      if (!row.deliveredAt) await tx.chatNotice.updateMany({ where: { id: row.id, recipientId: actor.id, deliveredAt: null }, data: { deliveredAt: new Date() } });
+      const orderTitle = (resource.isSandbox ? undefined : liveOrderNoticeTitles[row.kind as OrderNoticeKind]) ?? orderNoticeTitles[row.kind as OrderNoticeKind];
+      const dispatchTitle = (resource.isSandbox ? dispatchNoticeTitles : liveDispatchNoticeTitles)[row.kind as keyof typeof dispatchNoticeTitles];
+      return { id: row.id, kind: row.kind, ...resource, title: row.kind === 'CHAT_MESSAGE' ? 'عندك تحديث في محادثة طلب' : orderTitle ?? dispatchTitle, orderId: row.orderId, channel: row.channel, read: !!row.readAt, createdAt: row.createdAt };
+    } }));
+  }
+  /**
+   * One list by time: order notices, shop and pharmacy conversations (pharmacy-chat.ts) and, for an app that asks with
+   * ?anything=1, order-anything requests (anything-chat.ts). An older app does not know the last kind and cannot open it.
+   */
+  async notifications(actor: Principal, before?: string, withAnything = false) {
     if (before !== undefined) text(before, 'before', 64);
     return this.db.$transaction(async tx => {
-      const cursor = before ? await tx.chatNotice.findFirst({ where: { id: before, recipientId: actor.id } }) ?? await this.pharmacy.noticeCursor(tx, actor, before) : null;
+      let cursor: NoticeCursor | null = before ? await tx.chatNotice.findFirst({ where: { id: before, recipientId: actor.id }, select: { id: true, createdAt: true } }) ?? await this.pharmacy.noticeCursor(tx, actor, before) ?? await this.anything.noticeCursor(tx, actor, before) : null;
       if (before && !cursor) throw new NotFoundException();
-      const rows = await tx.chatNotice.findMany({ where: { recipientId: actor.id, createdAt: { gt: new Date(Date.now() - 24 * 3600000) }, ...(cursor ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 21 });
       const items = [];
-      for (const row of rows.slice(0, 20)) {
-        let resource: { resourceType: string; regionId?: string; isSandbox: boolean };
-        try { resource = await this.noticeAccess(tx, actor, row); } catch (e) { if (e instanceof NotFoundException) continue; throw e; }
-        if (!row.deliveredAt) await tx.chatNotice.updateMany({ where: { id: row.id, recipientId: actor.id, deliveredAt: null }, data: { deliveredAt: new Date() } });
-        const orderTitle = (resource.isSandbox ? undefined : liveOrderNoticeTitles[row.kind as OrderNoticeKind]) ?? orderNoticeTitles[row.kind as OrderNoticeKind];
-        const dispatchTitle = (resource.isSandbox ? dispatchNoticeTitles : liveDispatchNoticeTitles)[row.kind as keyof typeof dispatchNoticeTitles];
-        items.push({ id: row.id, kind: row.kind, ...resource, title: row.kind === 'CHAT_MESSAGE' ? 'عندك تحديث في محادثة طلب' : orderTitle ?? dispatchTitle, orderId: row.orderId, channel: row.channel, read: !!row.readAt, createdAt: row.createdAt });
+      // Notices about something this person may no longer open are skipped and the list goes on behind them. The next page
+      // starts after the last notice looked at, shown or not, so none is lost or repeated. After five rounds the page ends
+      // early and still offers the next one.
+      let more = true;
+      for (let round = 0; round < 5 && more && items.length < noticePageSize; round++) {
+        const rows = [...await this.orderNotices(tx, actor, cursor), ...await this.pharmacy.notices(tx, actor, cursor), ...(withAnything ? await this.anything.notices(tx, actor, cursor) : [])]
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+        let looked = 0;
+        for (const row of rows.slice(0, noticePageSize)) {
+          if (items.length === noticePageSize) break;
+          const item = await row.show();
+          if (item) items.push(item);
+          cursor = { id: row.id, createdAt: row.createdAt }; looked++;
+        }
+        more = rows.length > looked;
       }
-      // Pharmacy conversations (pharmacy-chat.ts) are not orders; their notices join the same list by time.
-      const pharmacy = await this.pharmacy.notices(tx, actor, cursor, 21);
-      const at = (item: { createdAt: Date; id: string }) => [item.createdAt.getTime(), item.id] as const;
-      const merged = [...items.map(item => ({ item, key: at(item) })), ...pharmacy.map(item => ({ item, key: at(item) }))]
-        .sort((a, b) => b.key[0] - a.key[0] || (a.key[1] < b.key[1] ? 1 : a.key[1] > b.key[1] ? -1 : 0)).map(entry => entry.item);
-      const more = rows.length > 20 || pharmacy.length > 20 || merged.length > 20;
-      const page = merged.slice(0, 20);
-      return { items: page, nextBefore: more ? page[page.length - 1]?.id ?? null : null, unreadOnPage: page.filter(item => !item.read).length };
+      return { items, nextBefore: more ? cursor?.id ?? null : null, unreadOnPage: items.filter(item => !item.read).length };
     });
   }
   async readNotification(actor: Principal, id: string) {
     return this.db.$transaction(async tx => {
       const row = await tx.chatNotice.findFirst({ where: { id, recipientId: actor.id } });
-      if (!row) { if (await this.pharmacy.readNotice(tx, actor, id)) return { read: true }; throw new NotFoundException(); }
+      if (!row) { if (await this.pharmacy.readNotice(tx, actor, id) || await this.anything.readNotice(tx, actor, id)) return { read: true }; throw new NotFoundException(); }
       await this.noticeAccess(tx, actor, row);
       await tx.chatNotice.updateMany({ where: { id, recipientId: actor.id, readAt: null }, data: { readAt: new Date() } });
       return { read: true };
@@ -506,10 +544,11 @@ class VendorChatController {
 @Controller('api')
 class ChatSafetyController {
   constructor(private readonly chat: ChatService) {}
-  @Get('notifications') @Header('Cache-Control', 'no-store') notices(@Req() r: AuthRequest, @Query('before') before?: string) { return this.chat.notifications(r.principal, before); }
+  @Get('notifications') @Header('Cache-Control', 'no-store') notices(@Req() r: AuthRequest, @Query('before') before?: string, @Query('anything') anything?: string) { return this.chat.notifications(r.principal, before, anything === '1'); }
   @Post('notifications/:id/read') @Header('Cache-Control', 'no-store') read(@Req() r: AuthRequest, @Param('id') id: string) { return this.chat.readNotification(r.principal, id); }
   @Get('chat-reports/:id') @Header('Cache-Control', 'no-store') review(@Req() r: AuthRequest, @Param('id') id: string) { return this.chat.review(r.principal, id); }
-  @Get('chat-reports') @Header('Cache-Control', 'no-store') reports(@Req() r: AuthRequest, @Query('regionId') region: string, @Query('before') before?: string) { return this.chat.reports(r.principal, region, before); }
+  @Get('chat-reports/:id/photo') @Header('Cache-Control', 'private, no-store') reportPhoto(@Req() r: AuthRequest, @Param('id') id: string) { return this.chat.reportPhoto(r.principal, id); }
+  @Get('chat-reports') @Header('Cache-Control', 'no-store') reports(@Req() r: AuthRequest, @Query('regionId') region: string, @Query('state') state?: string, @Query('before') before?: string) { return this.chat.reports(r.principal, region, state, before); }
   @Post('chat-reports/:id') @Header('Cache-Control', 'no-store') resolve(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.review(r.principal, id, body); }
 }
 @Controller('api/chats')

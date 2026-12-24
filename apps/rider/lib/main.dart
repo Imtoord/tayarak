@@ -16,6 +16,7 @@ import 'package:tayarak_api/ui.dart';
 import 'simulation.dart';
 import 'l10n_en.dart';
 import 'connected_rider.dart';
+import 'rider_map.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,6 +44,10 @@ class RiderApp extends StatelessWidget {
       supportedLocales: supportedAppLocales,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: tayarakTheme(),
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: tayarakSystemBars,
+        child: child!,
+      ),
       home: TayarakSplash(
         colors: SplashColors.rider,
         tagline: tr('كل مشوار، في أمان'),
@@ -171,6 +176,7 @@ class _RiderDemoState extends State<RiderDemo> {
                           initialZoom: 14.8,
                           minZoom: 12,
                           maxZoom: 19,
+                          interactionOptions: mapTouch,
                           onPositionChanged: (_, hasGesture) {
                             if (hasGesture && follow) {
                               setState(() {

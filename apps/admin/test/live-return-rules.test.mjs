@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { liveReturnReason, liveReturnRefundState, liveReturnState, riderFaultState } from '../src/app/live-return-rules.mjs';
+import { open, service } from './screen.mjs';
+import { ApiError, serviceOff } from '../src/app/web-session.mjs';
 
 test('real-order return labels are Arabic and never invent a state', () => {
   assert.equal(liveReturnState('APPROVED'), 'اتوافق عليه • مستني المحل يستلم');
@@ -45,4 +47,47 @@ test('"goods received" and money disputes are asked on the page, not with confir
   const form = readFileSync(new URL('../src/app/inline-ask.tsx', import.meta.url), 'utf8');
   assert.match(form, /className="return-form"/, 'the 48 px buttons of the return forms');
   assert.match(form, /htmlFor=\{field\}/, 'a visible label for the field');
+});
+
+// ---- the card itself, as staff see it on /recovery -----------------------------------------------------------------
+
+const disputed = { id: 'case1', orderId: 'order1', vendorOrderId: 'v1', shop: 'Synthetic shop', reason: 'DAMAGED', note: null, goodsPiasters: 1500, state: 'RECEIVED', version: 3, lines: [], events: [], refundPolicy: 'SHOP_REFUNDS_GOODS_FEE_KEPT', refundState: 'DISPUTED', refundEntryId: 'entry1',
+  refund: { entryId: 'entry1', amountPiasters: 1500, evidenceReference: null, recordedAt: '2026-12-20T10:00:00.000Z', answer: 'DISPUTED', answeredBy: 'CUSTOMER', answeredAt: '2026-12-20T11:00:00.000Z' }, riderFault: null };
+const returnsCard = async (role, row = disputed) => {
+  const session = service((path, { method }) => method === 'POST' ? { requestId: 'q1' } : [row], role);
+  return { session, screen: await open('app/live-returns.tsx', { session, props: { audience: 'STAFF', regionId: 'r1' } }) };
+};
+
+test('staff with a money role can ask to cancel a refund the customer says never came', async () => {
+  // The older API has no refundEntryId; the refund itself names the row.
+  for (const row of [disputed, { ...disputed, refundEntryId: undefined }]) {
+    const { session, screen } = await returnsCard('ADMIN', row);
+    await screen.press('اطلب إلغاء القيد');
+    await screen.press('إرسال طلب الإلغاء'); assert.equal(session.sent('').length, 0, 'a reason is needed');
+    await screen.type('ليه قيد رجوع الفلوس ده غلط', 'the shop had not paid'); await screen.press('إرسال طلب الإلغاء');
+    assert.deepEqual(session.sent('').map(c => [c.path, c.body]), [['live/ledger/entry1/reversal-requests', { reason: 'the shop had not paid' }]]);
+    assert.match(screen.words(), /طلب الإلغاء اتسجل/); assert.equal(screen.button('اطلب إلغاء القيد'), undefined, 'asked once');
+    screen.close();
+  }
+});
+
+test('support cannot ask for it, and a refund nobody disputes has no such button', async () => {
+  for (const [role, row] of [['SUPPORT', disputed], ['ADMIN', { ...disputed, refundState: 'AWAITING_CUSTOMER' }], ['ADMIN', { ...disputed, refundEntryId: null, refund: null }]]) {
+    const { screen } = await returnsCard(role, row);
+    assert.match(screen.words(), /Synthetic shop/); assert.equal(screen.button('اطلب إلغاء القيد'), undefined, `${role} ${row.refundState}`);
+    screen.close();
+  }
+});
+
+test('refresh on the returns pages reads the real returns again, and a card opens with its order', async () => {
+  for (const [page, list] of [['app/recovery/page.tsx', 'live/regions/r1/returns'], ['app/merchant/returns/page.tsx', 'live/merchant/returns']]) {
+    let rows = [];
+    const session = service(path => { if (path === list) return rows; throw new ApiError(503, serviceOff); });
+    const screen = await open(page, { session }); assert.match(screen.words(), /مفيش مرتجعات للطلبات الحقيقية/, page);
+    rows = [disputed]; await screen.press('تحديث');
+    assert.match(screen.words(), /طلب ORDER1/, page); assert.match(screen.words(), /Synthetic shop • السبب/, page);
+    assert.equal(session.calls.filter(c => c.path === list).length, 2, page);
+    assert.equal(screen.button('مستنية حد تاني'), undefined, 'the views of the demo returns go with the demo');
+    screen.close();
+  }
 });

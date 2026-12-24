@@ -1,8 +1,10 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
+import { busy, writeConflict } from '../database/conflicts';
 import { PrismaService } from '../database/prisma.service';
 import { Principal } from '../identity/identity';
+import { errorSummary } from '../logger';
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
@@ -15,7 +17,7 @@ const attempts = 8, longestQueue = 200, turns = new Map<string, Promise<void>>()
  * useless retries: with several servers the database still decides who gets the last piece. */
 async function inTurn<T>(keys: string[], work: () => Promise<T>): Promise<T> {
   const release: (() => void)[] = [];
-  if (keys.some(key => (waiting.get(key) ?? 0) >= longestQueue)) throw new ServiceUnavailableException('Too many people are ordering this now; retry shortly');
+  if (keys.some(key => (waiting.get(key) ?? 0) >= longestQueue)) throw busy('Too many people are ordering this now; retry shortly');
   try {
     // One order everywhere, so two carts with the same products never wait for each other forever.
     for (const key of [...new Set(keys)].sort()) {
@@ -33,6 +35,7 @@ type Options = { ownRows?: boolean; turn?: string[] };
 
 @Injectable()
 export class Mutations {
+  private readonly logger = new Logger('Mutations');
   constructor(private readonly db: PrismaService) {}
   async replay(actor: Principal, key: unknown, operation: string, body: unknown) {
     if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new BadRequestException('Invalid Idempotency-Key');
@@ -64,18 +67,22 @@ export class Mutations {
           return result;
         }, { isolationLevel: ownRows ? 'RepeatableRead' : 'Serializable', maxWait: 5000, timeout: 15000 });
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError) {
-          // PostgreSQL serialization failures from explicit row-lock queries
-          // are wrapped as P2010/SQLSTATE 40001 rather than Prisma's P2034.
-          const serialization = error.code === 'P2034' || (error.code === 'P2010' && ['40001', '40P01'].includes(String(error.meta?.code)));
-          if ((serialization || error.code === 'P2002') && attempt < attempts - 1) {
-            // Random pauses, so that many buyers of one product do not collide again at the same moment.
-            await new Promise(resolve => setTimeout(resolve, (0.5 + Math.random()) * Math.min(400, 20 * 2 ** attempt)));
-            continue;
-          }
+        const conflict = writeConflict(error), known = error instanceof Prisma.PrismaClientKnownRequestError;
+        if ((conflict || (known && error.code === 'P2002')) && attempt < attempts - 1) {
+          // Random pauses, so that many buyers of one product do not collide again at the same moment.
+          await new Promise(resolve => setTimeout(resolve, (0.5 + Math.random()) * Math.min(400, 20 * 2 ** attempt)));
+          continue;
+        }
+        if (conflict) throw new ConflictException('Concurrent change; retry with the same idempotency key');
+        if (known) {
           if (error.code === 'P2002') throw new ConflictException('Resource already exists');
           if (error.code === 'P2003') throw new BadRequestException('Invalid related resource');
-          if (serialization) throw new ConflictException('Concurrent change; retry with the same idempotency key');
+          // Under load no connection was free in time, or the work took longer than it may. PostgreSQL rolled all of it
+          // back, the receipt included, so the same request may simply be sent again.
+          if (error.code === 'P2028' || error.code === 'P2024') {
+            this.logger.warn({ event: 'mutation.no-time', ...errorSummary(error) });
+            throw busy('The server is busy and nothing was saved; try again with the same idempotency key');
+          }
         }
         throw error;
       }

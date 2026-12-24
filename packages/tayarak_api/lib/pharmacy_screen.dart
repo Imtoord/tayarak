@@ -65,13 +65,13 @@ class _PharmacyListScreenState extends State<PharmacyListScreen> {
       await Navigator.push<void>(
         context,
         MaterialPageRoute(
+          settings: chatRouteSettings,
           builder: (_) => ChatScreen(
             api: widget.api,
             orderId: id,
             channel: pharmacyChatChannel,
-            title: branch.label.isEmpty
-                ? branch.name
-                : '${branch.name} • ${branch.label}',
+            title: branch.name,
+            place: branchNote(branch.name, branch.label),
           ),
         ),
       );
@@ -150,9 +150,10 @@ class _PharmacyListScreenState extends State<PharmacyListScreen> {
                             ],
                           ],
                         ),
-                        if (branch.label.isNotEmpty)
+                        if (branchNote(branch.name, branch.label)
+                            case final note?)
                           Text(
-                            isolate(branch.label),
+                            isolate(note),
                             style: const TextStyle(fontSize: 13.5),
                           ),
                         if (branch.address.isNotEmpty)

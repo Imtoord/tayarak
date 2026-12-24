@@ -223,6 +223,7 @@ void main() {
       expect(posted, false);
       expect(find.byType(TextField), findsOneWidget);
       await tester.enterText(find.byType(TextField), '١٢٫٥٠');
+      expect(find.text('12.50'), findsOneWidget);
       await tester.tap(find.text('أنا دفعت المبلغ ده'));
       await tester.pumpAndSettle();
       expect(posted, true);

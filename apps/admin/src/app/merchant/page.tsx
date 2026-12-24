@@ -45,13 +45,13 @@ function MerchantOrders({ session, expired }: { session: WebSession; expired: ()
   const [branch, setBranch] = useState(''), [away, setAway] = useState<VendorOrder[]>([]);
   const { busy, error, run: baseRun } = usePortalTask(expired);
   const [custody, setCustody] = useState(false), [filter, setFilter] = useState<Filter>('ACTIVE');
-  const [parentReadRevision,setParentReadRevision] = useState(0);
+  const [parentReadRevision,setParentReadRevision] = useState(0), [refusal, setRefusal] = useState('');
   const [orders, setOrders] = useState<VendorOrder[]>([]), [cursor, setCursor] = useState<string | null>(null);
   const [unread, setUnread] = useState<Record<string, { customer: number; rider: number }>>({});
   // A phone shows one column at a time; the ready time a shop picks for a pickup order before it accepts.
   const [tab, setTab] = useState<Column>('NEW'), [readyIn, setReadyIn] = useState<Record<string, number>>({}), [now, setNow] = useState(() => Date.now());
-  const run = useCallback((action:()=>Promise<void>)=>baseRun(async()=>{try{await action();}catch(e){setOrders([]);setCursor(null);setCustody(false);throw e;}}),[baseRun]);
-  const refresh = useCallback(async () => { let enabled=false;try{enabled=merchantCustodyCapabilities(await session.request('custody-capabilities')).historyEnabled;}catch(e){if(!(e instanceof ApiError)||![404,503].includes(e.status))throw e;} if (filter === 'ACTIVE' || filter === 'SCHEDULED') {
+  const run = useCallback((action:()=>Promise<void>)=>baseRun(async()=>{try{await action();}catch(e){setOrders([]);setAway([]);setCursor(null);setCustody(false);throw e;}}),[baseRun]);
+  const refresh = useCallback(async () => { setRefusal(''); let enabled=false;try{enabled=merchantCustodyCapabilities(await session.request('custody-capabilities')).historyEnabled;}catch(e){if(!(e instanceof ApiError)||![404,503].includes(e.status))throw e;} if (filter === 'ACTIVE' || filter === 'SCHEDULED') {
       // Every waiting order, however many newer ones have already finished.
       const pages = await Promise.all(open.map(status => session.request<Page>(`vendor-orders?limit=100&status=${status}`)));
       setOrders(pages.flatMap(page => page.items).sort((a, b) => a.createdAt < b.createdAt ? -1 : 1)); setCursor(null);
@@ -72,7 +72,13 @@ function MerchantOrders({ session, expired }: { session: WebSession; expired: ()
   const inColumn = (key: Column) => key === 'READY' ? [...shown.filter(order => columnOf(order.status) === key), ...gone] : shown.filter(order => columnOf(order.status) === key);
   const fresh = filter === 'ACTIVE' ? inColumn('NEW').length : null;
   useNavCount('/merchant', fresh);
-  const send = (order: VendorOrder, status: string, reason: string, extra: object = {}) => void run(async () => { await session.request(`vendor-orders/${encodeURIComponent(order.id)}/status`, { method: 'PATCH', key: crypto.randomUUID(), body: { status, expectedVersion: order.version, reason, ...extra } }); await refresh(); });
+  // A refused step is the answer about one order. The board is read again, so the others stay and can be answered, with the reason above them.
+  const send = (order: VendorOrder, status: string, reason: string, extra: object = {}) => void run(async () => {
+    let refused = '';
+    try { await session.request(`vendor-orders/${encodeURIComponent(order.id)}/status`, { method: 'PATCH', key: crypto.randomUUID(), body: { status, expectedVersion: order.version, reason, ...extra } }); }
+    catch (e) { if (!(e instanceof ApiError) || ![400, 404, 409, 429, 503].includes(e.status)) throw e; refused = e.message; }
+    await refresh(); setRefusal(refused);
+  });
   /** Code, how long ago (or against the promised time), and the total, on one line. */
   const top = (order: VendorOrder) => {
     const promise = ['ACCEPTED', 'PREPARING'].includes(order.status) ? readyText(order.expectedReadyAt, now) : '';
@@ -124,10 +130,10 @@ function MerchantOrders({ session, expired }: { session: WebSession; expired: ()
   const counts = Object.fromEntries(columns.map(column => [column.key, inColumn(column.key).length])) as Record<Column, number>;
   return <><TopBar><Opening session={session} expired={expired} branch={branch} onBranch={setBranch} /><button className="icon-button" disabled={busy} aria-label={t('تحديث')} onClick={() => void run(refresh)}><Icon name="refresh" /></button></TopBar>
     <Notifications session={session} expired={expired} brief />
-    <div className="filter-row"><Segments<Filter> label={t('عرض الطلبات')} value={filter} disabled={busy} onChange={value => { setOrders([]); setAway([]); setCursor(null); setFilter(value); }} options={[{ value: 'ACTIVE', label: t('شغالة دلوقتي') }, { value: 'SCHEDULED', label: t('مجدولة') }, { value: 'REST', label: t('جاهزة أو خلصت') }, { value: 'ALL', label: t('كل المعروض') }]} /></div>
-    <div className="status-area"><p className="visually-hidden" role="status">{busy ? t('جاري التحديث…') : ''}</p>{busy && <div className="progress" aria-hidden="true" />}{error && <p role="alert" className="portal-error">{t(error)}</p>}</div>
+    <div className="filter-row"><Segments<Filter> label={t('عرض الطلبات')} value={filter} disabled={busy} onChange={value => { setOrders([]); setAway([]); setCursor(null); setFilter(value); }} options={[{ value: 'ACTIVE', label: t('شغالة') }, { value: 'SCHEDULED', label: t('مجدولة') }, { value: 'REST', label: t('جاهزة أو خلصت') }, { value: 'ALL', label: t('الكل') }]} /></div>
+    <div className="status-area"><p className="visually-hidden" role="status">{busy ? t('جاري التحديث…') : ''}</p>{busy && <div className="progress" aria-hidden="true" />}{(error || refusal) && <p role="alert" className="portal-error">{t(error || refusal)}</p>}</div>
     {busy && !orders.length && <Skeleton />}
-    {!busy && !error && !shown.length && !(filter === 'ACTIVE' && gone.length) && <Empty title={filter === 'ACTIVE' ? t('مفيش طلبات شغالة دلوقتي') : filter === 'SCHEDULED' ? t('مفيش طلبات مجدولة محتاجة تجهيز') : t('مفيش طلبات في القسم ده')}>{filter === 'ACTIVE' ? t('الصفحة بتتحدث لوحدها كل نص دقيقة.') : undefined}</Empty>}
+    {!busy && !error && !shown.length && !(filter === 'ACTIVE' && gone.length) && <Empty icon="orders" title={filter === 'ACTIVE' ? t('مفيش طلبات شغالة دلوقتي') : filter === 'SCHEDULED' ? t('مفيش طلبات مجدولة محتاجة تجهيز') : t('مفيش طلبات في القسم ده')}>{filter === 'ACTIVE' ? t('الصفحة بتتحدث لوحدها كل نص دقيقة.') : undefined}</Empty>}
     {filter === 'ACTIVE' ? (!!shown.length || !!gone.length) && <>
         <div className="board-tabs" role="group" aria-label={t('عمود الطلبات')}>{columns.map(column => <button type="button" key={column.key} aria-pressed={tab === column.key} onClick={() => setTab(column.key)}>{t(column.tab)} <span className="board-count" data-hot={column.key === 'NEW' && counts.NEW > 0 || undefined}>{counts[column.key]}</span></button>)}</div>
         <div className="merchant-orders board">{columns.map(column => { const rows = inColumn(column.key); return <section key={column.key} className="board-column" data-current={tab === column.key || undefined} aria-labelledby={`board-${column.key}`}>

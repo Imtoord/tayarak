@@ -78,6 +78,8 @@ const customerEnglish = <String, String>{
   'لسه مفيش مناطق خدمة متاحة للحساب.':
       "No service areas are available for this account yet.",
   'إعادة المحاولة': "Try again",
+  'المحل ده مش بيوصّل لمنطقتك دلوقتي.':
+      "This shop doesn't deliver to your area right now.",
   'اختار منطقتك الأول': "Choose your area first",
   'هنعرضلك المحلات اللي بتوصل لحد عندك.':
       "We'll show you the shops that deliver to you.",
@@ -132,9 +134,6 @@ const customerEnglish = <String, String>{
   'طلباتي': "My orders",
   'تحديث الطلبات': "Refresh orders",
   'لسه مفيش طلبات في حسابك.': "There are no orders in your account yet.",
-  'طلب من محل واحد': "Order from one shop",
-  'طلب من {count} محلات': "Order from {count} shops",
-  '{day} • طلب رقم {code}': "{day} • Order no. {code}",
   'منتجات {amount}': "Products {amount}",
   ' • تجريبي': " • test",
   'طلب الإلغاء: {status} • مش تأكيد استرداد':
@@ -187,13 +186,19 @@ const customerEnglish = <String, String>{
   'تعديل {address}': "Edit {address}",
   'مسح {address}': "Delete {address}",
   'شغّل الـ GPS من إعدادات الموبايل.': "Turn on GPS in your phone settings.",
-  'من غير إذن الموقع، حط الدبوس على الخريطة أو اكتب علامة مميزة.': "Without location permission, place the pin on the map or write a landmark.",
+  'من غير إذن الموقع، حط الدبوس على الخريطة.':
+      "Without location permission, place the pin on the map.",
+  'قبل ما تحفظ، حدد المكان: دوس على الخريطة أو استخدم مكانك دلوقتي.': "Before you save, choose the place: tap the map or use your current location.",
   'الموقع ده مش حقيقي.': "This location is not real.",
   'الخانة دي مطلوبة': "This field is required",
   'عنوان جديد': "New address",
   'تعديل العنوان': "Edit address",
+  'اكتب اسم العنوان، والشارع والعمارة والدور والشقة.':
+      "Write the address name, and the street, building, floor and flat.",
+  'اكتب اسم العنوان.': "Write the address name.",
+  'اكتب الشارع والعمارة والدور والشقة.':
+      "Write the street, building, floor and flat.",
   'اسم العنوان': "Address name",
-  'البيت، الشغل…': "Home, work…",
   'الشارع والعمارة والدور والشقة': "Street, building, floor and flat",
   'المندوب بيشوفه بعد ما يقبل الطلب بس.':
       "The Rider sees it only after accepting the order.",
@@ -202,8 +207,16 @@ const customerEnglish = <String, String>{
   'استخدم مكاني دلوقتي': "Use my location now",
   'بناخد موقعك مرة واحدة بس لما تدوس، ومش بنتابعه بعد كده.': "We take your location once, only when you tap, and don't track it after that.",
   'مكان العنوان': "Address location",
-  'المكان متحدد بإحداثيات حقيقية.': "The place is set with real coordinates.",
-  'امسح': "Clear",
+  'المكان متحدد. لو مش مظبوط، دوس على الخريطة في المكان الصح.':
+      "The place is set. If it is not right, tap the right place on the map.",
+  'المكان ده بعيد عن منطقة التوصيل بتاعتك ({area}).':
+      'This place is far from your delivery area ({area}).',
+  'ارجع لمنطقتي': 'Back to my area',
+  'المكان تقريبي (ممكن يفرق {n} متر). دوس على الخريطة على باب البيت بالظبط.': "The place is approximate (it may be {n} m off). Tap the map exactly on your door.",
+  'البيت': 'Home',
+  'الشغل': 'Work',
+  'بيت العيلة': "Family home",
+  'أو اكتب اسم تاني': "Or write another name",
   'لو مفيش GPS أو خريطة: نقط تجريبية للمعاينة بس، مش لطلب حقيقي.':
       "No GPS or map: test points for preview only, not for a real order.",
   'حفظ العنوان': "Save address",
@@ -262,11 +275,8 @@ const customerEnglish = <String, String>{
   'احسب سعر التوصيل': "Calculate delivery fee",
   'السعر خلص وقته': "The price expired",
   'سعر طلبك': "Your order price",
-  '{count} محل • {vehicle}': "Shops: {count} • {vehicle}",
   'احسب التوصيل تاني علشان تاخد سعر جديد.':
       "Calculate delivery again to get a new price.",
-  'متبقي تقريبًا {minutes} دقيقة. السعر ثابت لحد ما الوقت يخلص.':
-      "About {minutes} min left. The price is fixed until the time runs out.",
   'كمّل لطريقة الدفع': "Continue to payment method",
   // Search.
   'حصلت مشكلة. جرّب تاني.': "Something went wrong. Try again.",
@@ -294,14 +304,11 @@ const customerEnglish = <String, String>{
   'المزيد': "More",
   'تسجيل الدخول': "Sign in",
   'تمام': "OK",
-  'شراء الأدوية غير مفعّل. لازم مراجعة صيدلي مرخّص والموافقات القانونية قبل إتاحته.': "Buying medicines is off. It needs review by a licensed pharmacist and legal approvals before it can be offered.",
-  'الخدمة دي لسه مش متاحة. هتظهر هنا أول ما تتفعّل.':
-      "This service isn't available yet. It will appear here once it's on.",
   'سجّل دخولك علشان تشوف المحلات المتاحة في منطقتك.':
       "Sign in to see the shops available in your area.",
   'منطقة التوصيل': "Delivery area",
-  'مناطق الخدمة الفعلية بتظهر بعد تسجيل الدخول.':
-      "Real service areas appear after you sign in.",
+  'سجّل دخولك علشان تختار منطقتك وتشوف محلاتها.':
+      "Sign in to choose your area and see its shops.",
   'منطقة تجريبية': "Test area",
   'للمعاينة فقط • مش نطاق خدمة حقيقي': "Preview only • not a real service area",
   'الإشعارات': "Notifications",
@@ -337,11 +344,8 @@ const customerEnglish = <String, String>{
   'سجّل دخولك علشان تكتب لطيارك وتتابع الرد.':
       "Sign in to write to Tayarak and follow the reply.",
   'عايز ألغي طلبي': "I want to cancel my order",
-  'افتح «طلباتي» واختار «طلب إلغاء الطلب بالكامل». الإلغاء بيشمل كل المحلات، والإدارة بتراجع اللي اتجهز أو اتسلم للمندوب.': "Open “My orders” and choose “Request to cancel the whole order”. Cancellation covers all shops, and admin reviews what was already prepared or handed to the Rider.",
   'المنتج وصل تالف أو ناقص': "The product arrived damaged or incomplete",
-  'افتح تفاصيل الطلب بعد التسليم واختار «بلّغ عن مشكلة». هتختار المحل والمنتج، والفرع هيرد عليك. لو رفض تقدر تعترض للإدارة.': "Open the order details after delivery and choose “Report a problem”. You'll pick the shop and the product, and the branch will reply. If it refuses, you can appeal to admin.",
   'إزاي أكلم المحل أو المندوب؟': "How do I contact the shop or the Rider?",
-  'من تفاصيل الطلب. محادثة المندوب بتفتح بعد ما يقبل الطلب.': "From the order details. The Rider chat opens after the Rider accepts the order.",
   'سعر التوصيل بيتحسب إزاي؟': "How is the delivery fee calculated?",
   'السعر بيطلع من عنوانك والمحلات ووسيلة التوصيل، وبيظهر لك قبل أي تأكيد.': "The fee comes from your address, the shops and the delivery vehicle, and you see it before you confirm anything.",
   'الأقسام': "Sections",
@@ -357,9 +361,11 @@ const customerEnglish = <String, String>{
   'شلنا {name} من السلة': "Removed {name} from the cart",
   'تراجع': "Undo",
   'تصفح المحلات': "Browse shops",
-  '{count} منتجات من محل واحد': "{count} items from one shop",
-  '{count} منتجات من {shops} محلات، في طلب واحد ومندوب واحد':
-      "{count} items from {shops} shops, one order and one Rider",
+  '{products} من محل واحد': '{products} from one shop',
+  '{products} من {shops}، في طلب واحد ومندوب واحد':
+      '{products} from {shops}, one order and one Rider',
+  '{shops} بتوصيل لحد عندك': '{shops} delivering to you',
+  'طلب من {shops}': 'Order from {shops}',
   'الطلب الحقيقي لسه مش متاح في منطقتك. تقدر تشوف سعر التوصيل بس.': "Real orders are not open in your area yet. You can only see the delivery price.",
   'كمّل الطلب • {amount}': "Continue • {amount}",
   '{price} × {qty}': "{price} × {qty}",
@@ -493,9 +499,6 @@ const customerEnglish = <String, String>{
   'سجّل دخولك علشان تبعت طرد.': "Sign in to send a parcel.",
   '{day} • رقم {code}': "{day} • No. {code}",
   // Personal ride (customer_ride.dart).
-  '{n} متر': "{n} m",
-  '{n} كم': "{n} km",
-  'حوالي {n} دقيقة': "about {n} min",
   'بندوّر على مندوب': "Looking for a Rider",
   'المندوب جايلك': "The Rider is coming",
   'المندوب وصل': "The Rider has arrived",
@@ -513,6 +516,8 @@ const customerEnglish = <String, String>{
       "We cannot price this ride. Change the pickup point or the destination.",
   'المشاوير مش متاحة دلوقتي للمركبة دي. جرّب كمان شوية.': "Rides are not available for this vehicle right now. Try again in a while.",
   'مفيش اتصال. جرّب تاني.': "No connection. Try again.",
+  'السعر اتحدّث. راجعه وأكّد تاني.':
+      "The price was updated. Check it and confirm again.",
   'السعر اتحدّث. راجعه واطلب تاني.':
       "The fare was updated. Check it and ask again.",
   'رايح فين؟': "Where are you going?",
@@ -540,12 +545,10 @@ const customerEnglish = <String, String>{
       "Choose the place on the map or pick a saved address.",
   'دوس على الخريطة في المكان بالظبط.': "Tap the map at the exact place.",
   'المكان متحدد.': "The place is set.",
-  'وصف المكان للمندوب': "Describe the place for the Rider",
   'مثلاً: قدام الصيدلية، جنب البوابة':
       "For example: in front of the pharmacy, by the gate",
   'مثلاً: اسم الشارع أو علامة مميزة':
       "For example: the street name or a landmark",
-  'اكتب وصف قصير للمكان': "Write a short description of the place",
   'عناويني المحفوظة': "My saved addresses",
   'ضيف عنوان من «عناويني» الأول علشان تختاره هنا.':
       "Add an address in “My addresses” first, then choose it here.",
@@ -612,7 +615,6 @@ const customerEnglish = <String, String>{
   'طلبات المشاوير واقفة مؤقتًا في منطقتك. جرّب كمان شوية.':
       "Ride requests are paused in your area for now. Try again in a while.",
   'عندك مشوار شغال': "You have a ride in progress",
-  'دوس علشان تتابعه': "Tap to follow it",
   'مشاويرك الشخصية وحالتها': "Your personal rides and their status",
   // Home banners (home_banners.dart).
   '{title}، افتح {shop}': "{title}, open {shop}",
@@ -656,11 +658,6 @@ const customerEnglish = <String, String>{
   'مفيش طلبات هنا في الصفحات اللي اتحمّلت.':
       "No orders here in the pages loaded so far.",
   'فريق طيارك معاك': "The Tayarak team is with you",
-  'الإلغاء بيشمل كل المحلات. لو المندوب لسه ما استلمش حاجة، الطلب بيتلغى. لو استلم، طلبك بيروح لخدمة العملاء.': "Cancelling covers every shop. If the Rider has not picked anything up yet, the order is cancelled. If they have, your request goes to customer service.",
-  'المندوب استلم حاجات من المحل، فطلب الإلغاء راح لخدمة العملاء. الطلب مكمّل لحد ما يردّوا عليك.': "The Rider already picked up goods, so your request went to customer service. The order goes on until they answer you.",
-  'الطلب اتلغى، ومفيش حاجة تدفعها.':
-      "The order was cancelled and there is nothing to pay.",
-  'الإلغاء اتسجّل ومفيش حاجة تدفعها. الطلب هيتقفل لما المحل يرجّع للمندوب فلوسه.': "The cancellation is recorded and there is nothing to pay. The order closes once the shop gives the Rider the money back.",
   'العروض': "Offers",
   'عروض المحلات': "Shop offers",
   'سجّل دخولك علشان تشوف عروض المحلات في منطقتك.':
@@ -691,9 +688,6 @@ const customerEnglish = <String, String>{
   // Design v5 (19 December 2026).
   '+ ضيف أصناف': "+ Add items",
   '4.5 وأعلى': "4.5 and up",
-  '{amount} كاش': "{amount} cash",
-  '{n} محل بيوصّل لحد عندك': "{n} shops deliver to you",
-  '{n} مطعم بيوصّل لحد عندك': "{n} restaurants deliver to you",
   '~{n} د': "~{n} min",
   'اختار وضيف {name}': "Choose and add {name}",
   'الخطوة {n} من {all}: {step}': "Step {n} of {all}: {step}",
@@ -714,6 +708,10 @@ const customerEnglish = <String, String>{
   'وقت التجهيز': "Preparation",
   '{title} {line}، اطلب دلوقتي': "{title} {line}, order now",
   '{title}، {subtitle}، تابع': "{title}, {subtitle}, follow",
+  '{state} • وطلب كمان': "{state} • 1 more order",
+  '{state} • وطلبين كمان': "{state} • 2 more orders",
+  '{state} • و{n} طلبات كمان': "{state} • {n} more orders",
+  '{state} • و{n} طلب كمان': "{state} • {n} more orders",
   'أسئلة بتتكرر': "Common questions",
   'اطلب دلوقتي': "Order now",
   'اطلب': "Order",
@@ -732,13 +730,15 @@ const customerEnglish = <String, String>{
   'طلبك من {shop}': "Your order from {shop}",
   'عايز تاكل إيه؟': "What would you like to eat?",
   'كل الأنواع': "All types",
+  'شوف المحلات اللي بتوصل لك': "See the shops that deliver to you",
+  'ادخل بحسابك وهتظهر هنا.': "Sign in and they show here.",
+  'تسجيل الدخول أو حساب جديد': "Sign in or create an account",
+  'فاضل تختار منطقتك': "One step left: your area",
+  'وهتشوف هنا المحلات اللي بتوصل لحد عندك.':
+      "The shops that deliver to you show here.",
   'مش لاقيين الطلب ده': "We can't find this order",
   'ممكن يكون خلص من زمان. طلباتك كلها في «طلباتي».':
       "It may have finished a while ago. All your orders are in «My orders».",
-  'هيوصل خلال {n} دقيقة تقريبًا (تقدير، مش وعد)':
-      "Arrives in about {n} minutes (an estimate, not a promise)",
-  'هيوصل خلال دقيقة تقريبًا (تقدير، مش وعد)':
-      "Arrives in about a minute (an estimate, not a promise)",
   'وجبات بعرض': "Meal deals",
   'بيتجهز': "Being prepared",
   'جاهز': "Ready",
@@ -747,33 +747,46 @@ const customerEnglish = <String, String>{
   'معاه طلبك وجاي لك': "Has your order and is coming",
   'بيستلم طلبك من المحل': "Picking up your order from the shop",
   'كلّم المندوب': "Message the Rider",
-  'كلّم المحل': "Message the shop",
-  'كلّم {shop}': "Message {shop}",
-  'كلّم المحل • {shop}': "Message the shop • {shop}",
-  'مفيش حاجة تدفعها': "Nothing to pay",
-  'دفعت للمحل': "Paid to the shop",
-  'هتدفع للمحل': "Pay the shop",
-  'دفعت كاش': "Paid in cash",
-  'هتدفع كاش للمندوب': "Pay the Rider in cash",
-  'منها توصيل {amount}': "Including delivery {amount}",
-  'التفاصيل': "Details",
-  '{n} أصناف': "{n} items",
-  'طلب {code}': "Order {code}",
-  'المحل عايز يغيّر حاجة في طلبك ومستني ردك.': "The shop wants to change something in your order and is waiting for your answer.",
-  'رد عليه': "Answer",
-  'وصلك الطلب كله؟ أكّد أو قول لو فيه مشكلة.':
-      "Did you get the whole order? Confirm, or tell us about a problem.",
-  'أكّد': "Confirm",
   'مكان المندوب مش متحدّث دلوقتي. الطلب لسه معاه.': "The Rider's location is not up to date right now. The order is still with them.",
   'لسه بندوّر على مندوب لطلبك.': "Still looking for a Rider for your order.",
-  'المحل هيأكّد الطلب الأول، وبعدها المندوب يتحرك.':
-      "The shop confirms the order first, then the Rider sets off.",
   'عنوانك': "Your address",
   'طلبك': "Your order",
+  'احذف المنتج': "Remove the product",
+  'ممكن طلبك يكون اتسجّل': "Your order may have been placed",
+  'الرد ماوصلش. شوف «طلباتي» قبل ما تطلب تاني.':
+      "No answer came. Check “My orders” before you order again.",
+  'مقدرناش نعرف الطلب متاح في منطقتك ولا لأ.':
+      "We could not check whether ordering is open in your area.",
   'الطرود': "Parcels",
   'تعديل': "Edit",
   'لسه مفيش تقييمات': "No ratings yet",
   'جديد': "New",
   '{n} رسالة جديدة': "{n} new messages",
   'المشاوير': "Rides",
+  'التوصيل إلى': "Deliver to",
+  'الإجمالي': "Total",
+  'خصم الكود {code}': "Promo code {code}",
+  '{amount} بالتوصيل': '{amount} with delivery',
+  '{state} • رقم {code}': '{state} • no. {code}',
+  'افتح «طلباتي» ودوس على الطلب، وانزل لآخر الصفحة هتلاقي «إلغاء الطلب». الإلغاء بيشمل كل المحلات. لو المندوب استلم حاجة من المحل، هتلاقي مكانه «اطلب إلغاء من الدعم»، وخدمة العملاء بتراجع طلبك.': 'Open "My orders" and tap the order; "Cancel order" is at the end of the page. It cancels every shop in the order. If the Rider has already picked something up, you will find "Ask support to cancel" in its place, and customer support will review it.',
+  'افتح «طلباتي» ودوس على الطلب اللي وصل، واختار «رجّع منتجات». خدمة العملاء هتراجع وتقولك إزاي البضاعة وفلوسك يرجعوا. لو مش لاقيها، كلّم طيارك من هنا.': 'Open "My orders", tap the order that arrived and choose "Return products". Customer support will review it and tell you how the goods and your money go back. If you cannot find it, write to Tayarak from here.',
+  'افتح «طلباتي» ودوس على الطلب. لو المحادثة مفتوحة في منطقتك، هتلاقي «كلّم المحل»، و«كلّم المندوب» بعد ما ياخد الطلب.': 'Open "My orders" and tap the order. If chat is open in your area, you will find "Message the shop", and "Message the Rider" once a Rider takes the order.',
+  'مفيش حاجة تدفعها.': 'Nothing to pay.',
+  'مفيش حاجة تدفعها. الطلب هيتقفل لما المحل يرجّع للمندوب فلوسه.': 'Nothing to pay. The order closes once the shop gives the Rider their money back.',
+  'اختار منطقتك الأول، علشان نعرف الخدمة دي شغالة فيها ولا لأ.': 'Choose your area first, so we can tell whether this service works there.',
+  'المشاوير لسه مش شغالة في {area}. أول ما تشتغل هتطلبها من هنا.':
+      "Rides don't work in {area} yet. Once they do, you can ask for one here.",
+  'سجّل دخولك علشان تكلّم صيدليات منطقتك.':
+      'Sign in to message the pharmacies in your area.',
+  'الكلام مع الصيدليات لسه مش مفتوح في {area}. وشراء الأدوية من التطبيق مقفول لحد ما تخلص الموافقات القانونية.': "Messaging pharmacies isn't open in {area} yet. Buying medicine in the app stays off until the legal approvals are complete.",
+  'توصيل الطرود لسه مش شغال في منطقتك. أول ما يشتغل هتبعت طرودك من هنا.': "Parcel delivery doesn't work in your area yet. Once it does, you can send your parcels from here.",
+  'المكان ده بعيد عن منطقتك. اختار مكان جوّه منطقة الخدمة.': 'This place is far from your area. Choose a place inside the service area.',
+  'المكان تقريبي (ممكن يفرق {n} متر). دوس على الخريطة في المكان بالظبط.': 'This place is approximate (it may be {n} m off). Tap the exact place on the map.',
+  'الخريطة': 'Map',
+  'وصف للمندوب (اختياري)': 'Note for the Rider (optional)',
+  'متبقي تقريبًا {time}. السعر ثابت لحد ما الوقت يخلص.':
+      'About {time} left. The price is fixed until the time runs out.',
+  'حوالي {time}': 'about {time}',
+  'هيوصل خلال {time} تقريبًا (تقدير، مش وعد)':
+      'Arrives in about {time} (an estimate, not a promise)',
 };

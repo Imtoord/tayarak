@@ -22,7 +22,7 @@
 | Delivery and return photos of shop orders | Riders (the goods at the door) and customers (what is wrong with a return); seen by the customer, staff of the region, the Rider for a day (their own), and the shop only for returns of its part | `OrderPhoto.bytes`, PostgreSQL only, never the public bucket | The picture is cleared `RETENTION_ORDER_PHOTOS_DAYS` after the order finished, never while a return or a support request on it is open. The row and the ledger stay. The privacy page says 90 days |
 | Chat pictures | customers, Riders, shops; seen like the conversation they are in | `ChatPhoto`, `AnythingChatPhoto`, PostgreSQL only, never the public bucket | Deleted with the message (`RETENTION_CHAT_DAYS`) |
 | Parcel photos (pickup, handover, return, the sender's problem photos) | Riders and senders; seen by the sender, the Rider carrying the parcel and staff of the region | `ParcelPhoto.bytes`, PostgreSQL only, never the public bucket | The picture is cleared `RETENTION_PARCEL_PHOTOS_DAYS` after the parcel was delivered or cancelled (returned), never inside the 72-hour report window and never while a support request on the parcel is open. The row, the order and the ledger stay; the apps say the photo was deleted |
-| Rider photo (face) | Riders, taken by staff at onboarding or by the Rider in the app (waits for staff review; prepared on the phone without camera details or GPS) | `RiderPhoto.bytes`, PostgreSQL only, never the public bucket | Seen only by staff of the Rider's region, the Rider, and a customer while the Rider carries their order (`private, no-store`). Deleted when it is replaced, refused or removed; the record (who, when, why) stays. Deleted with the Rider profile. No time-based period yet (owner decision D7) |
+| Rider photo (face) | Riders, taken by staff at onboarding or by the Rider in the app (waits for staff review; prepared on the phone without camera details or GPS) | `RiderPhoto.bytes`, PostgreSQL only, never the public bucket | Seen only by staff of the Rider's region, the Rider, and a customer while the Rider carries their order (`private, no-store`). Deleted when it is replaced, refused or removed, when the Rider deletes the account and when their sign-up is declined; the record (who, when, why) stays. No time-based period yet (owner decision D7) |
 | Sessions | everyone | `AuthSession` | Deleted as they end (F5d) |
 | Request limits (hashed keys) | everyone | `AttemptCounter` | Minutes (F5c) |
 | Crash reports (no personal data) | apps | `ClientErrorReport` | `CLIENT_ERROR_RETENTION_DAYS`, default 30 |
@@ -38,6 +38,7 @@
 - **Where it runs:** the `retention` service in `deploy/compose.prod.yml` runs `apps/api/scripts/retention.mjs` once a day.
 - **As whom:** the `tayarak_retention` login. `deploy/db/grants.sql` lets it delete only from the purge tables, clear only the Rider position columns, and clear only the picture (`bytes`, with `bytesDeletedAt`) of receipt and parcel photos. It cannot read those pictures, remove their rows, or touch orders, requests, the ledger or the audit log. Database triggers refuse any other change to a private photo, from any login.
 - **What it prints:** counts only.
+- **On the staff health page:** only a complete run counts. After a dry run, or a run in which a category failed, the page keeps the time of the last complete one, and calls it late after 26 hours. `$compose logs retention` names the category.
 - **Missing periods:** a period that is not set deletes nothing, and the run says so.
 - **Before using it:** run it once with `--dry-run`.
 
@@ -49,8 +50,8 @@
 
   Google Play needs both.
 - **Who:** customers and Riders. Shops and staff ask an administrator, who disables the account.
-- **When it is refused:** while an order is open, or while a Rider still holds cash or owes commission.
-- **What is removed and what stays:** see F5e in `docs/ACCOUNTS.md`.
+- **When it is refused:** while an order or an order-anything request is open, or while a Rider still has goods cash to settle, or owes commission or a fault charge. The delivery fees a Rider keeps do not count.
+- **What is removed and what stays:** see «Deleting an account» in `docs/ACCOUNTS.md`.
 
 ## Owner decisions still needed (D7)
 

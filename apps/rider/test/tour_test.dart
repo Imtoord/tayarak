@@ -1,3 +1,4 @@
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
@@ -53,7 +54,11 @@ void main() {
             300,
             scrollable: find.byType(Scrollable).first,
           );
+          await t.ensureVisible(map);
+          await t.pumpAndSettle();
           await t.tap(map);
+          await t.pumpAndSettle();
+          expect(find.byType(FlutterMap), findsOneWidget);
         } else {
           await t.tap(find.text(tr(tab)).last);
         }

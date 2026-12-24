@@ -6,9 +6,10 @@ import { flows, orderCode, parsePayments, type Payment, paymentStep } from '../.
 import RecoveryStatus from '../../recovery-status';
 import RegionScope from '../../region-scope';
 import SessionGate from '../../session-gate';
-import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../../ui';
+import { Badge, Empty, PageHead, Refresh, Segments, Skeleton } from '../../ui';
 import { useRecovery } from '../../use-recovery';
-import { type WebSession } from '../../web-session.mjs';
+import DemoOff from '../../demo-off';
+import { serviceOff, type WebSession } from '../../web-session.mjs';
 
 function Card({ row, locked, simulated, onReceive, onConfirm, onReject }: { row: Payment; locked: boolean; simulated: boolean; onReceive: () => void; onConfirm: () => void; onReject: () => void }) {
   const { t, money, date } = useI18n();
@@ -29,13 +30,15 @@ function Payments({ session, expired, region }: { session: WebSession; expired: 
   }, [session, region]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(() => load()); }, [load]);
+  const off = !page && desk.error === serviceOff;
   const mine = page?.items.filter(row => row.canConfirm || row.canAcknowledge) ?? [], shown = view === 'MINE' ? mine : page?.items ?? [], step = (row: Payment, path: string, body: Record<string, unknown>, done: string) => desk.send(`finance/claims/${row.id}/${path}`, { expectedVersion: row.version, ...body }, done, () => load());
-  return <><PageHead title={t('فلوس البضاعة المستنية تأكيد')} actions={<button disabled={desk.busy} onClick={() => read(() => load())}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('اللي دفع بيسجّل، واللي استلم بيأكد، وبعدهم مراجع تالت. المحل مش بيسلّم البضاعة للمندوب قبل التأكيد. رسوم التوصيل والعمولة ليهم صفحة تانية.')}</PageHead>
+  return <><Refresh busy={desk.busy} onClick={() => read(() => load())} />
+    <PageHead title={t('فلوس البضاعة المستنية تأكيد')} more={t('المحل مش بيسلّم البضاعة للمندوب قبل التأكيد. رسوم التوصيل والعمولة ليهم صفحة تانية.')}>{t('اللي دفع بيسجّل، واللي استلم بيأكد، وبعدهم مراجع تالت.')}</PageHead>
     {page && !page.simulatedProvider && <p className="portal-error">{t('شركة الدفع التجريبية مقفولة، فالتأكيد مش متاح دلوقتي.')}</p>}{page?.simulatedProvider && <p className="info-note">{t('شركة الدفع هنا تجريبية. التأكيد بيتسجل في النظام بس، ومفيش فلوس بتتحرك.')}</p>}
-    <div className="filter-row"><Segments label={t('عرض الدفعات')} value={view} onChange={setView} options={[{ value: 'MINE', label: t('مستنياك ({length})', { length: mine.length }) }, { value: 'ALL', label: t('كل المفتوح') }]} /></div>
-    <RecoveryStatus {...desk} />{!page && desk.busy && <Skeleton />}{page && !shown.length && <Empty title={view === 'MINE' ? t('مفيش دفعات مستنياك') : t('مفيش دفعات مفتوحة')} />}
+    {off ? <DemoOff /> : <><div className="filter-row"><Segments label={t('عرض الدفعات')} value={view} onChange={setView} options={[{ value: 'MINE', label: t('مستنياك ({length})', { length: mine.length }) }, { value: 'ALL', label: t('كل المفتوح') }]} /></div>
+    <RecoveryStatus {...desk} />{!page && desk.busy && <Skeleton />}{page && !shown.length && <Empty icon="check" title={view === 'MINE' ? t('مفيش دفعات مستنياك') : t('مفيش دفعات مفتوحة')} />}
     <div className="case-grid">{shown.map(row => <Card key={`${row.id}:${row.version}:${row.acknowledgedByPayee}`} row={row} locked={locked} simulated={!!page?.simulatedProvider} onReceive={() => step(row, 'acknowledgement', { amountPiasters: row.amountPiasters, acknowledge: true }, t('الاستلام اتسجل. التأكيد محتاج مراجع تاني.'))} onConfirm={() => step(row, 'simulated-confirmation', { confirm: true }, t('الدفعة اتأكدت في التجربة.'))} onReject={() => step(row, 'review', { state: 'REJECTED' }, t('الدفعة اترفضت. اللي سجّلها يقدر يسجّل واحدة صح.'))} />)}</div>
-    {page?.nextBefore && <button disabled={desk.busy} onClick={() => read(() => load(page.nextBefore!))}>{t('دفعات أكتر')}</button>}</>;
+    {page?.nextBefore && <button disabled={desk.busy} onClick={() => read(() => load(page.nextBefore!))}>{t('دفعات أكتر')}</button>}</>}</>;
 }
 export default function Page() {
   const t = useT(); return <SessionGate title={t('تأكيد المدفوعات')} roles={['FINANCE', 'ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <RegionScope session={session} expired={expired}>{region => <Payments session={session} expired={expired} region={region} />}</RegionScope>}</SessionGate>; }

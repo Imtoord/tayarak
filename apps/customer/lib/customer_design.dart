@@ -82,19 +82,6 @@ ThemeData customerTheme() {
         side: const BorderSide(color: tayarakLine),
       ),
     ),
-    chipTheme: const ChipThemeData(
-      backgroundColor: tayarakCanvas,
-      selectedColor: tayarakRedSoft,
-      checkmarkColor: tayarakDeepRed,
-      side: BorderSide.none,
-      shape: StadiumBorder(),
-      labelStyle: TextStyle(
-        fontFamily: 'Cairo',
-        color: tayarakInk,
-        fontSize: 13.5,
-        fontWeight: FontWeight.w600,
-      ),
-    ),
     listTileTheme: const ListTileThemeData(
       iconColor: tayarakMuted,
       minTileHeight: 56,
@@ -201,7 +188,8 @@ class RoundIconButton extends StatelessWidget {
   }
 }
 
-/// The big title of a tab («العروض»، «طلباتي»، «حسابي») with its round buttons at the end.
+/// The big title of a tab («العروض»، «طلباتي»، «حسابي») with its round buttons at the end. It is as high without a
+/// button as with one, so the title stays in its place from tab to tab.
 class TabHeader extends StatelessWidget {
   const TabHeader(this.title, {super.key, this.actions = const []});
   final String title;
@@ -209,23 +197,26 @@ class TabHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 6),
-    child: Row(
-      children: [
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: const TextStyle(
-                fontSize: 24,
-                height: 1.35,
-                fontWeight: FontWeight.w800,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 24,
+                  height: 1.35,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ),
-        ),
-        ...actions,
-      ],
+          ...actions,
+        ],
+      ),
     ),
   );
 }
@@ -420,6 +411,16 @@ class ShopTitle extends StatelessWidget {
   );
 }
 
+/// The hour in Egypt, the way people say it: «8:15 م».
+String hourText(DateTime instant) {
+  final local = cairoClock(instant),
+      hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+  return tr('{time} {period}', {
+    'time': '$hour:${local.minute.toString().padLeft(2, '0')}',
+    'period': local.hour < 12 ? tr('ص') : tr('م'),
+  });
+}
+
 /// «تجهيز ~20 د» from the shop's own preparation time; null when it has not said. Never a promise of arrival.
 String? prepText(Branch branch) {
   final seconds = branch.readyInSeconds;
@@ -444,30 +445,27 @@ class ShopMeta extends StatelessWidget {
       if (deliveryFromText(branch) case final fee?)
         (Icons.delivery_dining_outlined, fee),
     ];
-    if (parts.isEmpty) return const SizedBox.shrink();
-    return Text.rich(
-      TextSpan(
-        style: const TextStyle(
-          color: tayarakMuted,
-          fontSize: 12.5,
-          height: 1.5,
-        ),
-        children: [
-          for (final (i, (icon, text)) in parts.indexed) ...[
-            if (i > 0) const TextSpan(text: '  •  '),
-            WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: ExcludeSemantics(
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 3),
-                  child: Icon(icon, size: 15, color: tayarakMuted),
-                ),
+    const style = TextStyle(color: tayarakMuted, fontSize: 12.5, height: 1.5);
+    // A part goes to the next line whole, its icon with it.
+    return Wrap(
+      children: [
+        for (final (i, (icon, text)) in parts.indexed)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ExcludeSemantics(
+                child: Icon(icon, size: 15, color: tayarakMuted),
               ),
-            ),
-            TextSpan(text: text),
-          ],
-        ],
-      ),
+              const SizedBox(width: 3),
+              Flexible(child: Text(text, style: style)),
+              if (i < parts.length - 1)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 7),
+                  child: ExcludeSemantics(child: Text('•', style: style)),
+                ),
+            ],
+          ),
+      ],
     );
   }
 }
@@ -814,9 +812,9 @@ class Segmented<T> extends StatelessWidget {
                           horizontal: 6,
                           vertical: 4,
                         ),
-                        child: Text(
+                        child: OneLine(
                           label,
-                          textAlign: TextAlign.center,
+                          alignment: Alignment.center,
                           style: TextStyle(
                             color: option == value ? tayarakInk : tayarakMuted,
                             fontSize: 14,
@@ -879,6 +877,9 @@ class StepBars extends StatelessWidget {
                     Text(
                       step,
                       textAlign: TextAlign.center,
+                      // A word of a step never breaks in its narrow place; the state is in big words over it.
+                      textScaler: MediaQuery.textScalerOf(context)
+                          .clamp(maxScaleFactor: 1.6),
                       style: TextStyle(
                         fontSize: 12.5,
                         height: 1.35,
@@ -1115,10 +1116,8 @@ class RedCartBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
+                  child: OneLine(
                     tr('شوف السلة'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 16,
@@ -1126,17 +1125,18 @@ class RedCartBar extends StatelessWidget {
                     ),
                   ),
                 ),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
+                const SizedBox(width: 12),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.4,
+                  ),
+                  child: OneLine(
+                    egp(totalPiasters),
                     alignment: AlignmentDirectional.centerEnd,
-                    child: Text(
-                      egp(totalPiasters),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
@@ -1248,18 +1248,6 @@ class LiveBar extends StatelessWidget {
     ),
   );
 }
-
-/// What the service did with a real order's cancellation, in the customer's words.
-String cancellationOutcome(Map<String, dynamic> answer) =>
-    answer['needsSupport'] == true
-    ? tr(
-        'المندوب استلم حاجات من المحل، فطلب الإلغاء راح لخدمة العملاء. الطلب مكمّل لحد ما يردّوا عليك.',
-      )
-    : answer['status'] == 'CANCELLED'
-    ? tr('الطلب اتلغى، ومفيش حاجة تدفعها.')
-    : tr(
-        'الإلغاء اتسجّل ومفيش حاجة تدفعها. الطلب هيتقفل لما المحل يرجّع للمندوب فلوسه.',
-      );
 
 /// The groups of «طلباتي»'s filter.
 enum OrderFilter { all, active, delivered, cancelled }

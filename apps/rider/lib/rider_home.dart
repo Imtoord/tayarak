@@ -14,6 +14,16 @@ import 'package:tayarak_api/ui.dart';
 
 import 'rider_design.dart';
 import 'rider_earnings.dart' show riderDay;
+import 'rider_profile.dart' show KnownFacts, ProfileFacts;
+
+/// The pill on the trip's map: how many offers wait on «الطلبات».
+String waitingOffersText(int n) => counted(
+  n,
+  one: tr('عرض جديد مستنيك'),
+  two: tr('عرضين جداد مستنيينك'),
+  few: tr('{n} عروض جديدة مستنياك', {'n': n}),
+  many: tr('{n} عرض جديد مستنيك', {'n': n}),
+);
 
 /// Offline (design v5 ٢): the dark card with the one green button.
 class OfflineHero extends StatelessWidget {
@@ -86,11 +96,13 @@ class AccountChecks extends StatefulWidget {
   const AccountChecks({
     super.key,
     required this.api,
+    required this.facts,
     required this.rider,
     required this.location,
     required this.onPhoto,
   });
   final TayarakApi api;
+  final ValueNotifier<ProfileFacts> facts;
   final RiderSelf rider;
 
   /// Null in a build that does not read the phone's position.
@@ -101,14 +113,13 @@ class AccountChecks extends StatefulWidget {
 }
 
 class _AccountChecksState extends State<AccountChecks> {
-  RiderPhotoStatus? photo;
   @override
   void initState() {
     super.initState();
     () async {
       try {
         final value = await widget.api.riderPhotoStatus();
-        if (mounted) setState(() => photo = value);
+        if (mounted) setState(() => widget.facts.put((f) => f.photo = value));
       } catch (_) {
         // Informational only.
       }
@@ -117,7 +128,7 @@ class _AccountChecksState extends State<AccountChecks> {
 
   @override
   Widget build(BuildContext context) {
-    final rider = widget.rider, photo = this.photo;
+    final rider = widget.rider, photo = widget.facts.value.photo;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -276,11 +287,11 @@ class SearchingCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              seconds < 60
-                  ? tr('الموقع بيتبعت • آخر تحديث من {n} ثانية', {'n': seconds})
-                  : tr('الموقع بيتبعت • آخر تحديث من {n} دقيقة', {
-                      'n': seconds ~/ 60,
-                    }),
+              tr('الموقع بيتبعت • آخر تحديث من {time}', {
+                'time': seconds < 60
+                    ? secondsText(seconds)
+                    : minutesText(seconds ~/ 60),
+              }),
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: successInk,
@@ -303,24 +314,25 @@ class ApprovalSteps extends StatefulWidget {
   const ApprovalSteps({
     super.key,
     required this.api,
+    required this.facts,
     required this.onPhoto,
     required this.onSupport,
   });
   final TayarakApi api;
+  final ValueNotifier<ProfileFacts> facts;
   final VoidCallback? onPhoto, onSupport;
   @override
   State<ApprovalSteps> createState() => _ApprovalStepsState();
 }
 
 class _ApprovalStepsState extends State<ApprovalSteps> {
-  RiderPhotoStatus? photo;
   @override
   void initState() {
     super.initState();
     () async {
       try {
         final value = await widget.api.riderPhotoStatus();
-        if (mounted) setState(() => photo = value);
+        if (mounted) setState(() => widget.facts.put((f) => f.photo = value));
       } catch (_) {
         // Informational only.
       }
@@ -329,8 +341,9 @@ class _ApprovalStepsState extends State<ApprovalSteps> {
 
   @override
   Widget build(BuildContext context) {
+    final photo = widget.facts.value.photo;
     final photoDone =
-        photo != null && (photo!.inUse || photo!.waitingSince != null);
+        photo != null && (photo.inUse || photo.waitingSince != null);
     Widget step(int number, String title, String note, {bool? done}) {
       final now = done == null;
       return MergeSemantics(
@@ -467,7 +480,10 @@ class ProblemSheet extends StatelessWidget {
   });
   final String code;
   final String? place;
-  final VoidCallback onTopic, onSupport;
+
+  /// Takes the topic tapped, a key of [supportTopics].
+  final ValueChanged<String> onTopic;
+  final VoidCallback onSupport;
 
   static const icons = {
     'LATE': Icons.hourglass_bottom,
@@ -529,7 +545,7 @@ class ProblemSheet extends StatelessWidget {
                     KitRow(
                       icon: entry.value,
                       title: supportTopics[entry.key]!,
-                      onTap: onTopic,
+                      onTap: () => onTopic(entry.key),
                     ),
               ],
             ),

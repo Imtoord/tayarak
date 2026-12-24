@@ -265,6 +265,142 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a product with a size to choose opens its shop instead of going straight into the cart',
+    (tester) async {
+      tester.view.physicalSize = const Size(411, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final juice = {
+        ...product('p1', 'عصير برتقان', 900, 'b2'),
+        'optionGroups': [
+          {
+            'id': 'g1',
+            'kind': 'SIZE',
+            'name': 'الحجم',
+            'minChoices': 1,
+            'maxChoices': 1,
+            'options': [
+              for (final (id, name, price) in [
+                ('s', 'صغير', 700),
+                ('l', 'كبير', 1200),
+              ])
+                {
+                  'id': id,
+                  'name': name,
+                  'pricePiasters': price,
+                  'isAvailable': true,
+                },
+            ],
+          },
+        ],
+      };
+      final puts = <String>[], usual = service(puts: puts);
+      final api = await logged((request) async {
+        final path = request.url.path;
+        if (path.endsWith('catalog/categories/k1/products')) {
+          return response({
+            'category': {'id': 'k1', 'name': 'مشروبات', 'nameEn': 'Drinks'},
+            'products': [
+              {...juice, 'branch': shop('b2', 'سوبر ماركت النور')},
+            ],
+          });
+        }
+        if (path.endsWith('branches/b2/products')) return response([juice]);
+        return usual(request);
+      });
+      addTearDown(api.close);
+      memoryList(api);
+      await tester.pumpWidget(
+        app(
+          CategoryProductsScreen(
+            api: api,
+            category: HomeCategory.fromJson({
+              'id': 'k1',
+              'name': 'مشروبات',
+              'nameEn': 'Drinks',
+            }),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('إضافة عصير برتقان للسلة'), findsNothing);
+      expect(find.text('من ${egp(700)}'), findsOneWidget);
+      await tester.tap(find.byTooltip('اختار وضيف عصير برتقان'));
+      await tester.pumpAndSettle();
+      expect(puts, isEmpty);
+      expect(find.byType(CustomerProducts), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('كبير'),
+        ),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'a shop kept on the phone says how it is now before anything can be added',
+    (tester) async {
+      tester.view.physicalSize = const Size(411, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final usual = service(), pages = <String?>[];
+      // Fifty other shops come first; the remembered one is on the next page, closed since.
+      List<Object> second = [shop('b1', 'فرن الحارة', open: false)];
+      final api = await logged((request) async {
+        final path = request.url.path;
+        if (path.endsWith('catalog/branches')) {
+          final cursor = request.url.queryParameters['cursor'];
+          pages.add(cursor);
+          return response(
+            cursor == null
+                ? [for (var i = 0; i < 50; i++) shop('x$i', 'محل $i')]
+                : second,
+          );
+        }
+        if (path.endsWith('branches/b1/products')) {
+          return response([product('p1', 'منتج p1', 900, 'b1')]);
+        }
+        return usual(request);
+      });
+      addTearDown(api.close);
+      await memoryList(api).add(item('p1'), branch('b1'));
+      bool canAdd() => tester
+          .widgetList<FilledButton>(
+            find.descendant(
+              of: find.byType(BottomSheet),
+              matching: find.byType(FilledButton),
+            ),
+          )
+          .any((b) => b.onPressed != null);
+      Future<void> open() async {
+        await tester.pumpWidget(home(api));
+        await tester.pumpAndSettle();
+        await tester.tap(find.bySemanticsLabel(RegExp('^منتج p1 من')));
+        await tester.pumpAndSettle();
+      }
+
+      await open();
+      expect(pages, [null, 'x49']);
+      expect(find.text('مقفول'), findsOneWidget);
+      expect(find.text('مفتوح'), findsNothing);
+      expect(find.text('المحل مقفول دلوقتي'), findsOneWidget);
+      expect(canAdd(), isFalse);
+
+      // It does not deliver to the customer's area any more.
+      second = [];
+      await tester.pumpWidget(const SizedBox());
+      await open();
+      expect(find.text('المحل ده مش بيوصّل لمنطقتك دلوقتي.'), findsOneWidget);
+      expect(find.text('مفتوح'), findsNothing);
+      expect(canAdd(), isFalse);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   test('recently viewed keeps the last 10 on the phone, for one account, and clears on sign-out', () async {
     final asked = <String>[];
     final api = await logged(service(asked: asked));

@@ -1,6 +1,7 @@
 import { ApiError } from './web-session.mjs';
 import { fill } from '../l10n/text.mjs';
 import { cairoInstant, cairoLocal } from './promotions.mjs';
+import { inboxLabels } from './inbox.mjs';
 
 export const vehicleKinds = { MOTORCYCLE: 'موتوسيكل', BICYCLE: 'عجلة', TUKTUK: 'توك توك', CAR: 'عربية' };
 export const vendorCategories = { RESTAURANT: 'مطعم', GROCERY: 'بقالة', BAKERY: 'مخبز', PHARMACY: 'صيدلية', OTHER: 'محل تاني' };
@@ -35,7 +36,9 @@ const picture = value => value === null || value === undefined ? null : id(value
 const shopState = value => { if (!value || typeof value !== 'object') bad(); picture(value.pendingImageId); if (value.shown !== null) { id(value.shown?.imageId); link(value.shown.imageUrl); link(value.shown.thumbUrl); } if (value.refusedBecause !== null && typeof value.refusedBecause !== 'string') bad(); return value; };
 const link = value => value === null || value === undefined || typeof value === 'string' && value.length <= 300 ? value : bad();
 export const parseWaiting = page => ({ items: parseProducts(page?.items).map(row => typeof row.vendorName === 'string' && typeof row.branchLabel === 'string' ? row : bad()), nextAfter: page.nextAfter ?? null });
-export const parseVendors = rows => list(rows, row => { id(row.id); known(row.category, vendorCategories); list(row.branches, branch => { id(branch.id); id(branch.regionId); optional(branch.readyInSeconds); if (typeof branch.isActive !== 'boolean') bad(); return branch; }); if (row.pictures !== undefined) for (const kind of ['logo', 'cover']) shopState(row.pictures?.[kind]); return row; });
+/** A branch takes orders now: its own switch is on, and neither its hours nor a holiday keep it shut. Answers without the hours go by the switch. */
+export const takesOrders = branch => branch.isActive && branch.openNow !== false;
+export const parseVendors = rows => list(rows, row => { id(row.id); known(row.category, vendorCategories); list(row.branches, branch => { id(branch.id); id(branch.regionId); optional(branch.readyInSeconds); if (typeof branch.isActive !== 'boolean' || !['boolean', 'undefined'].includes(typeof branch.openNow)) bad(); instant(branch.nextOpensAt); return branch; }); if (row.pictures !== undefined) for (const kind of ['logo', 'cover']) shopState(row.pictures?.[kind]); return row; });
 /** Every rider of the region, read in pages of 100. */
 export async function readRiders(session, region) {
   const rows = [];
@@ -55,22 +58,32 @@ export function parseLogistics(value) {
 }
 export function parseOrders(page) {
   if (!page?.pageInfo) bad();
-  return { items: list(page.items, row => { id(row.id); known(row.status, orderStates); count(row.vendorOrderCount); count(row.productsTotalPiasters); return row; }), nextCursor: page.pageInfo.nextCursor ?? null };
+  return { items: list(page.items, row => { id(row.id); known(row.status, orderStates); count(row.vendorOrderCount); count(row.productsTotalPiasters); return { ...row, goodsPiasters: count(row.goodsPiasters ?? row.productsTotalPiasters) }; }), nextCursor: page.pageInfo.nextCursor ?? null };
+}
+
+/** One order in the search results: what it is, its state in words, and the page that shows its kind. A parcel and a ride have no /orders panel. */
+export function foundOrder(row) {
+  const at = { PARCEL: { kind: 'طرد', href: '/parcels' }, RIDE: { kind: 'مشوار', href: '/rides' } }[row.kind] ?? { kind: 'طلب', href: `/orders?id=${encodeURIComponent(row.id)}` };
+  return { ...at, state: orderStates[row.status] ?? { label: 'الحالة محتاجة تحديث', tone: 'neutral' } };
 }
 
 /** What each audited action means to the person reading the log. */
-export const activityLabels = { VENDOR_CREATED: 'ضاف محل', BRANCH_CREATED: 'ضاف فرع', BRANCH_UPDATED: 'عدّل فرع', BRANCH_OPENED: 'فتح فرع', BRANCH_CLOSED: 'قفل فرع', PRODUCT_CREATED: 'ضاف منتج', PRODUCT_UPDATED: 'عدّل منتج', PRODUCT_IMAGE_UPLOADED: 'ضاف صورة لمنتج', PRODUCT_IMAGE_APPROVED: 'وافق على صورة منتج', PRODUCT_IMAGE_REJECTED: 'رفض صورة منتج', PRODUCT_IMAGE_REMOVED: 'شال صورة منتج', VEHICLE_POLICY_SET: 'غيّر حدود التشغيل', TARIFF_VERSION_CREATED: 'حط سعر جديد', RIDER_SETTINGS_SET: 'عدّل ملف مندوب', RIDER_STOPPED: 'وقف مندوب', ACCOUNT_CREATED: 'عمل حساب', ACCOUNT_UPDATED: 'عدّل حساب', ACCOUNT_DISABLED: 'قفل حساب', ACCOUNT_ENABLED: 'فتح حساب', ACCOUNT_SETUP_CODE_ISSUED: 'عمل كود تفعيل', ACCOUNT_MFA_RESET: 'لغى الخطوة التانية لحساب', SANDBOX_RETURN_POLICY_SET: 'غيّر سياسة المرتجعات', REGION_SERVICE_SET: 'قفل أو فتح خدمة في المنطقة',
+export const activityLabels = { VENDOR_CREATED: 'ضاف محل', BRANCH_CREATED: 'ضاف فرع', BRANCH_UPDATED: 'عدّل فرع', BRANCH_OPENED: 'فتح فرع', BRANCH_CLOSED: 'قفل فرع', BRANCH_PLACE_SET: 'غيّر مكان فرع', PRODUCT_CREATED: 'ضاف منتج', PRODUCT_UPDATED: 'عدّل منتج', PRODUCT_IMAGE_UPLOADED: 'ضاف صورة لمنتج', PRODUCT_IMAGE_APPROVED: 'وافق على صورة منتج', PRODUCT_IMAGE_REJECTED: 'رفض صورة منتج', PRODUCT_IMAGE_REMOVED: 'شال صورة منتج', VEHICLE_POLICY_SET: 'غيّر حدود التشغيل', TARIFF_VERSION_CREATED: 'حط سعر جديد', RIDER_SETTINGS_SET: 'عدّل ملف مندوب', RIDER_STOPPED: 'وقف مندوب', ACCOUNT_CREATED: 'عمل حساب', ACCOUNT_UPDATED: 'عدّل حساب', ACCOUNT_DISABLED: 'قفل حساب', ACCOUNT_ENABLED: 'فتح حساب', ACCOUNT_SETUP_CODE_ISSUED: 'عمل كود تفعيل', ACCOUNT_MFA_RESET: 'لغى الخطوة التانية لحساب', SANDBOX_RETURN_POLICY_SET: 'غيّر سياسة المرتجعات', REGION_SERVICE_SET: 'قفل أو فتح خدمة في المنطقة',
   // The service lists these too (api management/overview.ts actions); without them one such row failed the whole log.
   SHOP_IMAGE_UPLOADED: 'ضاف صورة لمحل', SHOP_IMAGE_APPROVED: 'وافق على صورة محل', SHOP_IMAGE_REJECTED: 'رفض صورة محل', SHOP_IMAGE_REMOVED: 'شال صورة محل', BANNER_CREATED: 'ضاف بانر', BANNER_EDITED: 'عدّل بانر', BANNER_REMOVED: 'شال بانر', RIDER_PHOTO_TAKEN: 'صوّر مندوب', RIDER_PHOTO_SUBMITTED: 'بعت صورة مندوب', RIDER_PHOTO_APPROVED: 'وافق على صورة مندوب', RIDER_PHOTO_REJECTED: 'رفض صورة مندوب', RIDER_PHOTO_REMOVED: 'شال صورة مندوب' };
-/** Each number opens the screen where somebody can act on it. */
+/** Each number opens the screen where somebody can act on it: everything the bell counts (inbox.mjs), and orders a shop has not answered. */
 export const attention = [
-  { key: 'needsDispatch', label: 'طلبات محتاجة توزيع يدوي', href: '/operations' },
+  { key: 'needsDispatch', label: inboxLabels.needsDispatch, href: '/operations' },
   { key: 'waitingMerchant', label: 'طلبات فروع مستنية رد المحل', href: '/orders' },
-  { key: 'cancellations', label: 'إلغاءات مفتوحة', href: '/recovery' },
-  { key: 'returnCases', label: 'مرتجعات ماخلصتش', href: '/recovery' },
-  { key: 'supportOpen', label: 'طلبات مساعدة مستنية رد', href: '/support' },
-  { key: 'chatReports', label: 'بلاغات محادثات جديدة', href: '/support/reports' },
-  { key: 'productsToReview', label: 'منتجات مستنية المراجعة', href: '/catalog' },
+  { key: 'cancellations', label: inboxLabels.cancellations, href: '/recovery' },
+  { key: 'liveReturns', label: inboxLabels.liveReturns, href: '/recovery' },
+  { key: 'supportOpen', label: inboxLabels.supportOpen, href: '/support' },
+  { key: 'chatReports', label: inboxLabels.chatReports, href: '/support/reports' },
+  { key: 'joinRequests', label: inboxLabels.joinRequests, href: '/join-requests' },
+  { key: 'riderPhotos', label: inboxLabels.riderPhotos, href: '/riders' },
+  { key: 'shopImages', label: inboxLabels.shopImages, href: '/vendors' },
+  { key: 'productsToReview', label: inboxLabels.productsToReview, href: '/catalog' },
+  { key: 'reviewAppeals', label: inboxLabels.reviewAppeals, href: '/support/reviews' },
 ];
 const overviewKeys = ['newToday', 'deliveredToday', 'activeOrders', 'ridersOnline', 'ridersActive', 'branchesClosed', ...attention.map(row => row.key)];
 export function parseOverview(row) { if (!row) bad(); for (const key of overviewKeys) count(row[key]); return row; }
@@ -93,7 +106,7 @@ export const unscaled = (value, scale) => value === null || value === undefined 
 
 /** Only what changed, so two people editing different fields still conflict on version. */
 export function productChanges(product, form, reason, canReview) {
-  const next = { name: String(form.name).trim(), section: String(form.section ?? '').trim() || null, description: String(form.description ?? '').trim() || null, pricePiasters: scaled(form.price, 100, 'السعر'), stockQuantity: scaled(form.stock, 1, 'الكمية'), isAvailable: form.isAvailable === true };
+  const next = { name: String(form.name).trim(), section: String(form.section ?? '').trim() || null, description: String(form.description ?? '').trim() || null, pricePiasters: scaled(form.price, 100, 'السعر', { min: 1 }), stockQuantity: scaled(form.stock, 1, 'الكمية'), isAvailable: form.isAvailable === true };
   if (String(form.weight ?? '').trim()) next.weightGrams = scaled(form.weight, 1000, 'الوزن', { min: 1 });
   if (String(form.volume ?? '').trim()) next.volumeCm3 = scaled(form.volume, 1000, 'الحجم', { min: 1 });
   if (form.cargoClass) next.cargoClass = form.cargoClass;
@@ -154,26 +167,35 @@ export function tariffExample(tariff, vendors, km) {
   const commission = Number((BigInt(fee) * BigInt(tariff.commissionBps)) / 10000n);
   return { fee, commission, rider: fee - commission };
 }
+/** The limits as staff think of them: what a Rider carries, joining orders on one trip, the offer, and the search circle. */
+export const policyGroups = [{ key: 'LOAD', label: 'اللي المندوب يشيله' }, { key: 'JOIN', label: 'ضم الطلبات والوقت' }, { key: 'OFFER', label: 'العرض والصلاحية' }, { key: 'SEARCH', label: 'دايرة البحث عن مندوب' }];
 export const policyFields = [
-  { name: 'maxOrders', label: 'أقصى طلبات مع المندوب', unit: 'طلبات', scale: 1, min: 1 },
-  { name: 'maxWeightGrams', label: 'أقصى وزن', unit: 'كجم', scale: 1000, min: 1 },
-  { name: 'maxVolumeCm3', label: 'أقصى حجم', unit: 'لتر', scale: 1000, min: 1 },
-  { name: 'maxCashPiasters', label: 'أقصى كاش مع المندوب', unit: 'ج.م', scale: 100 },
-  { name: 'maxDetourSeconds', label: 'أقصى زيادة وقت لضم طلب', unit: 'ثانية', scale: 1 },
-  { name: 'maxDetourBps', label: 'أقصى زيادة مسار لضم طلب', unit: '%', scale: 100, max: 10000 },
-  { name: 'maxReadyWaitSeconds', label: 'أقصى انتظار عند المحل', unit: 'ثانية', scale: 1 },
-  { name: 'maxDeliverySeconds', label: 'أقصى وقت للتوصيل', unit: 'ثانية', scale: 1, min: 1, max: 86400 },
-  { name: 'offerTtlSeconds', label: 'مهلة عرض الإدارة لمندوب بعينه', unit: 'ثانية', scale: 1, min: 1, max: 300 },
-  { name: 'groupSize', label: 'مندوبين في العرض الجماعي', unit: 'مندوبين', scale: 1, min: 1, max: 10 },
-  { name: 'quoteTtlSeconds', label: 'صلاحية السعر للعميل', unit: 'ثانية', scale: 1, min: 1, max: 300 },
-  { name: 'locationMaxAgeSeconds', label: 'أقدم موقع مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
-  { name: 'routeMaxAgeSeconds', label: 'أقدم مسار مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
+  { name: 'maxOrders', group: 'LOAD', label: 'أقصى طلبات مع المندوب', unit: 'طلبات', scale: 1, min: 1 },
+  { name: 'maxWeightGrams', group: 'LOAD', label: 'أقصى وزن', unit: 'كجم', scale: 1000, min: 1 },
+  { name: 'maxVolumeCm3', group: 'LOAD', label: 'أقصى حجم', unit: 'لتر', scale: 1000, min: 1 },
+  { name: 'maxCashPiasters', group: 'LOAD', label: 'أقصى كاش مع المندوب', unit: 'ج.م', scale: 100 },
+  { name: 'maxDetourSeconds', group: 'JOIN', label: 'أقصى زيادة وقت لضم طلب', unit: 'ثانية', scale: 1 },
+  { name: 'maxDetourBps', group: 'JOIN', label: 'أقصى زيادة مسار لضم طلب', unit: '%', scale: 100, max: 10000 },
+  { name: 'maxReadyWaitSeconds', group: 'JOIN', label: 'أقصى انتظار عند المحل', unit: 'ثانية', scale: 1 },
+  { name: 'maxDeliverySeconds', group: 'JOIN', label: 'أقصى وقت للتوصيل', unit: 'ثانية', scale: 1, min: 1, max: 86400 },
+  { name: 'offerTtlSeconds', group: 'OFFER', label: 'مهلة عرض الإدارة لمندوب بعينه', unit: 'ثانية', scale: 1, min: 1, max: 300 },
+  { name: 'groupSize', group: 'OFFER', label: 'مندوبين في العرض الجماعي', unit: 'مندوبين', scale: 1, min: 1, max: 10 },
+  { name: 'quoteTtlSeconds', group: 'OFFER', label: 'صلاحية السعر للعميل', unit: 'ثانية', scale: 1, min: 1, max: 300 },
+  { name: 'locationMaxAgeSeconds', group: 'OFFER', label: 'أقدم موقع مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
+  { name: 'routeMaxAgeSeconds', group: 'OFFER', label: 'أقدم مسار مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
   // Expanding search: the order goes to the Riders inside a circle around the shop (or the ride's pickup) that grows.
-  { name: 'searchStartMeters', label: 'دايرة البحث في الأول', unit: 'متر', scale: 1, min: 100, max: 50000 },
-  { name: 'searchStepMeters', label: 'الدايرة بتكبر كل مرة', unit: 'متر', scale: 1, min: 1, max: 50000 },
-  { name: 'searchStepSeconds', label: 'الدايرة بتكبر كل', unit: 'ثانية', scale: 1, min: 1, max: 600 },
-  { name: 'searchMaxMeters', label: 'أكبر دايرة بحث', unit: 'متر', scale: 1, min: 100, max: 50000 },
+  { name: 'searchStartMeters', group: 'SEARCH', label: 'دايرة البحث في الأول', unit: 'متر', scale: 1, min: 100, max: 50000 },
+  { name: 'searchStepMeters', group: 'SEARCH', label: 'الدايرة بتكبر كل مرة', unit: 'متر', scale: 1, min: 1, max: 50000 },
+  { name: 'searchStepSeconds', group: 'SEARCH', label: 'الدايرة بتكبر كل', unit: 'ثانية', scale: 1, min: 1, max: 600 },
+  { name: 'searchMaxMeters', group: 'SEARCH', label: 'أكبر دايرة بحث', unit: 'متر', scale: 1, min: 100, max: 50000 },
 ];
+/** A saved limit in the unit people say: 1800 seconds are 30 minutes, 15000 metres are 15 km. The form still takes the unit it names. */
+export function limitText(field, stored) {
+  const plain = { value: unscaled(stored, field.scale), unit: field.unit };
+  if (field.unit === 'ثانية' && stored >= 60 && stored % 60 === 0) return { value: String(stored / 60), unit: 'دقيقة' };
+  if (field.unit === 'متر' && stored >= 1000 && stored % 100 === 0) return { value: String(stored / 1000), unit: 'كم' };
+  return plain;
+}
 export function policyFrom(current, form, reason) {
   return { expectedVersion: current?.version ?? 0, ...Object.fromEntries(policyFields.map(field => [field.name, scaled(form[field.name], field.scale, field.label, field)])), cargoClasses: current?.cargoClasses?.length ? current.cargoClasses : ['GENERAL'], incompatibleCargoPairs: current?.incompatibleCargoPairs ?? [], reason };
 }

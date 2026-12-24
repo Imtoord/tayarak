@@ -47,6 +47,15 @@ jobs:
       # Android lint calls List.removeLast(), which JDK 17 does not have: lintVitalAnalyzeRelease crashed on it here.
       - name: Use the runner's JDK 21
         run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      # Maven Central refuses a runner that asks for every library again (429), so the downloads are kept between runs.
+      # Both apps use nearly the same ones and share the entry; what is missing is downloaded as before.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('apps/*/android/**/*.gradle.kts', 'apps/*/android/gradle/wrapper/gradle-wrapper.properties', 'apps/*/pubspec.lock') }}
+          restore-keys: gradle-
       - run: flutter pub get --enforce-lockfile
       - name: Build the release bundle (a placeholder HTTPS address; the build refuses a local one)
         run: flutter build appbundle --release --dart-define=API_BASE_URL=https://api.example.invalid/api/

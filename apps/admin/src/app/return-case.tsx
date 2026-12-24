@@ -2,6 +2,7 @@
 import { useI18n } from '../l10n/provider';
 import { type FormEvent, useId, useState } from 'react';
 import { actionForms, caseStates, eventLabels, reasonLabels, type ReturnCase } from './recovery.mjs';
+import { placeName } from './names.mjs';
 import { Badge } from './ui';
 import { Select } from './select';
 
@@ -16,7 +17,7 @@ export default function ReturnCaseCard({ row, busy, locked, onStep, hot }: { row
     onStep(row, { action, ...(reason ? { reason } : {}), ...(note ? { note } : {}) });
   };
   return <article className="case-card" data-hot={hot || undefined}>
-    <header><div><h3>{row.vendorName}{row.branchLabel !== row.vendorName && <> • {row.branchLabel}</>}</h3><p>{row.origin === 'CANCELLATION' ? t('مرتجع إلغاء قبل التسليم') : t('مشكلة بعد التسليم')} • {t(reasonLabels[row.reason])}</p></div><Badge tone={state.tone}>{t(state.label)}</Badge></header>
+    <header><div><h3>{placeName(row.vendorName, row.branchLabel)}</h3><p>{row.origin === 'CANCELLATION' ? t('مرتجع إلغاء قبل التسليم') : t('مشكلة بعد التسليم')} • {t(reasonLabels[row.reason])}</p></div><Badge tone={state.tone}>{t(state.label)}</Badge></header>
     <ul className="line-items">{row.items.map((item, index) => <li key={index}><span>{item.name}</span><bdi>× {item.qty}</bdi></li>)}</ul>
     <p className="case-total"><span>{t('قيمة البضاعة في السجل')}</span><bdi>{money(row.goodsPiasters)}</bdi></p>
     <p className="small-note">{t('القيمة للتعريف بس. السجل ده مش استرداد ومش قرار بمين يتحمل التكلفة.')}</p>

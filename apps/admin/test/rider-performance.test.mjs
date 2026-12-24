@@ -34,7 +34,7 @@ test('asks for Cairo days ending today', () => {
 });
 test('writes percentages and durations in Arabic', () => {
   assert.equal(percentText(9000), '90%'); assert.equal(percentText(6667), '66.7%'); assert.equal(percentText(0), '0%');
-  assert.equal(durationText(20), 'أقل من دقيقة'); assert.equal(durationText(1500), '25 دقيقة'); assert.equal(durationText(3600), 'ساعة'); assert.equal(durationText(5400), 'ساعة و30 دقيقة'); assert.equal(durationText(7200), '2 ساعات');
+  assert.equal(durationText(20), 'أقل من دقيقة'); assert.equal(durationText(1500), '25 دقيقة'); assert.equal(durationText(3600), 'ساعة'); assert.equal(durationText(5400), 'ساعة و30 دقيقة'); assert.equal(durationText(7200), 'ساعتين'); assert.equal(durationText(7500), 'ساعتين و5 دقايق');
   assert.throws(() => durationText(-1), ApiError);
 });
 test('shows "مش متاح" with a reason instead of a figure that is not recorded', () => {

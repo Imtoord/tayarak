@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { emailProblems } from '../dist/identity/email-config.js';
-import { emailAddress, fakeInbox } from '../dist/identity/email.js';
+import { fakeInbox } from '../dist/identity/email.js';
+import { emailAddress } from '../dist/identity/mailbox.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
 // A Rider makes their own account with an email code; staff decide before they get offers (docs/production/RIDER_SIGN_UP.md).
@@ -66,7 +67,8 @@ describe('Riders sign up by email', { concurrency: false }, () => {
     assert.equal((await call('auth/rider/sign-up', { ...body, password: 'short1x' })).status, 400);
     assert.equal((await call('auth/rider/sign-up', { ...body, regionId: 'nowhere' })).status, 404);
     assert.equal((await call('auth/email/recovery', { ticket, password: secret() })).status, 400, 'a sign-up ticket recovers nothing');
-    assert.equal((await call('auth/rider/sign-up', body)).status, 201, 'a refused step keeps the ticket');
+    const made = await call('auth/rider/sign-up', { ...body, keepSignedIn: true }); assert.equal(made.status, 201, 'a refused step keeps the ticket');
+    assert.equal((await call('auth/refresh', { refreshToken: made.body.refreshToken })).status, 200, 'the app asked to stay signed in');
     assert.equal((await call('auth/rider/sign-up', { ...body, phone: newPhone() })).status, 400, 'one ticket, one account');
   });
 
@@ -89,8 +91,10 @@ describe('Riders sign up by email', { concurrency: false }, () => {
   });
 
   it('declining closes the account and frees the phone, which was never proved', async () => {
-    const r = await joined(), row = await request(r.phone);
+    const r = await joined(), row = await request(r.phone), { id, userId } = await L.db.rider.findFirstOrThrow({ where: { user: { phone: r.phone } } });
+    await L.db.riderPhoto.create({ data: { riderId: id, takenById: userId, status: 'PENDING', width: 600, height: 600, sha256: 'b'.repeat(64), bytes: new Uint8Array(2000) } });
     await L.ok(L.admin, `/admin/join-requests/${row.id}`, 'PATCH', { status: 'DECLINED' });
+    const photo = await L.db.riderPhoto.findFirstOrThrow({ where: { riderId: id } }); assert.deepEqual([photo.status, photo.bytes === null, photo.removedById], ['REMOVED', true, L.admin.id], 'nor does the picture of the face stay');
     assert.equal((await call('auth/me', undefined, { token: r.token, method: 'GET' })).status, 401);
     assert.equal((await call('auth/login', { phone: r.phone, password: r.password })).status, 401);
     await later(r.email);

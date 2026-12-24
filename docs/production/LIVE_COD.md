@@ -16,7 +16,7 @@
 
 - **Pickup is one step.** `POST /api/live/rider/vendor-orders/:id/payment` writes the same `MERCHANT_GOODS_PAYMENT` row as before and moves the goods to `PICKED_UP` in one transaction. The goods must be `READY` and the amount exact.
 - **The shop confirms nothing.** It is told, and may say «فيه مشكلة»: the payment is marked disputed and a `PAYMENT` support request opens with the shop's words. The order is not stopped by it; staff decide.
-- **If staff undo that payment** (a reversal, two people), the goods go back to `READY` and the Rider can pay again.
+- **If staff undo that payment** (a reversal, two people), the goods go back to `READY`, the shop is the first stop on the Rider's route again, and the Rider can pay again.
 - **The customer's cancellation** after that tap goes to support, as after any pickup (FIN-01). Staff can still cancel; the refund and the return keep both their confirmations.
 - **A scheduled order** taken before its time is only accepted; its second tap is «جاهز للاستلام».
 - Older clients still work: each old status step is accepted, and the old handover call answers with the current state.
@@ -64,13 +64,15 @@ The region also needs:
 | Being cancelled (`CANCELLATION_REQUESTED`: a shop the Rider had paid still has to refund and take its goods back) | none | Nothing to pay. Asking again returns the same answer and writes nothing |
 | Cancelled | none | Finished |
 
+**Where the customer finds these after a delivery:** «طلباتي» (on the order's card, «مشكلة أو مرتجع؟» while returns are open, else «في مشكلة؟» until the receipt is answered) and the order details («وصلك الطلب كله؟», «رجّع منتجات»). Both open the order's own page or its return. Real orders only; a sandbox order keeps its own report.
+
 **«طلباتي» uses the older route** `POST /api/orders/:id/cancellation-requests`. On a real order it is the same cancellation as `…/cancel` (one function, `cancelLiveOrder`), so a real order never enters the sandbox review queue, which staff cannot use for it.
 
 **Open places** (`LIVE_COD_MAX_OPEN_ORDERS`): an order uses one until it is delivered, cancelled or disputed. A disputed order was delivered and paid for; its support request stays open, but it does not block new orders. An order waiting for a shop's refund still counts.
 
-**A shop that refuses its part** leaves the order: its goods are restocked, its stop leaves the Rider's route, and it no longer counts in the Rider's offer, load or cash. The order becomes `CONFIRMED` once every remaining shop accepted, or `OUT_FOR_DELIVERY` if everything left was already picked up. The last refusal cancels the order.
+**A shop that refuses its part** leaves the order: its goods are restocked, its stop leaves the Rider's route, and it no longer counts in the Rider's offer, load or cash. The order becomes `CONFIRMED` once every remaining shop accepted, or `OUT_FOR_DELIVERY` if everything left was already picked up. The last refusal cancels the order. On the customer's order page the refused goods stay in the list, marked, and leave the bill, so its lines add up to `toPayPiasters`.
 
-**What the order list tells the app** (`GET /api/live/customer/orders`, 1.0.0 QA):
+**What the order list tells the app** (`GET /api/live/customer/orders`, 1.0.0 QA; the newest 50, or with `?orderId=` one order of the customer, however old, as the order's own page reads it):
 - `toPayPiasters`: the open shop parts' goods plus the delivery fee; **0 for a cancelled order** or one with no shop part left (B6; before, a cancelled order showed «هتدفع عند الاستلام» with the fee).
 - `canCancel`: `false` once the order is delivered, disputed, cancelled or already being cancelled (B9). After delivery returns are the path; `POST /api/orders/:id/cancellation-requests` answers 409 for a delivered or disputed real order, and `GET /api/orders` and `GET /api/orders/:id` carry the same answer as `canRequestCancellation` (the live list has both names).
 - `receiptAnswer` (`CONFIRMED`, `DISPUTED` or `null`) and `receivedConfirmedAt` (when the customer confirmed receiving the whole order, else `null`) so the app hides the confirm/problem buttons once answered (B8). The answer itself is still the audit row `LIVE_RECEIPT_CONFIRMED` / `LIVE_RECEIPT_DISPUTED`.
@@ -134,7 +136,8 @@ Every step is a row in the append-only `LiveReturnEvent`; the database refuses a
   - The finance portal (`/finance/live`) offers both.
 - **Overdue commission:** not built. When commission falls due, and what happens if it is unpaid, are part of owner decision D4. Until then the statement shows only the outstanding amount, with no due date.
 - **Payments:** finance records a Rider's commission payment with a receipt reference. A **second** staff member confirms it, and the database refuses a confirmation by the recorder.
-- **Corrections:** one staff member asks to reverse a row, and **another** approves (`CashLedgerReversalRequest`). Only then is the `REVERSAL` row written. Record the right row again afterwards.
+- **Corrections:** one staff member asks to reverse a row, and **another** approves (`CashLedgerReversalRequest`). Only then is the `REVERSAL` row written. The right row is then recorded again: by the normal step while there still is one, or by two staff members after the delivery ([LEDGER.md](LEDGER.md), «Undoing a row, and recording it again»).
+- **The same payment twice:** a second payment of the same Rider with the same receipt and amount is refused (409) while the first still counts.
 
 ## Order anything
 

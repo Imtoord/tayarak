@@ -39,10 +39,13 @@ The HTML report goes to `apps/admin/playwright-report/`, failure screenshots and
 - `apps/admin/e2e/seed.mjs` writes one fresh synthetic world with a random `e2e-xxxxxx` prefix: a region, a grocery
   shop with one branch and one approved product, a super admin and a merchant (random `+1998…` test phones, one random
   password generated per run, never printed), a customer without a password, and two confirmed orders (one per
-  viewport). It writes only to the database it is given explicitly in `E2E_DATABASE_URL` (never the ambient
+  viewport); a second region with real orders; and a third with a boundary and one new shop without products per
+  viewport. It writes only to the database it is given explicitly in `E2E_DATABASE_URL` (never the ambient
   `DATABASE_URL`), and refuses a database that is not on loopback or whose name does not end in `_dev` or `_e2e`, and
   any run with `NODE_ENV=production` or `TAYARAK_ENVIRONMENT` set to `staging` or `production`. It also clears the `login:*` attempt counters, because
   every portal sign-in reaches the API from the same loopback address and the limit is 10 a minute.
+- The build has the street map on. `support.ts` answers `/api/map/*` with empty tiles in the browser, and the API runs
+  without a map key, so a run asks the map company for nothing.
 - The seeded rows are **not** deleted afterwards (the shared tables have audit and order history); each run adds a
   few `e2e-…` rows to the development database. Reset that database yourself if it matters.
 - The portal keeps the session in memory only, so each journey signs in once and moves between screens with the
@@ -59,12 +62,36 @@ WCAG 2.0/2.1 A and AA rules and must have no violations.
 |---|---|
 | Landing page | `lang="ar"`, `dir="rtl"`, Arabic heading and the "synthetic data" notice, five entry links; *axe*. Language switch: `lang="en"`, `dir="ltr"`, English heading; *axe* in English; back to Arabic (`rtl`, Arabic heading) |
 | Wrong password | Sign-in form in Arabic; *axe*; a wrong password shows an alert and no portal navigation appears |
-| Super admin | Sign in → overview (choose the seeded region, "محتاج تدخّل" and metrics; *axe*) → English from the header: title "Overview", open "Regions" from the English sidebar, still `lang="en"`, "Service regions"; *axe* in English; back to Arabic → regions (seeded region listed, add a region through the form with an audit reason; *axe*) → orders (seeded order card with status "اتأكد", open its shops and products; *axe*) → support chats (region chosen; *axe*) → finance "عمولات الطلبات الحقيقية" (ledger sections present, statement button disabled until a Rider is entered; *axe*) → sign out back to the sign-in form |
+| Super admin | Sign in → overview (choose the seeded region, "محتاج تدخّل" and metrics; *axe*) → English from the header: title "Overview", open "Regions" from the English sidebar, still `lang="en"`, "Service regions"; *axe* in English; back to Arabic → regions (the region chosen on the overview is still chosen, with its boundary and services; add a region through the form with an audit reason; *axe*) → orders (seeded order card with status "اتأكد", open its shops and products; *axe*) → support chats (region chosen; *axe*) → finance "عمولات الطلبات الحقيقية" (one line says that nothing waits, the statement and the period report are there, the statement button is off until a Rider is chosen; *axe*) → sign out back to the sign-in form |
 | Merchant | Sign in → branch orders (own order with product and "طلب جديد"; only shop screens in the sidebar; *axe*) → theme "ألوان داكنة": `data-theme="dark"`; *axe* in dark mode. Pressing "قبول الطلب" is **refused** with "الخدمة دي غير مفعّلة حاليًا." because real orders are not open in any region by default; the test asserts that honest refusal → catalog (opened from the sidebar, still `data-theme="dark"`): add a product (goes to "مستني مراجعة الإدارة"; *axe* in dark mode), change the seeded product's price (shown at once) → sign out |
 | Cancellation | Support finds a real order by its code, must give a reason, cancels it (*axe*) → the shop sees an old stuck order without «قبول الطلب» or «مش هقدر أجهّزه» (*axe*), closes it with «البضاعة رجعت الفرع», and neither cancelled order offers any action |
 
-Not covered yet: staff two-step sign-in in the browser, support/finance-only roles, order status changes with live
-orders open, chat sending, picture upload, keyboard-only navigation and screen-reader output.
+`e2e/roles.spec.ts` runs in the desktop project only and sets its own screen sizes:
+
+| Test | Steps and assertions |
+|---|---|
+| Support staff, finance staff | The address of another role's page opens their own first screen and asks the service for none of its data; every screen and tab of their menu opens, and no answer is 403 or 5xx (except 503 of a closed service) |
+| Two-step sign-in | Set up with a password and an app code; the emergency codes must be kept first; then an app code and an emergency code open the portal, each one once |
+| Narrow screens and large text | Super admin (with a region chosen) and merchant: every screen and tab at 320 px in Arabic and English, and at 1280 px with text at 200%, with every folded part opened: no sideways page scroll, no button outside the screen, and no word broken in its middle |
+| Keyboard | Sign in, open and close the menu, type a region's name of two words in the drop-down, open and close the bell; focus comes back each time. With 120 things waiting the bell shows «99+» and is read out the same way |
+
+`e2e/shops.spec.ts` (both projects) is about a shop's own work. The browser's place is a made-up point:
+
+| Test | Steps and assertions |
+|---|---|
+| Staff add a shop | No field for a number; saving without a place, or with one outside the region's boundary, is refused in the form; «خد مكاني الحالي» fills it; the arrow keys and a pasted Google Maps link move the pin; *axe*; the shop appears in the list |
+| A new shop | A refused permission and a rough reading (340 m) are explained; the place is saved from the settings (*axe*); the first product from a picture (*axe*), the next one keeps the section and starts at the picture; three pictures at once with one incomplete row (*axe*); 320 px in Arabic and English |
+| Open orders | A shop with open orders cannot move its place, and the refusal comes into view |
+| The map's code is lost | Its files are cut off in the browser: the place is taken without a map, and the next press brings the map |
+
+`e2e/reports.spec.ts` (both projects), with a report from a chat with a pharmacy that has no order:
+
+| Test | Steps and assertions |
+|---|---|
+| Support decides a report | The list opens on the reports that wait and says where each was written, not its words; the reported message, who wrote it and the reason (*axe*); no decision without a reason; a decision that did not arrive says so and keeps the message and the reason on the page; pausing takes it off the list, «الكل» shows it paused, and it can be dismissed again |
+
+Not covered yet: chat sending, a held conversation, the inline questions with the
+keyboard, and screen-reader output.
 
 The first run found one real accessibility problem, fixed in the same change: the numbered stop markers on the landing
 page's demo map had an accessible name that did not contain their visible number (axe `label-content-name-mismatch`,
@@ -80,7 +107,20 @@ After the English/dark-mode portal (#194) was merged, two more real problems sho
 
 ## Last local run
 
-2026-12-12, Windows 11, Node 24.16.0, Microsoft Edge, PostgreSQL on loopback (worktree development database), on
+2026-12-24, the same computer, after the last review: `corepack pnpm e2e` **22 passed, 0 failed, 8 skipped** (the six tests
+of `roles.spec.ts` and the one of a shop with open orders run in the desktop project only, the one of the lost map code in the
+mobile project only), 5.2 minutes with the portal build and other work running beside it. `corepack pnpm test` 453/453.
+
+The runs of 23 December found three things, fixed in the same change:
+
+- A main button that had just become ready faded from grey to red, and for a moment its words could not be read (axe
+  `color-contrast`). It now shows its red at once; only the pointer fades it.
+- With more than 99 things waiting the bell showed «99+» but was read out with the full number (axe
+  `label-content-name-mismatch`, WCAG 2.5.3). Both now say the same.
+- The menu's money link opens the real money page once the portal knows that real cash is on, so the walk through every
+  screen first waits for the badge that says it.
+
+Earlier: 2026-12-12, Windows 11, Node 24.16.0, Microsoft Edge, PostgreSQL on loopback (worktree development database), on
 the branch after merging main (English + dark mode):
 
 - `corepack pnpm e2e`: **8 passed, 0 failed** (4 tests × 2 projects), twice back to back, 54 s wall time each

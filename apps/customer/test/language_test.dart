@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -8,6 +9,7 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_customer/connected_customer.dart';
+import 'package:tayarak_customer/customer_design.dart';
 import 'package:tayarak_customer/l10n_en.dart';
 import 'package:tayarak_customer/main.dart';
 
@@ -43,10 +45,12 @@ http.Response response(dynamic value) => http.Response(
   headers: {'content-type': 'application/json; charset=utf-8'},
 );
 
-Future<TayarakApi> signedIn() async {
+/// A signed-in customer; [cart] is what the service answers for their cart.
+Future<TayarakApi> signedIn({Map<String, Object?> cart = const {}}) async {
   final api = TayarakApi(
     base: Uri.parse('https://api.example.com/api/'),
     transport: MockClient((request) async {
+      if (request.url.path.endsWith('/cart')) return response(cart);
       if (request.url.path.endsWith('login')) {
         return response({
           'accessToken': 'A' * 43,
@@ -124,6 +128,94 @@ void main() {
       expect(find.textContaining('اختار منطقة التوصيل'), findsWidgets);
     },
   );
+
+  testWidgets(
+    'after a change of language the cart bar waits for the start-up picture and stays above the tabs',
+    (tester) async {
+      final api = await signedIn(
+        cart: {
+          'id': 'c1',
+          'regionId': 'r1',
+          'version': 1,
+          'productsTotalPiasters': 2000,
+          'items': [
+            {
+              'productId': 'p1',
+              'branchId': 'b1',
+              'branchLabel': 'فرع تجريبي',
+              'name': 'رز',
+              'qty': 2,
+              'observedUnitPricePiasters': 1000,
+              'currentUnitPricePiasters': 1000,
+              'available': true,
+              'priceChanged': false,
+            },
+          ],
+        },
+      );
+      addTearDown(api.close);
+      await tester.pumpWidget(TayarakCustomer(client: api));
+      await tester.pumpAndSettle();
+      void aboveTabs(String tab) => expect(
+        tester.getRect(find.byType(RedCartBar)).bottom,
+        lessThanOrEqualTo(
+          tester
+              .getRect(
+                find
+                    .ancestor(
+                      of: find.text(tab),
+                      matching: find.byType(InkWell),
+                    )
+                    .first,
+              )
+              .top,
+        ),
+      );
+      aboveTabs('الرئيسية');
+
+      await tester.tap(find.text('حسابي'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('language-switch')),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.byKey(const ValueKey('language-switch')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(RedCartBar), findsNothing, reason: 'the picture');
+      await tester.pumpAndSettle();
+      aboveTabs('Home');
+      await tester.tap(find.text('My orders'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CustomerOrders), findsOneWidget);
+      expect(find.byType(CustomerCart), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('a service name of one word stays whole on a narrow phone', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    appLanguage.value = AppLanguage.en;
+    await tester.pumpWidget(const TayarakCustomer());
+    await tester.pumpAndSettle();
+    for (final name in ['Restaurants', 'Supermarket']) {
+      final word = tester.renderObject<RenderParagraph>(find.text(name));
+      final parts = word.getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: name.length),
+      );
+      expect(parts, hasLength(1), reason: name);
+      expect(tester.getSize(find.text(name)).height, lessThan(20));
+      // As wide as its tile at most: (320 - 2 × 16 - 3 × 10) / 4.
+      expect(tester.getRect(find.text(name)).width, lessThanOrEqualTo(64.5));
+    }
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a signed-in customer account reads in English', (tester) async {
     appLanguage.value = AppLanguage.en;

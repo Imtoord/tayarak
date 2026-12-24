@@ -1,5 +1,7 @@
 // Money after delivery (docs/production/LEDGER.md, "Refunds, Rider fault and refused purchases"; owner decisions D4 and
 // D19): checks and labels for the finance desk, kept apart so they can be tested without React.
+import { msg } from '../l10n/text.mjs';
+import { parseEgpPiasters } from './web-session.mjs';
 
 /**
  * @typedef {{ id: string, riderId: string, riderName: string, orderId: string | null, anythingOrderId: string | null, liveReturnCaseId: string | null,
@@ -28,14 +30,15 @@ export function parseMoneyQueue(raw) {
   };
 }
 
-/** Whole piasters from pounds typed by staff ("12.5" → 1250); null when it is not a positive amount with at most 2 decimals. */
+/** Whole piasters from pounds typed by staff ("12.5" or "١٢٫٥" → 1250); null when it is not a positive amount with at most 2 decimals. */
 export function poundsToPiasters(text) {
-  const value = String(text ?? '').trim();
-  if (!/^\d{1,7}(\.\d{1,2})?$/.test(value)) return null;
-  const [whole, part = ''] = value.split('.');
-  const n = Number(whole) * 100 + Number(part.padEnd(2, '0'));
-  return n > 0 ? n : null;
+  try { return parseEgpPiasters(String(text ?? '')); } catch { return null; }
 }
+
+const orderRows = ['MERCHANT_GOODS_PAYMENT', 'MERCHANT_GOODS_REFUND', 'CUSTOMER_GOODS_COLLECTION', 'CUSTOMER_FEE_COLLECTION', 'RIDER_COMMISSION_ACCRUAL', 'ANYTHING_GOODS_PURCHASE', 'ANYTHING_GOODS_COLLECTION'];
+/** What to weigh before cancelling a row the order itself wrote, or null: once the order is over, only a new request approved by two people writes it again (live-cod.ts, deliveryKinds), and a decided fine not even that way. */
+export const beforeReversal = kind => orderRows.includes(kind) ? msg('لو الطلب خلص، القيد ده مش هيتسجل تاني لوحده بعد إلغائه. راجع المبلغ والسبب. ولو اتلغى غلط، اطلب تسجيله من جديد من كشف المندوب.')
+  : kind === 'RIDER_FAULT_CHARGE' ? msg('الغرامة دي مش هتتسجل تاني من هنا بعد إلغائها. راجع المبلغ والسبب قبل ما تكمّل.') : null;
 
 /** A staff member may decide a fault only when someone else asked (the API refuses otherwise too). */
 export const canDecideFault = (fault, actorId) => fault.state === 'REQUESTED' && fault.requestedById !== actorId;

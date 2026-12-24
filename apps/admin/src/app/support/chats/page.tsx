@@ -2,12 +2,13 @@
 import { msg } from '../../../l10n/text.mjs';
 import { useI18n, useT } from '../../../l10n/provider';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { type ChatHistory, conversationState, type InboxRow, kinds, orderCode, orderStates, parseHistory, parseInbox, roleNames, splitCairo, staffPath, states } from '../../chat.mjs';
+import { type ChatHistory, conversationState, type InboxRow, kinds, orderCode, orderStates, parseHistory, parseInbox, refreshHistory, roleNames, splitCairo, staffPath, states } from '../../chat.mjs';
 import { ChatComposer, ChatMessages } from '../../chat-thread';
+import { messagesText } from '../../lengths.mjs';
 import RegionScope from '../../region-scope';
 import SessionGate from '../../session-gate';
 import { plain } from '../../support.mjs';
-import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../../ui';
+import { Badge, Empty, Icon, PageHead, Refresh, Segments, Skeleton } from '../../ui';
 import { ApiError, type WebSession } from '../../web-session.mjs';
 import { Select } from '../../select';
 
@@ -21,19 +22,23 @@ function Conversation({ session, expired, row, changed }: { session: WebSession;
   const { t, date } = useI18n();
   const path = staffPath(row.orderId, row.channel);
   const [page, setPage] = useState<ChatHistory | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [draft, setDraft] = useState(''), [reason, setReason] = useState(''), [done, setDone] = useState('');
-  const alive = useRef(true), active = useRef(false), pending = useRef<{ text: string; key: string } | null>(null);
+  const alive = useRef(true), active = useRef(false), refreshing = useRef<Promise<void> | null>(null), pending = useRef<{ text: string; key: string } | null>(null), expiredRef = useRef(expired);
+  expiredRef.current = expired;
+  /** One request at a time. What the person presses waits for the background refresh that is running; it is never dropped for it. */
   const work = useCallback(async (action: () => Promise<void>, quiet = false) => {
-    if (active.current) return;
-    active.current = true; if (!quiet) { setBusy(true); setError(''); setDone(''); }
+    if (active.current || (quiet && refreshing.current)) return;
+    let refreshed = () => {};
+    if (quiet) refreshing.current = new Promise<void>(free => { refreshed = free; });
+    else { active.current = true; setBusy(true); await refreshing.current; setError(''); setDone(''); }
     try { await action(); } catch (e) {
       if (!alive.current) return;
-      setError(message(e)); if (e instanceof ApiError && e.status === 401) expired();
+      setError(message(e)); if (e instanceof ApiError && e.status === 401) expiredRef.current();
       if (e instanceof ApiError && [401, 403, 404, 503].includes(e.status)) setPage(null);
-    } finally { active.current = false; if (alive.current && !quiet) setBusy(false); }
-  }, [expired]);
+    } finally { if (quiet) { refreshing.current = null; refreshed(); } else { active.current = false; if (alive.current) setBusy(false); } }
+  }, []);
   const load = useCallback(async (older?: number) => {
     const next = parseHistory(await session.request(`${path}${older ? `?before=${older}` : ''}`));
-    if (alive.current) setPage(old => older && old ? { ...next, items: [...next.items, ...old.items] } : next);
+    if (alive.current) setPage(old => older && old ? { ...next, items: [...next.items, ...old.items] } : refreshHistory(old, next));
   }, [session, path]);
   useEffect(() => { alive.current = true; void work(() => load()); const timer = setInterval(() => { if (document.visibilityState === 'visible') void work(() => load(), true); }, 5000); return () => { alive.current = false; clearInterval(timer); }; }, [work, load]);
   const send = (text: string) => void work(async () => {
@@ -66,42 +71,49 @@ function Inbox({ session, expired, region }: { session: WebSession; expired: () 
   const { t, date, locale } = useI18n();
   const [kind, setKind] = useState<Kind>(''), [state, setState] = useState(''), [q, setQ] = useState(''), [search, setSearch] = useState('');
   const [rows, setRows] = useState<InboxRow[] | null>(null), [before, setBefore] = useState<number | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [open, setOpen] = useState<InboxRow | null>(null);
-  const active = useRef(false);
+  // Every reading has a number: a new filter or a press starts at once, and the answer of an earlier reading is not shown under it.
+  const turn = useRef(0), reading = useRef(false), pages = useRef(1), expiredRef = useRef(expired);
+  expiredRef.current = expired;
   const list = useCallback(async (older?: number | null, quiet = false) => {
-    if (active.current) return; active.current = true; if (!quiet) setBusy(true);
+    if (quiet && reading.current) return;
+    const mine = ++turn.current; reading.current = true; if (!quiet) setBusy(true);
     try {
-      const params = new URLSearchParams({ regionId: region, ...(kind ? { kind } : {}), ...(state ? { state } : {}), ...(search ? { q: search } : {}), ...(older ? { before: String(older) } : {}) });
-      const page = parseInbox(await session.request(`staff/chats?${params}`));
-      setRows(old => older && old ? [...old, ...page.items] : page.items); setBefore(page.nextBefore); setError('');
-    } catch (e) { setError(message(e)); if (e instanceof ApiError && e.status === 401) expired(); if (!quiet) setRows([]); }
-    finally { active.current = false; setBusy(false); }
-  }, [session, expired, region, kind, state, search]);
-  useEffect(() => { void list(); const timer = setInterval(() => { if (document.visibilityState === 'visible') void list(null, true); }, 20000); return () => clearInterval(timer); }, [list]);
+      const read = async (from?: number | null) => parseInbox(await session.request(`staff/chats?${new URLSearchParams({ regionId: region, ...(kind ? { kind } : {}), ...(state ? { state } : {}), ...(search ? { q: search } : {}), ...(from ? { before: String(from) } : {}) })}`));
+      let page = await read(older); const items = [...page.items];
+      // A background refresh reads again every page the person opened, so the older rows stay and are right.
+      for (let more = quiet ? pages.current - 1 : 0; more > 0 && page.nextBefore && mine === turn.current; more--) { page = await read(page.nextBefore); items.push(...page.items); }
+      if (mine !== turn.current) return;
+      if (!quiet) pages.current = older ? pages.current + 1 : 1;
+      setRows(old => older && old ? [...old, ...items] : items); setBefore(page.nextBefore); setError('');
+    } catch (e) { if (mine !== turn.current) return; setError(message(e)); if (e instanceof ApiError && e.status === 401) expiredRef.current(); if (!quiet && !older) setRows([]); }
+    finally { if (mine === turn.current) { reading.current = false; setBusy(false); } }
+  }, [session, region, kind, state, search]);
+  useEffect(() => { setRows(null); setBefore(null); pages.current = 1; void list(); const timer = setInterval(() => { if (document.visibilityState === 'visible') void list(null, true); }, 20000); return () => clearInterval(timer); }, [list]);
   const find = (event: FormEvent) => { event.preventDefault(); const code = q.trim().toUpperCase(); if (code && !/^[A-Z0-9]{3,12}$/.test(code)) { setError(t('اكتب كود الطلب (حروف وأرقام بس).')); return; } setOpen(null); setSearch(code); };
   return <>
+    <Refresh busy={busy} onClick={() => void list()} />
     <div className="chat-filters">
       <Segments<Kind> label={t('نوع المحادثة')} value={kind} disabled={busy} options={kindOptions} onChange={value => { setOpen(null); setKind(value); }} />
-      <label>{t('الحالة')}<Select value={state} disabled={busy} onChange={event => { setOpen(null); setState(event.target.value); }}>{states.map(s => <option key={s.value} value={s.value}>{t(s.label)}</option>)}</Select></label>
-      <form onSubmit={find} className="chat-search" role="search"><label>{t('كود الطلب')}<input dir="ltr" value={q} maxLength={12} placeholder={t('مثال: 7K2QXA')} onChange={event => setQ(event.target.value)} /></label><button disabled={busy}>{t('دوّر')}</button>{search && <button type="button" onClick={() => { setQ(''); setSearch(''); }}>{t('كل الطلبات')}</button>}</form>
-      <button disabled={busy} onClick={() => void list()}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>
+      <label className="inline-field">{t('الحالة')}<Select value={state} disabled={busy} onChange={event => { setOpen(null); setState(event.target.value); }}>{states.map(s => <option key={s.value} value={s.value}>{t(s.label)}</option>)}</Select></label>
+      <form onSubmit={find} className="find-form" role="search"><label className="find"><Icon name="search" /><span className="visually-hidden">{t('كود الطلب')}</span><input type="search" value={q} maxLength={12} placeholder={t('كود الطلب')} onChange={event => setQ(event.target.value)} /></label><button disabled={busy}>{t('دوّر')}</button>{search && <button type="button" onClick={() => { setQ(''); setSearch(''); }}>{t('كل الطلبات')}</button>}</form>
     </div>
     <div className="status-area">{busy && <div className="progress" aria-hidden="true" />}{error && <p role="alert" className="portal-error">{t(error)}</p>}</div>
     <div className="chat-desk" data-open={open ? true : undefined}>
       <section className="chat-list" aria-label={t('المحادثات')}>
         {rows === null && <Skeleton rows={3} />}
-        {rows?.length === 0 && !error && <Empty title={search ? t('مفيش محادثات للطلب ده') : t('مفيش محادثات هنا')}>{t('المحادثات بتظهر هنا أول ما حد يبعت رسالة في طلب.')}</Empty>}
+        {rows?.length === 0 && !error && <Empty icon="chat" title={search ? t('مفيش محادثات للطلب ده') : t('مفيش محادثات هنا')}>{t('المحادثات بتظهر هنا أول ما حد يبعت رسالة في طلب.')}</Empty>}
         <ul>{rows?.map(row => { const s = conversationState(row), selected = open?.orderId === row.orderId && open.channel === row.channel; return <li key={`${row.orderId}:${row.channel}`}>
           <button className="chat-row" aria-current={selected || undefined} onClick={() => setOpen(row)}>
             <span className="chat-row-icon" aria-hidden="true"><Icon name={glyph[row.kind]} /></span>
             <span className="chat-row-main"><span className="chat-row-top"><strong>{t(kinds[row.kind])}</strong><bdi dir="ltr">{orderCode(row.orderId)}</bdi></span>
               <span className="chat-row-preview">{row.last.fromStaff ? t('دعم طيارك') : roleNames[row.last.senderRole] ? t(roleNames[row.last.senderRole]) : t('مشارك')}: {row.last.body}</span>
-              <span className="chat-row-meta"><time dateTime={row.last.createdAt}>{locale === 'en' ? date(row.last.createdAt, 'time') : splitCairo(row.last.createdAtCairo)[1]}</time> • {t('{count} رسالة', { count: row.messages })} {s.tone !== 'success' && <Badge tone={s.tone}>{t(s.label)}</Badge>}</span></span>
+              <span className="chat-row-meta"><time dateTime={row.last.createdAt}>{locale === 'en' ? date(row.last.createdAt, 'time') : splitCairo(row.last.createdAtCairo)[1]}</time> • {t(messagesText(row.messages))} {s.tone !== 'success' && <Badge tone={s.tone}>{t(s.label)}</Badge>}</span></span>
           </button></li>; })}</ul>
         {before && <button disabled={busy} onClick={() => void list(before)}>{t('محادثات أقدم')}</button>}
       </section>
       <section className="chat-pane" aria-label={t('المحادثة المفتوحة')}>
         {open ? <><button className="chat-back" onClick={() => setOpen(null)}>{t('رجوع للقايمة')}</button><Conversation key={`${open.orderId}:${open.channel}`} session={session} expired={expired} row={open} changed={() => void list(null, true)} /></>
-          : <Empty title={t('اختار محادثة')}>{t('بتشوف المحادثة كاملة، وتقدر توقفها أو تكتب للطرفين باسم دعم طيارك.')}</Empty>}
+          : <Empty icon="chat" title={t('اختار محادثة')}>{t('بتشوف المحادثة كاملة، وتقدر توقفها أو تكتب للطرفين باسم دعم طيارك.')}</Empty>}
       </section>
     </div></>;
 }
@@ -109,6 +121,6 @@ function Inbox({ session, expired, region }: { session: WebSession; expired: () 
 export default function Page() {
   const t = useT();
   return <SessionGate title={t('خدمة العملاء')} roles={['SUPPORT', 'ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <>
-    <PageHead title={t('المحادثات')}>{t('كل محادثات الطلبات في منطقتك: العميل والمندوب، العميل والمحل، والمندوب والمحل. محادثات «اطلب أي حاجة» ليها اختيار لوحدها. الأطراف شايفين إن الدعم ممكن يراجع المحادثة.')}</PageHead>
+    <PageHead title={t('المحادثات')} more={t('بتشوف محادثات العميل والمندوب، والعميل والمحل، والمندوب والمحل. محادثات «اطلب أي حاجة» ليها اختيار لوحدها. الأطراف شايفين إن الدعم ممكن يراجع المحادثة.')}>{t('كل محادثات الطلبات في منطقتك.')}</PageHead>
     <RegionScope session={session} expired={expired}>{region => <Inbox session={session} expired={expired} region={region} />}</RegionScope></>}</SessionGate>;
 }

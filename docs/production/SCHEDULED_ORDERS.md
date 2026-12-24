@@ -66,7 +66,8 @@ long before the slot the shops should start preparing.
 ## Screens
 
 - **Customer app** (real cash-on-delivery checkout): after the price, «دلوقتي» or «حدد ميعاد», with the slots grouped by
-  day and full ones disabled. The order card shows «مجدول لـ …» and «غيّر الميعاد» while it can still move.
+  day and full ones disabled. The choice stays when the price is asked again, unless its slot is gone; while the service
+  answers `enabled: false` it goes back to «دلوقتي». The order card shows «مجدول لـ …» and «غيّر الميعاد» while it can still move.
 - **Merchant portal:** the «مجدول لـ …» badge on incoming orders, a note on when the answer clock starts, and a
   «مجدولة» filter.
 - **Operations:** «طلبات مجدولة جاية» for the next 3 to 48 hours.

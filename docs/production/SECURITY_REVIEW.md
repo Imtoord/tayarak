@@ -252,7 +252,7 @@ Fix: Dependabot, CodeQL, gitleaks or secret scanning, `pnpm audit --audit-level=
 **SEC-15. Password hashing can be used to exhaust CPU and memory.** CONFIRMED parameters (32 MB per hash); impact is an ASSUMPTION.
 - Many parallel logins from different IPs can fill the four libuv threads and stall all sign-ins.
 
-**Status (F1h): fixed.** `password.ts` runs at most two hashes at a time, with up to 64 waiting; beyond that the caller gets 503 at once. `test/runtime-limits.test.mjs` checks it.
+**Status (F1h): fixed.** `password.ts` runs at most two hashes at a time, with up to 64 waiting; beyond that the caller is told to try again at once (429). `test/runtime-limits.test.mjs` checks it.
 
 Fix: limit concurrent hashes, and add an edge rate limit.
 

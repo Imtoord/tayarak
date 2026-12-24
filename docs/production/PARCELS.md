@@ -72,7 +72,7 @@ The delivery fee comes from the same tariff as store orders: one pickup, the roa
 
 - Four digits, made when the parcel is placed, shown only to the sender in the app. The sender shares it with the recipient.
 - The Rider types it at the door. When the parcel comes back, the sender gives the same code.
-- Only the assigned Rider can try a code. Each wrong try is counted, even though the step fails.
+- Only the assigned Rider can try a code, at most ten times a minute per parcel (then 429). Each wrong try is counted in the same statement that compares it, even though the step fails, so tries sent together count one by one.
 - After five wrong tries the code locks (HTTP 423), even for the right code, until regional support unlocks it (`POST /api/parcels/:id/unlock-code`, audited with a reason).
 - The code is stored as plain digits so the sender can see it again. It is a handover check, not a password; the try limit is what protects it.
 
@@ -94,7 +94,7 @@ Taking a region off `PARCEL_REGIONS` stops new parcels only; parcels already pla
 | Method | Path | Who |
 |---|---|---|
 | GET | `/api/parcels/availability?regionId=` | customer: whether to open the parcel screens, vehicles, sizes and the sending rules |
-| POST | `/api/parcels/quotes` | customer: price two addresses (real roads only) |
+| POST | `/api/parcels/quotes` | customer: price two addresses (real roads only); 429 after ten in a minute |
 | POST | `/api/parcels` | customer: place, with recipient, description, payer, the declaration and the `policyVersion` of the rules shown (409 if the rules changed) |
 | GET | `/api/parcels`, `/api/parcels/:id` | customer: own parcels only, with the code until the parcel is finished |
 | POST | `/api/parcels/:id/cancel` | customer or regional support |
@@ -115,12 +115,12 @@ Every write takes an `Idempotency-Key`, and every step is audited. The general o
 - **Home tile:** «توصيل طرد».
   - A guest is asked to sign in.
   - A signed-in customer gets the parcel hub where the service opened parcels for their region: the cart's region first, then any other open one.
-  - Everywhere else the same "not available yet" sheet as before.
+  - Everywhere else a sheet says it does not work in the area yet; a read that failed says so and offers another try.
 - **Hub** (`ParcelHomeScreen`): send a new parcel, the sending rules (one sheet: what may not be sent, the limits, the return fee, liability and the report window), and the customer's active and earlier parcels.
 - **Sending** (`SendParcelScreen`), three steps:
   1. Pickup and drop-off from saved addresses (or a new one on the map, chosen at once), and the recipient's name and mobile (written the way people write Egyptian numbers).
   2. Size, vehicle (only when more than one carries that size), a description, an optional note for the Rider, who pays, and acceptance of the sending rules (sealed, worth at most EGP 5,000, nothing prohibited), with the full rules one tap away.
-  3. A real price from the server, what a return would cost, then one confirmation.
+  3. A real price from the server, what a return would cost, then one confirmation. When the price ran out, the app asks for a new one and the sender confirms again after seeing it.
 - **One parcel** (`ParcelDetailScreen`), refreshed every 15 seconds:
   - the stage, a timeline, and the code in large digits with a button that copies a ready message for the recipient;
   - the Rider on the map while one carries it, and chat (when on);

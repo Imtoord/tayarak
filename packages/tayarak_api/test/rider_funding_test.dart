@@ -118,8 +118,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('تسجيل الدفع ومتابعته'));
       await tester.pumpAndSettle();
-      final button = find.widgetWithText(OutlinedButton, 'استلمت من العميل');
-      expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+      final button = find.widgetWithText(FilledButton, 'استلمت من العميل');
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
       await tester.ensureVisible(find.byType(CheckboxListTile));
       await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
@@ -210,6 +210,7 @@ void main() {
       expect(find.text('سجّلتها غلط، اسحبها'), findsNothing);
       await tester.ensureVisible(find.byType(TextField));
       await tester.enterText(find.byType(TextField), '١٢٫٥٠');
+      expect(find.text('12.50'), findsOneWidget);
       await tester.ensureVisible(find.text('دفعت للمحل'));
       await tester.tap(find.text('دفعت للمحل'));
       await tester.pumpAndSettle();
@@ -257,8 +258,8 @@ void main() {
       expect(find.text('دفعت للمحل'), findsNothing);
       expect(find.byType(TextField), findsNothing);
       revoked = true;
-      await tester.ensureVisible(find.text('تحديث'));
-      await tester.tap(find.text('تحديث'));
+
+      await tester.tap(find.byTooltip('تحديث'));
       await tester.pumpAndSettle();
       expect(find.textContaining('محل المندوب'), findsNothing);
       await tester.pumpWidget(const SizedBox());

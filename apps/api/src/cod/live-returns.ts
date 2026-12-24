@@ -1,6 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Injectable, Module, NotFoundException, Param, Post, Req, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma, UserRole } from '@prisma/client';
 import { createHash } from 'node:crypto';
+import { putBack } from '../commerce/stock';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
@@ -11,6 +12,7 @@ import { liveReturnWindowHours } from './live-return-config';
 import { requestOrigin } from '../request-context';
 import { orderPhotoFacts, orderPhotoSelect } from './order-photos';
 import { shopCash } from '../commerce/substitution-rules';
+import { shopPlace } from '../commerce/shop-place';
 export { liveReturnWindowHours } from './live-return-config';
 
 /**
@@ -61,8 +63,9 @@ function shown(row: CaseRow) {
     answer: entry.acknowledgement?.answer ?? null, answeredBy: entry.acknowledgement ? (entry.acknowledgement.actorRole === 'CUSTOMER' ? 'CUSTOMER' : 'STAFF') : null, answeredAt: entry.acknowledgement?.recordedAt ?? null } : null;
   const fault = riderFaultCases[0] ? { id: riderFaultCases[0].id, feePiasters: riderFaultCases[0].feePiasters, state: !riderFaultCases[0].decidedAt ? 'REQUESTED' : riderFaultCases[0].approved ? 'APPROVED' : 'REFUSED' } : null;
   // D4: the shop refunds the goods principal; the delivery fee is kept unless the Rider was at fault (`fault`).
-  return { ...rest, photos: orderPhotoFacts(photos), shop: `${vendorOrder.branch.vendor.name} • ${vendorOrder.branch.label}`, branchId: vendorOrder.branchId, lines,
-    refundPolicy: 'SHOP_REFUNDS_GOODS_FEE_KEPT', refundState: refundState(row.state, refund), refund, riderFault: fault };
+  // refundEntryId: the ledger row staff ask to reverse when the customer says the refund never came (live-cod.ts).
+  return { ...rest, photos: orderPhotoFacts(photos), shop: shopPlace(vendorOrder.branch), branchId: vendorOrder.branchId, lines,
+    refundPolicy: 'SHOP_REFUNDS_GOODS_FEE_KEPT', refundState: refundState(row.state, refund), refundEntryId: refund?.entryId ?? null, refund, riderFault: fault };
 }
 
 @Injectable()
@@ -102,7 +105,7 @@ export class LiveReturnService {
         const open = await tx.liveReturnCase.count({ where: { vendorOrderId: v.id, state: { in: ['REQUESTED', 'APPROVED'] } } });
         const hold = !window ? 'RETURNS_CLOSED' : !['DELIVERED', 'DISPUTED'].includes(order.status) || v.status !== 'DELIVERED' || !at ? 'NOT_DELIVERED'
           : v.branch.vendor.category === 'PHARMACY' ? 'NOT_RETURNABLE' : now > until!.valueOf() ? 'WINDOW_CLOSED' : open ? 'RETURN_OPEN' : [...left.values()].every(n => n === 0) ? 'NOTHING_LEFT' : null;
-        shops.push({ vendorOrderId: v.id, shop: `${v.branch.vendor.name} • ${v.branch.label}`, hold, openUntil: until,
+        shops.push({ vendorOrderId: v.id, shop: shopPlace(v.branch), hold, openUntil: until,
           items: v.items.map(item => ({ orderItemId: item.id, name: item.productNameSnapshot, unitPricePiasters: item.unitPricePiasters, returnableQty: left.get(item.id) ?? 0 })) });
       }
       const cases = await tx.liveReturnCase.findMany({ where: { orderId }, orderBy: { createdAt: 'desc' }, select: caseView });
@@ -214,11 +217,8 @@ export class LiveReturnService {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${row.orderId} FOR UPDATE`;
       const current = await tx.liveReturnCase.findUniqueOrThrow({ where: { id }, include: { vendorOrder: { include: { items: true } } } });
       if (current.state !== 'APPROVED' || current.version !== expectedVersion) throw new ConflictException('This return changed; refresh');
-      let restocked = 0;
-      if (input.restock) for (const line of current.items as Line[]) {
-        const item = current.vendorOrder.items.find(row => row.id === line.orderItemId);
-        if (item?.productId) { await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: line.qty }, version: { increment: 1 } } }); restocked += line.qty; }
-      }
+      const back = (current.items as Line[]).map(line => ({ productId: current.vendorOrder.items.find(row => row.id === line.orderItemId)?.productId ?? null, qty: line.qty }));
+      const restocked = input.restock ? await putBack(tx, back) : 0;
       await tx.liveReturnCase.update({ where: { id }, data: { state: 'RECEIVED', version: expectedVersion + 1 } });
       await tx.liveReturnEvent.create({ data: { caseId: id, version: expectedVersion + 1, kind: input.restock ? 'SHOP_RECEIVED_RESTOCKED' : 'SHOP_RECEIVED_NOT_RESTOCKED', state: 'RECEIVED', note, actorId: user.id, actorRole: user.role } });
       await emitOrderNotice(tx, current.orderId, 'RETURN_UPDATED', `live-return:${id}:${expectedVersion + 1}`, current.vendorOrderId);
