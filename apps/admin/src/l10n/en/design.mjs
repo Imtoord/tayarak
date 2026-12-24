@@ -330,4 +330,10 @@ export default {
   'ساعتين': '2 hours',
   '{count} ساعات': '{count} hours',
   'بيجهز في {time}': 'Prepares in {time}',
+  'ساعة': '1 hour',
+  '{hours} و{minutes}': '{hours} {minutes}',
+  'رسالة واحدة': '1 message',
+  'رسالتين': '2 messages',
+  '{count} رسايل': '{count} messages',
+  '{count} رسالة': '{count} messages',
 };

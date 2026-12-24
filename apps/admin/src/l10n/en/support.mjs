@@ -158,7 +158,6 @@ export default {
   'المحادثات بتظهر هنا أول ما حد يبعت رسالة في طلب.': 'Chats show up here as soon as someone sends a message on an order.',
   'دعم طيارك': 'Tayarak support',
   'مشارك': 'Participant',
-  '{count} رسالة': '{count} messages',
   'محادثات أقدم': 'Older chats',
   'المحادثة المفتوحة': 'Open chat',
   'اختار محادثة': 'Choose a chat',
@@ -316,8 +315,6 @@ export default {
   'راجع للفرع': 'Returning to the branch',
   'جديد • محتاج قرار': 'New • needs a decision',
   'مستني رجوع البضاعة': 'Waiting for the goods to return',
-  'إلغاء طلب من محل واحد': 'Cancellation of an order from one shop',
-  'إلغاء طلب من {count} محلات': 'Cancellation of an order from {count} shops',
   'مسار {rider} متوقف، ومعاه {count} طلب لعملاء تانيين مستنيين القرار ده.': '{rider}\'s route is on hold, with {count} orders for other customers waiting on this decision.',
   'مسار المندوب متوقف، ومعاه {count} طلب لعملاء تانيين مستنيين القرار ده.': 'The rider\'s route is on hold, with {count} orders for other customers waiting on this decision.',
   'قيمة المنتجات': 'Products value',
@@ -479,4 +476,5 @@ export default {
   'كل محادثات الطلبات في منطقتك.': 'All order chats in your region.',
   'قيمة البضاعة المطلوب رجوعها': 'Value of the goods asked back',
   'مستني رد من {time}': 'Waiting for a reply for {time}',
+  'إلغاء طلب من {shops}': 'Cancellation of an order from {shops}',
 };

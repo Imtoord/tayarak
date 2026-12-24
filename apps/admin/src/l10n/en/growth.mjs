@@ -239,7 +239,6 @@ export default {
   'الفرق': 'Difference',
   'حقيقية': 'Real',
   'تجريبية': 'Demo',
-  '{label} ({count} طلب)': '{label} ({count} orders)',
   '{more} أغلى • {less} أرخص': '{more} cost more • {less} cost less',
   'محسوبة على آخر 5000 طلب بس.': 'Calculated on the last 5000 orders only.',
   'ده حساب بس: مفيش حاجة بتتحفظ لحد ما تضغط «حفظ نسخة جديدة»، والطلبات القديمة مش بتتغير.': 'This is only a calculation: nothing is saved until you press "Save new version", and past orders do not change.',

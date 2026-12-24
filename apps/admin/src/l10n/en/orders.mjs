@@ -41,7 +41,6 @@ export default {
   'اختار منطقة علشان تشوف المندوبين المصرح ليك بيهم.': 'Choose a region to see the riders you are authorized for.',
   'مفيش مندوبين ظاهرين في المنطقة دي.': 'No riders visible in this region.',
   'مندوب': 'Rider',
-  '{vehicle} • {count} طلبات': '{vehicle} • {count} orders',
   'غير متصل': 'Offline',
   'موقع حديث': 'Recent location',
   'موقع قديم أو بدون موافقة': 'Old location or no consent',
@@ -376,6 +375,4 @@ export default {
   'كل المحلات ردّت في وقتها.': 'Every shop answered in time.',
   'محلات لسه ماردّتش على طلب': 'Shops that have not answered an order',
   'من {time}': 'since {time}',
-  '{name} • {vehicle} • {count} طلب • {ago}': '{name} • {vehicle} • {count} orders • {ago}',
-  '{count} طلب • {ago}': '{count} orders • {ago}',
 };

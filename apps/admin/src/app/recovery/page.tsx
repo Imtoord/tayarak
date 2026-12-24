@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 import RecoveryStatus from '../recovery-status';
 import { type Cancellation, cancellationPlan, caseStates, parseCancellation, parsePage, reasonLabels, recoveryFigures, type RecoveryPage, type ReturnCase, sandboxList } from '../recovery.mjs';
 import { orderCode } from '../payments.mjs';
+import { shopsText } from '../settlements.mjs';
 import ReturnCaseCard from '../return-case';
 import SessionGate from '../session-gate';
 import { placeName } from '../names.mjs';
@@ -23,7 +24,7 @@ const requestStates: Record<string, string> = { REQUESTED: msg('جديد • م�
 function CancellationCard({ row, busy, locked, onProcess, onRecheck }: { row: Cancellation; busy: boolean; locked: boolean; onProcess: (note: string, goodsWithRider: Record<string, boolean>) => void; onRecheck: () => void }) {
   const { t, money } = useI18n();
   const [open, setOpen] = useState(row.canProcess), [confirmed, setConfirmed] = useState(false), [holder, setHolder] = useState<Record<string, boolean>>({}), unclear = row.branches.filter(branch => branch.handoverUnclear), plan = cancellationPlan(row, holder);
-  return <article className="case-card"><header><div><h3>{row.branches.length === 1 ? t('إلغاء طلب من محل واحد') : t('إلغاء طلب من {count} محلات', { count: row.branches.length })}</h3><p>{row.requestedAtCairo}</p></div><Badge tone={row.status === 'REQUESTED' ? 'danger' : row.status === 'RESOLVED' ? 'success' : 'warning'}>{t(requestStates[row.status] ?? row.status)}</Badge></header>
+  return <article className="case-card"><header><div><h3>{t('إلغاء طلب من {shops}', { shops: shopsText(row.branches.length) })}</h3><p>{row.requestedAtCairo}</p></div><Badge tone={row.status === 'REQUESTED' ? 'danger' : row.status === 'RESOLVED' ? 'success' : 'warning'}>{t(requestStates[row.status] ?? row.status)}</Badge></header>
     <blockquote>{row.customerReason}</blockquote>
     {row.otherMastersWaiting > 0 && <p className="portal-error">{row.riderName ? t('مسار {rider} متوقف، ومعاه {count} طلب لعملاء تانيين مستنيين القرار ده.', { rider: row.riderName, count: row.otherMastersWaiting }) : t('مسار المندوب متوقف، ومعاه {count} طلب لعملاء تانيين مستنيين القرار ده.', { count: row.otherMastersWaiting })}</p>}
     <ul className="line-items">{row.branches.map(branch => <li key={branch.vendorOrderId}><span>{branch.label}</span><small>{t(branchStates[branch.status] ?? branch.status)}</small><bdi>{money(branch.itemTotalPiasters)}</bdi></li>)}</ul>
@@ -93,7 +94,7 @@ function Recovery({ session, expired }: { session: WebSession; expired: () => vo
             {open && <tr className="row-detail"><td colSpan={6}><ReturnCaseCard row={row} busy={desk.busy} locked={desk.uncertain} onStep={(item, step) => desk.send(`admin/recovery/cases/${item.id}/events`, { expectedVersion: item.version, ...step, confirm: true }, t('القرار اتسجل.'), reload)} /></td></tr>}</Fragment>; })
           : requests?.items.map(row => { const open = opened === row.id, code = orderCode(row.orderId); return <Fragment key={`${row.id}:${row.orderVersion}`}><tr data-current={open || undefined}>
             <td><strong dir="ltr">{code}</strong><small>{row.requestedAtCairo}</small></td>
-            <td>{row.branches.length === 1 ? t('إلغاء طلب من محل واحد') : t('إلغاء طلب من {count} محلات', { count: row.branches.length })}</td>
+            <td>{t('إلغاء طلب من {shops}', { shops: shopsText(row.branches.length) })}</td>
             <td className="cell-wide"><span className="preview">{row.customerReason}</span>{row.otherMastersWaiting > 0 && <small className="warn-text">{t('{count} طلب لعملاء تانيين مستنيين القرار ده.', { count: row.otherMastersWaiting })}</small>}</td>
             <td data-label={t('قيمة المنتجات')}><bdi>{money(row.productsTotalPiasters)}</bdi><small>{t('رسوم التوصيل (منفصلة)')} <bdi>{money(row.deliveryFeePiasters)}</bdi></small></td>
             <td><Badge tone={row.status === 'REQUESTED' ? 'danger' : row.status === 'RESOLVED' ? 'success' : 'warning'}>{t(requestStates[row.status] ?? row.status)}</Badge></td>

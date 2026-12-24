@@ -1,4 +1,4 @@
-// Lengths of time as people say them: «دقيقتين», «5 دقايق», «من 12 دقيقة». Pure helpers: no DOM, no network.
+// Lengths of time and counts as people say them: «دقيقتين», «5 دقايق», «من 12 دقيقة», «3 رسايل». Pure helpers: no DOM, no network.
 import { fill } from '../l10n/text.mjs';
 
 /** Arabic says a number in four ways: one and two have their own words, 3 to 10 (and 103 to 110 …) take the plural, everything else the singular. */
@@ -13,6 +13,9 @@ const hoursAgo = { one: 'من ساعة', two: 'من ساعتين', few: 'من {c
 const daysAgo = { one: 'من يوم واحد', two: 'من يومين', few: 'من {count} أيام', many: 'من {count} يوم' };
 
 export const minutesText = count => counted(minute, count);
+/** Hours that more words follow: «ساعة و5 دقايق», «ساعتين». */
+export const hoursText = count => counted({ ...hour, one: 'ساعة' }, count);
+export const messagesText = count => counted({ one: 'رسالة واحدة', two: 'رسالتين', few: '{count} رسايل', many: '{count} رسالة' }, count);
 /** Seconds up to two minutes, then whole minutes. */
 export const secondsText = seconds => seconds < 120 ? counted(second, seconds) : counted(minute, Math.round(seconds / 60));
 /** A wait in minutes: minutes up to two hours, then whole hours. */

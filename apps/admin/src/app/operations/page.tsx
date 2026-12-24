@@ -11,6 +11,7 @@ import { WebSession } from '../web-session.mjs';
 import { usePortalTask } from '../portal-task';
 import AuthorizedMap, { type RouteView } from '../authorized-map';
 import RiderMap from './rider-map';
+import { ordersText } from '../settlements.mjs';
 import { Refresh } from '../ui';
 import RegionScope from '../region-scope';
 type Rider = { id: string; displayName?: string; vehicleType: string; status: string; online: boolean; locationFresh: boolean; activeMasterOrderCount: number };
@@ -41,7 +42,7 @@ function Operations({ session, expired, region }: { session: WebSession; expired
       <div className="ops-riders">
         <ul className="ops-rider-list">{team && !team.length && !busy && <li className="small-note">{t('مفيش مندوبين في المنطقة دي.')}</li>}
           {sorted.map(rider => { const state = !rider.online ? 'off' : rider.locationFresh ? 'on' : 'stale'; return <li key={rider.id}><button className="ops-rider" aria-pressed={selected === rider.id} disabled={busy} onClick={() => { setSelected(rider.id); setView(null); void run(async () => setView(await session.request<RouteView>(`admin/riders/${encodeURIComponent(rider.id)}/route`))); }}>
-            <span className="ops-dot" data-state={state} aria-hidden="true" /><span className="ops-rider-name"><strong>{rider.displayName ?? t('مندوب')}</strong><small>{t('{vehicle} • {count} طلبات', { vehicle: t(vehicles[rider.vehicleType] ?? rider.vehicleType), count: rider.activeMasterOrderCount })}</small></span>
+            <span className="ops-dot" data-state={state} aria-hidden="true" /><span className="ops-rider-name"><strong>{rider.displayName ?? t('مندوب')}</strong><small>{t(vehicles[rider.vehicleType] ?? rider.vehicleType)} • {t(ordersText(rider.activeMasterOrderCount))}</small></span>
             <span className="ops-rider-state">{state === 'on' ? t('متصل') : state === 'stale' ? t('موقعه قديم') : t('مش متصل')}</span></button></li>; })}</ul>
       </div>
     </section></div>

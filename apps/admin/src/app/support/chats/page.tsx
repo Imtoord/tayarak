@@ -4,6 +4,7 @@ import { useI18n, useT } from '../../../l10n/provider';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { type ChatHistory, conversationState, type InboxRow, kinds, orderCode, orderStates, parseHistory, parseInbox, refreshHistory, roleNames, splitCairo, staffPath, states } from '../../chat.mjs';
 import { ChatComposer, ChatMessages } from '../../chat-thread';
+import { messagesText } from '../../lengths.mjs';
 import RegionScope from '../../region-scope';
 import SessionGate from '../../session-gate';
 import { plain } from '../../support.mjs';
@@ -106,7 +107,7 @@ function Inbox({ session, expired, region }: { session: WebSession; expired: () 
             <span className="chat-row-icon" aria-hidden="true"><Icon name={glyph[row.kind]} /></span>
             <span className="chat-row-main"><span className="chat-row-top"><strong>{t(kinds[row.kind])}</strong><bdi dir="ltr">{orderCode(row.orderId)}</bdi></span>
               <span className="chat-row-preview">{row.last.fromStaff ? t('دعم طيارك') : roleNames[row.last.senderRole] ? t(roleNames[row.last.senderRole]) : t('مشارك')}: {row.last.body}</span>
-              <span className="chat-row-meta"><time dateTime={row.last.createdAt}>{locale === 'en' ? date(row.last.createdAt, 'time') : splitCairo(row.last.createdAtCairo)[1]}</time> • {t('{count} رسالة', { count: row.messages })} {s.tone !== 'success' && <Badge tone={s.tone}>{t(s.label)}</Badge>}</span></span>
+              <span className="chat-row-meta"><time dateTime={row.last.createdAt}>{locale === 'en' ? date(row.last.createdAt, 'time') : splitCairo(row.last.createdAtCairo)[1]}</time> • {t(messagesText(row.messages))} {s.tone !== 'success' && <Badge tone={s.tone}>{t(s.label)}</Badge>}</span></span>
           </button></li>; })}</ul>
         {before && <button disabled={busy} onClick={() => void list(before)}>{t('محادثات أقدم')}</button>}
       </section>

@@ -8,10 +8,10 @@ export type Performance = {
   deliveryDuration: { samples: number; averageSeconds: number | null; reason: string | null };
   rating: { average: number | null; count: number; scope: 'ALL_TIME' };
 };
-export type PerformanceRow = { key: string; label: string; value: string; note: string };
+export type PerformanceRow = { key: string; label: string; value: string; args?: Record<string, string>; note: string };
 export const performancePresets: readonly { days: number; label: string }[];
 export function performanceQuery(days: number, now?: Date): string;
 export function parsePerformance(row: unknown): Performance;
 export function percentText(bps: number, locale?: string): string;
-export function durationText(seconds: number, locale?: string): string;
+export function durationText(seconds: number): string;
 export function performanceRows(row: Performance, locale?: string): PerformanceRow[];
