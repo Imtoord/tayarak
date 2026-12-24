@@ -25,6 +25,10 @@ class Service {
   bool offline = false;
   String me;
   String? regionOfCart;
+  List<Map<String, String>> areas = const [
+    {'id': 'r1', 'name': 'منطقة أولى'},
+    {'id': 'r2', 'name': 'منطقة تانية'},
+  ];
   final created = <Object?>[];
 
   late final api = TayarakApi(
@@ -53,12 +57,7 @@ class Service {
       if (path.endsWith('/me')) {
         return response({'id': me, 'displayName': 'عميل', 'role': 'CUSTOMER'});
       }
-      if (path.endsWith('/regions')) {
-        return response([
-          {'id': 'r1', 'name': 'منطقة أولى'},
-          {'id': 'r2', 'name': 'منطقة تانية'},
-        ]);
-      }
+      if (path.endsWith('/regions')) return response(areas);
       if (path.endsWith('/cart') && request.method == 'POST') {
         final region = (jsonDecode(request.body) as Map)['regionId'];
         created.add(region);

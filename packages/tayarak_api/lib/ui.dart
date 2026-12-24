@@ -2008,6 +2008,7 @@ class CodeBoxes extends StatefulWidget {
     this.fieldKey,
     this.autofocus = true,
     this.enabled = true,
+    this.onDone,
   });
   final TextEditingController controller;
   final int length;
@@ -2015,6 +2016,9 @@ class CodeBoxes extends StatefulWidget {
   final String? Function(String? value)? validator;
   final Key? fieldKey;
   final bool autofocus, enabled;
+
+  /// The keyboard's «تم».
+  final VoidCallback? onDone;
   @override
   State<CodeBoxes> createState() => _CodeBoxesState();
 }
@@ -2135,6 +2139,7 @@ class _CodeBoxesState extends State<CodeBoxes> {
                         FilteringTextInputFormatter.digitsOnly,
                         LengthLimitingTextInputFormatter(widget.length),
                       ],
+                      onSubmitted: (_) => widget.onDone?.call(),
                       showCursor: false,
                       enableInteractiveSelection: false,
                       expands: true,

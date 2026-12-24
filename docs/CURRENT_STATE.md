@@ -18,6 +18,7 @@ The owner asked for a complete test, for every screen of both apps and the porta
 | Sign-in by phone or email. The mail after a new password names the account it is for, because one person may be a customer and a Rider. The customer's map stands still when the Rider does; the Rider's map follows the phone, and the streets come back after a weak network | #260 |
 | A guest signs in from the delivery area | #263 |
 | Streets are sharp from the first frame and keep their width between map tiles; foot buttons stay over the keyboard; distances under a kilometre are in metres | #264 |
+| First steps of a new customer: the home says what to do first, the app goes back to where the sign-in was asked for, the only service area is chosen by itself, and the keyboard's own key goes on from step to step | #265 |
 
 **To deploy.** Server first, then the apps. Two migrations: `20261223150000_recovery_code_account` and `20261223160000_device_session`. The portal image needs `NEXT_PUBLIC_MAP_PROVIDER=protomaps`. Sign-in by email and the fixed password recovery need the new server; everything else in the new apps also works with `c9f7fa2`, the version staging ran on 24 December 2026.
 

@@ -27,6 +27,8 @@ Code: `apps/api/src/identity/`. Migration: `20261203002000_identity_accounts`. T
 - **After a new password**, by email or by phone code, the account's mailbox gets «كلمة المرور اتغيرت»: which account changed (customer or Rider) and the number it signs in with. The number on an account can differ from the one the person types, and the mail settles that for every version of the app.
 - Both apps switch between «رقم الموبايل» and «الإيميل» on the sign-in screen (`packages/tayarak_api/lib/account_screens.dart`).
 
+**First steps in the customer app.** The home shows a guest one card, «شوف المحلات اللي بتوصل لك», with the way to sign in or make an account. After that the app goes back to the tab that asked. While there is only one service area, it is the customer's area without asking; with more than one, the home asks for it once. The keyboard's «تم» does what the page's button does, in sign-in, a new account and a forgotten password.
+
 ## Codes go by email, never by SMS
 
 Owner, 18 December 2026: no SMS. Every code goes by email (`EMAIL_PROVIDER`, `apps/api/src/identity/email.ts`):

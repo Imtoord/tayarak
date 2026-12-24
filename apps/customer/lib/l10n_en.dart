@@ -736,6 +736,13 @@ const customerEnglish = <String, String>{
   'طلبك من {shop}': "Your order from {shop}",
   'عايز تاكل إيه؟': "What would you like to eat?",
   'كل الأنواع': "All types",
+  'شوف المحلات اللي بتوصل لك': "See the shops that deliver to you",
+  'ادخل بحسابك واختار منطقتك، وهتظهر هنا.':
+      "Sign in and choose your area, and they show here.",
+  'تسجيل الدخول أو حساب جديد': "Sign in or create an account",
+  'فاضل تختار منطقتك': "One step left: your area",
+  'وهتشوف هنا المحلات اللي بتوصل لحد عندك.':
+      "The shops that deliver to you show here.",
   'مش لاقيين الطلب ده': "We can't find this order",
   'ممكن يكون خلص من زمان. طلباتك كلها في «طلباتي».':
       "It may have finished a while ago. All your orders are in «My orders».",

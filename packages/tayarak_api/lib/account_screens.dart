@@ -86,12 +86,16 @@ class PasswordField extends StatefulWidget {
     super.key,
     this.label,
     this.fresh = false,
+    this.onDone,
   });
   final TextEditingController controller;
   final String? label;
 
   /// A password being chosen now, rather than one typed to sign in.
   final bool fresh;
+
+  /// The keyboard's «تم», where the password is the last thing asked for.
+  final VoidCallback? onDone;
   @override
   State<PasswordField> createState() => _PasswordFieldState();
 }
@@ -125,6 +129,7 @@ class _PasswordFieldState extends State<PasswordField> {
       ),
     ),
     validator: widget.fresh ? _checkNewPassword : _checkPassword,
+    onFieldSubmitted: (_) => widget.onDone?.call(),
   );
 }
 
@@ -200,6 +205,7 @@ class CodeStep extends StatelessWidget {
     required this.wait,
     required this.onResend,
     this.note,
+    this.onDone,
   });
   final TextEditingController controller;
 
@@ -213,6 +219,9 @@ class CodeStep extends StatelessWidget {
   /// Seconds until a new code may be asked for; null where a new code is not offered.
   final int? wait;
   final String? note;
+
+  /// The keyboard's «تم».
+  final VoidCallback? onDone;
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -222,6 +231,7 @@ class CodeStep extends StatelessWidget {
       CodeBoxes(
         fieldKey: const ValueKey('code'),
         controller: controller,
+        onDone: onDone,
         validator: (value) => RegExp(r'^\d{6}$').hasMatch(value ?? '')
             ? null
             : tr('الكود 6 أرقام'),
@@ -414,6 +424,30 @@ class _SignInCardState extends State<SignInCard> with _Step {
     );
   }
 
+  Future<void> signIn() async {
+    try {
+      await widget.api.login(
+        byEmail ? email.text.trim() : phoneNumber(phone.text)!,
+        password.text,
+        requiredRole: widget.role,
+      );
+    } on ApiException catch (e) {
+      if (!inApp || e.message != tr('رقم الموبايل أو كلمة المرور غلط.')) {
+        rethrow;
+      }
+      throw ApiException(
+        e.status,
+        tr(
+          'رقم الموبايل أو كلمة المرور غلط. لو مش متأكد من الرقم اللي على حسابك، اختار «الدخول بالإيميل».',
+        ),
+      );
+    }
+    password.clear();
+    phone.clear();
+    email.clear();
+    await widget.onSignedIn();
+  }
+
   // Its own sheet of material: the fields work wherever the app puts the form, as they did inside the old card.
   @override
   Widget build(BuildContext context) =>
@@ -428,7 +462,7 @@ class _SignInCardState extends State<SignInCard> with _Step {
           const SizedBox(height: 6),
           if (byEmail) EmailField(email) else PhoneField(phone),
           const SizedBox(height: 12),
-          PasswordField(password),
+          PasswordField(password, onDone: () => run(signIn)),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             children: [
@@ -460,30 +494,7 @@ class _SignInCardState extends State<SignInCard> with _Step {
           ),
           if (error != null) Notice(error!),
           const SizedBox(height: 4),
-          action(tr('تسجيل الدخول'), () async {
-            try {
-              await widget.api.login(
-                byEmail ? email.text.trim() : phoneNumber(phone.text)!,
-                password.text,
-                requiredRole: widget.role,
-              );
-            } on ApiException catch (e) {
-              if (!inApp ||
-                  e.message != tr('رقم الموبايل أو كلمة المرور غلط.')) {
-                rethrow;
-              }
-              throw ApiException(
-                e.status,
-                tr(
-                  'رقم الموبايل أو كلمة المرور غلط. لو مش متأكد من الرقم اللي على حسابك، اختار «الدخول بالإيميل».',
-                ),
-              );
-            }
-            password.clear();
-            phone.clear();
-            email.clear();
-            await widget.onSignedIn();
-          }),
+          action(tr('تسجيل الدخول'), signIn),
           if (inApp)
             GoogleEntry(
               api: widget.api,
@@ -578,6 +589,15 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
     });
   }
 
+  Future<void> activateNow() async {
+    await widget.api.activateAccount(
+      phoneNumber(phone.text)!,
+      code.text.trim(),
+      password.text,
+    );
+    if (mounted) finish();
+  }
+
   void finish() => Navigator.pop(context, phoneNumber(phone.text));
   int get step => ticket != null
       ? 2
@@ -590,14 +610,7 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
     return Scaffold(
       appBar: tayarakBar(context, title: widget.task.title),
       bottomNavigationBar: activating
-          ? foot(tr('تفعيل الحساب'), () async {
-              await widget.api.activateAccount(
-                phoneNumber(phone.text)!,
-                code.text.trim(),
-                password.text,
-              );
-              if (mounted) finish();
-            })
+          ? foot(tr('تفعيل الحساب'), activateNow)
           : switch (step) {
               0 => foot(tr('إرسال الكود'), sendCode),
               1 => foot(tr('تأكيد الكود'), () async {
@@ -654,7 +667,12 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
       validator: _checkText,
     ),
     const SizedBox(height: 12),
-    PasswordField(password, label: tr('كلمة المرور الجديدة'), fresh: true),
+    PasswordField(
+      password,
+      label: tr('كلمة المرور الجديدة'),
+      fresh: true,
+      onDone: () => run(activateNow),
+    ),
     problem(),
   ];
   List<Widget> phoneStep() => [
