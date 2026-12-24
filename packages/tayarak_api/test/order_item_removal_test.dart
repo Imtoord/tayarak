@@ -4,10 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'order_page.dart';
 import 'total_line.dart';
 
 // The customer removes an item from a placed real order (owner, 17 December 2026).
@@ -117,7 +117,7 @@ void main() {
         }
         return json({'message': 'unexpected'}, 404);
       });
-      await tester.pumpWidget(app(CustomerLiveOrdersScreen(api: api)));
+      await tester.pumpWidget(app(OrderPage(api: api)));
       await tester.pumpAndSettle();
       expect(totalLine('هتدفع عند الاستلام', egp(9500)), findsOneWidget);
       expect(find.byTooltip('شيل رز من الطلب'), findsOneWidget);
@@ -166,7 +166,7 @@ void main() {
         }
         return json({'message': 'unexpected'}, 404);
       });
-      await tester.pumpWidget(app(CustomerLiveOrdersScreen(api: api)));
+      await tester.pumpWidget(app(OrderPage(api: api)));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('شيل خضار من الطلب'));
       await tester.pumpAndSettle();

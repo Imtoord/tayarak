@@ -13,6 +13,7 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 
+import 'order_page.dart';
 import 'tour.dart';
 
 http.Response _json(Object body, [int status = 200]) => http.Response(
@@ -357,24 +358,24 @@ void main() {
           bool,
         )
       >{
-        'v5-orders': ((api) => CustomerLiveOrdersScreen(api: api), null, true),
+        'v5-orders': ((api) => OrderPage(api: api), null, true),
         'v5-order-alone': (
-          (api) => CustomerLiveOrdersScreen(api: api, onlyOrderId: 'o-run'),
+          (api) => OrderPage(api: api, onlyOrderId: 'o-run'),
           null,
           true,
         ),
         'v5-order-substitution': (
-          (api) => CustomerLiveOrdersScreen(api: api, onlyOrderId: 'o-swap'),
+          (api) => OrderPage(api: api, onlyOrderId: 'o-swap'),
           null,
           true,
         ),
         'v5-order-delivered': (
-          (api) => CustomerLiveOrdersScreen(api: api, onlyOrderId: 'o-done'),
+          (api) => OrderPage(api: api, onlyOrderId: 'o-done'),
           null,
           true,
         ),
         'v5-cancel-sheet': (
-          (api) => CustomerLiveOrdersScreen(api: api, onlyOrderId: 'o-run'),
+          (api) => OrderPage(api: api, onlyOrderId: 'o-run'),
           (t) async {
             final cancel = find.text(tr('إلغاء الطلب'));
             await t.scrollUntilVisible(

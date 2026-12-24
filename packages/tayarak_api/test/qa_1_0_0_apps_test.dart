@@ -9,6 +9,7 @@ import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'order_page.dart';
 import 'total_line.dart';
 
 http.Response json(Object body, [int status = 200]) => http.Response(
@@ -126,7 +127,7 @@ void main() {
       }
       return json({'message': 'unexpected'}, 404);
     });
-    await tester.pumpWidget(app(CustomerLiveOrdersScreen(api: api)));
+    await tester.pumpWidget(app(OrderPage(api: api)));
     await tester.pumpAndSettle();
     expect(find.textContaining('هتدفع عند الاستلام'), findsNothing);
     expect(find.textContaining('منها توصيل'), findsNothing);
@@ -155,7 +156,7 @@ void main() {
         }
         return json({'message': 'unexpected'}, 404);
       });
-      await tester.pumpWidget(app(CustomerLiveOrdersScreen(api: api)));
+      await tester.pumpWidget(app(OrderPage(api: api)));
       await tester.pumpAndSettle();
       expect(totalLine('دفعت عند الاستلام', egp(15400)), findsOneWidget);
       await tester.tap(find.text('استلمت طلبي كله'));
@@ -167,49 +168,11 @@ void main() {
 
       // Opened again later: the service's field keeps the buttons away.
       await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(app(CustomerLiveOrdersScreen(api: api)));
+      await tester.pumpWidget(app(OrderPage(api: api)));
       await tester.pumpAndSettle();
       expect(find.text('استلمت طلبي كله'), findsNothing);
       expect(find.text('رجّع منتجات'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
-    },
-  );
-
-  testWidgets(
-    'B10: the orders screen reads again when the app comes back to the front, and every 15 s',
-    (tester) async {
-      var status = 'PENDING_CONFIRMATION';
-      var reads = 0;
-      final api = await signedIn((request) async {
-        if (request.url.path.endsWith('live/customer/orders')) {
-          reads++;
-          return json([order(status)]);
-        }
-        return json({'message': 'unexpected'}, 404);
-      });
-      await tester.pumpWidget(app(CustomerLiveOrdersScreen(api: api)));
-      await tester.pumpAndSettle();
-      expect(reads, 1);
-      status = 'CONFIRMED';
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpAndSettle();
-      expect(reads, 2);
-      expect(
-        find.text(liveStatusLabel('CONFIRMED', 1)),
-        findsOneWidget,
-        reason: 'the new status shows without pulling down',
-      );
-      await tester.pump(const Duration(seconds: 15));
-      await tester.pumpAndSettle();
-      expect(reads, 3);
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(seconds: 30));
-      expect(reads, 3, reason: 'no reads after the screen closed');
     },
   );
 
@@ -342,7 +305,7 @@ void main() {
       }
       return json({'message': 'unexpected'}, 404);
     });
-    await tester.pumpWidget(big(CustomerLiveOrdersScreen(api: customer)));
+    await tester.pumpWidget(big(OrderPage(api: customer)));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(

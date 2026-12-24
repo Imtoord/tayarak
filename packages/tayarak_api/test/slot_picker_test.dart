@@ -4,10 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/slot_picker.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
+
+import 'order_page.dart';
 
 // Directive F10.7: the slot picker and the reschedule action. Synthetic data only.
 http.Response json(Object body, [int status = 200]) => http.Response(
@@ -247,7 +248,7 @@ void main() {
         theme: tayarakTheme(),
         builder: (context, child) =>
             Directionality(textDirection: TextDirection.rtl, child: child!),
-        home: CustomerLiveOrdersScreen(api: api),
+        home: OrderPage(api: api),
       ),
     );
     await tester.pumpAndSettle();

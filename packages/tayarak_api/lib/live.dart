@@ -301,6 +301,7 @@ class LiveShop {
       address = v['branch'] is Map
           ? ((v['branch'] as Map)['addressText'] as String? ?? '')
           : '',
+      place = _place(v['branch']),
       lines = v['items'] == null
           ? const []
           : objects(v['items']).map(OrderLine.fromJson).toList(),
@@ -314,6 +315,15 @@ class LiveShop {
     _ => null,
   };
   final String id, status, address;
+
+  /// Where the shop stands; null when the service does not say. Its two numbers come as text.
+  final ({double lat, double lng})? place;
+  static ({double lat, double lng})? _place(Object? branch) {
+    double? part(String key) =>
+        branch is Map ? double.tryParse('${branch[key]}') : null;
+    final lat = part('latitude'), lng = part('longitude');
+    return lat == null || lng == null ? null : (lat: lat, lng: lng);
+  }
 
   /// The shop's own name, and the same with its branch when that says something more.
   final String shopName, name;
@@ -525,6 +535,19 @@ class LiveCustomerOrder {
   /// The shops whose goods are coming, by name; all of them when none is left («كشري أبو علي + فرن الأمل»).
   String get shopsLine =>
       shopNames((billed.isEmpty ? shops : billed).map((s) => s.shopName));
+
+  /// What was ordered from them, in one line («5× كشري كبير»).
+  String get itemsLine => itemsText([
+    for (final shop in billed)
+      for (final line in shop.lines)
+        if (!line.gone) (qty: line.remaining, label: line.label),
+  ]);
+
+  /// The goods and the delivery together: what is paid at the door, and for a cancelled order what it was for.
+  int get totalPiasters => billed.fold(
+    isPickup ? 0 : feePiasters,
+    (sum, s) => sum + s.goodsPiasters,
+  );
 
   /// Where [shop]'s part stands, as the customer reads it: what the Rider picked up is with the Rider, and an order
   /// collected at the shop is in the customer's hands.
@@ -761,6 +784,20 @@ extension LiveCalls on TayarakApi {
       objects(await _request('GET', 'live/customer/orders'))
           .map(LiveCustomerOrder.fromJson)
           .toList();
+
+  /// One real order of the customer, however old; null when it is not one of theirs. An older service answers with its
+  /// newest orders, and this one is looked for among them.
+  Future<LiveCustomerOrder?> liveCustomerOrder(String id) async =>
+      objects(
+            await _request(
+              'GET',
+              'live/customer/orders',
+              query: {'orderId': id},
+            ),
+          )
+          .where((order) => order['id'] == id)
+          .map(LiveCustomerOrder.fromJson)
+          .firstOrNull;
 
   /// Cancels before any pickup. Once the Rider carries goods it opens one support request instead
   /// (`needsSupport`), and nothing is cancelled, refunded or paid (FIN-01).

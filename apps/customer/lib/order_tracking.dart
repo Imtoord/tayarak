@@ -1,10 +1,13 @@
-/// «متابعة الطلب» (design v5, picture 6): the map with the shop, the Rider and the door on top, and a white sheet
-/// under it with the order's state, the four steps, the Rider, what the customer pays in cash and help.
+/// The page of a real order. Owner, 24 December 2026: one page for all of it, without a second one for the details.
+/// The map while a Rider can be on the way, the order's state in big words, the four steps, the Rider, every shop with
+/// its goods and their prices, the bill, and at the end «إلغاء الطلب».
 ///
 /// It only shows what the service says: the Rider's position while it is fresh, an arrival estimate only when the
-/// service has one (and never as a promise), no phone number the service does not give. Every action on the order
-/// (cancel, confirm receipt, answer a change, return) stays on its details page, one tap away.
+/// service has one (and never as a promise), no phone number the service does not give.
 library;
+
+import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -14,8 +17,7 @@ import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/map/moving_marker.dart';
-import 'package:tayarak_api/pickup_card.dart';
-import 'package:tayarak_api/support_screen.dart';
+import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/tracking_screen.dart' show OrderTrackingView;
 import 'package:tayarak_api/ui.dart';
@@ -25,47 +27,18 @@ import 'customer_design.dart';
 import 'floating_cart.dart';
 import 'pickup_map.dart';
 
-/// Opens the tracking of a real order.
+/// Opens a real order. What is already known of it, [known], shows at once.
 Future<void> openOrderTracking(
   BuildContext context,
   TayarakApi api,
-  String orderId,
-) => Navigator.push<void>(
+  String orderId, {
+  LiveCustomerOrder? known,
+}) => Navigator.push<void>(
   context,
   MaterialPageRoute(
     settings: withoutFloatingCart,
-    builder: (_) => CustomerOrderTracking(api: api, orderId: orderId),
-  ),
-);
-
-/// Opens a real order's own page: its receipt, a problem, a return, a cancellation and the shop's changes.
-Future<void> openLiveOrder(
-  BuildContext context,
-  TayarakApi api,
-  String orderId,
-) => Navigator.push<void>(
-  context,
-  MaterialPageRoute(
-    settings: withoutFloatingCart,
-    builder: (_) => CustomerLiveOrdersScreen(
-      api: api,
-      openMap: openShopMap,
-      onlyOrderId: orderId,
-    ),
-  ),
-);
-
-/// Whether the customer still has to say that a delivered order arrived whole.
-bool awaitingReceipt(LiveCustomerOrder order) =>
-    order.status == 'DELIVERED' && order.receivedConfirmedAt == null;
-
-/// «وصلك الطلب كله؟», with the way to answer it.
-Widget receiptPrompt(VoidCallback answer) => Notice(
-  tr('وصلك الطلب كله؟ أكّد أو قول لو فيه مشكلة.'),
-  tone: Tone.info,
-  action: Align(
-    alignment: AlignmentDirectional.centerStart,
-    child: OutlinedButton(onPressed: answer, child: Text(tr('أكّد'))),
+    builder: (_) =>
+        CustomerOrderTracking(api: api, orderId: orderId, known: known),
   ),
 );
 
@@ -115,11 +88,15 @@ class CustomerOrderTracking extends StatefulWidget {
     super.key,
     required this.api,
     required this.orderId,
+    this.known,
     this.showMap,
     this.clock = serviceNow,
   });
   final TayarakApi api;
   final String orderId;
+
+  /// The order as the page before this one had it: it shows until the service answers.
+  final LiveCustomerOrder? known;
 
   /// Whether to draw the map; by default only when the build has a basemap.
   final bool? showMap;
@@ -132,9 +109,13 @@ class CustomerOrderTracking extends StatefulWidget {
 
 class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
     with ApiWork {
-  LiveCustomerOrder? order;
+  late LiveCustomerOrder? order = widget.known;
   OrderTrackingView? tracking;
   bool loaded = false;
+
+  /// The service answered about the map. Until then the map's room is kept, so the page does not jump.
+  bool mapKnown = false;
+  final scroll = ScrollController();
 
   @override
   void initState() {
@@ -149,16 +130,35 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
     );
   }
 
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
   /// How long the last map stays while its next answer does not come: a weak signal does not blink it away, and an
   /// old place is not shown as if it were still true.
   static const keepMapFor = Duration(minutes: 2);
   DateTime? _trackedAt;
 
+  /// Only the newest reading counts: an older answer that comes late never brings back what a step has changed.
+  int _asked = 0;
+
+  /// Whether a Rider can be on the way to the door, now or soon.
+  static bool delivering(LiveCustomerOrder order) =>
+      !order.isPickup &&
+      const [
+        'PENDING_CONFIRMATION',
+        'CONFIRMED',
+        'PICKING_UP',
+        'OUT_FOR_DELIVERY',
+      ].contains(order.status);
+
   Future<void> read() async {
-    final rows = await widget.api.liveCustomerOrders();
-    final found = rows.where((o) => o.id == widget.orderId).firstOrNull;
+    final asked = ++_asked;
+    final found = await widget.api.liveCustomerOrder(widget.orderId);
     OrderTrackingView? where;
-    if (found != null) {
+    if (found != null && delivering(found)) {
       try {
         where = OrderTrackingView.fromJson(
           await widget.api.orderTracking(widget.orderId),
@@ -177,11 +177,11 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
         }
       }
     }
-    if (mounted) {
+    if (mounted && asked == _asked) {
       setState(() {
         order = found;
         tracking = where;
-        loaded = true;
+        loaded = mapKnown = true;
       });
     }
   }
@@ -196,89 +196,77 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
     }
   }
 
-  void details() => openLiveOrder(context, widget.api, widget.orderId);
+  /// After a step of the customer, without moving the page under their finger. A step that changed the order's state
+  /// goes back to the top, where the new state is written.
+  Future<void> changed() async {
+    final before = order?.status;
+    String? problem;
+    try {
+      await read();
+    } on ApiException catch (e) {
+      problem = e.message;
+    } catch (_) {
+      problem = tr('حصلت مشكلة. حدّث البيانات وجرب تاني.');
+    }
+    if (!mounted) return;
+    setState(() => error = problem);
+    if (order?.status == before || !scroll.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) return scroll.jumpTo(0);
+    unawaited(
+      scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      ),
+    );
+  }
 
-  void chat(String channel, String title) => Navigator.push<void>(
+  void chatWithRider() => Navigator.push<void>(
     context,
     MaterialPageRoute(
       settings: chatRouteSettings,
       builder: (_) => ChatScreen(
         api: widget.api,
         orderId: widget.orderId,
-        channel: channel,
-        title: title,
+        channel: 'rider',
+        title: tr('كلّم المندوب'),
       ),
-    ),
-  );
-
-  void help() => Navigator.push<void>(
-    context,
-    MaterialPageRoute(
-      builder: (_) =>
-          SupportRequestScreen(api: widget.api, orderId: widget.orderId),
     ),
   );
 
   @override
   Widget build(BuildContext context) {
-    final value = order;
-    final view = tracking;
+    final value = order, view = tracking;
     final map =
         (widget.showMap ?? basemapEnabled) &&
-        view?.destination != null &&
         value != null &&
-        !value.isPickup;
+        delivering(value) &&
+        (!mapKnown || view?.destination != null);
+    final shops = value?.shopsLine ?? '';
+    final title = shops.isEmpty
+        ? tr('طلبك')
+        : tr('طلبك من {shop}', {'shop': shops});
     return Scaffold(
+      appBar: map ? null : AppBar(title: Text(title)),
       body: RefreshIndicator(
         onRefresh: load,
         child: CustomScrollView(
+          controller: scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
+            if (map) mapBar(value, view, title),
             SliverToBoxAdapter(
-              child: Stack(
-                children: [
-                  if (map)
-                    SizedBox(
-                      height: 300 + MediaQuery.paddingOf(context).top,
-                      child: _TrackingMap(view: view!),
-                    )
-                  else
-                    _MapPlaceholder(height: 200, order: value),
-                  PositionedDirectional(
-                    top: MediaQuery.paddingOf(context).top + 6,
-                    start: 6,
-                    child: RoundIconButton(
-                      icon: Icons.arrow_back,
-                      onPicture: true,
-                      tooltip: MaterialLocalizations.of(context)
-                          .backButtonTooltip,
-                      onPressed: () => Navigator.maybePop(context),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 712),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      4,
+                      16,
+                      24 + MediaQuery.paddingOf(context).bottom,
                     ),
-                  ),
-                ],
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Transform.translate(
-                offset: const Offset(0, -24),
-                child: Container(
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(24),
-                    ),
-                  ),
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    12,
-                    16,
-                    24 + MediaQuery.paddingOf(context).bottom,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 680),
-                      child: sheet(value, view),
-                    ),
+                    child: sheet(value, view),
                   ),
                 ),
               ),
@@ -289,21 +277,46 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
     );
   }
 
+  /// The map in front of the page. As the page scrolls it folds into the page's bar, so the way back is always there.
+  Widget mapBar(
+    LiveCustomerOrder value,
+    OrderTrackingView? view,
+    String title,
+  ) => SliverAppBar(
+    pinned: true,
+    automaticallyImplyLeading: false,
+    expandedHeight: math.min(300, MediaQuery.sizeOf(context).height * .38),
+    leading: Center(
+      child: RoundIconButton(
+        icon: Icons.arrow_back,
+        onPicture: true,
+        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+        onPressed: () => Navigator.maybePop(context),
+      ),
+    ),
+    title: _FoldedTitle(title),
+    flexibleSpace: FlexibleSpaceBar(
+      collapseMode: CollapseMode.pin,
+      background: view?.destination == null
+          ? const ColoredBox(color: tayarakCanvas)
+          : _TrackingMap(view: view!, shops: value.billed),
+    ),
+    bottom: PreferredSize(
+      preferredSize: const Size.fromHeight(16),
+      child: Container(
+        height: 16,
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+    ),
+  );
+
   Widget sheet(LiveCustomerOrder? value, OrderTrackingView? view) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Center(
-        child: Container(
-          width: 40,
-          height: 4,
-          margin: const EdgeInsets.only(bottom: 14),
-          decoration: BoxDecoration(
-            color: tayarakLine,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-      ),
-      stateNotice(),
+      if (value == null) stateNotice() else if (error != null) Notice(error!),
       if (value == null && loaded && !busy)
         EmptyState(
           icon: Icons.receipt_long_outlined,
@@ -319,36 +332,41 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
             done: done,
           ),
         ],
-        if (prompts(value) case final asked when asked.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          ...asked,
-        ],
-        if (value.pickup case final pickup?)
-          PickupCard(
-            pickup: pickup,
-            orderStatus: value.status,
-            toPayPiasters: value.toPayPiasters,
-            openMap: openShopMap,
-          ),
-        if (!value.isPickup && value.riderAssigned) ...[
-          const SizedBox(height: 16),
-          riderCard(value, view),
-        ],
-        const SizedBox(height: 12),
-        orderCard(value),
-        if (value.chatAvailable && value.shops.isNotEmpty) shopChats(value),
-        const SizedBox(height: 8),
-        Center(
-          child: TextButton.icon(
-            style: TextButton.styleFrom(foregroundColor: tayarakMuted),
-            onPressed: help,
-            icon: const Icon(Icons.headset_mic_outlined),
-            label: Text(tr('محتاج مساعدة في الطلب؟')),
-          ),
+        LiveOrderDetails(
+          api: widget.api,
+          order: value,
+          onChanged: changed,
+          openMap: openShopMap,
+          rider: !value.isPickup && value.riderAssigned
+              ? riderCard(value)
+              : null,
+          links: links(value),
         ),
       ],
     ],
   );
+
+  /// What the app adds to a finished order.
+  List<Widget> links(LiveCustomerOrder value) => [
+    if (value.status == 'DELIVERED')
+      LinkTile(
+        icon: Icons.star_border_rounded,
+        title: tr('قيّم الطلب'),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                ReviewOrderScreen(api: widget.api, orderId: widget.orderId),
+          ),
+        ),
+      ),
+    if (const ['DELIVERED', 'CANCELLED', 'DISPUTED'].contains(value.status))
+      LinkTile(
+        icon: Icons.replay_rounded,
+        title: tr('اطلب تاني'),
+        onTap: () => openReorder(context, widget.api, widget.orderId),
+      ),
+  ];
 
   /// The big state, with the estimate under it only when the service has one.
   Widget status(LiveCustomerOrder value, OrderTrackingView? view) {
@@ -379,9 +397,31 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
       );
     } else if (value.status == 'PENDING_CONFIRMATION') {
       lines.add(shopsAnswerFirst(value.shops.length));
-    } else if (view?.state == 'WAITING_FOR_RIDER' && !value.isPickup) {
+    } else if (value.status == 'CONFIRMED' &&
+        !value.isPickup &&
+        !value.isScheduled &&
+        !value.riderAssigned) {
       lines.add(tr('لسه بندوّر على مندوب لطلبك.'));
+    } else if (value.status == 'CANCELLED') {
+      lines.add(tr('مفيش حاجة تدفعها.'));
+    } else if (value.status == 'CANCELLATION_REQUESTED') {
+      lines.add(
+        tr('مفيش حاجة تدفعها. الطلب هيتقفل لما المحل يرجّع للمندوب فلوسه.'),
+      );
     }
+    final (icon, ink, soft) = switch (value.status) {
+      'DELIVERED' => (Icons.check_rounded, successInk, successSoft),
+      'CANCELLED' || 'CANCELLATION_REQUESTED' => (
+        Icons.close_rounded,
+        tayarakMuted,
+        tayarakTint,
+      ),
+      _ => (
+        value.isPickup ? Icons.storefront_outlined : Icons.delivery_dining,
+        tayarakDeepRed,
+        tayarakRedSoft,
+      ),
+    };
     return Row(
       children: [
         Expanded(
@@ -413,232 +453,90 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
           child: Container(
             width: 56,
             height: 56,
-            decoration: const BoxDecoration(
-              color: tayarakRedSoft,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              value.isPickup
-                  ? Icons.storefront_outlined
-                  : Icons.delivery_dining,
-              color: tayarakDeepRed,
-              size: 30,
-            ),
+            decoration: BoxDecoration(color: soft, shape: BoxShape.circle),
+            child: Icon(icon, color: ink, size: 30),
           ),
         ),
       ],
     );
   }
 
-  /// What needs the customer now, with the way to it.
-  List<Widget> prompts(LiveCustomerOrder value) => [
-    if (value.waiting.isNotEmpty)
-      Notice(
-        tr('المحل عايز يغيّر حاجة في طلبك ومستني ردك.'),
-        tone: Tone.warning,
-        action: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: OutlinedButton(onPressed: details, child: Text(tr('رد عليه'))),
-        ),
-      ),
-    if (awaitingReceipt(value)) receiptPrompt(details),
-  ];
-
-  Widget riderCard(LiveCustomerOrder value, OrderTrackingView? view) =>
-      Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: tayarakLine),
-        ),
-        child: Row(
-          children: [
-            const LetterAvatar(icon: Icons.delivery_dining, size: 48),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr('المندوب'),
-                    style: const TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  Text(
-                    value.status == 'OUT_FOR_DELIVERY'
-                        ? tr('معاه طلبك وجاي لك')
-                        : tr('بيستلم طلبك من المحل'),
-                    style: const TextStyle(color: tayarakMuted, fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
-            if (value.chatAvailable)
-              RoundIconButton(
-                icon: Icons.chat_bubble_outline,
-                tooltip: tr('كلّم المندوب'),
-                onPressed: () => chat('rider', tr('كلّم المندوب')),
-              ),
-          ],
-        ),
-      );
-
-  /// The shops, how many items and the code, and what is paid in cash.
-  Widget orderCard(LiveCustomerOrder value) {
-    final cancelled = const [
-      'CANCELLED',
-      'CANCELLATION_REQUESTED',
-    ].contains(value.status);
-    // Only what the amount beside it is for: a shop that refused its part sends nothing.
-    final items = value.billed.fold<int>(
-      0,
-      (sum, s) =>
-          sum + s.lines.fold<int>(0, (n, l) => n + l.qty - l.removedQty),
-    );
-    final paid = const ['DELIVERED', 'DISPUTED'].contains(value.status);
-    final payLine = cancelled
-        ? tr('مفيش حاجة تدفعها')
-        : value.isPickup
-        ? (paid ? tr('دفعت للمحل') : tr('هتدفع للمحل'))
-        : (paid ? tr('دفعت كاش') : tr('هتدفع كاش للمندوب'));
-    return Container(
-      padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 6, 12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: tayarakLine),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+  Widget riderCard(LiveCustomerOrder value) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: tayarakLine),
+    ),
+    child: Row(
+      children: [
+        const LetterAvatar(icon: Icons.delivery_dining, size: 48),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      value.shopsLine,
-                      style: const TextStyle(
-                        fontSize: 15.5,
-                        height: 1.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Text(
-                      [
-                        if (items > 0) productsText(items),
-                        tr('طلب {code}', {'code': orderCode(value.id)}),
-                      ].join(' • '),
-                      style: const TextStyle(color: tayarakMuted, fontSize: 13),
-                    ),
-                  ],
+              Text(
+                tr('المندوب'),
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
-              TextButton(
-                key: const Key('tracking-details'),
-                style: TextButton.styleFrom(foregroundColor: tayarakDeepRed),
-                onPressed: details,
-                child: Text(tr('التفاصيل')),
+              Text(
+                value.status == 'OUT_FOR_DELIVERY'
+                    ? tr('معاه طلبك وجاي لك')
+                    : tr('بيستلم طلبك من المحل'),
+                style: const TextStyle(color: tayarakMuted, fontSize: 13),
               ),
             ],
           ),
-          // The link's own padding is inside the card's edge: the line ends where the words do.
-          const Divider(height: 18, endIndent: 8),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 8),
-            // The amount moves under the words when the text is large.
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              spacing: 12,
-              children: [
-                Text(
-                  payLine,
-                  style: const TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                if (!cancelled)
-                  Text(
-                    egp(value.toPayPiasters),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-              ],
-            ),
+        ),
+        if (value.chatAvailable)
+          RoundIconButton(
+            icon: Icons.chat_bubble_outline,
+            tooltip: tr('كلّم المندوب'),
+            onPressed: chatWithRider,
           ),
-          if (!value.isPickup && !cancelled)
-            Text(
-              tr('منها توصيل {amount}', {'amount': egp(value.feePiasters)}),
-              style: const TextStyle(color: tayarakMuted, fontSize: 13),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget shopChats(LiveCustomerOrder value) {
-    final shops = value.shops
-        .where((s) => !const ['CANCELLED', 'RETURNED'].contains(s.status))
-        .toList();
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Wrap(
-        spacing: 8,
-        children: [
-          for (final shop in shops)
-            TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: tayarakInk),
-              onPressed: () => chat(
-                shop.id,
-                tr('كلّم المحل • {shop}', {'shop': isolate(shop.name)}),
-              ),
-              icon: const Icon(Icons.storefront_outlined),
-              label: Text(
-                shops.length == 1
-                    ? tr('كلّم المحل')
-                    : tr('كلّم {shop}', {'shop': isolate(shop.shopName)}),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Where the map would be, on a phone without a basemap: a calm band with the order's picture.
-class _MapPlaceholder extends StatelessWidget {
-  const _MapPlaceholder({required this.height, required this.order});
-  final double height;
-  final LiveCustomerOrder? order;
-  @override
-  Widget build(BuildContext context) => Container(
-    height: height + MediaQuery.paddingOf(context).top,
-    color: tayarakCanvas,
-    alignment: Alignment.center,
-    padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
-    child: ExcludeSemantics(
-      child: Icon(
-        order?.isPickup == true
-            ? Icons.storefront_outlined
-            : Icons.delivery_dining,
-        size: 72,
-        color: tayarakMuted,
-      ),
+      ],
     ),
   );
+}
+
+/// The page's name in its bar, once the map has folded into it.
+class _FoldedTitle extends StatelessWidget {
+  const _FoldedTitle(this.title);
+  final String title;
+  @override
+  Widget build(BuildContext context) {
+    final bar = context
+        .dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>();
+    return bar != null && bar.currentExtent > bar.minExtent + 1
+        ? const SizedBox.shrink()
+        : Text(title);
+  }
 }
 
 /// The shops, the Rider and the door on one map; the camera fits them once and follows only if the Rider leaves the
 /// view. A customer who zoomed in on another part of the trip keeps that view until they zoom out to the Rider. The
 /// dashed line joins the points in their order; it is not the road.
 class _TrackingMap extends StatefulWidget {
-  const _TrackingMap({required this.view});
+  const _TrackingMap({required this.view, required this.shops});
   final OrderTrackingView view;
+
+  /// The order's shops: they are on the map also before a Rider has a route to them.
+  final List<LiveShop> shops;
+
+  /// Where the goods are taken from, with the name of each place.
+  List<({LatLng at, String name})> get stops => view.pickups.isNotEmpty
+      ? [
+          for (final p in view.pickups)
+            (at: p.latLng, name: stopTitle(p.title) ?? tr('محل')),
+        ]
+      : [
+          for (final shop in shops)
+            if (shop.place case final at?)
+              (at: LatLng(at.lat, at.lng), name: shop.name),
+        ];
   @override
   State<_TrackingMap> createState() => _TrackingMapState();
 }
@@ -651,7 +549,7 @@ class _TrackingMapState extends State<_TrackingMap> {
 
   List<LatLng> get points => [
     if (widget.view.rider != null) widget.view.rider!.latLng,
-    ...widget.view.pickups.map((p) => p.latLng),
+    for (final stop in widget.stops) stop.at,
     widget.view.destination!.latLng,
   ];
 
@@ -742,13 +640,8 @@ class _TrackingMapState extends State<_TrackingMap> {
           ),
         MarkerLayer(
           markers: [
-            for (final p in value.pickups)
-              pin(
-                p.latLng,
-                Icons.storefront,
-                tayarakInk,
-                stopTitle(p.title) ?? tr('محل'),
-              ),
+            for (final stop in widget.stops)
+              pin(stop.at, Icons.storefront, tayarakInk, stop.name),
             pin(
               value.destination!.latLng,
               Icons.home_rounded,

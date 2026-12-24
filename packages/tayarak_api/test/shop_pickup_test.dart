@@ -10,6 +10,7 @@ import 'package:tayarak_api/pickup_card.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'order_page.dart';
 import 'total_line.dart';
 
 http.Response json(Object body, [int status = 200]) => http.Response(
@@ -311,7 +312,7 @@ void main() {
       });
       Uri? opened;
       await tester.pumpWidget(
-        app(CustomerLiveOrdersScreen(api: api, openMap: (uri) => opened = uri)),
+        app(OrderPage(api: api, openMap: (uri) => opened = uri)),
       );
       await tester.pumpAndSettle();
       expect(

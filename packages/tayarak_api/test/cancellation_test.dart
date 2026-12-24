@@ -10,6 +10,7 @@ import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'order_page.dart';
 import 'total_line.dart';
 
 http.Response json(Object body, [int status = 200]) => http.Response(
@@ -122,7 +123,7 @@ void main() {
           ]),
           'CUSTOMER',
         );
-        await showTall(tester, CustomerLiveOrdersScreen(api: api));
+        await showTall(tester, OrderPage(api: api));
         expect(
           find.text('إلغاء الطلب'),
           cancel ? findsOneWidget : findsNothing,
@@ -163,7 +164,7 @@ void main() {
           ]),
         ]);
       }, 'CUSTOMER');
-      await showTall(tester, CustomerLiveOrdersScreen(api: api));
+      await showTall(tester, OrderPage(api: api));
       await tester.tap(find.text('إلغاء الطلب'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'غيّرت رأيي');
@@ -185,7 +186,7 @@ void main() {
           'CUSTOMER',
         );
         await tester.pumpWidget(const SizedBox());
-        await showTall(tester, CustomerLiveOrdersScreen(api: api));
+        await showTall(tester, OrderPage(api: api));
         return [
           for (final row in tester.widgetList<KvRow>(find.byType(KvRow)))
             if (!row.total) '${row.label}: ${row.value}',
@@ -267,7 +268,7 @@ void main() {
           ]),
         ]);
       }, 'CUSTOMER');
-      await showTall(tester, CustomerLiveOrdersScreen(api: api));
+      await showTall(tester, OrderPage(api: api));
       Future<void> cancel(String reason) async {
         await tester.tap(find.text('إلغاء الطلب'));
         await tester.pumpAndSettle();

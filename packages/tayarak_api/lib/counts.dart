@@ -54,6 +54,25 @@ String shopNames(Iterable<String> names) => names
     .map(isolate)
     .join(' + ');
 
+/// The things of an order in one line: how many of each of the first three, and how many others there are
+/// («5× كشري كبير، 2× رز بلبن»). [more] are others that [lines] does not name.
+String itemsText(Iterable<({int qty, String label})> lines, {int more = 0}) {
+  final all = lines.toList(), left = all.skip(3).length + more;
+  final items = all
+      .take(3)
+      .map((line) => '${line.qty}× ${isolate(line.label)}')
+      .join(tr('، '));
+  return left == 0
+      ? items
+      : counted(
+          left,
+          one: tr('{items} وصنف كمان', {'items': items}),
+          two: tr('{items} وصنفين كمان', {'items': items}),
+          few: tr('{items} و{n} أصناف كمان', {'items': items, 'n': left}),
+          many: tr('{items} و{n} صنف كمان', {'items': items, 'n': left}),
+        );
+}
+
 String ordersText(int n) => counted(
   n,
   one: tr('طلب واحد'),

@@ -341,7 +341,7 @@ The table counts the cases of the plan. The portal's cases after number 35 were 
 | 26 | P0 | API | Pickup order: one shop only, no fee, ready time, collected, no-show after two hours, stock back | `apps/api/test/shop-pickup.test.mjs` |
 | 27 | P2 | API | Pickup order accepted by the shop: the list, the details and the cancel route agree | `apps/api/test/shop-pickup.test.mjs` |
 | 28 | P0 | API | Missing items and replacements: totals, stock, the customer's answer, expiry, races | `apps/api/test/substitutions.test.mjs` |
-| 29 | P1 | customer app | «تفاصيل الطلب» after a removal or replacement: units left, options, and lines that add up to the shop total | `apps/customer/test/connected_test.dart` |
+| 29 | P1 | customer app | The order's page after a removal or replacement: units left, options, and lines that add up to the shop total | `apps/customer/test/connected_test.dart`, `packages/tayarak_api/test/order_item_removal_test.dart` |
 | 30 | P1 | API | Scheduled orders: slot capacity under parallel checkouts, dispatch start, hold or take stock, place given back once | `apps/api/test/scheduled-orders.test.mjs` |
 | 31 | P1 | API | Branch hours and closures in Cairo time over the summer-time change: cart, price and order refused while shut, open orders carry on | `apps/api/test/branch-hours.test.mjs`, `apps/admin/test/branch-hours.test.mjs` |
 | 32 | P1 | API | Offers: only deals that can be ordered now, never a change in what is paid, end time respected | `apps/api/test/offers.test.mjs` |

@@ -4,7 +4,6 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_customer/connected_customer.dart';
@@ -351,9 +350,15 @@ void main() {
       await open();
       expect(find.text('في الطريق ليك'), findsOneWidget);
       expect(find.textContaining('هيوصل'), findsNothing, reason: 'no estimate');
-      expect(find.text('هتدفع كاش للمندوب'), findsOneWidget);
-      expect(find.textContaining('151.00'), findsOneWidget);
-      expect(find.textContaining('منتجين'), findsOneWidget);
+      expect(find.text('هتدفع عند الاستلام'), findsOneWidget);
+      expect(find.text(egp(15100)), findsOneWidget);
+      // Every shop with its goods, the one that refused marked; the bill is only what comes.
+      expect(find.text('2×'), findsOneWidget);
+      expect(find.text('اتلغى'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.text(egp(20400))).style?.decoration,
+        TextDecoration.lineThrough,
+      );
       expect(find.byTooltip('كلّم المندوب'), findsOneWidget);
       expect(find.text('محتاج مساعدة في الطلب؟'), findsOneWidget);
       // No phone number from the service: no call button.
@@ -444,20 +449,19 @@ void main() {
       await tester.tap(find.text('تابع الطلب'));
       await tester.pumpAndSettle();
       look();
-      await tester.ensureVisible(find.text('التفاصيل'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('التفاصيل'));
-      await tester.pumpAndSettle();
-      look();
-      await tester.pumpWidget(const SizedBox());
-      status = 'DELIVERED';
-      await tester.pumpWidget(page(CustomerLiveOrdersScreen(api: api)));
-      await tester.pumpAndSettle();
-      look();
+      for (final now in ['PICKING_UP', 'DELIVERED']) {
+        await tester.pumpWidget(const SizedBox());
+        status = now;
+        await tester.pumpWidget(
+          page(CustomerOrderTracking(api: api, orderId: 'order-1')),
+        );
+        await tester.pumpAndSettle();
+        look();
+      }
       await tester.pumpWidget(const SizedBox());
       final named = {
-        for (final (_, answer) in helpTopics)
-          for (final m in RegExp('«([^»]+)»').allMatches(answer)) m[1]!,
+        for (final topic in helpTopics)
+          for (final m in RegExp('«([^»]+)»').allMatches(topic.answer)) m[1]!,
       };
       expect(named, isNotEmpty);
       expect(seen, containsAll(named));
