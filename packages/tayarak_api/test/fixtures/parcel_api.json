@@ -340,6 +340,9 @@
         "vendorOrderCount": 0,
         "latestCancellation": null,
         "shops": [],
+        "items": [],
+        "moreItems": 0,
+        "totalPiasters": 1100,
         "canRequestCancellation": false,
         "deliveryQuote": null,
         "finalCheckoutAvailable": false

@@ -18,7 +18,7 @@ export function snapshotOptionIds(snapshot: Prisma.JsonValue): string[] {
   if (!Array.isArray(snapshot)) return [];
   return snapshot.flatMap(o => o && typeof o === 'object' && !Array.isArray(o) && typeof o.optionId === 'string' ? [o.optionId] : []).sort();
 }
-const optionNames = (snapshot: Prisma.JsonValue) => Array.isArray(snapshot) ? snapshot.flatMap(o => o && typeof o === 'object' && !Array.isArray(o) && typeof o.name === 'string' ? [o.name] : []) : [];
+export const optionNames = (snapshot: Prisma.JsonValue) => Array.isArray(snapshot) ? snapshot.flatMap(o => o && typeof o === 'object' && !Array.isArray(o) && typeof o.name === 'string' ? [o.name] : []) : [];
 const most = 50;
 
 /** Why a product cannot be bought now in this region, or null. Prices never decide it. */

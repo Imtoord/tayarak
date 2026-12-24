@@ -72,7 +72,7 @@ The region also needs:
 
 **A shop that refuses its part** leaves the order: its goods are restocked, its stop leaves the Rider's route, and it no longer counts in the Rider's offer, load or cash. The order becomes `CONFIRMED` once every remaining shop accepted, or `OUT_FOR_DELIVERY` if everything left was already picked up. The last refusal cancels the order. On the customer's order page the refused goods stay in the list, marked, and leave the bill, so its lines add up to `toPayPiasters`.
 
-**What the order list tells the app** (`GET /api/live/customer/orders`, 1.0.0 QA):
+**What the order list tells the app** (`GET /api/live/customer/orders`, 1.0.0 QA; the newest 50, or with `?orderId=` one order of the customer, however old, as the order's own page reads it):
 - `toPayPiasters`: the open shop parts' goods plus the delivery fee; **0 for a cancelled order** or one with no shop part left (B6; before, a cancelled order showed «هتدفع عند الاستلام» with the fee).
 - `canCancel`: `false` once the order is delivered, disputed, cancelled or already being cancelled (B9). After delivery returns are the path; `POST /api/orders/:id/cancellation-requests` answers 409 for a delivered or disputed real order, and `GET /api/orders` and `GET /api/orders/:id` carry the same answer as `canRequestCancellation` (the live list has both names).
 - `receiptAnswer` (`CONFIRMED`, `DISPUTED` or `null`) and `receivedConfirmedAt` (when the customer confirmed receiving the whole order, else `null`) so the app hides the confirm/problem buttons once answered (B8). The answer itself is still the audit row `LIVE_RECEIPT_CONFIRMED` / `LIVE_RECEIPT_DISPUTED`.

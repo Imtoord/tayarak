@@ -368,10 +368,11 @@ export class LiveCodService {
     });
   }
 
-  /** The customer's real orders, newest first, with what they will pay the Rider. */
-  async customerOrders(user: Principal) {
+  /** The customer's real orders, newest first, with what they will pay the Rider. `orderId` reads one of them, however old it is. */
+  async customerOrders(user: Principal, query: unknown) {
+    const { orderId } = object(query ?? {}, ['orderId']), id = orderId === undefined ? undefined : text(orderId, 'orderId', 64);
     await currentCustomer(this.db, user);
-    const rows = await this.db.order.findMany({ where: { customerId: user.id, isSandbox: false, kind: 'STORE', ride: null }, orderBy: { createdAt: 'desc' }, take: 50,
+    const rows = await this.db.order.findMany({ where: { id, customerId: user.id, isSandbox: false, kind: 'STORE', ride: null }, orderBy: { createdAt: 'desc' }, take: 50,
       select: { id: true, status: true, version: true, regionId: true, createdAt: true, fulfilment: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, goodsDiscountPiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true, photos: deliveryPhotos,
         vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, shopDiscountPiasters: true, expectedReadyAt: true, readyAt: true, branch: { select: { label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } },
           items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
@@ -661,7 +662,7 @@ class LiveCodController {
 
   @Get('regions/:id/status') @Header('Cache-Control', 'no-store') regionStatus(@Param('id') id: string) { return this.live.regionStatus(id); }
   @Post('regions/:id/pause') @Header('Cache-Control', 'no-store') pause(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.pause(r.principal, id, b); }
-  @Get('customer/orders') @Header('Cache-Control', 'no-store') customerOrders(@Req() r: AuthRequest) { return this.live.customerOrders(r.principal); }
+  @Get('customer/orders') @Header('Cache-Control', 'no-store') customerOrders(@Req() r: AuthRequest, @Query() q: unknown) { return this.live.customerOrders(r.principal, q); }
   @Get('vendor-orders/:id') @Header('Cache-Control', 'no-store') shopView(@Req() r: AuthRequest, @Param('id') id: string) { return this.live.shopView(r.principal, id); }
   @Post('vendor-orders/:id/answer') @Header('Cache-Control', 'no-store') shopAnswer(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.shopAnswer(r.principal, id, key(r), b); }
   @Post('vendor-orders/:id/handover') @Header('Cache-Control', 'no-store') handover(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.handover(r.principal, id, key(r), b); }

@@ -224,4 +224,24 @@ describe('Scoped, paginated master/vendor order discovery', { concurrency: false
     const response = await fetch(base + '/api/orders', { method: 'POST', headers: { Authorization: `Bearer ${tokens.get(buyer.id)}`, 'Content-Type': 'application/json' }, body: '{}' });
     assert.equal(response.status, 503);
   });
+  it('names what is in each order, the first lines and how many more, and what it comes to', async () => {
+    const line = (productNameSnapshot, qty, unitPricePiasters, extra = {}) => ({ productNameSnapshot, qty, unitPricePiasters, totalPiasters: qty * unitPricePiasters, ...extra });
+    const order = await db.order.create({ data: {
+      customerId: otherBuyer.id, regionId: region.id, status: 'CONFIRMED', isSandbox: true, destinationText: 'Private destination text', destinationLat: 30, destinationLng: 31,
+      idempotencyKey: randomUUID(), createdAt: new Date('2026-01-25T12:00:00.000Z'), productsTotalPiasters: 5_000, deliveryFeePiasters: 700,
+      vendorOrders: { create: [
+        { branchId: branch.id, status: 'ACCEPTED', itemTotalPiasters: 4_000, shopDiscountPiasters: 300, items: { create: [
+          line('Pizza', 3, 500, { id: `${prefix}-line-1`, removedQty: 1, optionsSnapshot: [{ id: 'o1', name: 'Large', pricePiasters: 0 }] }), line('Taken out', 2, 100, { id: `${prefix}-line-2`, removedQty: 2 }),
+          line('Rice', 1, 500, { id: `${prefix}-line-3` }), line('Salad', 1, 500, { id: `${prefix}-line-4` }), line('Water', 4, 500, { id: `${prefix}-line-5` })] } },
+        // This shop refused its part: nothing of it comes, and nothing is paid for it.
+        { branchId: siblingBranch.id, status: 'CANCELLED', itemTotalPiasters: 1_000, items: { create: [line('Refused', 1, 1_000)] } }] } } });
+    const shown = async () => (await get(otherBuyer, '/orders')).body.items.find(row => row.id === order.id);
+    let row = await shown();
+    assert.deepEqual(row.items, [{ name: 'Pizza', options: ['Large'], qty: 2 }, { name: 'Rice', options: [], qty: 1 }, { name: 'Salad', options: [], qty: 1 }]);
+    assert.deepEqual([row.moreItems, row.goodsPiasters, row.totalPiasters], [1, 4_000, 4_000 - 300 + 700]);
+    // Cancelled as a whole, it keeps what it was for.
+    await db.order.update({ where: { id: order.id }, data: { status: 'CANCELLED' } });
+    row = await shown();
+    assert.deepEqual([row.moreItems, row.goodsPiasters, row.totalPiasters], [2, 5_000, 5_000 - 300 + 700]);
+  });
 });

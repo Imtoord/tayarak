@@ -2,7 +2,8 @@ import { BadRequestException, Controller, Get, Injectable, Query, Req } from '@n
 import { OrderStatus, Prisma, UserRole, VendorOrderStatus } from '@prisma/client';
 import { branchScope, masterOrderScope } from '../commerce/access';
 import { customerMayCancelPickup } from '../commerce/pickup';
-import { billedView, cancelling, canRequestCancellation } from '../commerce/substitution-rules';
+import { optionNames } from '../commerce/reorder';
+import { billedView, cancelling, canRequestCancellation, shopCash } from '../commerce/substitution-rules';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { object } from '../validation';
@@ -44,6 +45,9 @@ function pageResult<T extends Boundary>(rows: T[], query: Page, kind: Kind) {
   return { items, pageInfo: { limit: query.limit, hasMore, nextCursor } };
 }
 
+/** How many lines of an order its card names; `moreItems` counts the others. */
+const namedLines = 3;
+
 @Injectable()
 export class OrderDiscoveryService {
   constructor(private readonly db: PrismaService) {}
@@ -58,15 +62,19 @@ export class OrderDiscoveryService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit + 1,
       select: {
         id: true, kind: true, fulfilment: true, regionId: true, status: true, version: true, isSandbox: true, createdAt: true, updatedAt: true,
-        currency: true, productsTotalPiasters: true, paymentMethod: true, paymentVerification: true, chosenVehicleType: true,
+        currency: true, productsTotalPiasters: true, deliveryFeePiasters: true, paymentMethod: true, paymentVerification: true, chosenVehicleType: true,
         // Prisma's _count would group every suborder in the table for each page.
-        vendorOrders: { select: { id: true, branchId: true, status: true, itemTotalPiasters: true, branch: { select: { vendor: { select: { name: true } } } } } },
+        vendorOrders: { select: { id: true, branchId: true, status: true, itemTotalPiasters: true, shopDiscountPiasters: true, branch: { select: { vendor: { select: { name: true } } } },
+          items: { orderBy: { id: 'asc' }, select: { productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true } } } },
         cancellations: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { id: true, status: true, statusBefore: true, createdAt: true } },
       },
     });
     // Design v5: the shop's name with its rating beside it, wherever the shop is named.
     const stars = await ratings(this.db, 'SHOP', [...new Set(rows.flatMap(row => row.vendorOrders.map(v => v.branchId)))]);
-    return pageResult(rows.map(({ vendorOrders, cancellations, ...row }) => { const { goodsPiasters, isBilled } = billedView(row.status, vendorOrders); return { ...row, goodsPiasters, vendorOrderCount: vendorOrders.length, latestCancellation: cancellations[0] ?? null,
+    return pageResult(rows.map(({ vendorOrders, cancellations, deliveryFeePiasters, ...row }) => { const { goodsPiasters, isBilled } = billedView(row.status, vendorOrders), billed = vendorOrders.filter(isBilled), left = billed.flatMap(v => v.items).filter(i => i.qty > i.removedQty); return { ...row, goodsPiasters, vendorOrderCount: vendorOrders.length, latestCancellation: cancellations[0] ?? null,
+      // What the customer pays in all: the goods after the shops' own discounts, and the delivery. Of a cancelled order, what it was for.
+      totalPiasters: billed.reduce((sum, v) => sum + shopCash(v), deliveryFeePiasters ?? 0),
+      items: left.slice(0, namedLines).map(i => ({ name: i.productNameSnapshot, options: optionNames(i.optionsSnapshot), qty: i.qty - i.removedQty })), moreItems: Math.max(0, left.length - namedLines),
       shops: vendorOrders.map(v => ({ branchId: v.branchId, name: v.branch.vendor.name, rating: stars.get(v.branchId), billed: isBilled(v) })),
       // B9: whether «cancel the whole order» may be offered; after delivery returns are the path. The same answer as the
       // order's own page: a pickup order the shop accepted is cancelled through the shop or support.
