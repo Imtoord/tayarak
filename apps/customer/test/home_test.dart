@@ -41,6 +41,38 @@ void main() {
     expect(find.text('لسه مفيش طلبات'), findsOneWidget);
     expect(find.text('ادفع'), findsNothing);
   });
+  testWidgets('a guest who presses the delivery area can sign in from there', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const TayarakCustomer());
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('اختار منطقة التوصيل').first);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('سجّل دخولك علشان تختار منطقتك وتشوف محلاتها.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'تسجيل الدخول'));
+    await tester.pumpAndSettle();
+    expect(find.text('أهلاً بيك في طيارك'), findsOneWidget);
+  });
+  testWidgets('the title of every tab stands at the same height', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const TayarakCustomer());
+    await tester.pumpAndSettle();
+    final heights = <double>{};
+    for (final (label, title) in [
+      ('عروض', 'العروض'),
+      ('طلباتي', 'طلباتي'),
+      ('حسابي', 'حسابي'),
+    ]) {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+      heights.add(tester.getCenter(find.text(title).first).dy);
+    }
+    expect(heights, hasLength(1));
+  });
   testWidgets('large Arabic text remains usable on narrow screens', (
     tester,
   ) async {

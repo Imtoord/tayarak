@@ -304,8 +304,8 @@ const customerEnglish = <String, String>{
   'سجّل دخولك علشان تشوف المحلات المتاحة في منطقتك.':
       "Sign in to see the shops available in your area.",
   'منطقة التوصيل': "Delivery area",
-  'مناطق الخدمة الفعلية بتظهر بعد تسجيل الدخول.':
-      "Real service areas appear after you sign in.",
+  'سجّل دخولك علشان تختار منطقتك وتشوف محلاتها.':
+      "Sign in to choose your area and see its shops.",
   'منطقة تجريبية': "Test area",
   'للمعاينة فقط • مش نطاق خدمة حقيقي': "Preview only • not a real service area",
   'الإشعارات': "Notifications",

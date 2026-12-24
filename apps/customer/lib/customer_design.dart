@@ -188,7 +188,8 @@ class RoundIconButton extends StatelessWidget {
   }
 }
 
-/// The big title of a tab («العروض»، «طلباتي»، «حسابي») with its round buttons at the end.
+/// The big title of a tab («العروض»، «طلباتي»، «حسابي») with its round buttons at the end. It is as high without a
+/// button as with one, so the title stays in its place from tab to tab.
 class TabHeader extends StatelessWidget {
   const TabHeader(this.title, {super.key, this.actions = const []});
   final String title;
@@ -196,23 +197,26 @@ class TabHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 6),
-    child: Row(
-      children: [
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: const TextStyle(
-                fontSize: 24,
-                height: 1.35,
-                fontWeight: FontWeight.w800,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 24,
+                  height: 1.35,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ),
-        ),
-        ...actions,
-      ],
+          ...actions,
+        ],
+      ),
     ),
   );
 }
