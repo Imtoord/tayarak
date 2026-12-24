@@ -2,7 +2,7 @@
 import Preferences from '../../l10n/preferences';
 import { useT } from '../../l10n/provider';
 import { useState } from 'react';
-import { LatePage, usePageReady } from '../page-ready';
+import { SendButton } from '../page-ready';
 import { Select } from '../select';
 import { phoneNumber } from '../web-session.mjs';
 import { supportEmails } from '../legal-text.mjs';
@@ -13,7 +13,7 @@ import { supportEmails } from '../legal-text.mjs';
  * pseudonymous ID on orders and money records (docs/production/PRIVACY.md).
  */
 export default function DeleteAccount() {
-  const t = useT(), ready = usePageReady();
+  const t = useT();
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle'), [error, setError] = useState('');
   async function submit(form: HTMLFormElement) {
     const data = new FormData(form); let phone = '';
@@ -45,7 +45,7 @@ export default function DeleteAccount() {
         <p className="small-note">{t('عملت حسابك بجوجل ومالوش كلمة مرور؟ امسحه من التطبيق، أو اعمل كلمة مرور الأول من «نسيت كلمة المرور» في التطبيق. لو التطبيق مش معاك، ابعتلنا على {emails}.', { emails: supportEmails })}</p>
         <label className="check"><input type="checkbox" name="confirm" />{t('أنا فاهم إن الحساب هيتمسح نهائي')}</label>
         {error && <p role="alert" className="portal-error">{t(error)}</p>}
-        <button className="primary" disabled={!ready || state === 'busy'}>{ready && state !== 'busy' ? t('امسح الحساب') : t('ثواني…')}</button>{!ready && <LatePage />}
+        <SendButton busy={state === 'busy'}>{t('امسح الحساب')}</SendButton>
       </form>}
     <p className="small-note">{t('محتاج مساعدة؟ كلّم دعم طيارك من التطبيق.')}</p>
   </section></main>;

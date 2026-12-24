@@ -2,7 +2,7 @@
 import { msg } from '../l10n/text.mjs';
 import { useT } from '../l10n/provider';
 import { type FormEvent, type ReactNode, useState } from 'react';
-import { LatePage, usePageReady } from './page-ready';
+import { SendButton } from './page-ready';
 import { type Actor, ApiError, explain, phoneNumber, type WebSession } from './web-session.mjs';
 
 type Mode = 'LOGIN' | 'SECOND' | 'ACTIVATE' | 'FORGOT' | 'CODE' | 'RESET';
@@ -21,7 +21,7 @@ export const CodeField = ({ label, hint }: { label: string; hint?: string }) => 
 
 /** Every way into the portal. Accounts are made by staff, so there is no sign-up here. */
 export default function SignIn({ title, session, roles, onActor }: { title: string; session: WebSession; roles: string[]; onActor: (actor: Actor) => void }) {
-  const t = useT(), ready = usePageReady();
+  const t = useT();
   const [mode, setMode] = useState<Mode>('LOGIN'), [busy, setBusy] = useState(false), [error, setError] = useState(''), [done, setDone] = useState('');
   const [sent, setSent] = useState<Sent | null>(null), [ticket, setTicket] = useState('');
   const go = (next: Mode, message = '') => { setMode(next); setError(''); setDone(message); };
@@ -33,7 +33,7 @@ export default function SignIn({ title, session, roles, onActor }: { title: stri
   const open = (path: string, body: Record<string, unknown>) => session.request<never>(path, { method: 'POST', body, public: true });
   const card = (heading: string, text: string, fields: ReactNode, button: string, action: (value: (name: string) => string) => Promise<void>, links: ReactNode) => <form key={mode} className="login-card" onSubmit={submit(action)}>
     <p className="eyebrow">{t(title)}</p><h1>{heading}</h1><p>{text}</p>{done && <p role="status" className="portal-success">{t(done)}</p>}{fields}{error && <p role="alert" className="portal-error">{t(error)}</p>}
-    <button className="primary" disabled={busy || !ready}>{busy || !ready ? t('ثواني…') : button}</button>{!ready && <LatePage />}<div className="login-links">{links}</div></form>;
+    <SendButton busy={busy}>{button}</SendButton><div className="login-links">{links}</div></form>;
   const back = <button type="button" disabled={busy} onClick={() => go('LOGIN')}>{t('رجوع لتسجيل الدخول')}</button>;
 
   if (mode === 'SECOND') return card(t('الخطوة التانية'), t('افتح تطبيق المصادقة على موبايلك واكتب الكود اللي ظاهر قدام طيارك.'), <CodeField label={t('الكود')} hint={t('الموبايل مش معاك؟ اكتب كود من أكواد الطوارئ.')} />, t('دخول'), async value => { const actor = await session.finishLogin(value('code').trim(), roles); onActor(actor); }, back);

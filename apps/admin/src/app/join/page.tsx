@@ -3,7 +3,7 @@ import Preferences from '../../l10n/preferences';
 import { useT } from '../../l10n/provider';
 import { useEffect, useState } from 'react';
 import { msg } from '../../l10n/text.mjs';
-import { LatePage, usePageReady } from '../page-ready';
+import { SendButton, usePageReady } from '../page-ready';
 import { Select } from '../select';
 
 /** Sent as the same words the staff's list of requests reads. */
@@ -41,7 +41,7 @@ export default function Join() {
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: 'absolute', insetInlineStart: 0, width: 1, height: 1, opacity: 0, overflow: 'hidden', clipPath: 'inset(50%)', pointerEvents: 'none' }} />
       <p className="hint">{t('بنستخدم اسمك ورقمك علشان نكلمك بس.')} <a href="/privacy">{t('سياسة الخصوصية')}</a>.</p>
       {error && <p role="alert" className="portal-error">{t(error)}</p>}
-      <button className="primary" disabled={!ready || state === 'busy'}>{ready && state !== 'busy' ? t('ابعت') : t('ثواني…')}</button>{!ready && <LatePage />}
+      <SendButton busy={state === 'busy'}>{t('ابعت')}</SendButton>
     </form>}
   </section></main>;
 }

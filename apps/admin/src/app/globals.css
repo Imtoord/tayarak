@@ -1115,12 +1115,13 @@ ol.chat-log { display: grid; gap: 6px; max-block-size: 420px; margin: 0; padding
 .login-join .join-button:hover { color: #b8000e; background: #fff0ee; }
 .login-join .join-button:focus-visible { outline-color: #fff; }
 .login-card { display: grid; align-content: center; gap: 14px; inline-size: min(100%, 440px); padding: 8px 0; }
-.login-card > .primary { min-block-size: 48px; font-size: 15.5px; }
+/* The button of a form that opens without signing in (page-ready.tsx). When the page is late, a link shows under it after ten seconds; before that it takes no place. */
+.send { display: grid; }
+.send > .primary { min-block-size: 48px; font-size: 15.5px; }
+.late-page { overflow: hidden; margin-block-start: 8px; animation: late-page 0s 10s both; }
+@keyframes late-page { from { block-size: 0; margin-block-start: 0; visibility: hidden; } to { block-size: auto; visibility: visible; } }
 /* The page's one main heading (sign-in, recovery or activation), at the card's own size. */
 .login-card > h1 { font-size: 17px; line-height: 1.5; }
-/* A waiting form that takes longer than ten seconds. Before that the line takes no place (the cards' gap is 14px). It needs no script. */
-.late-page { overflow: hidden; animation: late-page 0s 10s both; }
-@keyframes late-page { from { block-size: 0; margin-block-start: -14px; visibility: hidden; } to { block-size: auto; margin-block-start: 0; visibility: visible; } }
 .login-links { display: flex; flex-wrap: wrap; gap: 8px; }
 .login-links button { min-height: 40px; color: var(--red); background: transparent; }
 .login-links button:hover:not(:disabled) { background: var(--red-soft); }
@@ -1148,7 +1149,6 @@ ol.chat-log { display: grid; gap: 6px; max-block-size: 420px; margin: 0; padding
 .public-card { inline-size: 100%; max-inline-size: 560px; margin: 32px auto; }
 .public-card.wide { max-inline-size: 760px; }
 .public-card form { display: grid; gap: 14px; }
-.public-card form > .primary { min-block-size: 48px; font-size: 15px; }
 .public-card ul { display: grid; gap: 6px; padding-inline-start: 20px; line-height: 1.75; }
 .public-card.wide > section { display: grid; gap: 6px; padding-block-start: 14px; border-block-start: 1px solid var(--divider); }
 .choice-pair { grid-template-columns: 1fr 1fr; }
