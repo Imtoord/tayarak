@@ -14,6 +14,19 @@ http.Response response(dynamic value) => http.Response(
   200,
   headers: {'content-type': 'application/json; charset=utf-8'},
 );
+
+/// The practice service's answer to what is on for this Rider.
+Json custody({required bool historyEnabled}) => {
+  'protocolVersion': 1,
+  'isSandboxOnly': true,
+  'role': 'RIDER',
+  'historyEnabled': historyEnabled,
+  'merchantDeclarationEnabled': false,
+  'riderAcknowledgementEnabled': historyEnabled,
+  'realCustodyEnabled': false,
+  'financialMovement': false,
+  'providerRequestSent': false,
+};
 Widget app(Widget child) => MaterialApp(
   locale: const Locale('ar'),
   supportedLocales: const [Locale('ar')],
@@ -44,6 +57,9 @@ void main() {
               'role': 'RIDER',
             });
           }
+          if (r.url.path.endsWith('custody-capabilities')) {
+            return response(custody(historyEnabled: true));
+          }
           if (r.url.path.endsWith('finance/beneficiary/attempts')) {
             return response({
               'items': [],
@@ -69,6 +85,7 @@ void main() {
         requiredRole: 'RIDER',
       );
       await tester.pumpWidget(app(ConnectedRider(client: api)));
+      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
       // Design v4: «أرباحي» shows earnings only; the money links moved to «حسابي».
       // Design v5: the Rider's money screens are under «حساباتك» on «فلوسي».
@@ -107,6 +124,77 @@ void main() {
       api.close();
     },
   );
+  for (final on in [false, true]) {
+    testWidgets(
+      'the rows of the practice money show only where that service is on: $on',
+      (tester) async {
+        final api = TayarakApi(
+          base: Uri.parse('https://synthetic.example/api/'),
+          transport: MockClient((r) async {
+            final path = r.url.path;
+            if (path.endsWith('login')) {
+              return response({
+                'accessToken': 'A' * 43,
+                'expiresAt': DateTime.now()
+                    .add(const Duration(hours: 1))
+                    .toIso8601String(),
+              });
+            }
+            if (path.endsWith('me')) {
+              return response({
+                'id': 'rider',
+                'displayName': 'مندوب تجريبي',
+                'role': 'RIDER',
+              });
+            }
+            if (path.endsWith('custody-capabilities')) {
+              return response(custody(historyEnabled: on));
+            }
+            if (path.endsWith('self')) {
+              return response({
+                'activeMasterOrderCount': 0,
+                'rider': {'status': 'ACTIVE', 'online': false},
+                'offers': [],
+              });
+            }
+            if (path.endsWith('rider/route')) {
+              return response({'route': null, 'geometryState': 'NO_ROUTE'});
+            }
+            return http.Response('{}', 404);
+          }),
+        );
+        tester.view.physicalSize = const Size(800, 3200);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await api.login(
+          '+10000000000',
+          'synthetic test password',
+          requiredRole: 'RIDER',
+        );
+        await tester.pumpWidget(app(ConnectedRider(client: api)));
+        await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+        await tester.pumpAndSettle();
+        final shown = on ? findsOneWidget : findsNothing;
+        await tester.tap(find.text('فلوسي'));
+        await tester.pumpAndSettle();
+        for (final row in [
+          'حساباتك',
+          'حسابي مع طيارك',
+          'فلوس بضاعة طلباتك',
+          'فلوس بضاعة راجعة لك من طيارك',
+        ]) {
+          expect(find.text(row), shown, reason: row);
+        }
+        await tester.tap(find.text('حسابي'));
+        await tester.pumpAndSettle();
+        expect(find.text('مرتجعات معاك'), shown);
+        expect(find.text('كشف حسابي'), findsOneWidget);
+        expect(find.text('طلباتي الشغالة'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        api.close();
+      },
+    );
+  }
   testWidgets(
     'accepted rider route comes from server and app never sends device location',
     (tester) async {

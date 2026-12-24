@@ -9,6 +9,7 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_rider/connected_rider.dart';
 import 'package:tayarak_rider/l10n_en.dart';
+import 'package:tayarak_rider/rider_design.dart' show RiderHeader;
 import 'package:tayarak_rider/rider_ride.dart';
 
 // Personal ride, the Rider's side: offers and the four steps. Synthetic answers only.
@@ -80,6 +81,9 @@ class Service {
 
   /// What the page's own read and its read of the rides answer.
   int selfStatus = 200, ridesStatus = 200;
+
+  /// The rides that have a notice.
+  List<String> notices = [];
 
   late final api = TayarakApi(
     base: Uri.parse('https://synthetic.example/api/'),
@@ -165,6 +169,23 @@ class Service {
               'cancelledAt': '2026-12-11T09:00:00.000Z',
             }),
           ],
+        });
+      }
+      if (path.endsWith('/notifications')) {
+        return json({
+          'items': [
+            for (final id in notices)
+              {
+                'id': 'notice-$id',
+                'kind': 'RIDE_OFFERED',
+                'orderId': id,
+                'read': true,
+                'resourceType': 'RIDER_RIDE',
+                'title': 'إشعار $id',
+                'createdAt': '2026-12-20T10:00:00.000Z',
+              },
+          ],
+          'nextBefore': null,
         });
       }
       if (r.method == 'POST' && path.contains('/live/rides/')) {
@@ -306,6 +327,47 @@ void main() {
         findsNothing,
         reason: 'what is open now is shown',
       );
+      await close(t, service);
+    },
+  );
+
+  testWidgets(
+    'a notice about a ride leads to its own offer, and to the ride once it is in hand',
+    (t) async {
+      final service = await open(t, size: const Size(360, 800));
+      const here = 'محطة القطر';
+      service
+        ..offers = [
+          offer(),
+          offer({
+            'id': 'offer-2',
+            'rideId': 'ride-2',
+            'pickup': {'text': here, 'lat': 27.002, 'lng': 31.002},
+          }),
+        ]
+        ..notices = ['ride-1', 'ride-2'];
+      await start(t, service);
+      Future<void> tapNotice(String id) async {
+        await t.tap(find.byTooltip('إشعارات الطلبات'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('إشعار $id'));
+        await t.pumpAndSettle();
+      }
+
+      final header = t.getRect(find.byType(RiderHeader)).bottom;
+      await tapNotice('ride-2');
+      expect(find.text(here).hitTestable(), findsOneWidget);
+      expect(find.text(_pickup).hitTestable(), findsNothing);
+      // Down the list, the ride in hand is above what shows.
+      service
+        ..ride = inHand()
+        ..offers = [];
+      await t.drag(find.byType(ListView), const Offset(0, -2000));
+      await t.pumpAndSettle();
+      await tapNotice('ride-1');
+      final title = t.getRect(find.text('المشوار اللي معاك'));
+      expect(title.top, greaterThanOrEqualTo(header));
+      expect(title.bottom, lessThan(500));
       await close(t, service);
     },
   );

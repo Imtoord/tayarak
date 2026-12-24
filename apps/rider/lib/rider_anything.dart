@@ -13,6 +13,7 @@ import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'map_tiles.dart';
+import 'rider_map.dart';
 
 // "اطلب أي حاجة" for the Rider (docs/production/ANYTHING_ORDERS.md): take a nearby request, buy it with your own cash
 // within the customer's limit, photograph the receipt, deliver and collect the receipt amount plus the fee.
@@ -94,9 +95,9 @@ class AnythingPlacesMap extends StatelessWidget {
                 padding: EdgeInsets.all(still ? 28 : 60),
                 maxZoom: 17,
               ),
-        interactionOptions: InteractionOptions(
-          flags: still ? InteractiveFlag.none : InteractiveFlag.all,
-        ),
+        interactionOptions: still
+            ? const InteractionOptions(flags: InteractiveFlag.none)
+            : mapTouch,
       ),
       children: [
         const ColoredBox(color: Color(0xFFEEF2EE), child: SizedBox.expand()),
