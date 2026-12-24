@@ -1,10 +1,29 @@
 # Current state (resume checkpoint)
 
-Updated 9 December 2026. This is the checkpoint section 7 of the V4 directive (`docs/CLAUDE_MASTER_PROMPT.md`) asks for. The running log, with each slice's exact checks, is [production/EXECUTION_STATUS.md](production/EXECUTION_STATUS.md); feature status words are in [production/FEATURE_MATRIX.md](production/FEATURE_MATRIX.md).
+Updated 24 December 2026; each section keeps its own date. This is the checkpoint section 7 of the V4 directive (`docs/CLAUDE_MASTER_PROMPT.md`) asks for. The running log, with each slice's exact checks, is [production/EXECUTION_STATUS.md](production/EXECUTION_STATUS.md); feature status words are in [production/FEATURE_MATRIX.md](production/FEATURE_MATRIX.md).
 
 **Staging is deployed** (9 December 2026): `main` at 61f9f05 on one AWS EC2 t3.small in eu-north-1, with `deploy/compose.prod.yml`, `TAYARAK_ENVIRONMENT=staging`, every gate off and an empty database apart from one staff admin. Portal `https://portal.13-62-116-18.sslip.io`, API `https://api.13-62-116-18.sslip.io` (sslip.io names until there is a domain; Let's Encrypt certificates). Secrets were generated on the server and live only in its `/opt/tayarak/shared/.env.prod`. It is not a production launch.
 
 No real payment, SMS, GPS collection or real order has happened. Push is built for Android (PUSH.md) but has not yet sent anything through Google. GitHub CI has not run (billing): "locally verified" is never "CI verified".
+
+## Full test, design pass and maps (23 and 24 December 2026)
+
+The owner asked for a complete test, for every screen of both apps and the portal to be improved, and for the forgotten password and both live maps to be fixed. The GitHub checks passed on every pull request before its merge.
+
+| What | Pull requests |
+|---|---|
+| Test plan, 350 cases and the fixes of what they found: [qa/FULL_TEST_2026-12-23.md](qa/FULL_TEST_2026-12-23.md) | #253–#256 |
+| A shop sets its place with one press on "my place now", inside its region, with no typed numbers. A product is a picture, a price and a category | #257 |
+| Design of the customer app, the Rider app and the portal, also at 320 px, with text at 200% and in English | #258, #259, #261, #262 |
+| Sign-in by phone or email. The mail after a new password names the account it is for, because one person may be a customer and a Rider. The customer's map stands still when the Rider does; the Rider's map follows the phone, and the streets come back after a weak network | #260 |
+| A guest signs in from the delivery area | #263 |
+| Streets are sharp from the first frame and keep their width between map tiles; foot buttons stay over the keyboard; distances under a kilometre are in metres | #264 |
+
+**To deploy.** Server first, then the apps. Two migrations: `20261223150000_recovery_code_account` and `20261223160000_device_session`. The portal image needs `NEXT_PUBLIC_MAP_PROVIDER=protomaps`. Sign-in by email and the fixed password recovery need the new server; everything else in the new apps also works with `c9f7fa2`, the version staging ran on 24 December 2026.
+
+**Run on an Android 14 emulator against a local API:** an order from two shops from the cart to the cash, both live maps while the Rider moves and stands still, the first view after the Rider app is opened during a trip, a new address, and the change of language. **Not run:** a real phone, iOS, and staging with this version.
+
+**Waiting for the owner:** an email address for customers that staff add; a staff list for reports from "order anything", shop and pharmacy chats, before those chats open; keeping a review while closing its report; portrait only or not; the age of the newest database log on the backups page; the bicycle as a ride vehicle (with D18).
 
 ## Production plan, 12 December 2026
 
