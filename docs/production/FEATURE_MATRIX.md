@@ -139,7 +139,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 |---|---|---|---|
 | R1 | Ride tariff per region and vehicle, fare quote on real roads | Merged-L, Gated (D18) | API, DB, Admin. Closed while `LIVE_RIDE_REGIONS` is empty. PERSONAL_RIDE.md |
 | R2 | Ride request, search for the nearest free Rider, start code, cash fare and commission in the ledger, cancellations, staff actions | Merged-L, Gated (D18) | API, DB. Own dispatch; the shop dispatch is unchanged. Rides are kept out of shop-order lists, counts, metrics and referrals. |
-| R3 | Customer screens: where to, fare, follow the ride, my rides | Merged-L, Gated (D18) | Cust. The home tile says "not available yet" until the region is open. |
+| R3 | Customer screens: where to, fare, follow the ride, my rides | Merged-L, Gated (D18) | Cust. The home tile is always there and says that rides do not work in the area until the region is open. |
 | R4 | Rider screens: ride offers, the four steps, my rides | Merged-L, Gated (D18) | Rider |
 | R5 | Portal: rides list, history, hand-made offer, cancel, ride tariff with examples | Merged-L, Gated (D18) | Admin, Support (read) |
 

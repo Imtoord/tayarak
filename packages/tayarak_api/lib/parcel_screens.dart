@@ -54,18 +54,13 @@ mixin _ParcelWork<T extends StatefulWidget> on State<T> {
 }
 
 /// The region where the customer may send a parcel: their cart's region first, then any other open one.
-/// Returns a closed availability when no region is open (the home tile then keeps its "not available yet" sheet).
+/// Returns a closed availability when no region is open; a read that failed is an error, not «closed».
 Future<ParcelAvailability> findParcelRegion(TayarakApi api) async {
-  String? preferred;
-  try {
-    preferred = (await api.cart()).regionId;
-  } on ApiException catch (_) {}
+  final preferred = (await api.cart()).regionId;
   final ids = <String>[?preferred];
-  try {
-    for (final region in await api.regions()) {
-      if (!ids.contains(region.id)) ids.add(region.id);
-    }
-  } on ApiException catch (_) {}
+  for (final region in await api.regions()) {
+    if (!ids.contains(region.id)) ids.add(region.id);
+  }
   ParcelAvailability? first;
   for (final id in ids.take(10)) {
     final found = await api.parcelAvailability(id);

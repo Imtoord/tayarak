@@ -46,6 +46,13 @@ class KeepFresh {
     _wait();
   });
 
+  /// Starts the wait again: [next] has become shorter.
+  void restart() {
+    if (_timer == null) return;
+    _timer!.cancel();
+    _wait();
+  }
+
   void _uncovered(AnimationStatus status) {
     if (status == AnimationStatus.dismissed) _run();
   }

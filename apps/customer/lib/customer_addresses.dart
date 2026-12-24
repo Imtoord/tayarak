@@ -1,8 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
@@ -13,6 +11,7 @@ import 'package:tayarak_api/ui.dart';
 import 'cart_ui.dart' show motion;
 import 'connected_customer.dart' show ApiWork, sessionLost;
 import 'map_tiles.dart';
+import 'phone_place.dart';
 import 'saved_area.dart';
 
 class CustomerAddresses extends StatefulWidget {
@@ -281,33 +280,15 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
     if (mapReady) map.move(point, 17);
   }
 
-  static bool get gpsSupported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-
   /// One position, once, when the customer asks. The app never tracks the customer.
   Future<void> here() => work(() async {
-    if (!await Geolocator.isLocationServiceEnabled()) {
-      throw ApiException(0, tr('شغّل الـ GPS من إعدادات الموبايل.'));
-    }
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) {
-      throw ApiException(0, tr('من غير إذن الموقع، حط الدبوس على الخريطة.'));
-    }
-    final p = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        timeLimit: Duration(seconds: 20),
-      ),
+    final found = await phonePlace(
+      refused: tr('من غير إذن الموقع، حط الدبوس على الخريطة.'),
     );
-    if (p.isMocked) throw ApiException(0, tr('الموقع ده مش حقيقي.'));
     if (!mounted) return;
     setState(() {
-      real = LatLng(p.latitude, p.longitude);
-      rough = p.accuracy > 60 ? p.accuracy.round() : null;
+      real = found.at;
+      rough = found.rough;
     });
     showPoint(real!);
   });
@@ -395,7 +376,7 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               GroupTitle(key: placeKey, tr('المكان على الخريطة')),
-              if (gpsSupported) ...[
+              if (phonePlaceSupported) ...[
                 FilledButton.icon(
                   onPressed: busy ? null : here,
                   icon: const Icon(Icons.my_location),
@@ -413,42 +394,46 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
                   height: 260,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(16),
-                    child: FlutterMap(
-                      mapController: map,
-                      options: MapOptions(
-                        initialCenter: real ?? area ?? egypt,
-                        initialZoom: real != null
-                            ? 17
-                            : (area != null ? 13 : 5),
-                        // North stays up: nothing on the page turns the map back.
-                        interactionOptions: const InteractionOptions(
-                          flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-                        ),
-                        onMapReady: () {
-                          mapReady = true;
-                          if (real == null && area != null && !touched) {
-                            map.move(area!, 13);
-                          }
-                        },
-                        onPositionChanged: (_, byHand) =>
-                            touched = touched || byHand,
-                        onTap: busy
-                            ? null
-                            : (_, p) => setState(() {
-                                real = p;
-                                rough = null;
-                                error = null;
-                              }),
-                      ),
-                      children: [
-                        ...basemap(),
-                        if (real != null)
-                          MarkerLayer(
-                            markers: [
-                              placePin(real!, label: tr('مكان العنوان')),
-                            ],
+                    child: Semantics(
+                      label: tr('الخريطة'),
+                      child: FlutterMap(
+                        mapController: map,
+                        options: MapOptions(
+                          initialCenter: real ?? area ?? egypt,
+                          initialZoom: real != null
+                              ? 17
+                              : (area != null ? 13 : 5),
+                          // North stays up: nothing on the page turns the map back.
+                          interactionOptions: const InteractionOptions(
+                            flags:
+                                InteractiveFlag.all & ~InteractiveFlag.rotate,
                           ),
-                      ],
+                          onMapReady: () {
+                            mapReady = true;
+                            if (real == null && area != null && !touched) {
+                              map.move(area!, 13);
+                            }
+                          },
+                          onPositionChanged: (_, byHand) =>
+                              touched = touched || byHand,
+                          onTap: busy
+                              ? null
+                              : (_, p) => setState(() {
+                                  real = p;
+                                  rough = null;
+                                  error = null;
+                                }),
+                        ),
+                        children: [
+                          ...basemap(),
+                          if (real != null)
+                            MarkerLayer(
+                              markers: [
+                                placePin(real!, label: tr('مكان العنوان')),
+                              ],
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

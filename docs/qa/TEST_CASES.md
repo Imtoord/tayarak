@@ -18,7 +18,7 @@ The 350 cases of [TEST_PLAN.md](TEST_PLAN.md), 35 for each area. The last column
 
 A case with an automated test is covered at the level that test runs at: an API test proves the service, not the screen.
 
-The table counts the cases of the plan. The portal's cases after number 35 were added with later changes; all of them have an automated test.
+The table counts the cases of the plan. The cases after number 35 (portal, and «اطلب أي حاجة», parcels and rides) were added with later changes; all of them have an automated test.
 
 ## Portal
 
@@ -268,6 +268,9 @@ The table counts the cases of the plan. The portal's cases after number 35 were 
 | 33 | P2 | portal | Staff assign and cancel a request: the Rider reads that a job was given to them, and the customer reads the staff reason | `apps/api/test/anything-orders.test.mjs`, `apps/customer/test/anything_test.dart` |
 | 34 | P1 | portal | Portal parcels: staff cancel only before pickup and unlock only a tried code | `apps/admin/test/parcels.test.mjs` |
 | 35 | P1 | real phone | On a real phone: take the receipt and parcel photos with the camera, type codes on an Arabic keyboard, lose the network between steps, and tap a push with the app closed | By hand on a real phone |
+| 36 | P0 | Rider app | Personal ride: the ride in hand opens on its map after accepting, with each step on the sheet; the list keeps it with «افتح الخريطة», and the map closes when the ride ends, whoever ended it | `apps/rider/test/rider_ride_test.dart` |
+| 37 | P1 | customer app | Personal ride: the home's bar says how the ride is going, and leaves the home when the ride is over, also after the ride's page took the place of the request | `apps/customer/test/customer_ride_test.dart` |
+| 38 | P1 | customer app | All eight services are always on the home; one that is closed in the area says so when pressed, a failed read says so and offers another try, and an emptied cart keeps the area | `apps/customer/test/home_test.dart`, `apps/customer/test/customer_ride_test.dart`, `apps/customer/test/parcels_test.dart`, `apps/customer/test/pharmacy_chat_test.dart` |
 
 ## Accounts and access
 
@@ -394,7 +397,7 @@ The table counts the cases of the plan. The portal's cases after number 35 were 
 | # | Priority | Level | Case | Test |
 |---|---|---|---|---|
 | 1 | P1 | customer app | Guest opens home, search and each tab: home is usable, search and account actions ask to sign in, no overflow on a small RTL phone | `apps/customer/test/home_test.dart` |
-| 2 | P1 | customer app | Home first screen shows the four services in one row, the banner and the food types; banners open the named shop and move every two seconds | `apps/customer/test/home_test.dart`, `apps/customer/test/home_banners_test.dart` |
+| 2 | P1 | customer app | Home first screen shows the eight services in two rows, the banner and the food types; banners open the named shop and move every two seconds | `apps/customer/test/home_test.dart`, `apps/customer/test/home_banners_test.dart` |
 | 3 | P1 | customer app | An order on its way shows as the live line on home and opens its tracking | `apps/customer/test/home_live_test.dart` |
 | 4 | P1 | customer app | The chosen area is remembered per account and returns after an order empties the cart | `apps/customer/test/qa_1_0_0_test.dart` |
 | 5 | P1 | customer app | Changing area warns before emptying the cart; after it the red cart bar is empty too | `apps/customer/test/recovery_flows_test.dart` |

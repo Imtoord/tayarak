@@ -549,4 +549,7 @@ const riderEnglish = <String, String>{
   "الوجهة • طول المشوار {distance}": "Destination • ride length {distance}",
   "مسافة التوصيل {distance}": "Delivery distance {distance}",
   "هتكسب {amount}": "You'll earn {amount}",
+  'رايح لنقطة الركوب': 'Going to the pickup point',
+  'عند نقطة الركوب': 'At the pickup point',
+  'رايح للوجهة': 'Going to the destination',
 };

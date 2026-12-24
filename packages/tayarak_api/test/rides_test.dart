@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 
 // Personal rides: what the client sends and how it reads the answers (docs/production/PERSONAL_RIDE.md).
@@ -264,6 +265,10 @@ void main() {
       expect((await api.activeRide())!.id, 'ride-1');
       reply = json({'message': 'off'}, 503);
       expect(await api.activeRide(), isNull);
+      // A failure that says nothing about the ride is an error, not «no ride».
+      reply = json({'message': 'x'}, 500);
+      await expectLater(api.activeRide(), throwsA(isA<ApiException>()));
+      await expectLater(api.rideRegion('r1'), throwsA(isA<ApiException>()));
       api.close();
     },
   );
@@ -351,4 +356,16 @@ void main() {
       api.close();
     },
   );
+
+  test('a place that was only marked on the map reads in the language of the '
+      'person who looks at it', () {
+    addTearDown(() => appLanguage.value = AppLanguage.ar);
+    final pin = RidePoint(RidePoint.pinOnly, 27, 31);
+    expect(pin.shown, 'المكان المحدد على الخريطة');
+    appLanguage.value = AppLanguage.en;
+    expect(pin.shown, 'The place marked on the map');
+    // It is sent the same from every phone, and a person's own words stay as they are.
+    expect(pin.text, 'المكان المحدد على الخريطة');
+    expect(const RidePoint('جنب البوابة', 27, 31).shown, 'جنب البوابة');
+  });
 }

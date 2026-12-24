@@ -8,9 +8,13 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_rider/connected_rider.dart';
+import 'package:tayarak_rider/device_position.dart' show PositionSource;
 import 'package:tayarak_rider/l10n_en.dart';
 import 'package:tayarak_rider/rider_design.dart' show RiderHeader;
+import 'package:tayarak_rider/rider_map.dart' show RiderMap;
 import 'package:tayarak_rider/rider_ride.dart';
+
+import 'device_position_test.dart' show FakeSource, at;
 
 // Personal ride, the Rider's side: offers and the four steps. Synthetic answers only.
 
@@ -113,7 +117,7 @@ class Service {
         });
       }
       if (path.endsWith('rider/route')) {
-        // The ride's own route: a pickup and a dropoff, as the service makes it.
+        // The ride's own route, as the service makes it: a pickup until the trip starts, and a dropoff.
         return json({
           'geometryState': 'DISABLED',
           'route': ride == null
@@ -128,15 +132,16 @@ class Service {
                   'geometry': null,
                   'riderLocation': null,
                   'stops': [
-                    {
-                      'key': 'ride-pickup:ride-1',
-                      'kind': 'PICKUP',
-                      'orderId': 'ride-1',
-                      'lat': 27.002,
-                      'lng': 31.002,
-                      'title': 'نقطة الركوب',
-                      'address': _pickup,
-                    },
+                    if (ride!['stage'] != 'STARTED')
+                      {
+                        'key': 'ride-pickup:ride-1',
+                        'kind': 'PICKUP',
+                        'orderId': 'ride-1',
+                        'lat': 27.002,
+                        'lng': 31.002,
+                        'title': 'نقطة الركوب',
+                        'address': _pickup,
+                      },
                     {
                       'key': 'ride-1',
                       'kind': 'DROPOFF',
@@ -248,10 +253,31 @@ Future<Service> open(
   return service;
 }
 
-Future<void> start(WidgetTester t, Service service, {double scale = 1}) async {
-  await t.pumpWidget(app(ConnectedRider(client: service.api), scale: scale));
+Future<void> start(
+  WidgetTester t,
+  Service service, {
+  double scale = 1,
+  bool directions = false,
+  PositionSource gps = const PositionSource(),
+}) async {
+  await t.pumpWidget(
+    app(
+      ConnectedRider(
+        client: service.api,
+        directions: directions,
+        positionSource: gps,
+      ),
+      scale: scale,
+    ),
+  );
   await t.pumpAndSettle();
   await t.tap(find.byTooltip(tr('تحديث الرحلة والعروض')));
+  await t.pumpAndSettle();
+}
+
+/// From the ride's map to the list of «الطلبات».
+Future<void> toList(WidgetTester t) async {
+  await t.tap(find.byTooltip(tr('الطلبات والعروض')));
   await t.pumpAndSettle();
 }
 
@@ -288,14 +314,82 @@ void main() {
         '/api/live/rides/offers/offer-1/accept',
       );
       expect(service.steps.single.headers['Idempotency-Key'], isNotEmpty);
-      // The ride is now in hand, with its own steps; the shop-order trip buttons are not shown for it.
-      expect(find.text('المشوار اللي معاك'), findsOneWidget);
+      // The ride is now in hand, on its map and with its own steps; the shop-order trip buttons are not shown for it.
+      expect(find.text('رايح لنقطة الركوب'), findsOneWidget);
       expect(find.text('روح لنقطة الركوب'), findsOneWidget);
       expect(find.text('العميل: \u2068عميل تجريبي\u2069'), findsOneWidget);
       expect(find.text('مشاوير متاحة'), findsNothing);
       expect(find.text('سلّم الطلب وحصّل الفلوس'), findsNothing);
       expect(find.text('دفع تمن البضاعة للمحل'), findsNothing);
+      await toList(t);
+      expect(find.text('المشوار اللي معاك'), findsOneWidget);
+      expect(find.text('سلّم الطلب وحصّل الفلوس'), findsNothing);
       expect(t.takeException(), isNull);
+      await close(t, service);
+    },
+  );
+
+  testWidgets(
+    'the ride in hand opens on its map: where to go, the way there and the step, until it is over',
+    (t) async {
+      final service = await open(t, size: const Size(420, 900));
+      service.ride = inHand();
+      final gps = FakeSource()..first = at(27.0, 31.0);
+      await start(t, service, directions: true, gps: gps);
+      // The phone does not send its place yet; the sheet offers to start.
+      await t.tap(find.text('ابعت موقعي'));
+      await t.pumpAndSettle();
+      final map = find.byType(RiderMap);
+      expect(map, findsOneWidget);
+      expect(find.text('رايح لنقطة الركوب'), findsOneWidget);
+      expect(find.byTooltip('نقطة الركوب'), findsOneWidget);
+      expect(find.byTooltip('الوجهة'), findsOneWidget);
+      expect(find.byTooltip('وجّهني بتطبيق الخرايط'), findsOneWidget);
+      // Only the place to go to now, and the step's button on the screen without scrolling.
+      expect(find.text(_pickup), findsOneWidget);
+      expect(find.text(_destination), findsNothing);
+      expect(find.text('وصلت لنقطة الركوب').hitTestable(), findsOneWidget);
+      // A closed sheet leaves the map its room and says what to do.
+      await t.tap(find.bySemanticsLabel('كبّر الخريطة'));
+      await t.pumpAndSettle();
+      expect(find.text('روح لنقطة الركوب'), findsOneWidget);
+      expect(find.text('وصلت لنقطة الركوب'), findsNothing);
+      await t.tap(find.bySemanticsLabel('اعرض الخطوة كلها'));
+      await t.pumpAndSettle();
+
+      // The list still has the ride, with the way back to its map.
+      await toList(t);
+      expect(map, findsNothing);
+      expect(find.text('المشوار اللي معاك'), findsOneWidget);
+      expect(find.text(_destination), findsOneWidget);
+      await t.scrollUntilVisible(find.text('افتح الخريطة'), 200);
+      await t.ensureVisible(find.text('افتح الخريطة'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('افتح الخريطة'));
+      await t.pumpAndSettle();
+      expect(map, findsOneWidget);
+
+      await t.tap(find.text('وصلت لنقطة الركوب'));
+      await t.pumpAndSettle();
+      expect(find.text('عند نقطة الركوب'), findsOneWidget);
+      expect(
+        find.byTooltip('وجّهني بتطبيق الخرايط'),
+        findsNothing,
+        reason: 'the Rider is there',
+      );
+      service.ride = inHand({'stage': 'STARTED', 'canRelease': false});
+      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await t.pumpAndSettle();
+      expect(find.text('رايح للوجهة'), findsOneWidget);
+      expect(find.text(_destination), findsOneWidget);
+      expect(find.byTooltip('نقطة الركوب'), findsNothing);
+
+      // Over, whoever ended it: the list, ready for the next offer.
+      service.ride = null;
+      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await t.pumpAndSettle();
+      expect(map, findsNothing);
+      expect(find.text('مستني طلب'), findsOneWidget);
       await close(t, service);
     },
   );
@@ -358,16 +452,16 @@ void main() {
       await tapNotice('ride-2');
       expect(find.text(here).hitTestable(), findsOneWidget);
       expect(find.text(_pickup).hitTestable(), findsNothing);
-      // Down the list, the ride in hand is above what shows.
+      expect(t.getRect(find.text(here)).top, greaterThanOrEqualTo(header));
+      // The ride in hand: its map, also from down the list.
       service
         ..ride = inHand()
         ..offers = [];
       await t.drag(find.byType(ListView), const Offset(0, -2000));
       await t.pumpAndSettle();
       await tapNotice('ride-1');
-      final title = t.getRect(find.text('المشوار اللي معاك'));
-      expect(title.top, greaterThanOrEqualTo(header));
-      expect(title.bottom, lessThan(500));
+      expect(find.text('رايح لنقطة الركوب').hitTestable(), findsOneWidget);
+      expect(find.text('روح لنقطة الركوب').hitTestable(), findsOneWidget);
       await close(t, service);
     },
   );
@@ -488,7 +582,8 @@ void main() {
       await t.pumpAndSettle();
       expect(service.stepPath(2), '/api/live/rides/ride-1/complete');
       expect(service.stepBody(2), {'farePiasters': 3500});
-      expect(find.text('المشوار اللي معاك'), findsNothing);
+      expect(find.text('وصّل العميل للوجهة'), findsNothing);
+      expect(find.text('مستني طلب'), findsOneWidget);
       expect(
         service.steps.map((s) => s.headers['Idempotency-Key']).toSet().length,
         3,
@@ -534,7 +629,7 @@ void main() {
         service.steps[2].headers['Idempotency-Key'],
         service.steps[3].headers['Idempotency-Key'],
       );
-      expect(find.text('المشوار اللي معاك'), findsOneWidget);
+      expect(find.text('روح لنقطة الركوب'), findsOneWidget);
       expect(find.textContaining('مندوب تاني'), findsNothing);
       await close(t, service);
     },
@@ -544,13 +639,13 @@ void main() {
     final service = await open(t);
     service.ride = inHand();
     await start(t, service);
-    expect(find.text('المشوار اللي معاك'), findsOneWidget);
+    expect(find.text('روح لنقطة الركوب'), findsOneWidget);
     for (final (status, kept) in [(502, true), (503, true), (404, false)]) {
       service.ridesStatus = status;
       await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await t.pumpAndSettle();
       expect(
-        find.text('المشوار اللي معاك'),
+        find.text('روح لنقطة الركوب'),
         kept ? findsOneWidget : findsNothing,
         reason: '$status',
       );
@@ -627,7 +722,8 @@ void main() {
     await t.pumpAndSettle();
     expect(service.stepPath(0), '/api/live/rides/ride-1/release');
     expect(service.stepBody(0), {'reason': 'عطل في الموتوسيكل'});
-    expect(find.text('المشوار اللي معاك'), findsNothing);
+    expect(find.text('روح لنقطة الركوب'), findsNothing);
+    expect(find.text('مستني طلب'), findsOneWidget);
     await close(t, service);
   });
 
@@ -779,6 +875,19 @@ void main() {
               .toIso8601String(),
         });
         await start(t, service, scale: scale);
+        // First the ride's map with its sheet, then the list.
+        for (var i = 0; i < 4; i++) {
+          await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(t, meetsGuideline(androidTapTargetGuideline));
+          await t.drag(
+            find.byType(SingleChildScrollView).last,
+            const Offset(0, -200),
+            warnIfMissed: false,
+          );
+          await t.pumpAndSettle();
+        }
+        expect(t.takeException(), isNull);
+        await toList(t);
         final page = find.byType(Scrollable).first;
         for (var i = 0; i < 14; i++) {
           await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
@@ -803,6 +912,8 @@ void main() {
       Directionality.of(t.element(find.byType(Scaffold).first)),
       TextDirection.ltr,
     );
+    expect(find.text('Going to the destination'), findsOneWidget);
+    await toList(t);
     expect(find.text('Your ride'), findsOneWidget);
     expect(find.text('Take the customer to the destination'), findsOneWidget);
     expect(find.text('Rides available'), findsOneWidget);

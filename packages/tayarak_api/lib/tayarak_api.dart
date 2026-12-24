@@ -220,6 +220,10 @@ class ApiException implements Exception {
 
   /// The service gave a reason this app has words for, and [message] already says it: a screen shows it as it is.
   final bool known;
+
+  /// The service answered that this is closed here, or not there for this account. Any other failure, such as a lost
+  /// connection, says nothing about it.
+  bool get closed => const [403, 404, 503].contains(status);
   @override
   String toString() => message; // Never include URL, token or raw response.
 }

@@ -306,9 +306,6 @@ const customerEnglish = <String, String>{
   'المزيد': "More",
   'تسجيل الدخول': "Sign in",
   'تمام': "OK",
-  'شراء الأدوية غير مفعّل. لازم مراجعة صيدلي مرخّص والموافقات القانونية قبل إتاحته.': "Buying medicines is off. It needs review by a licensed pharmacist and legal approvals before it can be offered.",
-  'الخدمة دي لسه مش متاحة. هتظهر هنا أول ما تتفعّل.':
-      "This service isn't available yet. It will appear here once it's on.",
   'سجّل دخولك علشان تشوف المحلات المتاحة في منطقتك.':
       "Sign in to see the shops available in your area.",
   'منطقة التوصيل': "Delivery area",
@@ -551,12 +548,10 @@ const customerEnglish = <String, String>{
       "Choose the place on the map or pick a saved address.",
   'دوس على الخريطة في المكان بالظبط.': "Tap the map at the exact place.",
   'المكان متحدد.': "The place is set.",
-  'وصف المكان للمندوب': "Describe the place for the Rider",
   'مثلاً: قدام الصيدلية، جنب البوابة':
       "For example: in front of the pharmacy, by the gate",
   'مثلاً: اسم الشارع أو علامة مميزة':
       "For example: the street name or a landmark",
-  'اكتب وصف قصير للمكان': "Write a short description of the place",
   'عناويني المحفوظة': "My saved addresses",
   'ضيف عنوان من «عناويني» الأول علشان تختاره هنا.':
       "Add an address in “My addresses” first, then choose it here.",
@@ -623,7 +618,6 @@ const customerEnglish = <String, String>{
   'طلبات المشاوير واقفة مؤقتًا في منطقتك. جرّب كمان شوية.':
       "Ride requests are paused in your area for now. Try again in a while.",
   'عندك مشوار شغال': "You have a ride in progress",
-  'دوس علشان تتابعه': "Tap to follow it",
   'مشاويرك الشخصية وحالتها': "Your personal rides and their status",
   // Home banners (home_banners.dart).
   '{title}، افتح {shop}': "{title}, open {shop}",
@@ -786,4 +780,15 @@ const customerEnglish = <String, String>{
   'افتح «طلباتي» ودوس على الطلب. لو المحادثة مفتوحة في منطقتك، هتلاقي «كلّم المحل»، و«كلّم المندوب» بعد ما ياخد الطلب.': 'Open "My orders" and tap the order. If chat is open in your area, you will find "Message the shop", and "Message the Rider" once a Rider takes the order.',
   'مفيش حاجة تدفعها.': 'Nothing to pay.',
   'مفيش حاجة تدفعها. الطلب هيتقفل لما المحل يرجّع للمندوب فلوسه.': 'Nothing to pay. The order closes once the shop gives the Rider their money back.',
+  'اختار منطقتك الأول، علشان نعرف الخدمة دي شغالة فيها ولا لأ.': 'Choose your area first, so we can tell whether this service works there.',
+  'المشاوير لسه مش شغالة في {area}. أول ما تشتغل هتطلبها من هنا.':
+      "Rides don't work in {area} yet. Once they do, you can ask for one here.",
+  'سجّل دخولك علشان تكلّم صيدليات منطقتك.':
+      'Sign in to message the pharmacies in your area.',
+  'الكلام مع الصيدليات لسه مش مفتوح في {area}. وشراء الأدوية من التطبيق مقفول لحد ما تخلص الموافقات القانونية.': "Messaging pharmacies isn't open in {area} yet. Buying medicine in the app stays off until the legal approvals are complete.",
+  'توصيل الطرود لسه مش شغال في منطقتك. أول ما يشتغل هتبعت طرودك من هنا.': "Parcel delivery doesn't work in your area yet. Once it does, you can send your parcels from here.",
+  'المكان ده بعيد عن منطقتك. اختار مكان جوّه منطقة الخدمة.': 'This place is far from your area. Choose a place inside the service area.',
+  'المكان تقريبي (ممكن يفرق {n} متر). دوس على الخريطة في المكان بالظبط.': 'This place is approximate (it may be {n} m off). Tap the exact place on the map.',
+  'الخريطة': 'Map',
+  'وصف للمندوب (اختياري)': 'Note for the Rider (optional)',
 };
