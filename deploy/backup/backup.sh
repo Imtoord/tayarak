@@ -37,7 +37,9 @@ spool() {
   printf 'kind=%s\nok=%s\nat=%s\nname=%s\nbytes=%s\nseconds=%s\ndetail=\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${3:-}" "${4:-}" "${5:-}" > "$file.tmp"
   mv "$file.tmp" "$file"
 }
-# One value of a status file, only if it has the expected shape; anything else becomes empty (NULL).
+# One value of a status file, only if it has the expected shape; anything else becomes empty (NULL). Keep each repeat
+# count small: sed needs about 600 MB of memory and five minutes for `.\{0,1998\}`, so the length of the detail is
+# checked in flush.
 field() { sed -n "s/^$2=\($3\)\$/\1/p" "$1" | head -n 1; }
 # Insert every waiting status file, retrying at most every 10 minutes while the database refuses. A drill report comes
 # from another container: each field is checked here, and the detail must parse as a JSON object of at most 2000 bytes
@@ -54,9 +56,10 @@ flush() {
     at=$(field "$f" at '[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}T[0-9]\{2\}:[0-9]\{2\}:[0-9]\{2\}Z')
     # A file without these three can never be inserted: set it aside instead of retrying it for ever.
     if [ -z "$kind" ] || [ -z "$ok" ] || [ -z "$at" ]; then mv "$f" "$f.rejected"; log status.rejected; continue; fi
+    detail=$(field "$f" detail '{.*}'); [ "$(printf %s "$detail" | wc -c)" -le 2000 ] || detail=
     if PGDATABASE="${BACKUP_STATUS_DATABASE:-tayarak}" psql -X -q -v ON_ERROR_STOP=1 -v kind="$kind" -v ok="$ok" -v at="$at" \
       -v name="$(field "$f" name '[0-9]\{8\}T[0-9]\{6\}Z')" -v bytes="$(field "$f" bytes '[0-9]\{1,15\}')" \
-      -v seconds="$(field "$f" seconds '[0-9]\{1,9\}')" -v detail="$(field "$f" detail '{.\{0,1998\}}')" <<'SQL' > /dev/null 2>&1
+      -v seconds="$(field "$f" seconds '[0-9]\{1,9\}')" -v detail="$detail" <<'SQL' > /dev/null 2>&1
 INSERT INTO "BackupRun" (kind, ok, at, name, bytes, seconds, detail)
 VALUES (:'kind', :'ok'::boolean, :'at'::timestamptz, NULLIF(:'name', ''), NULLIF(:'bytes', '')::bigint, NULLIF(:'seconds', '')::int, NULLIF(:'detail', '')::jsonb)
 ON CONFLICT DO NOTHING;

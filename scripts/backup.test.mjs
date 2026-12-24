@@ -34,10 +34,10 @@ mkdir -p "$2"; echo 'START WAL LOCATION: 0/9000028 (file 00000001000000000000000
   pg_archivecleanup: 'exit 0',
   psql: `case "$*" in
   *pg_replication_slots*) cat "$LAB/slot";;
-  *) cat > /dev/null; for a in "$@"; do case $a in ok=*) echo "recorded $a" >> "$LAB/calls";; esac; done;;
+  *) cat > /dev/null; for a in "$@"; do case $a in ok=*|detail=?*) echo "recorded $a" >> "$LAB/calls";; esac; done;;
 esac`,
 };
-function run({ slot, bases = [], wal = [], aside = [], rounds, env = {}, diskFull = false, dropFails = false }) {
+function run({ slot, bases = [], wal = [], aside = [], reports = [], rounds, env = {}, diskFull = false, dropFails = false }) {
   const dir = mkdtempSync(join(tmpdir(), 'tayarak-backup-')).replaceAll('\\', '/'), bin = `${dir}/bin`, now = Date.now();
   labs.push(dir);
   for (const d of ['bin', 'backups/wal', 'backups/base', 'drill-reports']) mkdirSync(`${dir}/${d}`, { recursive: true });
@@ -45,6 +45,7 @@ function run({ slot, bases = [], wal = [], aside = [], rounds, env = {}, diskFul
   for (const hours of bases) { const base = `${dir}/backups/base/${stamp(now - hours * 3_600_000)}`; mkdirSync(base); writeFileSync(`${base}/START_WAL`, '000000010000000000000001'); utimesSync(base, (now - hours * 3_600_000) / 1000, (now - hours * 3_600_000) / 1000); }
   for (const hours of aside) mkdirSync(`${dir}/backups/wal-until-${stamp(now - hours * 3_600_000)}`);
   for (const file of wal) writeFileSync(`${dir}/backups/wal/${file}`, 'wal');
+  reports.forEach((text, i) => writeFileSync(`${dir}/drill-reports/${i}-drill.status`, text));
   writeFileSync(`${dir}/clock`, String(Math.floor(now / 1000))); writeFileSync(`${dir}/slot`, `${slot}\n`); writeFileSync(`${dir}/calls`, '');
   if (diskFull) writeFileSync(`${dir}/disk-full`, '');
   if (dropFails) writeFileSync(`${dir}/drop-fails`, '');
@@ -83,6 +84,17 @@ describe('deploy/backup/backup.sh', () => {
     assert.deepEqual([first.count('basebackup'), first.count('ok=false'), first.folders.length], [1, 0, 0], first.log);
     const later = run({ slot: 'ok', bases: [80, 50, 30], aside: [60], rounds: 1, env: { BACKUP_KEEP: '2' } });
     assert.equal(later.count('basebackup'), 1); assert.equal(later.bases.length, 2); assert.deepEqual(later.folders, []);
+  });
+  it('records a restore drill with its detail in moments, and without a detail that the table would refuse', () => {
+    const report = (detail, at = '2026-12-24T19:09:16Z') => `kind=RESTORE_DRILL\nok=true\nat=${at}\nname=20261224T154906Z\nbytes=\nseconds=9\ndetail=${detail}\n`;
+    const counts = '{"migrations":141,"User":42}', longest = `{"note":"${'x'.repeat(1988)}"}`, started = Date.now();
+    assert.equal(longest.length, 1999, 'the table keeps 2000 bytes, and jsonb puts a space after the colon');
+    // A UTF-8 locale, as in the PostgreSQL image: that is where a heavy pattern shows.
+    const r = run({ slot: 'ok', bases: [1], rounds: 1, env: { LC_ALL: 'C.UTF-8' }, reports: [report(counts), report(longest), report(longest.replace('x', 'xxx')), report('not JSON'), report('', 'yesterday')] });
+    // One heavy pattern in the script took five minutes and 600 MB for each file on the staging server.
+    assert.ok(Date.now() - started < 30_000, `took ${Date.now() - started} ms`);
+    assert.equal(r.count('recorded ok=true'), 4, r.log); assert.deepEqual(r.calls.filter(c => c.startsWith('recorded detail=')), [counts, longest].map(d => `recorded detail=${d}`));
+    assert.deepEqual(r.list('drill-reports'), ['4-drill.status.rejected'], 'one without a time can never be inserted');
   });
   it('waits half an hour after a failed base backup instead of filling the history with one a minute', () => {
     const r = run({ slot: 'ok', bases: [30], rounds: 6, diskFull: true });
