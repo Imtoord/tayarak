@@ -54,8 +54,9 @@ String rideStageText(String stage) => switch (stage) {
 };
 
 /// Whole minutes, at least one.
-String rideMinutes(int seconds) =>
-    tr('حوالي {n} دقيقة', {'n': (seconds / 60).ceil().clamp(1, 9999)});
+String rideMinutes(int seconds) => tr('حوالي {time}', {
+  'time': minutesText((seconds / 60).ceil().clamp(1, 9999)),
+});
 
 Map<String, String> get rideStageLabels => {
   'SEARCHING': tr('بندوّر على مندوب'),

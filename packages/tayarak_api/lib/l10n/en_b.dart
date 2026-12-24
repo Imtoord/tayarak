@@ -38,7 +38,6 @@ const enB = <String, String>{
   'الكود': 'Code',
   'الكود 6 أرقام': 'The code is 6 digits',
   'تأكيد الكود': 'Confirm code',
-  'كود جديد بعد {seconds} ثانية': 'New code in {seconds} seconds',
   'ابعت كود جديد': 'Send a new code',
   'تغيير الرقم': 'Change number',
   'رقمك اتأكد. باقي اسمك وكلمة المرور.':
@@ -272,7 +271,6 @@ const enB = <String, String>{
   'سلّمت وحصّلت الفلوس': 'Delivered and collected the money',
   'الطلبات الحقيقية': 'Real orders',
   'كلّم العميل': 'Message the customer',
-  'عليك عمولة عدّى عليها أكتر من {days} يوم. مش هتوصلك عروض جديدة لحد ما تسدد للمالية. الطلبات اللي معاك كمّلها عادي.': 'Some of your commission is more than {days} days old. You will get no new offers until you pay finance. Finish the orders you already have as usual.',
   'في مشكلة في التوصيل؟ بلّغ خدمة العملاء':
       'A problem with this delivery? Tell customer support',
   'رجّع منتجات': 'Return products',
@@ -586,7 +584,6 @@ const enB = <String, String>{
   'م': 'PM',
   '{time} {period}': '{time} {period}',
   'من أقل من دقيقة': 'less than a minute ago',
-  'من {n} دقيقة': '{n} min ago',
   'الساعة {time}': 'at {time}',
   'الجلسة اتغيّرت. افتح الطلب تاني.':
       'Your session changed. Open the order again.',

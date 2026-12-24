@@ -287,11 +287,11 @@ class SearchingCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              seconds < 60
-                  ? tr('الموقع بيتبعت • آخر تحديث من {n} ثانية', {'n': seconds})
-                  : tr('الموقع بيتبعت • آخر تحديث من {n} دقيقة', {
-                      'n': seconds ~/ 60,
-                    }),
+              tr('الموقع بيتبعت • آخر تحديث من {time}', {
+                'time': seconds < 60
+                    ? secondsText(seconds)
+                    : minutesText(seconds ~/ 60),
+              }),
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: successInk,

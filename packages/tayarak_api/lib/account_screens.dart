@@ -251,7 +251,7 @@ class CodeStep extends StatelessWidget {
               onPressed: wait! > 0 ? null : onResend,
               child: Text(
                 wait! > 0
-                    ? tr('كود جديد بعد {seconds} ثانية', {'seconds': wait})
+                    ? tr('كود جديد بعد {time}', {'time': secondsText(wait!)})
                     : tr('ابعت كود جديد'),
               ),
             ),

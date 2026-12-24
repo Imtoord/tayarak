@@ -614,7 +614,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         title: widget.title,
         // Which order, unless the title the app gave already says it.
         subtitle: asking
-            ? [?widget.place, tr('سؤال من غير طلب')].join(' • ')
+            ? widget.place ?? tr('سؤال من غير طلب')
             : widget.title.contains(code)
             ? null
             : tr('طلب {code}', {'code': code}),

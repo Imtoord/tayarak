@@ -508,7 +508,7 @@ void main() {
     );
     expect(
       staleSharingNote(after(2), after(7), since: start),
-      contains('5 دقيقة'),
+      contains('5 دقايق'),
     );
     expect(
       staleSharingNote(after(2), after(2), since: start, faked: true),
@@ -525,7 +525,7 @@ void main() {
     );
     expect(
       staleSharingNote(sent, sent.add(const Duration(minutes: 5))),
-      contains('5 دقيقة'),
+      contains('5 دقايق'),
     );
   });
 }

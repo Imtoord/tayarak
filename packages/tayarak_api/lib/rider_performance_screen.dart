@@ -23,14 +23,14 @@ String percentLabel(int bps) {
 String durationLabel(int seconds) {
   final minutes = (seconds / 60).round();
   if (minutes < 1) return tr('أقل من دقيقة');
-  if (minutes < 60) {
-    return tr('{n} دقيقة', {'n': '$minutes'});
-  }
-  final hours = minutes ~/ 60, rest = minutes % 60;
-  final h = hours == 1 ? tr('ساعة') : tr('{n} ساعات', {'n': '$hours'});
+  if (minutes < 60) return minutesText(minutes);
+  final hours = hoursText(minutes ~/ 60), rest = minutes % 60;
   return rest == 0
-      ? h
-      : tr('{hours} و{minutes} دقيقة', {'hours': h, 'minutes': '$rest'});
+      ? hours
+      : tr('{hours} و{minutes}', {
+          'hours': hours,
+          'minutes': minutesText(rest),
+        });
 }
 
 class RiderPerformanceScreen extends StatefulWidget {

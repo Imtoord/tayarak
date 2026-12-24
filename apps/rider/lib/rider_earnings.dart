@@ -403,8 +403,8 @@ class CommissionDueCard extends StatelessWidget {
                         : dueBy != null
                         ? tr('سدّدها للمالية قبل {date}', {'date': dueBy})
                         : dueDays != null
-                        ? tr('سدّدها للمالية خلال {days} يوم من التوصيلة', {
-                            'days': dueDays,
+                        ? tr('سدّدها للمالية خلال {time} من التوصيلة', {
+                            'time': daysText(dueDays!),
                           })
                         : tr('بتسدّدها للمالية، مش من التطبيق'),
                     style: TextStyle(

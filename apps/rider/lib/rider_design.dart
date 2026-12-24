@@ -222,9 +222,9 @@ class _NextStopCashState extends State<NextStopCash> {
   }
 }
 
-/// Today's three figures on «الطلبات» (design v5 ١): deliveries, what the Rider earned, and Tayarak's commission
-/// still on them. Each tile comes from the service (the performance answer and the Rider's own statement); a tile
-/// whose answer fails is not shown, and the row is not shown when none answered. The work screen never waits for it.
+/// Today's three figures on «الطلبات» (design v5 ١): the jobs done (orders, parcels and rides), what the Rider earned
+/// on them, and Tayarak's commission still on them. All three come from the Rider's own statement, as «فلوسي» does, so
+/// the two never disagree. Nothing is shown when it does not answer: the work screen never waits for it.
 class RiderTodayFigures extends StatefulWidget {
   const RiderTodayFigures({super.key, required this.api, this.clock});
   final TayarakApi api;
@@ -234,7 +234,7 @@ class RiderTodayFigures extends StatefulWidget {
 }
 
 class _RiderTodayFiguresState extends State<RiderTodayFigures> {
-  int? delivered, earned, commission;
+  ({int jobs, int earned, int commission})? figures;
   @override
   void initState() {
     super.initState();
@@ -242,47 +242,39 @@ class _RiderTodayFiguresState extends State<RiderTodayFigures> {
   }
 
   Future<void> load() async {
-    final now = cairoClock((widget.clock ?? DateTime.now)());
-    final today = riderDay(now);
-    await Future.wait([
-      () async {
-        try {
-          final value = await widget.api.myPerformance(today, today);
-          if (mounted) setState(() => delivered = value.completed);
-        } catch (_) {
-          // Informational only.
-        }
-      }(),
-      () async {
-        try {
-          final statement = await widget.api.liveStatement(weekOf: today);
-          final todays = earningsOf(statement)
-              .where((e) => riderDay(cairoClock(e.at)) == today);
-          if (!mounted) return;
-          setState(() {
-            earned = todays.fold<int>(0, (sum, e) => sum + e.piasters);
-            commission = statement.commissionOutstanding;
-          });
-        } catch (_) {
-          // Informational only.
-        }
-      }(),
-    ]);
+    final today = riderDay(cairoClock((widget.clock ?? DateTime.now)()));
+    try {
+      final statement = await widget.api.liveStatement(weekOf: today);
+      final todays = [
+        for (final earning in earningsOf(statement))
+          if (riderDay(cairoClock(earning.at)) == today) earning.piasters,
+      ];
+      if (!mounted) return;
+      setState(
+        () => figures = (
+          jobs: todays.length,
+          earned: todays.fold(0, (sum, piasters) => sum + piasters),
+          commission: statement.commissionOutstanding,
+        ),
+      );
+    } catch (_) {
+      // Informational only.
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final tiles = [
-      if (delivered != null)
-        StatTile(value: '$delivered', label: tr('طلبات النهارده')),
-      if (earned != null) StatTile(value: egp(earned!), label: tr('مكسبك')),
-      if (commission != null)
-        StatTile(value: egp(commission!), label: tr('عمولة عليك')),
-    ];
-    if (tiles.isEmpty) return const SizedBox.shrink();
+    final today = figures;
+    if (today == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 4),
-      child: TileRow(children: tiles),
+      child: TileRow(
+        children: [
+          StatTile(value: '${today.jobs}', label: tr('طلبات النهارده')),
+          StatTile(value: egp(today.earned), label: tr('مكسبك')),
+          StatTile(value: egp(today.commission), label: tr('عمولة عليك')),
+        ],
+      ),
     );
   }
 }

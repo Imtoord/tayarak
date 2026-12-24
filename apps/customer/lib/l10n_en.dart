@@ -277,8 +277,6 @@ const customerEnglish = <String, String>{
   'سعر طلبك': "Your order price",
   'احسب التوصيل تاني علشان تاخد سعر جديد.':
       "Calculate delivery again to get a new price.",
-  'متبقي تقريبًا {minutes} دقيقة. السعر ثابت لحد ما الوقت يخلص.':
-      "About {minutes} min left. The price is fixed until the time runs out.",
   'كمّل لطريقة الدفع': "Continue to payment method",
   // Search.
   'حصلت مشكلة. جرّب تاني.': "Something went wrong. Try again.",
@@ -501,7 +499,6 @@ const customerEnglish = <String, String>{
   'سجّل دخولك علشان تبعت طرد.': "Sign in to send a parcel.",
   '{day} • رقم {code}': "{day} • No. {code}",
   // Personal ride (customer_ride.dart).
-  'حوالي {n} دقيقة': "about {n} min",
   'بندوّر على مندوب': "Looking for a Rider",
   'المندوب جايلك': "The Rider is coming",
   'المندوب وصل': "The Rider has arrived",
@@ -742,10 +739,6 @@ const customerEnglish = <String, String>{
   'مش لاقيين الطلب ده': "We can't find this order",
   'ممكن يكون خلص من زمان. طلباتك كلها في «طلباتي».':
       "It may have finished a while ago. All your orders are in «My orders».",
-  'هيوصل خلال {n} دقيقة تقريبًا (تقدير، مش وعد)':
-      "Arrives in about {n} minutes (an estimate, not a promise)",
-  'هيوصل خلال دقيقة تقريبًا (تقدير، مش وعد)':
-      "Arrives in about a minute (an estimate, not a promise)",
   'وجبات بعرض': "Meal deals",
   'بيتجهز': "Being prepared",
   'جاهز': "Ready",
@@ -791,4 +784,9 @@ const customerEnglish = <String, String>{
   'المكان تقريبي (ممكن يفرق {n} متر). دوس على الخريطة في المكان بالظبط.': 'This place is approximate (it may be {n} m off). Tap the exact place on the map.',
   'الخريطة': 'Map',
   'وصف للمندوب (اختياري)': 'Note for the Rider (optional)',
+  'متبقي تقريبًا {time}. السعر ثابت لحد ما الوقت يخلص.':
+      'About {time} left. The price is fixed until the time runs out.',
+  'حوالي {time}': 'about {time}',
+  'هيوصل خلال {time} تقريبًا (تقدير، مش وعد)':
+      'Arrives in about {time} (an estimate, not a promise)',
 };

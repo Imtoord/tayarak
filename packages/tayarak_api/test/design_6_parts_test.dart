@@ -77,8 +77,41 @@ void main() {
     expect(shopPlace(shop, shop), shop);
     expect(shopPlace('', 'فرع المحطة'), 'فرع المحطة');
   });
+  test('a length of time takes the word its number asks for', () {
+    expect([1, 2, 3, 10, 11, 60, 103].map(minutesText), [
+      'دقيقة',
+      'دقيقتين',
+      '3 دقايق',
+      '10 دقايق',
+      '11 دقيقة',
+      '60 دقيقة',
+      '103 دقايق',
+    ]);
+    expect([1, 2, 8, 22].map(secondsText), [
+      'ثانية',
+      'ثانيتين',
+      '8 ثواني',
+      '22 ثانية',
+    ]);
+    expect([1, 2, 5, 24].map(hoursText), [
+      'ساعة',
+      'ساعتين',
+      '5 ساعات',
+      '24 ساعة',
+    ]);
+    expect([1, 2, 7, 14].map(daysText), ['يوم', 'يومين', '7 أيام', '14 يوم']);
+    appLanguage.value = AppLanguage.en;
+    addTearDown(() => appLanguage.value = AppLanguage.ar);
+    expect([1, 2, 5, 12].map(minutesText), [
+      '1 min',
+      '2 min',
+      '5 min',
+      '12 min',
+    ]);
+    expect([1, 7].map(daysText), ['1 day', '7 days']);
+  });
   test('a distance is in metres under a kilometre', () {
-    expect(distanceText(0), '0 متر');
+    expect(distanceText(0), 'أقل من 10 متر');
     expect(distanceText(637), '640 متر');
     expect(distanceText(994), '990 متر');
     expect(distanceText(996), '1.0 كم');
