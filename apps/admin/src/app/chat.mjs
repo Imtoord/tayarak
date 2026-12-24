@@ -2,7 +2,9 @@
 // Pure helpers, so the rules are tested without a browser.
 import { fill } from '../l10n/text.mjs';
 
-export const kinds = { CUSTOMER_RIDER: 'العميل والمندوب', CUSTOMER_SHOP: 'العميل والمحل', RIDER_SHOP: 'المندوب والمحل', ANYTHING: 'اطلب أي حاجة' };
+export const kinds = { CUSTOMER_RIDER: 'العميل والمندوب', CUSTOMER_SHOP: 'العميل والمحل', RIDER_SHOP: 'المندوب والمحل', ANYTHING: 'اطلب أي حاجة', SHOP: 'محادثة مع محل', PHARMACY: 'محادثة مع صيدلية' };
+/** A shop with its branch, the shop's name once when the branch's name already has it. */
+export const shopLine = (shop, branch) => !branch ? shop : branch.includes(shop) ? branch : `${shop} • ${branch}`;
 export const roleNames = { CUSTOMER: 'العميل', RIDER: 'المندوب', MERCHANT: 'المحل', SUPPORT: 'دعم طيارك', ADMIN: 'دعم طيارك', SUPER_ADMIN: 'دعم طيارك' };
 export const states = [
   { value: '', label: 'الكل' },

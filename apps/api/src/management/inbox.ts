@@ -1,5 +1,6 @@
 import { Controller, ForbiddenException, Get, Header, Injectable, Logger, Req } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { openReports } from '../chat/chat-reports';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { WebPushSender } from '../notifications/web-push';
@@ -49,9 +50,7 @@ const waiting = Prisma.sql`WITH waiting(kind, id, "regionId", at, title) AS (
     UNION ALL SELECT 'cancellations', c.id, o."regionId", c."createdAt", 'cancellations' FROM "CancellationRequest" c JOIN "Order" o ON o.id=c."orderId" WHERE c.status IN ('REQUESTED','PROCESSING','DISPUTED')
     UNION ALL SELECT 'liveReturns', r.id, r."regionId", r."createdAt", 'liveReturns' FROM "LiveReturnCase" r WHERE r.state='REQUESTED'
     UNION ALL SELECT 'supportOpen', t.id || ':' || (extract(epoch FROM t."lastMessageAt") * 1000)::bigint, t."regionId", t."lastMessageAt", 'supportOpen' FROM "SupportTicket" t WHERE t.status='OPEN'
-    -- While /support/reports can still open it (chat.ts reports): a real order until a day after it ended, a sandbox one for a day.
-    UNION ALL SELECT 'chatReports', r.id, o."regionId", r."createdAt", 'chatReports' FROM "ChatReport" r JOIN "Order" o ON o.id=r."orderId"
-      WHERE r.status='OPEN' AND CASE WHEN o."isSandbox" THEN o."createdAt">now()-interval '24 hours' ELSE o.status NOT IN ('DELIVERED','CANCELLED','DISPUTED') OR o."updatedAt">now()-interval '24 hours' END
+    UNION ALL SELECT 'chatReports', r.id, r."regionId", r."createdAt", 'chatReports' FROM ${openReports} r WHERE r.status='OPEN'
     UNION ALL SELECT 'reviewAppeals', a.id, v."regionId", a."createdAt", 'reviewAppeals' FROM "ReviewAppeal" a JOIN "Review" v ON v.id=a."reviewId" WHERE a.status='OPEN'
   )`;
 /** One count per kind: the bell and the overview's «محتاج تدخل منك» both read this, so they cannot disagree. */
