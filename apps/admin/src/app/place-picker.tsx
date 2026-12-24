@@ -1,21 +1,19 @@
 'use client';
 /**
  * Where a shop is, without typing a number (owner, 23 December 2026: «يضغط ياخد اللوكيشن الحالي»). One press reads the
- * phone's place once; the map shows it with a pin that a finger, a tap or the arrow keys can move. A rough reading, or
- * one with no map to check it on, is not taken without a look. Someone who is not in the shop taps the map or pastes the
- * place from Google Maps, which is read in the browser. The form gets one hidden value (placeValue); the server checks
- * the region again.
+ * phone's place once; the map shows it with a pin that a finger, a tap or the arrow keys can move. A rough reading is
+ * taken only after a look at the map. Someone who is not in the shop taps the map or pastes the place from Google Maps,
+ * which is read in the browser. The form gets one hidden value (placeValue); the server checks the region again.
  */
 import { useT } from '../l10n/provider';
-import dynamic from 'next/dynamic';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { mapProvider } from './basemap.mjs';
+import type PlaceMap from './place-map';
 import { distanceWords, fromReading, pastedPlace, type Place, placeValue, readingProblem } from './place.mjs';
 import { type Boundary, parseBoundaryView } from './region-boundary.mjs';
 import { Icon } from './ui';
 import { ApiError, type WebSession } from './web-session.mjs';
 
-const PlaceMap = dynamic(() => import('./place-map'), { ssr: false, loading: () => <div className="map place-map" /> });
 type State = { place: Place; metres: number | null; sure: boolean };
 
 export default function PlacePicker({ saved = null, name = 'place', opened = false, ...rest }: { session: WebSession; regionId: string; saved?: Place | null; name?: string; opened?: boolean }) {
@@ -27,13 +25,17 @@ export default function PlacePicker({ saved = null, name = 'place', opened = fal
 function Picker({ session, regionId, saved, name }: { session: WebSession; regionId: string; saved: Place | null; name: string }) {
   const t = useT(), title = useId(), staff = session.actor?.role !== 'MERCHANT';
   const [state, setState] = useState<State | null>(null), [inside, setInside] = useState<boolean | null>(null), [reading, setReading] = useState(false), [problem, setProblem] = useState(''), [pasted, setPasted] = useState(''), [away, setAway] = useState(false), [area, setArea] = useState<{ boundary: Boundary | null } | null>(null), [mapFailed, setMapFailed] = useState(false);
-  const turn = useRef(0), hasMap = mapProvider() !== 'none' && !mapFailed;
+  // The code of the map comes only when the map is shown. Without it the picker works as if there were no map, and the
+  // next press asks for it again.
+  const [StreetMap, setStreetMap] = useState<typeof PlaceMap | null>(null), [missing, setMissing] = useState(false);
+  const turn = useRef(0), lastSure = useRef<State | null>(null), hasMap = mapProvider() !== 'none' && !mapFailed && !missing;
   useEffect(() => () => { turn.current++; }, []);
-  // The outline of the region helps staff who place a shop from the office. A shop only learns inside or outside.
+  // The outline of the region helps staff who place a shop from the office. A shop only learns inside or outside. The map
+  // is shown without an outline too.
   useEffect(() => {
     if (!staff) { setArea({ boundary: null }); return; }
     let live = true;
-    session.request(`admin/regions/${encodeURIComponent(regionId)}/boundary`).then(row => { if (live) setArea({ boundary: parseBoundaryView(row).boundary }); }, () => { if (live) setArea({ boundary: null }); });
+    session.request(`admin/regions/${encodeURIComponent(regionId)}/boundary`).then(row => parseBoundaryView(row).boundary).catch(() => null).then(boundary => { if (live) setArea({ boundary }); });
     return () => { live = false; };
   }, [session, regionId, staff]);
   const place = state?.place ?? null;
@@ -45,8 +47,14 @@ function Picker({ session, regionId, saved, name }: { session: WebSession; regio
     return () => { live = false; clearTimeout(wait); };
   }, [session, regionId, place]);
   const put = (next: Place) => { turn.current++; setReading(false); setProblem(''); setState({ place: next, metres: null, sure: true }); };
+  // A rough place needs eyes on a map. Without one it is not good enough to save, and the last sure place stays.
+  useLayoutEffect(() => {
+    if (!state || state.sure) { lastSure.current = state; return; }
+    if (hasMap) return;
+    setState(lastSure.current); setProblem(t('المكان مش دقيق: ممكن يفرق لحد {distance}. قف جنب الباب أو برّه المحل وجرّب تاني.', { distance: t(distanceWords(state.metres ?? 1000)) }));
+  }, [state, hasMap, t]);
   const here = () => {
-    setProblem('');
+    setProblem(''); setMissing(false);
     if (!window.isSecureContext) { setProblem(t('المتصفح بيدّي المكان للصفحات الآمنة بس (https). افتح البوابة من عنوانها الأصلي.')); return; }
     if (!('geolocation' in navigator)) { setProblem(t('المتصفح ده مبيعرفش ياخد المكان. افتح البوابة من موبايل فيه Chrome أو Safari.')); return; }
     const mine = ++turn.current; setReading(true);
@@ -55,8 +63,6 @@ function Picker({ session, regionId, saved, name }: { session: WebSession; regio
       setReading(false);
       try {
         const found = fromReading(position.coords);
-        // A rough place needs eyes on a map; without one it is not good enough to save.
-        if (!found.sure && !hasMap) { setProblem(t('المكان مش دقيق: ممكن يفرق لحد {distance}. قف جنب الباب أو برّه المحل وجرّب تاني.', { distance: t(distanceWords(found.metres ?? 1000)) })); return; }
         setState({ place: { lat: found.lat, lng: found.lng }, metres: found.metres, sure: found.sure });
       } catch (error) { setProblem(error instanceof ApiError ? t(error.message) : t(readingProblem(2))); }
     }, error => { if (mine !== turn.current) return; setReading(false); setProblem(t(readingProblem(error.code))); }, { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 });
@@ -66,16 +72,22 @@ function Picker({ session, regionId, saved, name }: { session: WebSession; regio
     : !state.sure ? t('المكان ممكن يفرق لحد {distance}. حرّك العلامة لباب المحل ودوس «العلامة صح»، أو جرّب تاني من برّه.', { distance: t(distanceWords(state.metres ?? 1000)) })
     : state.metres !== null ? t('المكان اتاخد، بفرق أقل من {distance}.', { distance: t(distanceWords(state.metres)) }) : t('المكان اتحدد.');
   const showMap = hasMap && !!area && (!!state || away || !!saved);
+  useEffect(() => {
+    if (!showMap || StreetMap) return;
+    let live = true;
+    import('./place-map').then(code => { if (live) setStreetMap(() => code.default); }, () => { if (live) setMissing(true); });
+    return () => { live = false; };
+  }, [showMap, StreetMap]);
   return <section className="place-picker wide" aria-labelledby={title}>
     <h4 id={title}>{t('مكان المحل على الخريطة')}</h4>
     <button type="button" className={state?.sure ? 'place-here outline' : 'place-here primary'} disabled={reading} onClick={here}><Icon name="target" />{reading ? t('بناخد المكان…') : state ? t('خد مكاني تاني') : t('خد مكاني الحالي')}</button>
     {!state && !problem && <p className="small-note">{saved ? t('المكان محفوظ. لو غلط، دوس الزرار وانت واقف في المحل.') : t('دوس الزرار وانت واقف في المحل، ووافق لما المتصفح يسألك على الموقع.')}</p>}
     <div role="status" className="place-status">{words && <p data-tone={inside === false || !state?.sure ? 'warning' : 'success'}><Icon name={inside === false || !state?.sure ? 'map' : 'check'} />{words}</p>}</div>
     {problem && <p role="alert" className="portal-error">{problem}</p>}
-    {showMap && <><PlaceMap place={place ?? saved} near={saved} boundary={area!.boundary} onMove={put} onFail={() => setMapFailed(true)} />
+    {showMap && <>{StreetMap ? <StreetMap place={place ?? saved} near={saved} boundary={area!.boundary} onMove={put} onFail={() => setMapFailed(true)} /> : <div className="map place-map" />}
       <p className="small-note">{t('العلامة لازم تبقى على باب المحل. اسحبها، أو دوس على المكان الصح في الخريطة.')}</p></>}
-    {state && !state.sure && inside !== false && <button type="button" onClick={() => setState({ ...state, sure: true })}><Icon name="tick" />{t('العلامة صح')}</button>}
-    <details onToggle={event => setAway(event.currentTarget.open)}><summary>{t('أنا مش في المحل')}</summary>
+    {state && !state.sure && StreetMap && inside !== false && <button type="button" onClick={() => setState({ ...state, sure: true })}><Icon name="tick" />{t('العلامة صح')}</button>}
+    <details onToggle={event => { setAway(event.currentTarget.open); if (event.currentTarget.open) setMissing(false); }}><summary>{t('أنا مش في المحل')}</summary>
       {hasMap && <p className="small-note">{t('دوس على مكان المحل في الخريطة، أو الصق مكانه من خرايط جوجل.')}</p>}
       <div className="button-row"><label>{t('المكان من خرايط جوجل')}<input value={pasted} dir="ltr" maxLength={2000} autoComplete="off" onChange={event => { setPasted(event.target.value); }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (pasted.trim()) paste(); } }} /></label><button type="button" disabled={!pasted.trim()} onClick={paste}>{t('حط العلامة')}</button></div>
       <p className="small-note">{t('في خرايط جوجل دوس مطوّل على المحل، وانسخ الرقمين اللي بيظهروا فوق.')}</p></details>

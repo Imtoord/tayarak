@@ -8,6 +8,7 @@ export const weekdayOrder: number[];
 export const maxPerDay: number;
 export function minutesOf(value: unknown, name?: string): number;
 export function timeOf(minutes: number): string;
+export function fullTime(value: string): string;
 export function scheduleBody(form: ScheduleForm, expectedVersion: number): { expectedVersion: number; intervals: HoursRow[] };
 export function scheduleForm(intervals: HoursRow[]): ScheduleForm;
 export function cairoIso(value: unknown, name?: string): string;

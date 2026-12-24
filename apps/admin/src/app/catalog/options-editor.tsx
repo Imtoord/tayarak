@@ -12,17 +12,21 @@ import { Badge } from '../ui';
  * A product's sizes and add-ons (F11.2c, docs/production/VARIANTS.md). The whole list is saved at once, in the order
  * shown, with a reason. Prices in pounds; the API keeps whole piasters. New wording from a merchant waits for review;
  * prices, order and availability apply at once. Beside the product form both stay open while the other one saves:
- * `onUnsaved` tells the page whether something typed here is not saved yet.
+ * `onUnsaved` tells the page whether something typed here is not saved yet. When [round], the count of «تحديث», rises, the
+ * sizes are read again, and what is typed over them stays as long as the service still has the sizes it was typed over.
  */
-export default function OptionsEditor({ session, expired, product, staff, onSaved, onClose, onUnsaved }: { session: WebSession; expired: () => void; product: Product; staff: boolean; onSaved: (product: Product, message: string) => void; onClose: () => void; onUnsaved?: (unsaved: boolean) => void }) {
+export default function OptionsEditor({ session, expired, product, staff, onSaved, onClose, onUnsaved, round }: { session: WebSession; expired: () => void; product: Product; staff: boolean; onSaved: (product: Product, message: string) => void; onClose: () => void; onUnsaved?: (unsaved: boolean) => void; round: number }) {
   const t = useT();
   const { busy, error, run } = usePortalTask(expired);
   const [drafts, setDrafts] = useState<GroupDraft[] | null>(null), [read, setRead] = useState<{ version: number; groups: OptionGroup[] }>({ version: 0, groups: [] }), [reason, setReason] = useState(''), [problem, setProblem] = useState('');
   const productId = product.id, productName = product.name, path = `products/${encodeURIComponent(productId)}/options`;
   const show = (version: number, value: unknown) => { const groups = parseOptionGroups(value); setRead({ version, groups }); setDrafts(draftsFrom(groups)); setReason(''); };
-  const load = () => run(async () => { const now = await session.request<{ version: number; groups: unknown }>(path); show(now.version, now.groups); });
+  const load = () => run(async () => {
+    setProblem(''); const now = await session.request<{ version: number; groups: unknown }>(path), groups = parseOptionGroups(now.groups);
+    if (drafts && JSON.stringify(groups) === JSON.stringify(read.groups)) setRead({ version: now.version, groups }); else show(now.version, groups);
+  });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { void load(); }, [productId]);
+  useEffect(() => { void load(); }, [productId, round]);
   const unsaved = !!drafts && JSON.stringify(drafts) !== JSON.stringify(draftsFrom(read.groups));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { onUnsaved?.(unsaved); return () => onUnsaved?.(false); }, [unsaved]);

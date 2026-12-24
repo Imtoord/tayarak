@@ -14,9 +14,9 @@ import { canConfirmCharge, canDecideFault, canReimburse, parseMoneyQueue, type M
  * - the fee then paid back to the customer, with the receipt or reference;
  * - a refused order-anything purchase support confirmed: pay the Rider back the receipt amount;
  * - a Rider's payment of fault charges recorded by someone else: confirm or dispute.
- * Only what waits is on the page; `onWaiting` tells the page how many rows that is.
+ * Only what waits is on the page; `onWaiting` tells the page how many rows that is. It is read again when `reads` rises.
  */
-export default function MoneyGapsPanel({ session, run, busy, regionId, onWaiting, nameOf = id => id }: { session: WebSession; run: (task: () => Promise<void>) => Promise<void>; busy: boolean; regionId: string; onWaiting?: (count: number) => void; nameOf?: (riderId: string) => string }) {
+export default function MoneyGapsPanel({ session, run, busy, regionId, reads = 0, onWaiting, nameOf = id => id }: { session: WebSession; run: (task: () => Promise<void>) => Promise<void>; busy: boolean; regionId: string; reads?: number; onWaiting?: (count: number) => void; nameOf?: (riderId: string) => string }) {
   const { t, money } = useI18n();
   const me = session.actor?.id;
   const [queue, setQueue] = useState<MoneyQueue | null>(null);
@@ -25,7 +25,7 @@ export default function MoneyGapsPanel({ session, run, busy, regionId, onWaiting
     const next = parseMoneyQueue(await session.request(`live/regions/${encodeURIComponent(regionId)}/money-queue`));
     setQueue(next); told.current?.(next.faultsToDecide.length + next.feeRefundsToPay.length + next.refusalsToReimburse.length + next.unconfirmedChargePayments.length);
   }, [session, regionId]);
-  useEffect(() => { void run(load); }, [run, load]);
+  useEffect(() => { void run(load); }, [run, load, reads]);
   const post = (path: string, body: object) => run(async () => { await session.request(path, { method: 'POST', key: crypto.randomUUID(), body }); await load(); });
   // 1.0.0 re-test: asked on the page under the row, not in the browser's prompt().
   const asking = useAsk();

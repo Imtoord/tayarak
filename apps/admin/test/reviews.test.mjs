@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { moderationChoices, monthText, noteOf, parseQueue, parseShopReviews, queueNext, queueStates, ratingText, reasonOf, reviewSources, starsLabel, starsText } from '../src/app/reviews.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
+import { open, service } from './screen.mjs';
 
 const at = '2026-12-03T10:00:00.000Z';
 const mine = (change = {}) => ({ id: 'r1', rating: 4, comment: 'كويس', month: '2026-11', synthetic: false, appeal: null, ...change });
@@ -44,4 +45,16 @@ test('offers only the steps that fit the state', () => {
   assert.deepEqual(moderationChoices(queued({ status: 'HIDDEN' })), { hide: false, restore: true, decide: false });
   assert.deepEqual(moderationChoices(queued({ appeal: { status: 'OPEN' } })), { hide: true, restore: false, decide: true });
   assert.deepEqual(moderationChoices(queued({ appeal: { status: 'DECIDED' } })).decide, false);
+});
+test('a reason that cannot be sent says so in its own form, beside the button, for staff and for the shop', async () => {
+  const before = globalThis.FormData, shop = { id: 'v1', name: 'Synthetic', category: 'BAKERY', isActive: true, branches: [{ id: 'b1', regionId: 'r1', label: 'main', isActive: true, readyInSeconds: null }] };
+  const staff = await open('app/support/reviews/page.tsx', { session: service(() => ({ items: [queued()], nextAfter: null }), 'SUPPORT') });
+  const own = await open('app/merchant/reviews/page.tsx', { session: service(path => path.startsWith('vendors') ? [shop] : { average: 4, count: 1, items: [mine()] }, 'MERCHANT') });
+  try {
+    globalThis.FormData = class { get() { return ' '; } };
+    for (const [page, start, send, words] of [[staff, 'إخفاء', 'تأكيد', /اكتب السبب الأول/], [own, 'اعتراض على تقييم 4 من 5', 'ابعت الاعتراض', /اكتب سبب الاعتراض/]]) {
+      await page.press(start); await page.press(send); let form = page.button(send); while (form.type !== 'form') form = form.parent;
+      const said = form.children.find(child => child.props?.role === 'alert'); assert.match(said?.children.join(' ') ?? '', words); assert.equal(page.all().filter(node => node.props.role === 'alert').length, 1);
+    }
+  } finally { globalThis.FormData = before; staff.close(); own.close(); }
 });

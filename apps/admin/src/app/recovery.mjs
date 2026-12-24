@@ -72,13 +72,18 @@ export function cancellationPlan(row, holder = {}) {
   return { delivered, collected, stopped: delivered ? 0 : row.branches.filter(branch => ['PENDING', 'ACCEPTED', 'PREPARING', 'READY'].includes(branch.status) && !holder[branch.vendorOrderId]).length, returns: delivered ? row.branches.filter(branch => !branch.returnCaseId).length : collected };
 }
 
+/** The server was too busy for a step that may be recorded already by an earlier try: it does not say that nothing was. */
+export const busyAgain = () => new ApiError(429, 'السيرفر مشغول دلوقتي. استنى شوية وأكّد نفس الخطوة.', true);
 /** Sends one command at a time. When the outcome is unknown the exact same body
  * and key are kept, so a retry can never record a second step. */
 export class RecoveryCommands {
   pending = null;
+  /** The answer to an earlier try of this command never came, so it may be recorded already. */
+  unsure = false;
   constructor(session, newKey = () => crypto.randomUUID(), check = noMoney) { this.session = session; this.check = check; this.newKey = newKey; this.revision = session.revision; }
   async send(path, body, method = 'POST', picture) {
     if (this.pending) throw new ApiError(409, 'في خطوة لسه نتيجتها مش مؤكدة. أكدها الأول.');
+    this.unsure = false;
     this.pending = Object.freeze({ path, method, key: this.newKey(), ...(picture ? { picture } : { body: Object.freeze({ ...body }) }) });
     return this.retry();
   }
@@ -91,8 +96,12 @@ export class RecoveryCommands {
       this.pending = null;
       return this.check(result);
     } catch (error) {
-      // Only an answer that proves nothing was recorded may drop the command.
-      if (error instanceof ApiError && [400, 401, 403, 404, 409, 413, 415].includes(error.status)) this.pending = null;
+      const status = error instanceof ApiError ? error.status : 0;
+      // Only an answer that proves nothing was recorded may drop the command. A busy server (429) proves it for this try
+      // alone, so after a try whose answer was lost the command stays.
+      if ([400, 401, 403, 404, 409, 413, 415].includes(status) || (status === 429 && !this.unsure)) this.pending = null;
+      else if (status === 429) throw busyAgain();
+      else this.unsure = true;
       throw error;
     }
   }

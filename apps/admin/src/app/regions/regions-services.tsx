@@ -3,6 +3,7 @@ import { useI18n } from '../../l10n/provider';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import EditForm, { Field } from '../edit-form';
 import { AskForm, useAsk } from '../inline-ask';
+import { showOpened } from '../into-view';
 import { accepted } from '../management.mjs';
 import RecoveryStatus from '../recovery-status';
 import RegionBoundaryEditor from '../region-boundary-editor';
@@ -42,7 +43,7 @@ export default function RegionsAndServices({ session, expired }: { session: WebS
     send: reason => services.send(`admin/regions/${encodeURIComponent(place.id)}/services/${row.service}`, { enabled: action.enabled, reason, expectedVersion: row.switch.version }, action.enabled ? t('القفل اتشال.') : t('الخدمة اتقفلت في المنطقة.'), loadServices, 'PUT') }); };
   return <>{owner && <TopBar><button className="primary" aria-expanded={open} disabled={locked} onClick={() => setOpen(!open)}><Icon name="plus" /><span>{t('منطقة جديدة')}</span></button></TopBar>}
     <PageHead title={t('مناطق الخدمة')}>{t('كل منطقة ليها محلاتها ومندوبينها وأسعارها.')}</PageHead>
-    <RecoveryStatus {...desk} />{owner && open && <section className="panel"><h3>{t('منطقة جديدة')}</h3><EditForm submit={t('إضافة المنطقة')} busy={locked} onCancel={() => setOpen(false)} onSave={(values, reason) => { const slug = String(values.slug).trim().toLowerCase(); if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new ApiError(400, t('الاسم المختصر حروف إنجليزي صغيرة وأرقام، وبينهم شرطة.')); added.current = String(values.name).trim(); desk.send('regions', { name: added.current, slug, reason }, t('المنطقة اتضافت.'), { done: load }); }}><Field name="name" label={t('اسم المنطقة')} decimal={false} /><Field name="slug" label={t('اسم مختصر بالإنجليزي')} hint={t('زي minya-center')} decimal={false} /></EditForm></section>}
+    <RecoveryStatus {...desk} />{owner && open && <section ref={showOpened} className="panel"><h3>{t('منطقة جديدة')}</h3><EditForm submit={t('إضافة المنطقة')} busy={locked} onCancel={() => setOpen(false)} onSave={(values, reason) => { const slug = String(values.slug).trim().toLowerCase(); if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new ApiError(400, t('الاسم المختصر حروف إنجليزي صغيرة وأرقام، وبينهم شرطة.')); added.current = String(values.name).trim(); desk.send('regions', { name: added.current, slug, reason }, t('المنطقة اتضافت.'), { done: load }); }}><Field name="name" label={t('اسم المنطقة')} decimal={false} /><Field name="slug" label={t('اسم مختصر بالإنجليزي')} hint={t('زي minya-center')} decimal={false} /></EditForm></section>}
     {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title={t('لسه مفيش مناطق')}>{t('ابدأ بإضافة أول منطقة.')}</Empty>}
     {rows && rows.length > 1 && region && <RegionSwitch regions={rows} value={region.id} onChange={id => { keepWorkRegion(session, { region: id }); setPicked(id); asking.close(); }} />}
     {region && <div className="region-layout">

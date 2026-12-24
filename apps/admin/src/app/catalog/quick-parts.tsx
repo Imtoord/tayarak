@@ -1,11 +1,30 @@
 'use client';
-/** The pieces the two quick forms share: the picture buttons, the section chips and what is under «تفاصيل أكتر». */
+/** The pieces the two quick forms share: the picture buttons, the section chips, what is under «تفاصيل أكتر», and what keeps them on the page. */
 import { useT } from '../../l10n/provider';
-import { type RefObject, useId, useState } from 'react';
+import { type RefObject, useCallback, useId, useRef, useState } from 'react';
+import { useAsk } from '../inline-ask';
 import { productSizes } from '../management.mjs';
 import { Icon, Segments } from '../ui';
 
 export type Size = keyof typeof productSizes;
+export type QuickHold = ReturnType<typeof useQuickHold>;
+/** What one of the forms holds: nothing, only pictures of products that are saved already, or something that is not saved. */
+export type Held = 'NOTHING' | 'PICTURE' | 'UNSAVED';
+/**
+ * Whatever would take the quick forms away asks here first. While they save, everything that could is locked (`saving`).
+ * What was typed or chosen and is not saved goes only after a question, on top of the forms or at their end, beside the
+ * button that was pressed.
+ */
+export function useQuickHold() {
+  const t = useT(), asking = useAsk(), { setAsk } = asking, [saving, setSaving] = useState(false), held = useRef<Record<'one' | 'many', Held>>({ one: 'NOTHING', many: 'NOTHING' });
+  const all = () => Object.values(held.current);
+  /** Each form says what it holds. A question about something else than what is there now goes away. */
+  const onTyped = useCallback((form: 'one' | 'many', now: Held) => { if (held.current[form] !== now) setAsk(null); held.current[form] = now; }, [setAsk]);
+  const leave = (at: 'quick-top' | 'quick-end', go: () => void) => all().every(now => now === 'NOTHING') ? go()
+    : all().includes('UNSAVED') ? asking.open({ id: at, label: t('اللي ضفته هنا لسه مااتحفظش، ولو سبته هيضيع.'), submit: t('سيبه من غير حفظ'), danger: true, send: go })
+      : asking.open({ id: at, label: t('اتحفظ من غير صورة. تقدر تضيف الصورة بعدين من كارت المنتج.'), submit: t('اقفل'), send: go });
+  return { asking, saving, setSaving, onTyped, leave };
+}
 /** Camera or photos. A phone gets both; the camera button is hidden where the pointer is a mouse. The file never leaves as it is: preparePicture redraws it. */
 export function PictureButtons({ many = false, chosen, disabled, onFiles, first }: { many?: boolean; chosen: boolean; disabled: boolean; onFiles: (files: File[]) => void; first?: RefObject<HTMLInputElement | null> }) {
   const t = useT(), camera = useId(), photos = useId();

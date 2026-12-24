@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { accountState, grantsFor, invitation, parseAccounts } from '../src/app/accounts.mjs';
 import { qrMatrix, qrPath } from '../src/app/qr.mjs';
 import { ApiError, phoneNumber, WebSession } from '../src/app/web-session.mjs';
+import { open, service } from './screen.mjs';
 
 const row = (change = {}) => ({ id: 'u1', phone: '+201012345678', displayName: 'سارة', role: 'SUPPORT', isActive: true, activated: true, mfaEnabled: false, canManage: true, version: 0, riderStatus: null, regions: [{ id: 'r1', name: 'منطقة' }], branches: [], ...change });
 const json = (data, status = 200) => Response.json(data, { status }), later = () => new Date(Date.now() + 3600000).toISOString();
@@ -32,4 +33,27 @@ test('draws the same QR codes that an independent reader decoded', () => {
   const digest = text => createHash('sha256').update(JSON.stringify(qrMatrix(text))).digest('hex').slice(0, 16);
   assert.equal(qrMatrix('A').length, 21); assert.equal(qrMatrix('x'.repeat(213)).length, 57); assert.throws(() => qrMatrix('x'.repeat(214)), RangeError); assert.match(qrPath('A').path, /^M4 4h1v1h-1z/);
   assert.deepEqual([digest('A'), digest('otpauth://totp/Tayarak%3A%2B201012345678?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Tayarak&algorithm=SHA1&digits=6&period=30')], ['ad36f22707e8bdd5', 'da52ebca1af0b500']);
+});
+
+const accounts = { items: [row({ activated: false })], creatableRoles: ['SUPPORT'], nextAfter: null };
+test('a form that opens above the list comes into view with the focus in its first field, and the button under the finger stays', async () => {
+  const page = await open('app/accounts/page.tsx', { session: service(path => path.startsWith('vendors') ? [] : accounts, 'ADMIN') }), customer = 'عميل جديد بكود تفعيل';
+  await page.press(customer); assert.equal(page.shown().length, 1); assert.match(page.shown()[0], /^عميل جديد بكود تفعيل .*اسم العميل/);
+  assert.equal(page.focused()?.props.name, 'displayName'); assert.equal(page.button(customer).props.disabled, false); assert.equal(page.button(customer).props['aria-expanded'], true);
+  // A second press leads back to the form and what is typed in it, instead of closing it unseen.
+  document.getElementById = id => page.all().find(node => node.props.id === id);
+  try { await page.press(customer); } finally { delete document.getElementById; }
+  assert.equal(page.shown().length, 2); assert.match(page.words(), /إنشاء الحساب والكود/);
+  await page.press('حساب جديد'); assert.equal(page.shown().length, 3); assert.match(page.shown()[2], /^حساب جديد/); assert.equal(page.focused()?.props.name, 'displayName'); page.close();
+});
+test('a setup code comes into view, and so does the reason when there is none', async () => {
+  // Only the button of the form: its fields come from the browser.
+  const form = { default: ({ submit, onSave }) => ({ type: 'button', props: { children: submit, onClick: () => onSave({ displayName: 'سارة', phone: '01012345678' }, 'synthetic reason') } }), Field: () => null };
+  let answer = () => { throw new ApiError(429, 'synthetic refusal'); }; const old = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin: 'https://portal.test' } });
+  const page = await open('app/accounts/page.tsx', { session: service((path, { method }) => method === 'POST' ? answer() : path.startsWith('vendors') ? [] : accounts, 'ADMIN'), stubs: { 'edit-form': form } });
+  await page.press('خيارات سارة'); await page.press('كود تفعيل سارة'); await page.press('إنشاء كود'); assert.equal(page.shown().length, 1); assert.match(page.shown()[0], /synthetic refusal/);
+  answer = () => ({ setupCode: 'ABCDE-23456' }); await page.press('إنشاء كود'); assert.equal(page.shown().length, 2); assert.match(page.shown()[1], /^كود تفعيل سارة .*ABCDE-23456/); assert.equal(page.focused(), page.button('نسخ الرسالة'));
+  answer = () => { throw new ApiError(429, 'another refusal'); }; await page.press('عميل جديد بكود تفعيل'); await page.press('إنشاء الحساب والكود'); assert.match(page.shown().at(-1), /another refusal/); page.close();
+  if (old) Object.defineProperty(globalThis, 'location', old); else delete globalThis.location;
 });

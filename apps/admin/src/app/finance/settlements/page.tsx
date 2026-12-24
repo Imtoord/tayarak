@@ -32,7 +32,7 @@ function Settlements({ session, expired, region }: { session: WebSession; expire
   const { t, date } = useI18n(), when = (iso: string | undefined, label: string) => iso ? date(iso, 'shortDateTime') : label;
   const desk = useRecovery(session, expired, noTransfer), { read } = desk, off = desk.busy || desk.uncertain;
   const [tab, setTab] = useState<Tab>('DUE');
-  const [due, setDue] = useState<DuePage | null>(null), [open, setOpen] = useState<Page | null>(null), [all, setAll] = useState<Page | null>(null), [detail, setDetail] = useState<SettlementDetail | null>(null), [invalid, setInvalid] = useState(''), [asking, setAsking] = useState('');
+  const [due, setDue] = useState<DuePage | null>(null), [open, setOpen] = useState<Page | null>(null), [all, setAll] = useState<Page | null>(null), [detail, setDetail] = useState<SettlementDetail | null>(null), [asking, setAsking] = useState('');
   const list = useCallback(async (id: string, view: 'OPEN' | 'ALL', before?: string | null) => {
     const result = parseSettlementPage(await session.request(`finance/settlements?regionId=${encodeURIComponent(id)}&view=${view}${before ? `&before=${encodeURIComponent(before)}` : ''}`));
     (view === 'OPEN' ? setOpen : setAll)(old => before && old ? { ...result, items: [...old.items, ...result.items] } : result);
@@ -51,7 +51,7 @@ function Settlements({ session, expired, region }: { session: WebSession; expire
   }, [session]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(() => load(region, 'DUE')); }, [load, region]);
-  const go = (next: Tab) => { setTab(next); setInvalid(''); setAsking(''); if (next === 'CLOSED' && !all) read(() => list(region, 'ALL')); };
+  const go = (next: Tab) => { setTab(next); setAsking(''); if (next === 'CLOSED' && !all) read(() => list(region, 'ALL')); };
   const row = detail?.settlement, step = (body: Record<string, unknown>, done: string) => row && desk.send(`finance/settlements/${row.id}/events`, body, done, () => openOne(row.id));
   const figures = settlementFigures(due?.items, open?.items), waiting = open?.items.filter(item => item.waitingPiasters > 0) ?? [], disputes = open?.items.filter(item => item.state === 'DISPUTED') ?? [];
   const shown = tab === 'WAITING' ? waiting : tab === 'DISPUTES' ? disputes : tab === 'CLOSED' ? all?.items ?? [] : [], older = tab === 'CLOSED' ? all?.nextBefore : open?.nextBefore;
@@ -62,7 +62,7 @@ function Settlements({ session, expired, region }: { session: WebSession; expire
   const demoOff = !due && desk.error === serviceOff;
   return <><TopBar>{tab !== 'REPORT' && <button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(() => row ? openOne(row.id) : load(region, tab))}><Icon name="refresh" /></button>}</TopBar>
     <PageHead title={t('عمولة طيارك عند كل مندوب')} more={<>{t('الكشف بيتحسب من الطلبات اللي اتسلمت بس. السداد بيتسجل هنا بعد ما يحصل بره، والبوابة مش بتحول فلوس.')} {t('التأكيد بيسجّل إنك استلمت الفلوس من المندوب بره البوابة. مفيش أي تحويل بيتعمل من هنا.')}</>} />
-    {demoOff ? <DemoOff /> : <><RecoveryStatus {...desk} />{invalid && <p role="alert" className="portal-error">{t(invalid)}</p>}
+    {demoOff ? <DemoOff /> : <><RecoveryStatus {...desk} />
     {!row && due && open && <section className="kpis" aria-label={t('أرقام التسويات')}>
       <article className="kpi"><span>{t('عمولة الحسابات الجارية')}</span><strong><bdi>{t(pounds(figures.runningCommissionPiasters ?? 0))}</bdi></strong></article>
       <article className="kpi" data-hot={(figures.waitingPiasters ?? 0) > 0 || undefined}><span>{t('قالوا سددوا ومستنيين تأكيد')}</span><strong><bdi>{t(pounds(figures.waitingPiasters ?? 0))}</bdi></strong></article>
@@ -97,9 +97,9 @@ function Settlements({ session, expired, region }: { session: WebSession; expire
             {asked && payment && answerForms[action] && <tr className="row-detail"><td colSpan={6}><h3>{t(answerForms[action].label)} • {item.riderName} • <bdi>{t(pounds(payment.amountPiasters ?? 0))}</bdi></h3><AnswerForm key={asking} action={action} off={off} onSubmit={note => desk.send(`finance/settlements/${item.id}/events`, answerCommand(item, payment, action, note), t('الرد اتسجل في الكشف.'), () => load(region, tab))} /></td></tr>}</Fragment>; })}</tbody></table>
         {older && <div className="table-foot"><button disabled={desk.busy} onClick={() => read(() => list(region, tab === 'CLOSED' ? 'ALL' : 'OPEN', older))}>{t('كشوف أقدم')}</button></div>}</div>}
       {!shown.length && older && <button disabled={desk.busy} onClick={() => read(() => list(region, tab === 'CLOSED' ? 'ALL' : 'OPEN', older))}>{t('كشوف أقدم')}</button>}</>}
-    {row && <><button className="back" disabled={off} onClick={() => { setInvalid(''); read(() => load(region, tab)); }}>{t('رجوع للكشوف')}</button>
+    {row && <><button className="back" disabled={off} onClick={() => read(() => load(region, tab))}>{t('رجوع للكشوف')}</button>
       <div className="statement-layout"><article className="case-card"><SettlementHead row={row} /><SettlementMoney row={row} />{row.balancePiasters < 0 && <p className="info-note">{t('الرصيد ده بيتسجل بس. مفيش تحويل بيتعمل للمندوب من هنا.')}</p>}<p className="small-note">{t('بضاعة الطلبات دي قيمتها {amount}، وحسابها منفصل مع المحلات.', { amount: pounds(row.goodsPiasters) })}</p></article>
-        <article className="case-card"><Statement key={row.version} row={row} busy={desk.busy} locked={desk.uncertain} onAnswer={({ event, action, note }) => step(answerCommand(row, event, action, note), t('الرد اتسجل في الكشف.'))} onAdjust={value => { setInvalid(''); try { step(adjustmentCommand(row, value), t('التعديل مستني موافقة حد تاني.')); } catch (error) { setInvalid(error instanceof ApiError ? error.message : t('راجع المبلغ.')); } }} /></article></div>
+        <article className="case-card"><Statement key={row.version} row={row} busy={desk.busy} locked={desk.uncertain} onAnswer={({ event, action, note }) => step(answerCommand(row, event, action, note), t('الرد اتسجل في الكشف.'))} onAdjust={value => { try { step(adjustmentCommand(row, value), t('التعديل مستني موافقة حد تاني.')); return ''; } catch (error) { return error instanceof ApiError ? error.message : t('راجع المبلغ.'); } }} /></article></div>
       <h2 className="section-title">{t('توصيلات الكشف')}</h2><div className="table-card" role="region" aria-label={t('توصيلات الكشف')} tabIndex={0}><table className="data-table stack"><caption className="visually-hidden">{t('توصيلات الكشف')}</caption><thead><tr><th scope="col">{t('وقت التسليم')}</th><th scope="col">{t('محلات')}</th><th scope="col">{t('رسوم التوصيل')}</th><th scope="col">{t('نسبة العمولة')}</th><th scope="col">{t('العمولة')}</th><th scope="col">{t('نصيب المندوب')}</th></tr></thead>
         <tbody>{detail.lines.map(line => <tr key={line.deliveryId}><td className="cell-wide"><strong>{line.deliveredAt ? date(line.deliveredAt, 'shortDateTime') : line.deliveredAtCairo}</strong></td><td data-label={t('محلات')}>{line.vendorCount}</td><td data-label={t('رسوم التوصيل')}><bdi>{t(pounds(line.deliveryFeePiasters))}</bdi></td><td data-label={t('نسبة العمولة')}><bdi>{line.commissionBps / 100}%</bdi></td><td data-label={t('العمولة')}><bdi>{t(pounds(line.commissionPiasters))}</bdi></td><td data-label={t('نصيب المندوب')}><bdi>{t(pounds(line.riderEarningsPiasters))}</bdi></td></tr>)}</tbody></table></div>
       {detail.nextAfter && <button disabled={desk.busy} onClick={() => read(() => openOne(row.id, detail.nextAfter))}>{t('باقي التوصيلات')}</button>}</>}</>}</>;

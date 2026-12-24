@@ -3,6 +3,7 @@ import { msg } from '../../l10n/text.mjs';
 import { useI18n, useT } from '../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
 import EditForm, { Field } from '../edit-form';
+import { showOpened } from '../into-view';
 import { accepted } from '../management.mjs';
 import { alertKinds, type Alert, type Campaign, campaignActions, campaignConsequence, campaignFrom, campaignStates, type Campaigns, describeCampaign, outcomes, parseAlerts, parseCampaigns, rewardsLine, statsLine } from '../referrals.mjs';
 import RecoveryStatus from '../recovery-status';
@@ -50,9 +51,9 @@ function Referrals({ session, expired, region, actorRole }: { session: WebSessio
     {data && !data.attachOpen && <p className="small-note" role="note">{t('العملاء الجداد لسه مش بيقدروا يكتبوا كود دعوة: مدة الكود وحد الدعوات في اليوم لسه ماتحددوش في إعدادات السيرفر.')}</p>}
     <RecoveryStatus {...desk} />{!data && desk.busy && <Skeleton />}
     {data && <div className="filter-row"><Segments label={t('العرض')} value={view} disabled={locked} onChange={setView} options={[{ value: 'CAMPAIGNS', label: t('الحملات') }, { value: 'ALERTS', label: t('تنبيهات التلاعب ({length})', { length: alerts.length }) }]} /></div>}
-    {open && view === 'CAMPAIGNS' && <article className="case-card"><header><h3>{t('حملة جديدة (مسودة)')}</h3></header>
+    {open && view === 'CAMPAIGNS' && <article ref={showOpened} className="case-card"><header><h3>{t('حملة جديدة (مسودة)')}</h3></header>
       <p className="small-note">{t('شروط الحملة مش بتتعدّل بعد الحفظ. لو محتاج تغيّر حاجة، اعمل حملة جديدة.')}</p>
-      <EditForm submit={t('حفظ المسودة')} busy={locked} onCancel={() => setOpen(false)} onSave={(values, why) => desk.send('admin/referral-campaigns', { regionId: region, ...campaignFrom(values, why) }, t('المسودة اتحفظت. زميل تاني يقدر يشغّلها.'), load)}><Terms /></EditForm></article>}
+      <EditForm submit={t('حفظ المسودة')} busy={locked} onCancel={() => setOpen(false)} onSave={(values, why) => desk.send('admin/referral-campaigns', { regionId: region, ...campaignFrom(values, why) }, t('المسودة اتحفظت. زميل تاني يقدر يشغّلها.'), { done: load })}><Terms /></EditForm></article>}
     {data && view === 'CAMPAIGNS' && <>{!data.items.length && <Empty icon="people" title={t('مفيش حملات لسه')} />}
       <section className="statement-layout" aria-label={t('الحملات')}>{data.items.map(row => { const can = campaignActions(row, canWrite, anotherActive(row)), state = campaignStates[row.status]; return <article className="case-card" key={row.id}>
         <header><div><h3>{t('من {from} لحد {to}', { from: date(row.startsAt, 'dateTime'), to: date(row.endsAt, 'dateTime') })}</h3><p>{t(describeCampaign(row))}{row.rewardMinGoodsPiasters ? ` ${t('• يتستخدم على طلب {amount} أو أكتر', { amount: money(row.rewardMinGoodsPiasters) })}` : ''}</p></div><Badge tone={state.tone}>{t(state.label)}</Badge></header>

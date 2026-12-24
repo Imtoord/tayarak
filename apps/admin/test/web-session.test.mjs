@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ApiError, egp, explain, parseEgpPiasters, readAllPages, WebSession } from '../src/app/web-session.mjs';
+import { ApiError, egp, explain, parseEgpPiasters, readAllPages, serviceOff, WebSession } from '../src/app/web-session.mjs';
 const token = 'A'.repeat(43);
 const json = (data, status = 200) => Response.json(data, { status });
 const login = () => json({ accessToken: token, expiresAt: new Date(Date.now() + 3600000).toISOString() });
@@ -69,6 +69,19 @@ test('a refusal the shop can act on says what to do; any other 409 keeps the usu
   body = () => new Response('<html>', { status: 409 });
   await assert.rejects(session.request('vendor-orders/v/status'), error => error.status === 409 && error.message === 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.');
 });
+test('a busy server is not a service that is switched off, and a limit says how long it lasts', async () => {
+  let answer;
+  const session = new WebSession(async () => json({ message: answer[1] }, answer[0]));
+  const said = async (status, message) => { answer = [status, message]; try { await session.request('auth/login', { public: true }); } catch (error) { assert.equal(error.status, status); return error.message; } };
+  // The words of the service itself, so that the two sides stay together.
+  const source = name => readFileSync(new URL(`../../api/src/${name}`, import.meta.url), 'utf8'), busy = [...source('database/conflicts.ts').split('export const busy')[1].matchAll(/'([^']+)'/g)].map(match => match[1]);
+  assert.equal(busy.length, 3);
+  for (const message of busy) assert.match(await said(429, message), /السيرفر مشغول دلوقتي ومفيش حاجة اتسجلت/, message);
+  const limits = [['identity/identity.ts', 'Too many login attempts for this number today; try again tomorrow or reset the password', /جرّب بكرة/], ['identity/email.ts', 'Too many codes from this address; try again later', /من نفس الشبكة/]];
+  for (const [file, message, words] of limits) { assert.ok(source(file).includes(`'${message}'`), message); assert.match(await said(429, message), words); }
+  assert.equal(await said(429, 'Too many login attempts'), 'محاولات كتير. استنى شوية وجرب تاني.');
+  assert.equal(await said(503, 'This service is not enabled'), serviceOff);
+});
 test('any typed text can be searched, and a path outside the service still cannot', async () => {
   const asked = [], session = new WebSession(async path => { asked.push(path); return json({}); });
   for (const text of ["Papa John's (1)", 'كشري (التحرير)', 'عرض!*~', 'Dr.. Omar', '../users']) {
@@ -100,7 +113,7 @@ test('a refused new password says which rule it broke; every other refusal keeps
   let message;
   const session = new WebSession(async () => json({ statusCode: 400, message, error: 'Bad Request' }, 400));
   const refused = async (path, texts) => { try { await explain(session.request(path, { method: 'POST', body: {}, public: true }), texts); } catch (error) { return error; } };
-  const code = { 400: 'الكود أو الرقم غلط، أو الكود خلص وقته. اطلب كود جديد من الإدارة.' };
+  const code = { 400: 'كلام الشاشة عن كود غلط.' };
   // Every rule of the service that is checked before the code, so its answer tells a stranger nothing (accounts.test.mjs of the API).
   const policy = readFileSync(new URL('../../api/src/identity/password-policy.ts', import.meta.url), 'utf8'), rules = [...policy.matchAll(/BadRequestException\('([^']+)'\)/g)].map(match => match[1]);
   assert.equal(rules.length, 5);

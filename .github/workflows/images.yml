@@ -108,10 +108,15 @@ jobs:
           TAYARAK_VERSION=ci
           EOF
           chmod 600 deploy/.env.prod
-          compose="docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod"
-          $compose config --quiet
-          # The stack needs ports 80 and 443. A runner that already uses one says who holds it.
+          docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod config --quiet
+          # Some of GitHub's machines hold port 443 on 127.0.0.2, so here the stack takes its ports on 127.0.0.1 alone.
           sudo ss -Hltnp '( sport = :80 or sport = :443 )' || true
+          cat > ci-ports.yml <<EOF
+          services:
+            caddy:
+              ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443", "127.0.0.1:443:443/udp"]
+          EOF
+          compose="docker compose -f deploy/compose.prod.yml -f ci-ports.yml --env-file deploy/.env.prod"
           $compose up -d
           for i in $(seq 1 60); do $compose cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt 2>/dev/null && break; sleep 2; done
           api="curl -fsS --cacert ca.crt --resolve api.example.test:443:127.0.0.1"

@@ -139,5 +139,27 @@ test('a shop with open orders cannot move its place', async ({ page, context }, 
   await expect(form.getByRole('status')).toContainText('المكان اتاخد');
   await form.getByRole('button', { name: 'احفظ المكان' }).click();
   await expect(page.locator('.portal-error')).toContainText('الفرع عنده طلبات شغالة.');
+  await expect(page.locator('.portal-error')).toBeInViewport();
   console.assertClean();
+});
+
+test('the place is taken also when the code of the map does not arrive, and the next press brings the map', async ({ page, context }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'the same on every screen; a phone is where the signal is weak');
+  const world = fixture();
+  await context.grantPermissions(['geolocation']); await context.setGeolocation(inRegion);
+  await page.goto(world.baseUrl + '/vendors');
+  await signIn(page, world.superAdmin.phone, world.password);
+  await chooseRegion(page, world.shops.region.id);
+  await page.getByRole('button', { name: 'إضافة محل' }).click();
+  const picker = page.locator('.place-picker'), code = '**/_next/static/chunks/**';
+  await expect(picker.getByRole('button', { name: 'خد مكاني الحالي' })).toBeVisible();
+  let lost = 0; await context.route(code, route => { lost++; return route.abort(); });
+  await picker.getByRole('button', { name: 'خد مكاني الحالي' }).click();
+  await expect(picker.getByRole('status')).toContainText('المكان اتاخد، بفرق أقل من 12 متر.');
+  await expect.poll(() => lost).toBeGreaterThan(0);
+  await expect(picker.locator('.place-map')).toHaveCount(0);
+  await expect.poll(() => placed(page)).toBe('28.123456,30.754321');
+  await context.unroute(code);
+  await picker.getByRole('button', { name: 'خد مكاني تاني' }).click();
+  await expect(picker.getByRole('button', { name: /مكان المحل\. حرّك العلامة بالأسهم/ })).toBeVisible();
 });

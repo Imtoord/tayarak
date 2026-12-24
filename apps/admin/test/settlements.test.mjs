@@ -76,6 +76,16 @@ it('finds the declared payment the reader may answer, and sums the tiles from th
   assert.deepEqual(settlementFigures(null, null), { runningCommissionPiasters: null, waitingPiasters: null, owedPiasters: null, disputes: null });
 });
 
+it('an adjustment that cannot be sent says why inside its own form, and the words go with the next try', async () => {
+  let answer = 'synthetic reason', before = globalThis.FormData; const page = await open('app/finance/settlements/statement.tsx', { session: service(() => ({})), props: { row: { ...parseSettlement(row()), actions: ['ADJUSTMENT_PROPOSED'], events: [] }, busy: false, locked: false, onAnswer() {}, onAdjust: () => answer } });
+  const inForm = () => { let node = page.button('إرسال للمراجعة'); while (node.type !== 'form') node = node.parent; return node.children.some(child => child.props?.role === 'alert' && child.children.join('') === 'synthetic reason'); };
+  try {
+    globalThis.FormData = class { get() { return 'x'; } };
+    await page.press('اقتراح تعديل على العمولة'); assert.equal(inForm(), false);
+    page.field('التعديل مش هيتحسب').props.onChange({ target: { checked: true } }); await page.settle(); await page.press('إرسال للمراجعة'); assert.equal(inForm(), true);
+    answer = ''; await page.press('إرسال للمراجعة'); assert.equal(inForm(), false);
+  } finally { globalThis.FormData = before; page.close(); }
+});
 it('a period opens on the last 30 days at once; seven days are one press and other days two dates', async () => {
   const asked = [], screen = await open('app/period-form.tsx', { session: service(() => ({})), props: { busy: false, onShow: (from, to) => asked.push([from, to]) } });
   const month = cairoRange(29), week = cairoRange(6);

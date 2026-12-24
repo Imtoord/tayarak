@@ -35,9 +35,19 @@ const inputs = {
   'Password must not start or end with a space': msg('كلمة المرور الجديدة في أولها أو آخرها مسافة. اكتبها من غيرها.'),
   'Use the 6-character order number or the full phone': msg('اكتب رقم الطلب (6 حروف وأرقام) أو رقم الموبايل كامل.'),
 };
+/** Nothing was saved: the server had no time for the request (`busy` in the API's database/conflicts.ts), and it may be sent again. */
+const busy = msg('السيرفر مشغول دلوقتي ومفيش حاجة اتسجلت. جرّب تاني بعد شوية.');
+/** The same for a 429: which kind of waiting it is. */
+const waits = {
+  'Busy; try again': busy,
+  'Too many people are ordering this now; retry shortly': busy,
+  'The server is busy and nothing was saved; try again with the same idempotency key': busy,
+  'Too many login attempts for this number today; try again tomorrow or reset the password': msg('محاولات كتير النهارده. جرّب بكرة، أو اختار «نسيت كلمة المرور».'),
+  'Too many codes from this address; try again later': msg('فيه أكواد كتير اتطلبت من نفس الشبكة. جرّب من بيانات الموبايل، أو بعد ساعة.'),
+};
 /** The clear text of a refused answer, or null for the usual one. */
 export async function refusalText(response) {
-  const known = { 400: inputs, 409: texts }[response.status];
+  const known = { 400: inputs, 409: texts, 429: waits }[response.status];
   if (!known) return null;
   try { const { message } = await response.json(); return typeof message === 'string' && Object.hasOwn(known, message) ? known[message] : null; } catch { return null; }
 }

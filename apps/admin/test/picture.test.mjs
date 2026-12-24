@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseProducts, parseWaiting } from '../src/app/management.mjs';
 import { fitPicture } from '../src/app/picture.mjs';
+import { fundingLabels } from '../src/app/promotions.mjs';
 import { RecoveryCommands } from '../src/app/recovery.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
+import { later, open, service } from './screen.mjs';
 
 const product = { id: 'p1', name: 'عيش', pricePiasters: 1, stockQuantity: 1, version: 0, weightGrams: null, volumeCm3: null, isAvailable: true, isApproved: false };
 test('makes large photos smaller, keeps small ones and refuses unusable shapes', () => {
@@ -45,4 +47,64 @@ test('reads the shop pictures that come with each vendor, and refuses odd ones',
   assert.equal(parseVendors([vendor])[0].pictures.logo.shown.imageId, 'i1');
   assert.equal(parseVendors([{ ...vendor, pictures: undefined }]).length, 1, 'an older service sends none');
   for (const bad of [{ logo: null, cover: state }, { logo: { ...state, pendingImageId: '../x' }, cover: state }, { logo: { ...state, shown: { imageId: 'i1', imageUrl: 5 } }, cover: state }]) assert.throws(() => parseVendors([{ ...vendor, pictures: bad }]));
+});
+
+/** The shop's settings with a logo and a cover, and a photo that takes as long to be made ready as the test wants. */
+const settings = async answer => {
+  const photo = later(), shown = { imageId: 'i1', imageUrl: 'shop-images/i1', thumbUrl: 'shop-images/i1?size=small' }, nothing = { default: () => null };
+  const shop = { id: 'v1', name: 'Synthetic shop', category: 'GROCERY', isActive: true, branches: [], pictures: Object.fromEntries(['logo', 'cover'].map(kind => [kind, { shown, pendingImageId: null, refusedBecause: null }])) };
+  const session = service((path, { method }) => method === 'GET' ? [shop] : answer(path, method), 'MERCHANT');
+  const page = await open('app/merchant/settings/page.tsx', { session, stubs: { 'picture.mjs': { pictureSrc: () => null, preparePicture: () => photo.promise }, 'cuisine-picker': nothing, notifications: nothing, summary: nothing, today: nothing } });
+  const files = () => page.all().filter(n => n.type === 'input' && n.props.type === 'file');
+  return { page, session, photo, files, choose: async index => { files().at(index).props.onChange({ target: { files: ['a photo'], value: 'photo.jpg' } }); await page.settle(); } };
+};
+const received = /الصورة وصلت للإدارة/;
+test('while a chosen picture is made ready the page says so and its buttons wait, and then it is sent', async () => {
+  const upload = later(), { page, session, photo, files, choose } = await settings(() => upload.promise), ready = new Blob(['x']);
+  assert.doesNotMatch(page.words(), /بنجهّز الصورة/); await choose(0);
+  assert.match(page.words(), /بنجهّز الصورة/); assert.equal(page.words().split('بنجهّز الصورة').length, 2, 'only the picture that was chosen says it');
+  assert.deepEqual(files().map(input => input.props.disabled), [true, true]); for (const label of ['شيل لوجو المحل لـ Synthetic shop', 'شيل صورة الغلاف لـ Synthetic shop']) assert.equal(page.button(label).props.disabled, true, label);
+  assert.equal(session.sent('images').length, 0); photo.done(ready); await page.settle();
+  assert.deepEqual(session.sent('images').map(call => [call.path, call.picture === ready]), [['vendors/v1/images/logo', true]]);
+  assert.doesNotMatch(page.words(), /بنجهّز الصورة/); assert.doesNotMatch(page.words(), received, 'not before the service has it');
+  upload.done({}); await page.settle(); assert.match(page.words(), received); assert.deepEqual(files().map(input => input.props.disabled), [false, false]); page.close();
+});
+test('a picture that cannot be used says why beside it and gives the buttons back', async () => {
+  const { page, session, photo, files, choose } = await settings(() => ({})); await choose(-1);
+  photo.fail(new ApiError(400, 'synthetic: too small')); await page.settle();
+  assert.match(page.words(), /synthetic: too small/); assert.equal(session.sent('images').length, 0); assert.deepEqual(files().map(input => input.props.disabled), [false, false]); assert.deepEqual(page.shown(), [], 'the words stand where the person looks'); page.close();
+});
+test('a picture that cannot be used does not lead the page back to an older refusal', async () => {
+  const { page, photo, choose } = await settings(() => { throw new ApiError(400, 'the older refusal'); });
+  await page.press('شيل لوجو المحل لـ Synthetic shop'); await page.type('سبب شيل الصورة', 'synthetic'); await page.press('تأكيد'); assert.equal(page.shown().length, 1); await page.press('رجوع');
+  await choose(-1); photo.fail(new ApiError(400, 'synthetic: too small')); await page.settle();
+  assert.match(page.words(), /the older refusal/); assert.match(page.words(), /synthetic: too small/); assert.equal(page.shown().length, 1); page.close();
+});
+test('a new banner is not given up while its picture is made ready', async () => {
+  const photo = later(), promotions = { items: [], realOrdersEnabled: false, totals: Object.fromEntries(Object.keys(fundingLabels).map(name => [name, { redemptions: 0, goodsDiscountPiasters: 0, deliveryDiscountPiasters: 0 }])) };
+  const session = service((path, { method }) => method !== 'GET' ? { id: 'x1' } : path.startsWith('admin/promotions') ? promotions : [], 'ADMIN'), before = globalThis.FormData;
+  const page = await open('app/banners/page.tsx', { session, stubs: { 'picture.mjs': { pictureSrc: () => null, preparePicture: () => photo.promise } } });
+  try {
+    globalThis.FormData = class { *[Symbol.iterator]() { yield* Object.entries({ title: 'Synthetic', caption: '', badge: '', branchId: '', sortOrder: '0', startsAt: '', endsAt: '' }); } };
+    await page.press('بانر جديد'); page.all().find(node => node.type === 'form').elements = { namedItem: () => ({ files: ['photo'] }) };
+    await page.press('حفظ البانر'); assert.match(page.words(), /بنجهّز الصورة/); assert.equal(page.button('رجوع').props.disabled, true);
+    photo.done(new Blob(['x'])); await page.settle(); assert.equal(session.sent('/banners').length, 1); assert.match(page.words(), /البانر ظهر في الصفحة الرئيسية للعملاء/); assert.equal(page.button('حفظ البانر'), undefined, 'the form closes once the banner is there');
+  } finally { globalThis.FormData = before; page.close(); }
+});
+test('a picture chosen while another step is on its way waits for its turn, and is never reported before it was sent', async () => {
+  const removal = later(), upload = later(), { page, session, photo, choose } = await settings((_path, method) => method === 'DELETE' ? removal.promise : upload.promise);
+  await page.press('شيل لوجو المحل لـ Synthetic shop'); await page.type('سبب شيل الصورة', 'synthetic'); await page.press('تأكيد');
+  await choose(-1); photo.done(new Blob(['x'])); await page.settle(); assert.equal(session.sent('images').length, 0, 'one step at a time');
+  removal.done({}); await page.settle(); assert.deepEqual(session.sent('images').map(call => call.path), ['vendors/v1/images/cover']); assert.doesNotMatch(page.words(), received);
+  upload.done({}); await page.settle(); assert.match(page.words(), received); page.close();
+});
+test('the form of a product waits while its picture is made ready, and the picture is sent', async () => {
+  const photo = later(), upload = later(), ready = new Blob(['x']), nothing = { default: () => null }, shop = { id: 'v1', name: 'Synthetic shop', category: 'BAKERY', isActive: true, cuisines: [], branches: [{ id: 'b1', regionId: 'r1', label: 'main', isActive: true, readyInSeconds: null }] };
+  const session = service((path, { method }) => method !== 'GET' ? upload.promise : path.startsWith('vendors') ? [shop] : [product], 'MERCHANT');
+  const page = await open('app/catalog/page.tsx', { session, stubs: { 'session-provider': { useSharedSession: () => ({ actor: { role: 'MERCHANT' } }) }, 'picture.mjs': { pictureSrc: () => null, preparePicture: () => photo.promise }, review: nothing, 'import-panel': nothing, 'options-editor': nothing, 'cuisine-picker': nothing, 'shop-picture': nothing } });
+  await page.press('تعديل عيش'); assert.equal(page.button('حفظ التغيير').props.disabled, false);
+  page.all().find(n => n.type === 'input' && n.props.type === 'file').props.onChange({ target: { files: ['a photo'], value: 'photo.jpg' } }); await page.settle();
+  assert.match(page.words(), /بنجهّز الصورة/); assert.equal(page.button('حفظ التغيير').props.disabled, true);
+  photo.done(ready); await page.settle(); assert.deepEqual(session.sent('image').map(call => [call.path, call.picture === ready]), [['products/p1/image', true]]); assert.doesNotMatch(page.words(), received);
+  upload.done({ id: 'p1' }); await page.settle(); assert.match(page.words(), received); assert.equal(page.button('حفظ التغيير').props.disabled, false); page.close();
 });

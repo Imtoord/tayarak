@@ -3,6 +3,7 @@ import { msg } from '../../l10n/text.mjs';
 import { useI18n, useT } from '../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
 import EditForm, { Field } from '../edit-form';
+import { showOpened } from '../into-view';
 import { accepted, parseVendors } from '../management.mjs';
 import { consequence, fundingLabels, parsePromotions, type Promotion, promotionActions, promotionForm, promotionFrom, promotionKinds, type Totals, usageLine } from '../promotions.mjs';
 import RecoveryStatus from '../recovery-status';
@@ -59,7 +60,7 @@ function Promotions({ session, expired, region, actorRole }: { session: WebSessi
     <PageHead title={t('العروض والكوبونات')} more={<p>{t('خصم المنتجات وخصم التوصيل بيتحسبوا لوحدهم، ومش بيغيّروا فلوس المحل أو رسوم المندوب أو العمولة.')}</p>}>{t('كل عرض بيبدأ مسودة، وزميل تاني لازم يشغّله.')}</PageHead>
     {data && !data.realOrdersEnabled && <p className="info-note" role="note">{t('العروض شغالة على الطلبات التجريبية بس. الطلبات الحقيقية مستنية قرار صاحب المشروع والمحاسب: مين يتحمل الخصم وإزاي يتسجل.')}</p>}
     <RecoveryStatus {...desk} />{!data && desk.busy && <Skeleton />}
-    {open === 'new' && <article className="case-card"><header><h3>{t('عرض جديد (مسودة)')}</h3></header>
+    {open === 'new' && <article ref={showOpened} className="case-card"><header><h3>{t('عرض جديد (مسودة)')}</h3></header>
       <EditForm submit={t('حفظ المسودة')} busy={locked} onCancel={() => setOpen('')} onSave={(values, why) => desk.send('admin/promotions', { regionId: region, ...promotionFrom(values, why) }, t('المسودة اتحفظت. زميل تاني يقدر يشغّلها.'), { done: load })}><Terms branches={branches} /></EditForm></article>}
     {data && <>{data.items.length > 0 && <section className="kpis" aria-label={t('الخصم اللي اتدى')}>{(Object.keys(fundingLabels) as (keyof Totals)[]).map(f => <article className="kpi" key={f}><span>{t(fundingLabels[f])}</span><strong>{data.totals[f].redemptions} <small>{t('طلب')}</small></strong><span>{t('منتجات {goods} • توصيل {delivery}', { goods: money(data.totals[f].goodsDiscountPiasters), delivery: money(data.totals[f].deliveryDiscountPiasters) })}</span></article>)}</section>}
       <div className="filter-row"><Segments label={t('العروض')} value={view} disabled={locked} onChange={setView} options={[{ value: 'LIVE', label: t('شغالة أو متوقفة') }, { value: 'DRAFT', label: t('مسودات') }, { value: 'ENDED', label: t('خلصت') }]} /></div>

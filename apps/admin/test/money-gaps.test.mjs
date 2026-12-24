@@ -177,6 +177,30 @@ test('one waiting row in the lower panel is enough to take the calm line away', 
   screen.close();
 });
 
+test('one press on «تحديث» reads both queues, so what came into the lower one shows and the calm line leaves', async () => {
+  let gaps = emptyGaps; const { session, screen } = await desk({ read: path => path.includes('money-queue') ? gaps : undefined });
+  assert.match(screen.words(), /مفيش فلوس مستنية تأكيد أو قرار/);
+  gaps = { ...emptyGaps, faultsToDecide: [{ id: 'f1', feePiasters: 1100, riderName: 'Synthetic Rider', state: 'REQUESTED', requestedById: 'a', reason: 'late' }] };
+  await screen.press('تحديث');
+  assert.deepEqual(['finance-queue', 'money-queue'].map(path => session.sent(path, 'GET').length), [2, 2]);
+  assert.match(screen.words(), /Synthetic Rider/); assert.doesNotMatch(screen.words(), /مفيش فلوس مستنية تأكيد أو قرار/);
+  screen.close();
+});
+
+test('the period report and the accountant\'s file say how long a period can be, instead of asking for one that is refused', async () => {
+  const { session, screen } = await desk({ read: path => path.includes('/report?') ? { from: '2026-09-24', to: '2026-12-24', totals: {}, days: [] } : undefined }), rule = /اختار من يوم لـ 92 يوم، والبداية قبل النهاية\./;
+  const dates = () => screen.all().filter(node => node.props.type === 'date').slice(-2), choose = async (...period) => { dates().forEach((node, i) => node.props.onChange({ target: { value: period[i] } })); await screen.settle(); };
+  const disabled = () => ['اعرض التقرير', 'نزّل ملف المحاسب (CSV)'].map(label => screen.button(label).props.disabled);
+  assert.deepEqual(disabled(), [false, false]); assert.doesNotMatch(screen.words(), rule);
+  for (const period of [['2026-09-01', '2026-12-24'], ['2026-12-24', '2026-12-01']]) {
+    await choose(...period); assert.deepEqual(disabled(), [true, true], period.join()); assert.match(screen.words(), rule);
+    assert.ok(dates().every(field => screen.all().some(node => node.props.id === field.props['aria-describedby'])), 'the date fields name the reason');
+  }
+  await choose('2026-09-24', '2026-12-24'); assert.deepEqual(disabled(), [false, false]); assert.doesNotMatch(screen.words(), rule);
+  await screen.press('اعرض التقرير'); assert.deepEqual(session.sent('/report', 'GET').map(call => call.path), ['live/regions/r1/report?from=2026-09-24&to=2026-12-24']);
+  screen.close();
+});
+
 test('an administrator chooses the Rider by name; a month and an older week go out as asked, this week as the default', async () => {
   const session = service(path => path.startsWith('admin/riders') ? [{ id: 'rider1', displayName: 'Synthetic Rider' }] : path.includes('finance-queue') ? { reversals: [], unconfirmedCommissionPayments: [{ id: 'p1', riderId: 'rider1', amountPiasters: 500, evidenceReference: 'box', actorId: 'a', recordedAt: '2026-12-20T10:00:00.000Z' }] } : path.includes('money-queue') ? emptyGaps : statement(), 'ADMIN');
   const screen = await open('app/finance/live/page.tsx', { session });
