@@ -54,9 +54,17 @@ test('a form that opens without signing in waits for the page, and the browser i
     await before.waitForTimeout(500);
     expect(before.url()).toBe(world.baseUrl + path);
     expect(await phone.inputValue()).toBe('01000000000'); // read once: expect() would wait for the page change the browser refused
+    // A choice made now would be lost when the scripts arrive, so the shop-or-Rider pair waits too.
+    if (path === '/join') expect(await form.getByRole('radio', { name: 'مندوب توصيل' }).isDisabled()).toBe(true);
+    // Ten seconds later a link offers to open the page again; it works without the scripts.
+    const again = form.locator('.late-page a');
+    expect(await again.isVisible()).toBe(false);
+    await before.evaluate(() => { for (const one of document.getAnimations()) one.finish(); });
+    expect(await again.isVisible()).toBe(true); expect(await again.getAttribute('href')).toBe(path);
     // With its scripts, the same page opens the form by itself.
     await page.goto(world.baseUrl + path);
     await expect(page.getByRole('button', { name: send, exact: true })).toBeEnabled();
+    await expect(page.locator('.late-page')).toHaveCount(0);
   });
   await early.close(); console.assertClean();
 });
@@ -98,6 +106,15 @@ test('super admin: overview, English and back, regions, orders, support chats, f
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await expect(page.locator('.topbar h1')).toHaveText('المناطق');
+  });
+
+  if (!mobile) await test.step('the search box of the top bar: its text reaches the search page and stays out of the address', async () => {
+    await page.getByRole('searchbox', { name: 'بحث برقم طلب، محل، مندوب أو موبايل' }).fill(order.code);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.topbar h1')).toHaveText('بحث');
+    await expect(page.getByRole('searchbox', { name: 'رقم الطلب (6 حروف) أو الموبايل أو الاسم' })).toHaveValue(order.code);
+    await expect(page.locator('#content').getByRole('link', { name: new RegExp(order.code) })).toBeVisible();
+    expect(page.url()).toBe(world.baseUrl + '/search');
   });
 
   await test.step('regions: list and add a region', async () => {

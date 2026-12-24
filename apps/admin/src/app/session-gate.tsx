@@ -135,7 +135,7 @@ function usePharmacyMenu(session: WebSession, actor: Actor | null) {
 
 export default function SessionGate({ title, roles, children }: { title: string; roles: string[]; children: (session: WebSession, expired: () => void) => ReactNode }) {
   const t = useT();
-  const { session, actor, setActor } = useSharedSession();
+  const { session, actor, setActor, ask } = useSharedSession();
   const pathname = usePathname(), router = useRouter();
   const sheet = useRef<HTMLDialogElement>(null), [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({}), [found, setFound] = useState(''), [sheetOpen, setSheetOpen] = useState(false);
@@ -189,7 +189,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
       <nav id="portal-menu" ref={menuBox} aria-label={t('أقسام البوابة')}>{menu('side')}</nav>{footer('side')}
     </aside>
     <div className="frame"><header className="topbar"><h1>{t(title)}</h1><div className="topbar-tools" ref={setSlot} />
-      {searching && pathname !== '/search' && <form className="topbar-search" role="search" onSubmit={event => { event.preventDefault(); const q = found.trim(); if (q.length >= 2) router.push(`/search?q=${encodeURIComponent(q)}`); }}>
+      {searching && pathname !== '/search' && <form className="topbar-search" role="search" onSubmit={event => { event.preventDefault(); const q = found.trim(); if (q.length >= 2) { ask(q); router.push('/search'); } }}>
         <label><Icon name="search" /><span className="visually-hidden">{t('بحث برقم طلب، محل، مندوب أو موبايل')}</span><input type="search" value={found} onChange={event => setFound(event.target.value)} maxLength={60} placeholder={t('رقم طلب، محل، مندوب أو موبايل…')} /></label></form>}
       <MoneyBadge mode={mode} />{isStaff && <InboxBell key={`${actor.id}:${session.revision}`} session={session} onCounts={setCount} />}</header>
       <main id="content" className="content">

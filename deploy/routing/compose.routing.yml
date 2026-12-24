@@ -12,6 +12,9 @@ x-osrm: &osrm
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   networks: [db]
+  # A request to these servers is a list of exact places of customers and Riders, so none is written to the log: no line
+  # per request (this variable), and of its own messages only errors (--verbosity in the commands below).
+  environment: { DISABLE_ACCESS_LOGGING: "1" }
   volumes: ["osrm:/data:ro"]
   healthcheck:
     test: ["CMD-SHELL", "wget -q -O /dev/null 'http://127.0.0.1:5000/nearest/v1/driving/31.2357,30.0444' || exit 1"]
@@ -45,11 +48,11 @@ services:
   # (LOG-01): there is no motorcycle or tuk-tuk profile yet, and F4b must first check real distances in the launch region.
   osrm-car:
     <<: *osrm
-    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "100", "/data/car/egypt.osrm"]
+    command: ["osrm-routed", "--verbosity", "ERROR", "--algorithm", "mld", "--max-table-size", "100", "/data/car/egypt.osrm"]
 
   osrm-bicycle:
     <<: *osrm
-    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "100", "/data/bicycle/egypt.osrm"]
+    command: ["osrm-routed", "--verbosity", "ERROR", "--algorithm", "mld", "--max-table-size", "100", "/data/bicycle/egypt.osrm"]
 
   api:
     environment: &routing-environment

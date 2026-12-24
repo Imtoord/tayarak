@@ -116,6 +116,7 @@ test('the keyboard alone opens and closes the menu and the bell and chooses a re
   const world = fixture(), console = watchConsole(page), focused = () => page.evaluate(() => document.activeElement?.className ?? '');
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(world.baseUrl + '/overview');
+  await expect(page.locator('form.login-card').getByRole('button', { name: 'تسجيل الدخول' })).toBeEnabled(); // the page is ready, so Enter sends the form
   await page.locator('form.login-card').getByLabel('رقم الموبايل').focus();
   await page.keyboard.type(world.superAdmin.phone); await page.keyboard.press('Tab'); await page.keyboard.type(world.password); await page.keyboard.press('Enter');
   await expect(page.locator('.topbar h1')).toHaveText('نظرة عامة');

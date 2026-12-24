@@ -122,6 +122,15 @@ if wrong:
     print('RUNBOOKS THAT DO NOT COVER THE WHOLE STACK:\n  ' + '\n  '.join(wrong)); sys.exit(1)
 print(f'PASS: the runbooks cover the routing file, the worker and every released service ({", ".join(sorted(released))})')
 
+# No server log names a person or a place (docs/production/PRIVACY.md): the database leaves out the values of a row it refuses, the
+# road servers write no request lines (a request is a list of exact places), and Caddy drops the query from its error lines.
+quiet = {'deploy/compose.prod.yml': ['"-c", "log_error_verbosity=terse"'], 'deploy/routing/compose.routing.yml': ['DISABLE_ACCESS_LOGGING: "1"'], 'deploy/Caddyfile': ['request>uri regexp "\\?.*" ""']}
+loud = [f'{path}: {part} is missing' for path, parts in quiet.items() for part in parts if part not in (root / path).read_text(encoding='utf-8')]
+loud += [f'deploy/routing/compose.routing.yml: a road server without --verbosity ERROR: {line.strip()}' for line in (root / 'deploy/routing/compose.routing.yml').read_text(encoding='utf-8').splitlines() if 'command: ["osrm-routed"' in line and '"--verbosity", "ERROR"' not in line]
+if loud:
+    print('SERVER LOGS THAT WOULD NAME PEOPLE OR PLACES:\n  ' + '\n  '.join(loud)); sys.exit(1)
+print('PASS: the database, the road servers and Caddy keep people and places out of their logs')
+
 # A merge conflict left in a tracked text file (seen once in a test file that then failed to load).
 import subprocess
 marked = subprocess.run(['git', 'grep', '-l', '-E', '^(<<<<<<<|>>>>>>>) ', '--', '.', ':!*.png', ':!*.jpg'], cwd=root, capture_output=True, text=True).stdout.split()

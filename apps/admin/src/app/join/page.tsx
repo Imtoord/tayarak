@@ -3,7 +3,7 @@ import Preferences from '../../l10n/preferences';
 import { useT } from '../../l10n/provider';
 import { useEffect, useState } from 'react';
 import { msg } from '../../l10n/text.mjs';
-import { usePageReady } from '../page-ready';
+import { LatePage, usePageReady } from '../page-ready';
 import { Select } from '../select';
 
 /** Sent as the same words the staff's list of requests reads. */
@@ -18,7 +18,7 @@ export default function Join() {
     const data = new FormData(form);
     setState('busy'); setError('');
     try {
-      const response = await fetch('/api/join', { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, regionId: data.get('regionId'), name: String(data.get('name') ?? '').trim(), phone: String(data.get('phone') ?? '').trim(), detail: String(data.get('detail') ?? '').trim(), note: String(data.get('note') ?? '').trim(), website: String(data.get('website') ?? '') }) });
+      const response = await fetch('/api/join', { method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(12000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, regionId: data.get('regionId'), name: String(data.get('name') ?? '').trim(), phone: String(data.get('phone') ?? '').trim(), detail: String(data.get('detail') ?? '').trim(), note: String(data.get('note') ?? '').trim(), website: String(data.get('website') ?? '') }) });
       if (response.ok) { setState('done'); form.reset(); return; }
       setError({ 400: t('راجع البيانات: الاسم ورقم الموبايل مطلوبين.'), 404: t('اختار منطقة من القائمة.'), 429: t('اتبعت طلبات كتير. جرّب بكرة.') }[response.status] ?? t('حصلت مشكلة. جرّب تاني.'));
     } catch { setError(t('مفيش اتصال. جرّب تاني.')); }
@@ -29,7 +29,7 @@ export default function Join() {
     <p>{t('عندك محل وعايز توصّل لعملاء أكتر، أو عايز تشتغل مندوب توصيل؟ سيب بياناتك وفريق طيارك هيكلمك.')}</p>
     {state === 'done' ? <p role="status" className="portal-success">{t('وصلنا طلبك. هنكلمك على رقمك قريب.')}</p> :
     <form onSubmit={e => { e.preventDefault(); void submit(e.currentTarget); }}>
-      <fieldset className="choice-pair"><legend>{t('إنت')}</legend>
+      <fieldset className="choice-pair" disabled={!ready}><legend>{t('إنت')}</legend>
         <label className="check"><input type="radio" name="kind" checked={kind === 'SHOP'} onChange={() => setKind('SHOP')} />{t('صاحب محل')}</label>
         <label className="check"><input type="radio" name="kind" checked={kind === 'RIDER'} onChange={() => setKind('RIDER')} />{t('مندوب توصيل')}</label></fieldset>
       <label>{t('المنطقة')}<Select name="regionId" required defaultValue=""><option value="" disabled>{t('اختار')}</option>{regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></label>
@@ -41,7 +41,7 @@ export default function Join() {
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: 'absolute', insetInlineStart: 0, width: 1, height: 1, opacity: 0, overflow: 'hidden', clipPath: 'inset(50%)', pointerEvents: 'none' }} />
       <p className="hint">{t('بنستخدم اسمك ورقمك علشان نكلمك بس.')} <a href="/privacy">{t('سياسة الخصوصية')}</a>.</p>
       {error && <p role="alert" className="portal-error">{t(error)}</p>}
-      <button className="primary" disabled={!ready || state === 'busy'}>{ready ? t('ابعت') : t('ثواني…')}</button>
+      <button className="primary" disabled={!ready || state === 'busy'}>{ready && state !== 'busy' ? t('ابعت') : t('ثواني…')}</button>{!ready && <LatePage />}
     </form>}
   </section></main>;
 }

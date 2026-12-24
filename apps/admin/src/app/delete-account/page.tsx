@@ -2,7 +2,7 @@
 import Preferences from '../../l10n/preferences';
 import { useT } from '../../l10n/provider';
 import { useState } from 'react';
-import { usePageReady } from '../page-ready';
+import { LatePage, usePageReady } from '../page-ready';
 import { Select } from '../select';
 import { phoneNumber } from '../web-session.mjs';
 import { supportEmails } from '../legal-text.mjs';
@@ -22,10 +22,10 @@ export default function DeleteAccount() {
     try { const typed = String(data.get('phone') ?? ''); phone = phoneNumber(/^[2-9][\d\s-]{7,}$/.test(typed.trim()) ? `+${typed}` : typed); } catch { setError(t('رقم الموبايل مش مظبوط. اكتبه زي 01012345678.')); return; }
     setState('busy'); setError('');
     try {
-      const response = await fetch('/api/auth/account/deletion-by-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, password: data.get('password'), role: data.get('role'), confirm: 'DELETE' }) });
+      const response = await fetch('/api/auth/account/deletion-by-password', { method: 'POST', signal: AbortSignal.timeout(12000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, password: data.get('password'), role: data.get('role'), confirm: 'DELETE' }) });
       if (response.status === 204) { setState('done'); form.reset(); return; }
       setError({ 401: t('رقم الموبايل أو كلمة المرور غلط.'), 403: t('الحساب ده بيتقفل من الإدارة. كلّم الدعم.'), 409: t('لسه عندك طلبات مفتوحة أو فلوس مع طيارك. خلّصها الأول.'), 429: t('محاولات كتير. استنى شوية.') }[response.status] ?? t('حصلت مشكلة. جرّب تاني.'));
-    } catch { setError(t('مفيش اتصال. جرّب تاني.')); }
+    } catch (problem) { setError((problem as Error).name === 'TimeoutError' ? t('الرد اتأخر، وممكن يكون الحساب اتمسح. جرّب تدخل بيه من التطبيق: لو مافتحش يبقى اتمسح.') : t('مفيش اتصال. جرّب تاني.')); }
     setState('idle');
   }
   return <main className="portal-main"><section className="stops-card public-card"><Preferences />
@@ -45,7 +45,7 @@ export default function DeleteAccount() {
         <p className="small-note">{t('عملت حسابك بجوجل ومالوش كلمة مرور؟ امسحه من التطبيق، أو اعمل كلمة مرور الأول من «نسيت كلمة المرور» في التطبيق. لو التطبيق مش معاك، ابعتلنا على {emails}.', { emails: supportEmails })}</p>
         <label className="check"><input type="checkbox" name="confirm" />{t('أنا فاهم إن الحساب هيتمسح نهائي')}</label>
         {error && <p role="alert" className="portal-error">{t(error)}</p>}
-        <button className="primary" disabled={!ready || state === 'busy'}>{ready ? t('امسح الحساب') : t('ثواني…')}</button>
+        <button className="primary" disabled={!ready || state === 'busy'}>{ready && state !== 'busy' ? t('امسح الحساب') : t('ثواني…')}</button>{!ready && <LatePage />}
       </form>}
     <p className="small-note">{t('محتاج مساعدة؟ كلّم دعم طيارك من التطبيق.')}</p>
   </section></main>;

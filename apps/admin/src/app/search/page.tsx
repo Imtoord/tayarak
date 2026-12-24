@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
+import { useSharedSession } from '../session-provider';
 import { foundOrder } from '../management.mjs';
 import { usePortalTask } from '../portal-task';
 import { placeName } from '../names.mjs';
@@ -19,14 +20,14 @@ const roles: Record<string, string> = { CUSTOMER: msg('عميل'), RIDER: msg('�
 
 function Search({ session, expired, regionId }: { session: WebSession; expired: () => void; regionId: string }) {
   const t = useT();
-  const { busy, error, run } = usePortalTask(expired), [q, setQ] = useState(''), [r, setR] = useState<Result | null>(null);
-  const go = (text = q) => run(async () => setR(await session.request<Result>(`admin/search?regionId=${encodeURIComponent(regionId)}&q=${encodeURIComponent(text.trim())}`)));
-  // The search box in the top bar (design v5) opens this page with ?q=…, and the search runs at once.
+  const { asked, ask } = useSharedSession(), { busy, error, run } = usePortalTask(expired), [q, setQ] = useState(asked), [r, setR] = useState<Result | null>(null);
+  const go = (text: string) => run(async () => setR(await session.request<Result>(`admin/search?regionId=${encodeURIComponent(regionId)}&q=${encodeURIComponent(text.trim())}`)));
+  // The last search runs at once: from the box in the top bar, on the way back to this page, and in another region.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { const asked = new URLSearchParams(window.location.search).get('q')?.slice(0, 60) ?? ''; if (asked.trim().length >= 2) { setQ(asked); void go(asked); } }, [regionId]);
+  useEffect(() => { if (asked) void go(asked); }, [regionId]);
   const none = r && !r.orders.length && !r.accounts.length && !r.shops.length;
   return <>
-    <form className="find-form" role="search" onSubmit={e => { e.preventDefault(); if (q.trim().length >= 2) void go(); }}>
+    <form className="find-form" role="search" onSubmit={e => { e.preventDefault(); if (q.trim().length >= 2) { ask(q.trim()); void go(q); } }}>
       <label className="find"><Icon name="search" /><span className="visually-hidden">{t('رقم الطلب (6 حروف) أو الموبايل أو الاسم')}</span><input type="search" placeholder={t('رقم الطلب (6 حروف) أو الموبايل أو الاسم')} value={q} onChange={e => setQ(e.target.value)} maxLength={60} autoFocus /></label>
       <button className="primary" disabled={busy || q.trim().length < 2}>{t('ابحث')}</button></form>
     {error && <p role="alert" className="portal-error">{t(error)}</p>}

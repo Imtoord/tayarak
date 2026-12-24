@@ -10,7 +10,7 @@ Prices, delivery times and Rider offers use road distances and durations from a 
 
 **Why OSRM:**
 - no per-request cost and no account;
-- customers' and Riders' coordinates never leave our servers;
+- customers' and Riders' coordinates never leave our servers, and the road servers' own log does not name them;
 - OSRM is BSD-2-Clause, and the map is OpenStreetMap (ODbL).
 
 **Attribution:** every screen that shows a route or map must say "© OpenStreetMap contributors".
