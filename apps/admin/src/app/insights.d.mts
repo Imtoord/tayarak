@@ -8,6 +8,7 @@ export function cairoDay(now?: Date): string;
 export function presetRange(preset: Preset, today: string, custom?: Range): Range;
 export function rangeProblem(from: string, to: string): string | null;
 export function formatEgp(piasters: Money): string;
+export function formatPounds(piasters: Money): string;
 export const formatCount: (value: number) => string;
 export const formatValue: (unit: 'count' | 'piasters', value: Money) => string;
 export type Change = { kind: 'up' | 'down' | 'flat' | 'new' | 'none'; pct: number | null };

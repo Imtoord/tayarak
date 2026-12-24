@@ -45,6 +45,6 @@ export default function LiveShopStatement({ session, expired }: { session: WebSe
     {!!data?.rows.length && <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('حركات الفترة')}</caption><thead><tr><th scope="col">{t('الطلب')}</th><th scope="col">{t('الوقت')}</th>{many && <th scope="col">{t('الفرع')}</th>}<th scope="col">{t('الحركة')}</th><th scope="col">{t('المبلغ')}</th><th scope="col">{t('الحالة')}</th></tr></thead>
       <tbody>{data.rows.map(r => { const move = statementMove(r); return <tr key={r.id}><td><strong dir="ltr">{orderCode(r.orderId)}</strong></td><td className="muted">{cairo(r.occurredAt)}</td>{many && <td data-label={t('الفرع')}>{r.branchLabel}</td>}
         <td>{t(move.label)}</td><td data-label={t('المبلغ')}><strong><bdi>{money(r.amountPiasters)}</bdi></strong></td>
-        <td>{move.state ? <Badge tone={move.state.tone}>{move.state.label}</Badge> : <span className="muted">—</span>}</td></tr>; })}</tbody></table></div>}
+        <td className={move.state ? undefined : 'cell-none'}>{move.state ? <Badge tone={move.state.tone}>{move.state.label}</Badge> : <span className="muted">—</span>}</td></tr>; })}</tbody></table></div>}
   </section>;
 }

@@ -52,8 +52,8 @@ export default function InsightsSection({ session, expired, region }: { session:
       <div className="chart-grid">
         <DayTable title={t('الطلبات يوم بيوم')} days={data.series.current} lines={[{ name: t('اتعملت'), pick: d => d.ordersPlaced }, { name: t('اتسلمت'), pick: d => d.ordersDelivered }, { name: t('اتلغت'), pick: d => d.ordersCancelled }]} />
         <DayTable title={t('رسوم التوصيل والعمولة يوم بيوم')} days={data.series.current}
-          lines={[{ name: t('قيمة البضاعة (مش إيراد المنصة)'), pick: d => d.grossMerchandiseValuePiasters, money: true }, { name: t('رسوم توصيل'), pick: d => d.deliveryFeesPiasters, money: true }, { name: t('عمولة مستحقة'), pick: d => d.commissionAccruedPiasters, money: true }, { name: t('عمولة اتحصّلت'), pick: d => d.commissionCollectedPiasters, money: true }]}
-          note={t('قيمة البضاعة فلوس المحلات، مش إيراد المنصة.')} />
+          lines={[{ name: t('قيمة البضاعة'), pick: d => d.grossMerchandiseValuePiasters, money: true }, { name: t('رسوم توصيل'), pick: d => d.deliveryFeesPiasters, money: true }, { name: t('عمولة مستحقة'), pick: d => d.commissionAccruedPiasters, money: true }, { name: t('عمولة اتحصّلت'), pick: d => d.commissionCollectedPiasters, money: true }]}
+          note={t('المبالغ بالجنيه. قيمة البضاعة فلوس المحلات، مش إيراد المنصة.')} />
       </div></>}
   </section>;
 }

@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
-import { fixture, signIn, signOut, test, tooWide, watchConsole } from './support';
+import { brokenWords, chooseRegion, fixture, signIn, signOut, test, tooWide, watchConsole } from './support';
 
 // What the first file leaves out: staff of one role, two-step sign-in, narrow screens and large text, and the keyboard
 // alone. The sizes are set here, so one browser project runs them.
@@ -96,7 +96,9 @@ for (const [who, first, least] of [['superAdmin', '/overview', 30], ['merchant',
   await page.goto(world.baseUrl + first);
   await signIn(page, world[who].phone, world.password);
   await expect(page.locator('.topbar h1')).toBeVisible();
-  const round = async (label: string) => { const seen = await walk(page, async path => { for (const what of await tooWide(page)) problems.push(`${label} ${path}: ${what}`); }); expect(seen.length, label).toBeGreaterThanOrEqual(least); };
+  // The region stays chosen from screen to screen, so each one shows its own content and not the question which region.
+  if (who === 'superAdmin') await chooseRegion(page, world.region.id);
+  const round = async (label: string) => { const seen = await walk(page, async path => { for (const what of [...await brokenWords(page), ...await tooWide(page)]) problems.push(`${label} ${path}: ${what}`); }); expect(seen.length, label).toBeGreaterThanOrEqual(least); };
   await round('Arabic, 320');
   const language = (name: RegExp) => page.locator('.sidebar .preferences').getByRole('button', { name, includeHidden: true }).evaluate(button => (button as HTMLElement).click());
   await language(/English/);

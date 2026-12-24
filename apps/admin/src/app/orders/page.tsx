@@ -49,7 +49,7 @@ function Orders({ session, expired }: { session: WebSession; expired: () => void
       <tbody>{rows.map(item => { const state = orderStates[item.status], current = shown?.id === item.id; return <tr key={item.id} data-current={current || undefined}>
         <td><strong>{item.kind === 'PARCEL' ? t('طرد {code}', { code: orderCode(item.id) }) : t('طلب {code}', { code: orderCode(item.id) })}</strong>{item.fulfilment === 'PICKUP' && <small>{t('استلام من المحل')}</small>}</td>
         <td>{item.kind === 'PARCEL' ? t('توصيل طرد من عنوان لعنوان') : <ShopNames shops={item.shops} fallback={t(shopsText(item.vendorOrderCount))} />}</td>
-        <td><bdi>{item.kind === 'PARCEL' ? '—' : money(item.goodsPiasters)}</bdi></td>
+        <td className={item.kind === 'PARCEL' ? 'cell-none' : undefined}><bdi>{item.kind === 'PARCEL' ? '—' : money(item.goodsPiasters)}</bdi></td>
         <td><Badge tone={state.tone}>{t(state.label)}</Badge></td>
         <td className="muted">{date(item.createdAt, 'dateTime')}</td>
         <td className="cell-actions">{item.kind === 'PARCEL' ? <Link className="button" href="/parcels">{t('الطرود')}</Link> : <RowOpen open={current} disabled={desk.busy} label={t('تفاصيل طلب {code}', { code: orderCode(item.id) })} onClick={() => current ? (setDetail(null), setFound(null)) : open(item.id)} />}</td></tr>; })}</tbody></table>

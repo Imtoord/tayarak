@@ -16,7 +16,7 @@ export default {
   'وصول سريع': 'Quick access',
   'أهلاً {name} • {day}': 'Hello {name} • {day}',
   'أرقام دلوقتي': 'The numbers now',
-  'قيمة البضاعة فلوس المحلات، مش إيراد المنصة.': 'The goods value is the shops’ money, not platform revenue.',
+  'المبالغ بالجنيه. قيمة البضاعة فلوس المحلات، مش إيراد المنصة.': 'Amounts in EGP. The goods value is the shops’ money, not platform revenue.',
   'طلبات جديدة': 'New orders',
   'قيد التجهيز': 'Being prepared',
   'مستني المندوب': 'Waiting for the Rider',

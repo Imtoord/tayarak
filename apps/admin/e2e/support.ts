@@ -49,6 +49,20 @@ export const tooWide = (page: Page) => page.evaluate(() => {
   return out.slice(0, 4);
 });
 
+/** Words broken in their middle, with every folded part of the screen opened first. A code or an address longer than 20 letters may break. */
+export const brokenWords = (page: Page) => page.evaluate(() => {
+  document.querySelectorAll('details').forEach(part => { part.open = true; });
+  const out = new Set<string>(), texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let text = texts.nextNode() as Text | null; text; text = texts.nextNode() as Text | null) for (const word of text.data.matchAll(/[\p{L}\p{M}\p{N}]{2,}/gu)) {
+    if (word[0].length > 20) continue;
+    const range = document.createRange();
+    range.setStart(text, word.index); range.setEnd(text, word.index + word[0].length);
+    const middles = [...range.getClientRects()].filter(box => box.width > 0 && box.height > 0).map(box => box.top + box.height / 2);
+    if (middles.length > 1 && Math.max(...middles) - Math.min(...middles) > 8) out.add(`broken: ${word[0]}`);
+  }
+  return [...out].slice(0, 4);
+});
+
 /** WCAG 2.x A/AA checks by axe-core on what is on screen now, and nothing wider than the screen. */
 export async function expectAccessible(page: Page, testInfo: TestInfo, label: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways scroll on ${label}`).toBeLessThanOrEqual(0);

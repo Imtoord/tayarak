@@ -72,7 +72,7 @@ WCAG 2.0/2.1 A and AA rules and must have no violations.
 |---|---|
 | Support staff, finance staff | The address of another role's page opens their own first screen and asks the service for none of its data; every screen and tab of their menu opens, and no answer is 403 or 5xx (except 503 of a closed service) |
 | Two-step sign-in | Set up with a password and an app code; the emergency codes must be kept first; then an app code and an emergency code open the portal, each one once |
-| Narrow screens and large text | Super admin and merchant: every screen and tab at 320 px in Arabic and English, and at 1280 px with text at 200%: no sideways page scroll, and no button outside the screen |
+| Narrow screens and large text | Super admin (with a region chosen) and merchant: every screen and tab at 320 px in Arabic and English, and at 1280 px with text at 200%, with every folded part opened: no sideways page scroll, no button outside the screen, and no word broken in its middle |
 | Keyboard | Sign in, open and close the menu, type a region's name of two words in the drop-down, open and close the bell; focus comes back each time. With 120 things waiting the bell shows «99+» and is read out the same way |
 
 `e2e/shops.spec.ts` (both projects) is about a shop's own work. The browser's place is a made-up point:

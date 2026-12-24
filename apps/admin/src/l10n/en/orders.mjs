@@ -321,7 +321,7 @@ export default {
   '{base} + {perKm}/كم • أقل {min} • {percent}%': '{base} + {perKm}/km • min {min} • {percent}%',
   'المشاوير': 'Rides',
   'اتعمل بحث جديد عن مندوبين.': 'A new search for riders was run.',
-  'دوّر على مندوبين دلوقتي': 'Search for riders now',
+  'دوّر على مندوبين دلوقتي': 'Find riders now',
   'العرض': 'View',
   'أجرة المشاوير': 'Ride fares',
   'ملخص': 'Summary',

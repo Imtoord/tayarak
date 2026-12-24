@@ -41,15 +41,16 @@ export function rangeProblem(from, to) {
 
 // Western digits, like every amount the portal and the apps show (one numeral system, UI-09).
 const group = text => text.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-/** Whole piasters (a number, or a decimal string from the API for very large sums) as Egyptian pounds. */
-export function formatEgp(piasters) {
+/** Whole piasters (a number, or a decimal string from the API for very large sums) as pounds, without the currency. */
+export function formatPounds(piasters) {
   if (typeof piasters === 'number' && !Number.isSafeInteger(piasters)) return bad();
   if (typeof piasters === 'string' && !/^-?\d{1,30}$/.test(piasters)) return bad();
   if (typeof piasters !== 'number' && typeof piasters !== 'string') return bad();
   const value = BigInt(piasters), negative = value < 0n, abs = negative ? -value : value;
   const whole = group(String(abs / 100n)), cents = abs % 100n;
-  return fill('{amount} ج.م', { amount: `${negative ? '-' : ''}${whole}${cents ? `.${String(cents).padStart(2, '0')}` : ''}` });
+  return `${negative ? '-' : ''}${whole}${cents ? `.${String(cents).padStart(2, '0')}` : ''}`;
 }
+export const formatEgp = piasters => fill('{amount} ج.م', { amount: formatPounds(piasters) });
 export const formatCount = value => group(String(value));
 /** A metric value as text, by its unit. */
 export const formatValue = (unit, value) => unit === 'piasters' ? formatEgp(value) : formatCount(value);
