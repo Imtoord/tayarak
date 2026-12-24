@@ -4,6 +4,8 @@
 /// simply left out. The email and the region's name are not in any answer the app reads, so they are not shown.
 library;
 
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/rider_performance_screen.dart' show percentLabel;
@@ -14,12 +16,89 @@ import 'package:tayarak_api/ui.dart';
 String _day(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-/// What «حسابي» reads besides RiderSelf. Each part stays null when its answer fails.
+/// What the app knows about this Rider besides [RiderSelf]. Each part stays as it was last read until its next answer: a
+/// network that is away takes nothing off the screen.
 class ProfileFacts {
+  ProfileFacts();
+  ProfileFacts._of(ProfileFacts last)
+    : phone = last.phone,
+      face = last.face,
+      month = last.month,
+      commissionOverdue = last.commissionOverdue,
+      _photo = last._photo;
   String? phone;
-  RiderPhotoStatus? photo;
+
+  /// The Rider's photo as customers see it.
+  Uint8List? face;
   RiderPerformance? month;
   bool commissionOverdue = false;
+  RiderPhotoStatus? _photo;
+  RiderPhotoStatus? get photo => _photo;
+
+  /// Where customers see no photo, the Rider sees none either.
+  set photo(RiderPhotoStatus? value) {
+    _photo = value;
+    if (value?.inUse == false) face = null;
+  }
+}
+
+extension KnownFacts on ValueNotifier<ProfileFacts> {
+  /// One answer is here; the other parts stay.
+  void put(void Function(ProfileFacts facts) answer) {
+    final next = ProfileFacts._of(value);
+    answer(next);
+    value = next;
+  }
+}
+
+/// The Rider's own photo in the round frame around it: the last one read, or a plain icon when there never was one. It is
+/// kept only in memory.
+class RiderFace extends StatefulWidget {
+  const RiderFace({super.key, required this.api, required this.facts});
+  final TayarakApi api;
+  final ValueNotifier<ProfileFacts> facts;
+  @override
+  State<RiderFace> createState() => _RiderFaceState();
+}
+
+class _RiderFaceState extends State<RiderFace> {
+  @override
+  void initState() {
+    super.initState();
+    () async {
+      try {
+        final face = await widget.api.ownRiderPhoto();
+        if (mounted && face != null) widget.facts.put((f) => f.face = face);
+      } catch (_) {
+        // Informational only.
+      }
+    }();
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<ProfileFacts>(
+    valueListenable: widget.facts,
+    builder: (context, facts, _) {
+      const plain = ExcludeSemantics(
+        child: ColoredBox(
+          color: tayarakRedSoft,
+          child: FractionallySizedBox(
+            widthFactor: 0.54,
+            heightFactor: 0.54,
+            child: FittedBox(child: Icon(Icons.person, color: tayarakRed)),
+          ),
+        ),
+      );
+      final face = facts.face;
+      if (face == null) return plain;
+      return Image.memory(
+        face,
+        fit: BoxFit.cover,
+        semanticLabel: tr('صورتك اللي العميل بيشوفها'),
+        errorBuilder: (_, _, _) => plain,
+      );
+    },
+  );
 }
 
 class RiderProfileTop extends StatefulWidget {
@@ -55,31 +134,34 @@ class _RiderProfileTopState extends State<RiderProfileTop> {
   }
 
   Future<void> load() async {
-    final facts = ProfileFacts();
     final now = cairoClock((widget.clock ?? DateTime.now)());
-    Future<void> quietly(Future<void> Function() step) async {
+    Future<void> read<T>(
+      Future<T> Function() ask,
+      void Function(ProfileFacts facts, T answer) put,
+    ) async {
       try {
-        await step();
+        final answer = await ask();
+        if (mounted) widget.facts.put((facts) => put(facts, answer));
       } catch (_) {
         // Informational only.
       }
     }
 
     await Future.wait([
-      quietly(() async => facts.phone = (await widget.api.account()).phone),
-      quietly(() async => facts.photo = await widget.api.riderPhotoStatus()),
-      quietly(
-        () async => facts.month = await widget.api.myPerformance(
+      read(widget.api.account, (facts, me) => facts.phone = me.phone),
+      read(widget.api.riderPhotoStatus, (facts, now) => facts.photo = now),
+      read(
+        () => widget.api.myPerformance(
           _day(now.subtract(const Duration(days: 29))),
           _day(now),
         ),
+        (facts, month) => facts.month = month,
       ),
-      quietly(
-        () async => facts.commissionOverdue =
-            (await widget.api.liveStatement()).commissionOverdue,
+      read(
+        widget.api.liveStatement,
+        (facts, account) => facts.commissionOverdue = account.commissionOverdue,
       ),
     ]);
-    if (mounted) widget.facts.value = facts;
   }
 
   @override

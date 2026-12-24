@@ -14,6 +14,7 @@ import 'package:tayarak_api/ui.dart';
 
 import 'rider_design.dart';
 import 'rider_earnings.dart' show riderDay;
+import 'rider_profile.dart' show KnownFacts, ProfileFacts;
 
 /// The pill on the trip's map: how many offers wait on «الطلبات».
 String waitingOffersText(int n) => counted(
@@ -95,11 +96,13 @@ class AccountChecks extends StatefulWidget {
   const AccountChecks({
     super.key,
     required this.api,
+    required this.facts,
     required this.rider,
     required this.location,
     required this.onPhoto,
   });
   final TayarakApi api;
+  final ValueNotifier<ProfileFacts> facts;
   final RiderSelf rider;
 
   /// Null in a build that does not read the phone's position.
@@ -110,14 +113,13 @@ class AccountChecks extends StatefulWidget {
 }
 
 class _AccountChecksState extends State<AccountChecks> {
-  RiderPhotoStatus? photo;
   @override
   void initState() {
     super.initState();
     () async {
       try {
         final value = await widget.api.riderPhotoStatus();
-        if (mounted) setState(() => photo = value);
+        if (mounted) setState(() => widget.facts.put((f) => f.photo = value));
       } catch (_) {
         // Informational only.
       }
@@ -126,7 +128,7 @@ class _AccountChecksState extends State<AccountChecks> {
 
   @override
   Widget build(BuildContext context) {
-    final rider = widget.rider, photo = this.photo;
+    final rider = widget.rider, photo = widget.facts.value.photo;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -312,24 +314,25 @@ class ApprovalSteps extends StatefulWidget {
   const ApprovalSteps({
     super.key,
     required this.api,
+    required this.facts,
     required this.onPhoto,
     required this.onSupport,
   });
   final TayarakApi api;
+  final ValueNotifier<ProfileFacts> facts;
   final VoidCallback? onPhoto, onSupport;
   @override
   State<ApprovalSteps> createState() => _ApprovalStepsState();
 }
 
 class _ApprovalStepsState extends State<ApprovalSteps> {
-  RiderPhotoStatus? photo;
   @override
   void initState() {
     super.initState();
     () async {
       try {
         final value = await widget.api.riderPhotoStatus();
-        if (mounted) setState(() => photo = value);
+        if (mounted) setState(() => widget.facts.put((f) => f.photo = value));
       } catch (_) {
         // Informational only.
       }
@@ -338,8 +341,9 @@ class _ApprovalStepsState extends State<ApprovalSteps> {
 
   @override
   Widget build(BuildContext context) {
+    final photo = widget.facts.value.photo;
     final photoDone =
-        photo != null && (photo!.inUse || photo!.waitingSince != null);
+        photo != null && (photo.inUse || photo.waitingSince != null);
     Widget step(int number, String title, String note, {bool? done}) {
       final now = done == null;
       return MergeSemantics(
