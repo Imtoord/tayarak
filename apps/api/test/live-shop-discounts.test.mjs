@@ -86,6 +86,7 @@ describe('Shop-funded discounts on real cash orders', { concurrency: false }, ()
     const stored = await L.db.order.findUniqueOrThrow({ where: { id: o.id } });
     assert.deepEqual([stored.productsTotalPiasters, stored.goodsDiscountPiasters, stored.deliveryFeePiasters, stored.commissionPiasters], [4002, 333, quote.feePiasters, quote.commissionPiasters], 'goods principal, fee and commission as quoted');
     assert.equal((await L.ok(customer, '/live/customer/orders')).find(x => x.id === o.id).toPayPiasters, 4002 - 333 + quote.feePiasters);
+    assert.equal((await L.ok(customer, '/orders')).items.find(x => x.id === o.id).totalPiasters, 4002 - 333 + quote.feePiasters, 'the list shows the same amount');
     await ready(o.id);
     const r = await L.rider();
     await L.ok(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Synthetic matching' });

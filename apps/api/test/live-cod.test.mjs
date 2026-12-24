@@ -104,6 +104,10 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     assert.equal(await L.db.sandboxFundingIntent.count({ where: { vendorOrder: { orderId: o.id } } }), 0);
     const listed = async () => (await L.ok(o.customer, '/live/customer/orders')).find(x => x.id === o.id);
     let seen = await listed();
+    // One order by its id is the same row as in the list, and only for its own customer.
+    assert.deepEqual(await L.ok(o.customer, `/live/customer/orders?orderId=${o.id}`), [seen]);
+    assert.deepEqual(await L.ok(await L.user('CUSTOMER'), `/live/customer/orders?orderId=${o.id}`), []);
+    assert.equal((await L.api(o.customer, '/live/customer/orders?orderId=')).status, 400);
     assert.equal(seen.receivedConfirmedAt, null); assert.equal(seen.receiptAnswer, null);
     assert.equal(seen.canCancel, false, 'B9: after delivery returns are the path, not cancellation');
     assert.equal((await L.api(o.customer, `/orders/${o.id}/cancellation-requests`, 'POST', { reason: 'Synthetic late cancel' })).status, 409);
