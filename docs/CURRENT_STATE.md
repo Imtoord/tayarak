@@ -19,6 +19,10 @@ The owner asked for a complete test, for every screen of both apps and the porta
 | A guest signs in from the delivery area | #263 |
 | Streets are sharp from the first frame and keep their width between map tiles; foot buttons stay over the keyboard; distances under a kilometre are in metres | #264 |
 | First steps of a new customer: the home says what to do first, the app goes back to where the sign-in was asked for, the only service area is chosen by itself, and the keyboard's own key goes on from step to step | #265 |
+| CI keeps Gradle's downloads between runs, because Maven Central sometimes refuses them | #266 |
+| Last review, the service: a lost answer keeps the person signed in, a busy server answers 429, signing out takes the phone's notifications away, pictures of a Rider's face go with the account, and an order is collected from the place it was priced with | #267 |
+| Last review, the portal: hours typed with digits alone, answers beside the pressed button, typed products are kept, the place of a shop without the code of the map, and the shop's bar follows its hours | #268 |
+| Last review, the apps: an order whose answer was lost is found again, two moving orders are both shown, a calmer map for the customer, and a map that goes with the Rider at one press | #269 |
 
 **To deploy.** Server first, then the apps ([runbooks/deploy.md](production/runbooks/deploy.md)). Four migrations: `20261223150000_recovery_code_account`, `20261223160000_device_session`, `20261224120000_session_pair_used` and `20261224130000_closed_rider_photos`; the last one takes down the pictures of Riders whose account was closed before. Set `MAP_PROVIDER=protomaps` in `deploy/.env.prod` before the build. Before the new worker starts, look at the orders that still wait for a Rider: it offers an order past its promised time like any other, so real orders left from tests are cancelled first, while their region is still open. Sign-in by email and the fixed password recovery need the new server; everything else in the new apps also works with `c9f7fa2`, the version staging ran on 24 December 2026.
 

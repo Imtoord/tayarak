@@ -863,6 +863,7 @@ class _RidePointPickerState extends State<RidePointPicker> with ApiWork {
                     ? tr('مثلاً: قدام الصيدلية، جنب البوابة')
                     : tr('مثلاً: اسم الشارع أو علامة مميزة'),
               ),
+              autovalidateMode: recheck,
               validator: (value) => plainMessage(value ?? '').isEmpty
                   ? tr('اكتب وصف قصير للمكان')
                   : null,

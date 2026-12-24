@@ -325,6 +325,7 @@ class _SupportRequestScreenState extends State<SupportRequestScreen>
               labelText: tr('احكيلنا اللي حصل'),
               alignLabelWithHint: true,
             ),
+            autovalidateMode: recheck,
             validator: (value) => plainMessage(value ?? '').isEmpty
                 ? tr('اكتب المشكلة في سطر على الأقل')
                 : null,

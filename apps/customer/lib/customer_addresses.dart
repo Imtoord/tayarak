@@ -234,11 +234,22 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
   /// While nothing is known about the customer's place the map shows the whole country, not some town.
   static const egypt = LatLng(26.8, 30.8);
 
-  /// Where the map opens with no point yet: the customer's chosen region, at once when the app has read it already.
-  late LatLng? area = middleOf(SavedArea.of(widget.api).region);
-  static LatLng? middleOf(Region? region) {
+  /// The customer's chosen region, at once when the app has read it already.
+  late Region? region = SavedArea.of(widget.api).region;
+
+  /// Its middle, where the map opens with no point yet.
+  LatLng? get area {
     final lat = region?.centerLat, lng = region?.centerLng;
     return lat == null || lng == null ? null : LatLng(lat, lng);
+  }
+
+  /// The point is in another town than the area the customer orders in: the phone read a wrong place, or they are away
+  /// from home. The service refuses such an address; here it is said before the rest is typed.
+  bool get far =>
+      real != null && area != null && const Distance()(area!, real!) > 50000;
+  void backToArea() {
+    setState(() => real = rough = error = null);
+    if (mapReady) map.move(area!, 13);
   }
 
   Timer? again;
@@ -252,13 +263,12 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
     bool wanted() => mounted && real == null && !touched;
     if (!wanted()) return;
     try {
-      final region = (await widget.api.cart()).regionId;
-      if (region == null) return;
+      final id = (await widget.api.cart()).regionId;
+      if (id == null) return;
       final regions = await widget.api.regions();
-      final middle = middleOf(regions.where((r) => r.id == region).firstOrNull);
-      if (middle == null || !wanted()) return;
-      setState(() => area = middle);
-      if (mapReady) map.move(middle, 13);
+      if (!mounted) return;
+      setState(() => region = regions.where((r) => r.id == id).firstOrNull);
+      if (wanted() && mapReady && area != null) map.move(area!, 13);
     } catch (_) {
       // The map works without it. A weak network may bring it in a few seconds, while it still helps.
       if (wanted() && widget.api.authenticated) {
@@ -442,7 +452,18 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
                     ),
                   ),
                 ),
-              if (real != null && rough != null)
+              if (far)
+                Notice(
+                  tr('المكان ده بعيد عن منطقة التوصيل بتاعتك ({area}).', {
+                    'area': region!.name,
+                  }),
+                  tone: Tone.warning,
+                  action: TextButton(
+                    onPressed: busy ? null : backToArea,
+                    child: Text(tr('ارجع لمنطقتي')),
+                  ),
+                )
+              else if (real != null && rough != null)
                 Notice(
                   tr(
                     'المكان تقريبي (ممكن يفرق {n} متر). دوس على الخريطة على باب البيت بالظبط.',
@@ -523,6 +544,7 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
                   labelText: tr('اسم العنوان'),
                   hintText: tr('أو اكتب اسم تاني'),
                 ),
+                autovalidateMode: recheck,
                 validator: required,
               ),
               const SizedBox(height: 12),
@@ -541,6 +563,7 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
                   helperText: tr('المندوب بيشوفه بعد ما يقبل الطلب بس.'),
                   hintText: tr('وعلامة مميزة لو في'),
                 ),
+                autovalidateMode: recheck,
                 validator: required,
               ),
             ],

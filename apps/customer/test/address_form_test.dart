@@ -220,6 +220,56 @@ void main() {
       },
     );
 
+    testWidgets(
+      'says that the place is in another town, and goes back to the area',
+      (t) async {
+        final service = Service();
+        await service.start();
+        await open(t, service);
+        final note = find.widgetWithText(
+          Notice,
+          'المكان ده بعيد عن منطقة التوصيل بتاعتك (ديروط).',
+        );
+        Future<void> pin() async {
+          await t.tapAt(t.getCenter(map));
+          await t.pump(const Duration(milliseconds: 400));
+          await t.pumpAndSettle();
+        }
+
+        await pin();
+        expect(note, findsNothing, reason: 'the middle of the area');
+
+        t
+            .widget<FlutterMap>(map)
+            .mapController!
+            .move(const LatLng(30.0444, 31.2357), 13);
+        await t.pumpAndSettle();
+        await pin();
+        expect(note, findsOneWidget);
+
+        final back = find.text('ارجع لمنطقتي');
+        await reach(t, back);
+        await t.tap(back);
+        await t.pumpAndSettle();
+        expect((camera(t).center, camera(t).zoom), (area, 13));
+        expect(note, findsNothing);
+
+        // The far place is gone with it: saving asks for the place again.
+        await t.enterText(find.byType(TextFormField).first, 'البيت');
+        await t.enterText(find.byType(TextFormField).last, 'شارع الجمهورية');
+        await t.tap(find.text('حفظ العنوان'));
+        await t.pumpAndSettle();
+        expect(service.sent, isEmpty);
+        expect(
+          find.text(
+            'قبل ما تحفظ، حدد المكان: دوس على الخريطة أو استخدم مكانك دلوقتي.',
+          ),
+          findsOneWidget,
+        );
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+
     testWidgets('never turns under two fingers', (t) async {
       final service = Service();
       await service.start();
@@ -341,6 +391,30 @@ void main() {
       shows(t, find.text('استخدم مكاني دلوقتي'));
       expect(map.hitTestable(), findsOneWidget);
       expect(service.sent, isEmpty);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('takes the red words away as soon as a field is right', (
+      t,
+    ) async {
+      final service = Service();
+      await service.start();
+      await open(t, service);
+      final red = find.text('الخانة دي مطلوبة');
+      await t.enterText(nameField, ' ');
+      await t.pumpAndSettle();
+      expect(red, findsNothing, reason: 'nobody pressed the button yet');
+      await save(t);
+      expect(red, findsNWidgets(2));
+
+      final home = find.widgetWithText(ChoicePill, 'البيت');
+      await reach(t, home);
+      await t.tap(home);
+      await t.pumpAndSettle();
+      expect(red, findsOneWidget);
+      await t.enterText(detailsField, 'شارع الجمهورية');
+      await t.pumpAndSettle();
+      expect(red, findsNothing);
       await t.pumpWidget(const SizedBox());
     });
 

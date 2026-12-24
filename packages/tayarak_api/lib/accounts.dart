@@ -54,6 +54,33 @@ class AccountView {
   final int sessions;
 }
 
+/// The last step of an account: a new password, a new account or its activation. It may be saved although its answer was
+/// lost, and then its code is used up and the next press is refused. What was typed tells the two apart: when it opens the
+/// account, the step was saved.
+class LastStep {
+  bool _unsure = false;
+
+  /// [signIn] is null for an account without a password.
+  Future<void> run(
+    Future<void> Function() save,
+    Future<void> Function()? signIn,
+  ) async {
+    try {
+      await save();
+    } on ApiException catch (refusal) {
+      if (refusal.status == 0 || refusal.status >= 500) _unsure = true;
+      final used = refusal.status == 400 || refusal.status == 409;
+      if (!_unsure || !used || signIn == null) rethrow;
+      try {
+        await signIn();
+      } on ApiException {
+        // Not saved after all, or not with this password: the refusal says what to do.
+        throw refusal;
+      }
+    }
+  }
+}
+
 /// What the service made of a Google account.
 sealed class GoogleAnswer {
   const GoogleAnswer();

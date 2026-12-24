@@ -275,17 +275,17 @@ void main() {
         }),
       );
       addTearDown(api.close);
-      const typed = '\u202aAhmed٢۰@gmail.com\u202c ';
+      const typed = '\u202aAhmed٢۰@example.com\u202c ';
       await api.login(typed, phrase, requiredRole: 'CUSTOMER');
       for (final rider in [false, true]) {
         await api.sendEmailCode(typed, recovery: false, rider: rider);
       }
       await api.sendEmailCode(typed, recovery: true, rider: false);
       expect(sent, {
-        'auth/login': 'Ahmed20@gmail.com',
-        'auth/customer/sign-up/code': 'Ahmed20@gmail.com',
-        'auth/rider/sign-up/code': 'Ahmed20@gmail.com',
-        'auth/email/recovery/code': 'Ahmed20@gmail.com',
+        'auth/login': 'Ahmed20@example.com',
+        'auth/customer/sign-up/code': 'Ahmed20@example.com',
+        'auth/rider/sign-up/code': 'Ahmed20@example.com',
+        'auth/email/recovery/code': 'Ahmed20@example.com',
       });
     },
   );
@@ -611,6 +611,47 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'an activation whose answer was lost opens the account at the next press',
+    (tester) async {
+      var tries = 0;
+      Json? opened;
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((request) async {
+          switch (request.url.path) {
+            case '/api/auth/activate':
+              if (tries++ == 0) throw http.ClientException('Connection closed');
+              return json({'message': 'Invalid activation'}, 400);
+            case '/api/auth/login':
+              opened = jsonDecode(request.body) as Json;
+              return json(session());
+          }
+          return json({'id': 'one', 'displayName': 'نهى', 'role': 'CUSTOMER'});
+        }),
+      );
+      addTearDown(api.close);
+      String? back;
+      await openPhoneCode(tester, api, AccountTask.activate, (v) => back = v);
+      await tester.enterText(field('رقم الموبايل'), '01012345678');
+      await tester.enterText(field('كود التفعيل'), 'ABCDE12345');
+      await tester.enterText(field('كلمة المرور الجديدة'), phrase);
+      final press = find.widgetWithText(FilledButton, 'تفعيل الحساب');
+      await tester.tap(press);
+      await tester.pumpAndSettle();
+      expect(back, isNull);
+      await tester.tap(press);
+      await tester.pumpAndSettle();
+      expect(opened, {
+        'phone': '+201012345678',
+        'password': phrase,
+        'role': 'CUSTOMER',
+      });
+      expect(back, '+201012345678');
+      expect(api.authenticated, isTrue);
+    },
+  );
 
   testWidgets('recovery returns to sign-in with the same number', (
     tester,

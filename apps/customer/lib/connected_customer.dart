@@ -3434,6 +3434,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                     maxLength: 500,
                     buildCounter: lateCounter,
                     decoration: InputDecoration(labelText: tr('سبب الإلغاء')),
+                    autovalidateMode: recheck,
                     validator: (value) => (value?.trim().isNotEmpty ?? false)
                         ? null
                         : tr('اكتب السبب'),

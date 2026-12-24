@@ -52,6 +52,7 @@ class PhoneField extends StatelessWidget {
       hintText: '01…',
       prefixIcon: const Icon(Icons.smartphone_outlined),
     ),
+    autovalidateMode: recheck,
     validator: _checkPhone,
   );
 }
@@ -72,6 +73,7 @@ class EmailField extends StatelessWidget {
       labelText: tr('الإيميل'),
       prefixIcon: const Icon(Icons.mail_outline),
     ),
+    autovalidateMode: recheck,
     validator: (value) =>
         RegExp(r'^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$')
             .hasMatch(value?.trim() ?? '')
@@ -128,6 +130,7 @@ class _PasswordFieldState extends State<PasswordField> {
         ),
       ),
     ),
+    autovalidateMode: recheck,
     validator: widget.fresh ? _checkNewPassword : _checkPassword,
     onFieldSubmitted: (_) => widget.onDone?.call(),
   );
@@ -363,8 +366,9 @@ class _SignInCardState extends State<SignInCard> with _Step {
     super.dispose();
   }
 
-  Future<void> open(AccountTask task) =>
-      follow((_) => AccountTaskScreen(api: widget.api, task: task));
+  Future<void> open(AccountTask task) => follow(
+    (_) => AccountTaskScreen(api: widget.api, task: task, role: widget.role),
+  );
 
   Future<void> openEmail({required bool recovery}) => follow(
     (_) => EmailAccountScreen(
@@ -543,9 +547,17 @@ enum AccountTask {
 
 /// Phone, then code, then the last details. Pops with the phone when it is done.
 class AccountTaskScreen extends StatefulWidget {
-  const AccountTaskScreen({super.key, required this.api, required this.task});
+  const AccountTaskScreen({
+    super.key,
+    required this.api,
+    required this.task,
+    this.role = 'CUSTOMER',
+  });
   final TayarakApi api;
   final AccountTask task;
+
+  /// The app it is in, which says whose account is opened.
+  final String role;
   @override
   State<AccountTaskScreen> createState() => _AccountTaskScreenState();
 }
@@ -587,16 +599,23 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
     });
   }
 
-  Future<void> activateNow() async {
-    await widget.api.activateAccount(
+  final last = LastStep();
+  Future<void> activateNow() => finish(
+    () => widget.api.activateAccount(
       phoneNumber(phone.text)!,
       code.text.trim(),
       password.text,
+    ),
+  );
+  Future<void> finish(Future<void> Function() save) async {
+    final number = phoneNumber(phone.text)!;
+    await last.run(
+      save,
+      () => widget.api.login(number, password.text, requiredRole: widget.role),
     );
-    if (mounted) finish();
+    if (mounted) Navigator.pop(context, number);
   }
 
-  void finish() => Navigator.pop(context, phoneNumber(phone.text));
   int get step => ticket != null
       ? 2
       : sent != null
@@ -618,10 +637,12 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
                 );
                 if (mounted) setState(() => ticket = value);
               }),
-              _ => foot(tr('حفظ كلمة المرور'), () async {
-                await widget.api.recoverPassword(ticket!, password.text);
-                if (mounted) finish();
-              }),
+              _ => foot(
+                tr('حفظ كلمة المرور'),
+                () => finish(
+                  () => widget.api.recoverPassword(ticket!, password.text),
+                ),
+              ),
             },
       body: PageBody(
         children: [
@@ -662,6 +683,7 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
         counterText: '',
         prefixIcon: const Icon(Icons.pin_outlined),
       ),
+      autovalidateMode: recheck,
       validator: _checkText,
     ),
     const SizedBox(height: 12),
@@ -1090,6 +1112,7 @@ class _EditScreenState extends State<_EditScreen> with _Step {
                     counterText: '',
                     prefixIcon: const Icon(Icons.person_outline),
                   ),
+                  autovalidateMode: recheck,
                   validator: _checkText,
                 ),
                 const SizedBox(height: 18),

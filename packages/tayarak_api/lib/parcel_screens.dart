@@ -924,6 +924,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
               prefixIcon: const Icon(Icons.person_outline),
               counterText: '',
             ),
+            autovalidateMode: recheck,
             validator: (v) =>
                 (v ?? '').trim().isEmpty ? tr('اكتب اسم المستلم') : null,
           ),
@@ -937,6 +938,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
               hintText: '01012345678',
               prefixIcon: const Icon(Icons.phone_iphone),
             ),
+            autovalidateMode: recheck,
             validator: (v) => phoneNumber(v ?? '') == null
                 ? tr('اكتب رقم زي 01012345678')
                 : null,
@@ -1079,6 +1081,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
                 prefixIcon: const Icon(Icons.description_outlined),
                 counterText: '',
               ),
+              autovalidateMode: recheck,
               validator: (v) =>
                   (v ?? '').trim().isEmpty ? tr('اكتب وصف قصير للطرد') : null,
             ),

@@ -307,6 +307,130 @@ void main() {
     });
   }
 
+  // The last step was saved, its answer was lost on the way, and the code is used up: the next press is refused.
+  const used = 'الخطوة دي خلص وقتها أو اتحفظت قبل كده.';
+  TayarakApi afterLostAnswer(
+    String role, {
+    bool saved = true,
+    bool lost = true,
+  }) {
+    calls = [];
+    var tries = 0;
+    return TayarakApi(
+      base: Uri.parse('https://synthetic.example/api/'),
+      transport: MockClient((request) async {
+        final path = request.url.path.replaceFirst('/api/', '');
+        calls.add('${request.method} $path');
+        if (request.body.isNotEmpty) {
+          bodies[path] = jsonDecode(request.body) as Map<String, dynamic>;
+        }
+        switch (path) {
+          case 'auth/email/verify':
+            return json({'ticket': 't' * 43});
+          case 'auth/email/recovery' || 'auth/customer/sign-up':
+            if (lost && tries++ == 0) {
+              throw http.ClientException('Connection closed');
+            }
+            return json({'message': 'This step expired; start again'}, 400);
+          case 'auth/login':
+            return saved
+                ? json({
+                    'accessToken': 'A' * 43,
+                    'expiresAt': DateTime.now()
+                        .add(const Duration(hours: 1))
+                        .toIso8601String(),
+                  })
+                : json({'message': 'Invalid credentials'}, 401);
+          case 'auth/account':
+            return json({
+              'phone': '+201012345678',
+              'displayName': 'نهى',
+              'role': role,
+              'sessions': <Object>[],
+            });
+        }
+        return path.endsWith('/code')
+            ? json({
+                'challengeId': 'c1',
+                'expiresAt': '2099-01-01T00:00:00Z',
+                'resendAt': DateTime.now().toUtc().toIso8601String(),
+              })
+            : json({'id': 'u1', 'displayName': 'نهى', 'role': role});
+      }),
+    );
+  }
+
+  Future<void> save(WidgetTester tester, String label) async {
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+
+  for (final role in ['CUSTOMER', 'RIDER']) {
+    testWidgets(
+      'a new password whose answer was lost opens the account at the next press ($role)',
+      (tester) async {
+        var done = false;
+        final client = afterLostAnswer(role);
+        await open(tester, client, () => done = true, role: role);
+        await save(tester, 'نسيت كلمة المرور');
+        await code(tester);
+        await tester.enterText(find.byType(PasswordField), 'جملة سهلة الحفظ');
+        await save(tester, 'حفظ كلمة المرور');
+        expect(done, isFalse);
+        expect(calls, isNot(contains('POST auth/login')));
+        await save(tester, 'حفظ كلمة المرور');
+        expect(bodies['auth/login'], {
+          'email': 'a@b.com',
+          'password': 'جملة سهلة الحفظ',
+          'role': role,
+        });
+        expect(done, isTrue);
+        expect(client.authenticated, isTrue);
+        expect(find.textContaining('\u206601012345678\u2069'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets(
+    'a new account whose answer was lost is opened at the next press',
+    (tester) async {
+      var done = false;
+      final client = afterLostAnswer('CUSTOMER');
+      await open(tester, client, () => done = true, role: 'CUSTOMER');
+      await save(tester, 'حساب جديد');
+      await code(tester);
+      await tester.enterText(find.byKey(const ValueKey('name')), 'نهى');
+      await tester.enterText(find.byType(PhoneField), '01012345678');
+      await tester.enterText(find.byType(PasswordField), 'جملة سهلة الحفظ');
+      await save(tester, 'إنشاء الحساب');
+      expect(done, isFalse);
+      await save(tester, 'إنشاء الحساب');
+      expect(done, isTrue);
+      expect(client.authenticated, isTrue);
+    },
+  );
+
+  for (final (lost, name) in [
+    (true, 'a password that opens nothing after a lost answer'),
+    (false, 'a step that ran out of time'),
+  ]) {
+    testWidgets('$name keeps the words that say what to do', (tester) async {
+      var done = false;
+      final client = afterLostAnswer('CUSTOMER', saved: false, lost: lost);
+      await open(tester, client, () => done = true, role: 'CUSTOMER');
+      await save(tester, 'نسيت كلمة المرور');
+      await code(tester);
+      await tester.enterText(find.byType(PasswordField), 'جملة سهلة الحفظ');
+      await save(tester, 'حفظ كلمة المرور');
+      if (lost) await save(tester, 'حفظ كلمة المرور');
+      expect(find.textContaining(used), findsOneWidget);
+      expect(find.text('حفظ كلمة المرور'), findsOneWidget);
+      // Nobody is signed in on a guess: only a try whose answer was lost may have been saved.
+      expect(calls.contains('POST auth/login'), lost);
+      expect(done, isFalse);
+    });
+  }
+
   testWidgets('an older service sends the person back to sign in by hand', (
     tester,
   ) async {

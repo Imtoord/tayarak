@@ -71,6 +71,11 @@ void main() {
     expect(find.text('اختيار 1'), findsNothing);
     await t.tap(find.text('اختيار 7'));
     await t.pumpAndSettle();
+    expect(
+      find.text('اختار رقم'),
+      findsNothing,
+      reason: 'the red words leave with the choice, before the next press',
+    );
     expect(form.currentState!.validate(), isTrue);
   });
 

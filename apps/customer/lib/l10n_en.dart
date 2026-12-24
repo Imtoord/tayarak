@@ -209,6 +209,9 @@ const customerEnglish = <String, String>{
   'مكان العنوان': "Address location",
   'المكان متحدد. لو مش مظبوط، دوس على الخريطة في المكان الصح.':
       "The place is set. If it is not right, tap the right place on the map.",
+  'المكان ده بعيد عن منطقة التوصيل بتاعتك ({area}).':
+      'This place is far from your delivery area ({area}).',
+  'ارجع لمنطقتي': 'Back to my area',
   'المكان تقريبي (ممكن يفرق {n} متر). دوس على الخريطة على باب البيت بالظبط.': "The place is approximate (it may be {n} m off). Tap the map exactly on your door.",
   'البيت': 'Home',
   'الشغل': 'Work',

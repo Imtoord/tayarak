@@ -42,6 +42,11 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('code')), '12345678');
       await tester.pump();
       expect(code.text, '123456');
+      expect(
+        find.text('الكود 6 أرقام'),
+        findsNothing,
+        reason: 'the red words leave with the last digit',
+      );
       // Whatever digits the keyboard writes.
       for (final typed in ['١٢٣٤٥٦', '۱۲۳۴۵۶']) {
         await tester.enterText(find.byKey(const ValueKey('code')), '');

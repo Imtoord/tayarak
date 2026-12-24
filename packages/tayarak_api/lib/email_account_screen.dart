@@ -42,6 +42,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
   String? ticket, error, region, vehicle;
   List<({String id, String name, List<String> vehicles})> regions = const [];
   bool busy = false;
+  final last = LastStep();
   GoogleNewAccount? google;
 
   /// The Google account that waits for a code, while the address is still the one it named.
@@ -213,35 +214,56 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     await finish();
   }
 
+  /// Pops with the number the account signs in with, or '' when it is not known.
   Future<void> finish() async {
+    var number = '';
+    await last.run(
+      () async => number = await save(),
+      google == null ? () async => number = await signIn() : null,
+    );
+    if (mounted) Navigator.pop(context, number);
+  }
+
+  Future<String> save() async {
     if (widget.recovery) {
-      final phone = await widget.api.recoverByEmail(
+      return widget.api.recoverByEmail(
         ticket!,
         password.text,
         rider: widget.rider,
       );
-      if (mounted) Navigator.pop(context, phone);
-      return;
     }
-    if (!widget.rider) {
+    final number = phoneNumber(phone.text)!;
+    if (widget.rider) {
+      await widget.api.riderSignUp(
+        ticket!,
+        name: name.text.trim(),
+        phone: number,
+        regionId: region!,
+        vehicle: vehicle!,
+        password: google == null ? password.text : null,
+      );
+    } else {
       await widget.api.customerSignUp(
         ticket!,
         name: name.text.trim(),
-        phone: phoneNumber(phone.text)!,
+        phone: number,
         password: google == null ? password.text : null,
       );
-      if (mounted) Navigator.pop(context, phoneNumber(phone.text));
-      return;
     }
-    await widget.api.riderSignUp(
-      ticket!,
-      name: name.text.trim(),
-      phone: phoneNumber(phone.text)!,
-      regionId: region!,
-      vehicle: vehicle!,
-      password: google == null ? password.text : null,
+    return number;
+  }
+
+  Future<String> signIn() async {
+    await widget.api.login(
+      email.text,
+      password.text,
+      requiredRole: widget.rider ? 'RIDER' : 'CUSTOMER',
     );
-    if (mounted) Navigator.pop(context, phoneNumber(phone.text));
+    try {
+      return (await widget.api.account()).phone;
+    } on ApiException {
+      return ''; // Signed in all the same.
+    }
   }
 
   Widget action(String label, Future<void> Function() onPressed) =>
@@ -279,6 +301,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
         counterText: '',
         prefixIcon: const Icon(Icons.mail_outline),
       ),
+      autovalidateMode: recheck,
       validator: (value) =>
           RegExp(r'^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$')
               .hasMatch(value?.trim() ?? '')
@@ -355,6 +378,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
           counterText: '',
           prefixIcon: const Icon(Icons.person_outline),
         ),
+        autovalidateMode: recheck,
         validator: required,
       ),
       const SizedBox(height: 12),
