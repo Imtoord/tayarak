@@ -212,8 +212,8 @@ class DevicePosition {
     if (!running) return;
     final now = clock(), good = _here;
     _faked = p.isMocked;
-    if (p.isMocked)
-      return; // A faked position is never sent, and no place for the map.
+    // A faked position is never sent, and no place for the map.
+    if (p.isMocked) return;
     final vague = good != null && _vague(p, good, now);
     final place = vague ? good : p;
     if (good?.timestamp.isAfter(p.timestamp) != true) {
