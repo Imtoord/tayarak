@@ -193,6 +193,11 @@ const customerEnglish = <String, String>{
   'الخانة دي مطلوبة': "This field is required",
   'عنوان جديد': "New address",
   'تعديل العنوان': "Edit address",
+  'اكتب اسم العنوان، والشارع والعمارة والدور والشقة.':
+      "Write the address name, and the street, building, floor and flat.",
+  'اكتب اسم العنوان.': "Write the address name.",
+  'اكتب الشارع والعمارة والدور والشقة.':
+      "Write the street, building, floor and flat.",
   'اسم العنوان': "Address name",
   'الشارع والعمارة والدور والشقة': "Street, building, floor and flat",
   'المندوب بيشوفه بعد ما يقبل الطلب بس.':
@@ -718,6 +723,10 @@ const customerEnglish = <String, String>{
   'وقت التجهيز': "Preparation",
   '{title} {line}، اطلب دلوقتي': "{title} {line}, order now",
   '{title}، {subtitle}، تابع': "{title}, {subtitle}, follow",
+  '{state} • وطلب كمان': "{state} • 1 more order",
+  '{state} • وطلبين كمان': "{state} • 2 more orders",
+  '{state} • و{n} طلبات كمان': "{state} • {n} more orders",
+  '{state} • و{n} طلب كمان': "{state} • {n} more orders",
   'أسئلة بتتكرر': "Common questions",
   'اطلب دلوقتي': "Order now",
   'اطلب': "Order",
@@ -780,6 +789,9 @@ const customerEnglish = <String, String>{
   'مشكلة أو مرتجع؟': "Problem or return?",
   'في مشكلة؟': "A problem?",
   'احذف المنتج': "Remove the product",
+  'ممكن طلبك يكون اتسجّل': "Your order may have been placed",
+  'الرد ماوصلش. شوف «طلباتي» قبل ما تطلب تاني.':
+      "No answer came. Check “My orders” before you order again.",
   'مقدرناش نعرف الطلب متاح في منطقتك ولا لأ.':
       "We could not check whether ordering is open in your area.",
   'الطرود': "Parcels",

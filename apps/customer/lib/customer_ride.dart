@@ -27,6 +27,7 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'connected_customer.dart' show ApiWork, sessionLost;
+import 'customer_design.dart' show hourText;
 import 'map_tiles.dart';
 
 const _pickupGreen = successInk, _destinationRed = tayarakRed;
@@ -43,15 +44,6 @@ String rideVehicleLabel(String vehicle) => liveVehicles[vehicle] ?? vehicle;
 /// Whole minutes, at least one.
 String rideMinutes(int seconds) =>
     tr('حوالي {n} دقيقة', {'n': (seconds / 60).ceil().clamp(1, 9999)});
-
-String _clock(DateTime instant) {
-  final local = cairoClock(instant),
-      hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
-  return tr('{time} {period}', {
-    'time': '$hour:${local.minute.toString().padLeft(2, '0')}',
-    'period': local.hour < 12 ? tr('ص') : tr('م'),
-  });
-}
 
 Map<String, String> get rideStageLabels => {
   'SEARCHING': tr('بندوّر على مندوب'),
@@ -670,7 +662,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                   fare.expired
                       ? tr('وقت السعر خلص. حدّثه قبل ما تطلب.')
                       : tr('السعر ثابت لحد الساعة {time}.', {
-                          'time': _clock(fare.expiresAt),
+                          'time': hourText(fare.expiresAt),
                         }),
                 ),
               ),
@@ -1175,7 +1167,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
         value.etaAt == null
             ? tr('استناه عند نقطة الركوب.')
             : tr('هيوصلك حوالي الساعة {time} (تقدير، مش وعد).', {
-                'time': _clock(value.etaAt!),
+                'time': hourText(value.etaAt!),
               }),
       ),
       'ARRIVED' => (
@@ -1189,7 +1181,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
         value.etaAt == null
             ? tr('رحلة سعيدة.')
             : tr('الوصول حوالي الساعة {time} (تقدير، مش وعد).', {
-                'time': _clock(value.etaAt!),
+                'time': hourText(value.etaAt!),
               }),
       ),
       'COMPLETED' => (

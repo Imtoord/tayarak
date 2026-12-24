@@ -114,9 +114,12 @@ class _CustomerHomeState extends State<CustomerHome> {
       TayarakApi.configured(
         store: KeystoreSessionStore.forThisDevice('customer'),
       );
+  late final AppLifecycleListener lifecycle;
   @override
   void initState() {
     super.initState();
+    // An area that could not be read is read again when the customer comes back to the app.
+    lifecycle = AppLifecycleListener(onResume: () => unawaited(loadRegion()));
     if (widget.client == null) {
       // Off unless the build carries the Firebase settings (docs/production/PUSH.md).
       PushNotices.attach(
@@ -151,6 +154,7 @@ class _CustomerHomeState extends State<CustomerHome> {
 
   @override
   void dispose() {
+    lifecycle.dispose();
     if (widget.client == null) api.close();
     super.dispose();
   }
@@ -199,6 +203,7 @@ class _CustomerHomeState extends State<CustomerHome> {
   bool pharmaciesOpen = false;
   Future<void> loadRide() async {
     if (!api.authenticated) return;
+    final session = api.sessionRevision;
     final ride = await api.activeRide();
     var open = false, pharmacies = false;
     try {
@@ -212,10 +217,11 @@ class _CustomerHomeState extends State<CustomerHome> {
         }
       }
     } on ApiException catch (_) {}
-    if (mounted &&
-        (ride?.id != activeRideId ||
-            open != rideOpen ||
-            pharmacies != pharmaciesOpen)) {
+    // An answer for an account that has left since says nothing about the screen of now.
+    if (!mounted || api.sessionRevision != session) return;
+    if (ride?.id != activeRideId ||
+        open != rideOpen ||
+        pharmacies != pharmaciesOpen) {
       setState(() {
         activeRideId = ride?.id;
         rideOpen = open;
@@ -476,6 +482,17 @@ class _CustomerHomeState extends State<CustomerHome> {
     if (tab != homeTab) unawaited(loadRegion());
   }
 
+  /// The account left this phone, signed out or deleted.
+  void signedOut() {
+    // What the customer opened stays on the phone only, and never outlives the account (F10.1).
+    unawaited(RecentlyViewed.of(api).clear());
+    unawaited(SavedArea.of(api).forget());
+    // Nor do its ride and what its area offers.
+    activeRideId = null;
+    rideOpen = pharmaciesOpen = false;
+    setRegion(null);
+  }
+
   void selectTab(int index) {
     setState(() {
       tab = index;
@@ -548,12 +565,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                 api: api,
                 onSignedIn: signedIn,
                 onRegionSelected: setRegion,
-                onSignedOut: () {
-                  // What the customer opened stays on the phone only, and never outlives the account (F10.1).
-                  unawaited(RecentlyViewed.of(api).clear());
-                  unawaited(SavedArea.of(api).forget());
-                  setRegion(null);
-                },
+                onSignedOut: signedOut,
               ),
               _ => home(context),
             },
@@ -706,7 +718,11 @@ class _CustomerHomeState extends State<CustomerHome> {
               onTap: openRide,
             ),
           ),
-        HomeLiveBar(api: api, region: region),
+        HomeLiveBar(
+          api: api,
+          region: region,
+          onOrders: () => selectTab(ordersTab),
+        ),
       ],
     );
     return Stack(

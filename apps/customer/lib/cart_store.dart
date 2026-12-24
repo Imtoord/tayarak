@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/live_screen.dart' show SentCheckout;
 import 'package:tayarak_api/tayarak_api.dart';
 
 /// One cart for the whole app, shared by every screen that shows it (the badge, the shop, the cart bar and the
@@ -33,6 +34,9 @@ class CartStore extends ChangeNotifier {
   final Map<String, int> _prices = {};
   final Map<String, ({int qty, int version, String key})> _lost = {};
 
+  /// Confirmations («أكّد الطلب») that got no answer, by their key: the service may have made an order of one of them.
+  final Map<String, SentCheckout> _unanswered = {};
+
   /// Products whose same quantity must still be sent (accepting a new price).
   final Set<String> _force = {};
   final _errors = StreamController<String>.broadcast();
@@ -52,11 +56,44 @@ class CartStore extends ChangeNotifier {
     _wanted.clear();
     _prices.clear();
     _lost.clear();
+    _unanswered.clear();
   }
 
   Cart? get cart {
     _sync();
     return _cart;
+  }
+
+  /// The confirmations nobody knows the end of, as they were sent.
+  List<SentCheckout> get unanswered {
+    _sync();
+    return [..._unanswered.values];
+  }
+
+  /// The cart is empty and one of them was sent from it: the order it made may be what emptied it.
+  bool get maybeOrdered =>
+      cart?.lines.isEmpty == true && _unanswered.isNotEmpty;
+
+  void keepUnanswered(SentCheckout checkout) {
+    _sync();
+    _unanswered[checkout.key] = checkout;
+  }
+
+  /// No order came of this one.
+  void refused(SentCheckout checkout) => _unanswered.remove(checkout.key);
+
+  /// The order is known: it used the cart up, so none of the others can make one.
+  void ordered() => _unanswered.clear();
+
+  /// The customer has changed the cart, and [version] is how it is now: no order comes of what was sent before that.
+  void _changed(int version) =>
+      _unanswered.removeWhere((_, sent) => sent.cartVersion < version);
+
+  /// The cart as the service has it. Products in a newer version were put there by the customer; an empty one may just
+  /// as well be the work of an order.
+  void _read(Cart value) {
+    _cart = value;
+    if (value.lines.isNotEmpty) _changed(value.version);
   }
 
   CartLine? line(String id) =>
@@ -98,7 +135,7 @@ class CartStore extends ChangeNotifier {
     loading = true;
     notifyListeners();
     try {
-      _cart = await api.cart();
+      _read(await api.cart());
     } on ApiException catch (e) {
       _errors.add(e.message);
     } catch (_) {
@@ -109,10 +146,11 @@ class CartStore extends ChangeNotifier {
     }
   }
 
-  /// A screen that read or changed the cart itself hands the answer over.
-  void replace(Cart value) {
+  /// A screen that read the cart itself, or [changed] it for the customer, hands the answer over.
+  void replace(Cart value, {bool changed = false}) {
     _sync();
-    _cart = value;
+    _read(value);
+    if (changed) _changed(value.version);
     notifyListeners();
   }
 
@@ -183,6 +221,7 @@ class CartStore extends ChangeNotifier {
         optionIds: line.optionIds,
       );
       _lost.remove(id);
+      _changed(answer.version);
       return answer;
     } on ApiException catch (e) {
       if ([400, 401, 403, 404, 409].contains(e.status)) _lost.remove(id);
@@ -202,7 +241,7 @@ class CartStore extends ChangeNotifier {
     notifyListeners();
     if (stale && api.authenticated) {
       try {
-        _cart = await api.cart();
+        _read(await api.cart());
         notifyListeners();
       } catch (_) {
         // The next tap reads it again.

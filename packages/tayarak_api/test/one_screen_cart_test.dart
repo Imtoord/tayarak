@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/live_screen.dart';
+import 'package:tayarak_api/promotion_field.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
@@ -114,6 +115,9 @@ class Host extends StatefulWidget {
 class HostState extends State<Host> {
   Cart cart = cartAt(4, 1);
   bool settling = false;
+
+  /// What the checkout said about confirmations that made no order.
+  final unanswered = <SentCheckout>[], refused = <SentCheckout>[];
   void change(Cart next, {bool saving = false}) => setState(() {
     cart = next;
     settling = saving;
@@ -129,6 +133,8 @@ class HostState extends State<Host> {
       child: Text('سطور السلة ${cart.lines.first.qty}'),
     ),
     onPlaced: widget.placed.add,
+    onUnanswered: unanswered.add,
+    onRefused: refused.add,
     onStale: () async {
       if (widget.reload case final reload?) change(reload());
     },
@@ -151,6 +157,12 @@ class Service {
 
   /// What the order call refuses with, by the price it was sent with.
   final refusals = <String, String>{};
+
+  /// The next order call: no answer at all (0), or this status.
+  int? nextOrder;
+
+  /// Every order call as it came: its key and its body.
+  final sent = <(String?, String)>[];
 
   Future<http.Response> call(http.Request request) async {
     final path = request.url.path;
@@ -228,6 +240,12 @@ class Service {
     if (path.endsWith('live/orders')) {
       final body = jsonDecode(request.body) as Json;
       orders.add(body);
+      sent.add((request.headers['Idempotency-Key'], request.body));
+      if (nextOrder case final status?) {
+        nextOrder = null;
+        if (status == 0) throw http.ClientException('connection lost');
+        return json({'message': 'x'}, status);
+      }
       final refusal = refusals[body['quoteId']];
       if (refusal != null) return json({'message': refusal}, 409);
       return json({'id': 'o1'}, 201);
@@ -627,6 +645,88 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(why), findsNothing);
     expect(enabled(tester), isTrue);
+  });
+
+  testWidgets(
+    'a confirmation without an answer is handed over as it was sent, a refused one is named, and one held back is neither',
+    (tester) async {
+      final service = Service()..nextOrder = 0;
+      final (host, placed) = await open(tester, service);
+      Future<void> confirm() async {
+        await tester.tap(bottomButton);
+        await tester.pumpAndSettle();
+      }
+
+      await confirm();
+      expect(host.refused, isEmpty);
+      final lost = host.unanswered.single;
+      expect(lost.key, service.sent.single.$1);
+      // Sent again by the app, it is the very same request.
+      await lost.send(host.widget.api);
+      expect(service.sent, hasLength(2));
+      expect(service.sent.first, service.sent.last);
+
+      service.nextOrder = 429;
+      await confirm();
+      expect(host.unanswered, hasLength(1));
+      expect(host.refused, isEmpty, reason: 'only held back');
+
+      service.nextOrder = 409;
+      await confirm();
+      expect(host.refused.single.key, lost.key);
+      expect(host.unanswered, hasLength(1));
+
+      service.nextOrder = 503;
+      await confirm();
+      expect(host.unanswered, hasLength(2));
+      expect(host.unanswered.last.key, isNot(lost.key), reason: 'a new price');
+      expect(host.refused, hasLength(1));
+
+      expect(placed, isEmpty);
+      await confirm();
+      expect(placed, ['o1']);
+      expect(service.sent.last.$1, host.unanswered.last.key);
+      expect(host.unanswered, hasLength(2));
+      expect(host.refused, hasLength(1));
+    },
+  );
+
+  test('a confirmation sent again keeps all its choices, and an order that took a discount code uses it up', () async {
+    final service = Service();
+    final api = await signedIn(service.call);
+    addTearDown(api.close);
+    ChosenPromotion.remember(api, 'SHOP-20');
+    const pickup = SentCheckout(
+      key: 'pickup-key-1',
+      cartVersion: 4,
+      pickup: true,
+      preference: 'CONTACT_ME',
+    );
+    await pickup.send(api);
+    expect(service.orders.last, {
+      'cartVersion': 4,
+      'fulfilment': 'PICKUP',
+      'substitutionPreference': 'CONTACT_ME',
+    });
+    expect(ChosenPromotion.of(api), 'SHOP-20', reason: 'not used here');
+    const later = SentCheckout(
+      key: 'slot-key-1',
+      cartVersion: 5,
+      quoteId: 'q1',
+      scheduledFor: '2026-12-30T16:00:00.000Z',
+      preference: 'CONTACT_ME',
+      promotionCode: 'SHOP-20',
+    );
+    await later.send(api);
+    expect(service.sent.last.$1, 'slot-key-1');
+    expect(service.orders.last, {
+      'cartVersion': 5,
+      'quoteId': 'q1',
+      'substitutionPreference': 'CONTACT_ME',
+      'scheduledFor': '2026-12-30T16:00:00.000Z',
+      'promotionCode': 'SHOP-20',
+    });
+    expect(ChosenPromotion.of(api), isNull);
   });
 
   testWidgets('the address of the order comes first next time', (tester) async {

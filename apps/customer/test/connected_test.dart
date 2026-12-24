@@ -290,6 +290,89 @@ void main() {
   );
 
   testWidgets(
+    'every real order on its way has its own card, the newest first, and none stands under the earlier ones',
+    (tester) async {
+      tester.view.physicalSize = const Size(411, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const rows = [
+        ('order-3', 'DELIVERED', 'محل قديم', '2026-12-20T10:00:00.000Z'),
+        ('order-1', 'OUT_FOR_DELIVERY', 'كشري', '2026-12-22T10:00:00.000Z'),
+        ('order-2', 'CONFIRMED', 'بقالة', '2026-12-22T10:10:00.000Z'),
+      ];
+      final api = await logged((request) async {
+        final path = request.url.path;
+        if (path.endsWith('live/customer/orders')) {
+          return response([
+            for (final (id, status, shop, at) in rows)
+              {
+                'id': id,
+                'status': status,
+                'createdAt': at,
+                'deliveryFeePiasters': 1500,
+                'toPayPiasters': 10500,
+                'vendorOrders': [
+                  {
+                    'id': 'part-$id',
+                    'status': 'ACCEPTED',
+                    'version': 1,
+                    'itemTotalPiasters': 9000,
+                    'branch': {
+                      'label': shop,
+                      'vendor': {'name': shop},
+                    },
+                  },
+                ],
+              },
+          ]);
+        }
+        if (path.endsWith('/orders')) {
+          return response({
+            'items': [
+              for (final (id, status, shop, at) in rows)
+                {
+                  'id': id,
+                  'status': status,
+                  'createdAt': at,
+                  'productsTotalPiasters': 9000,
+                  'vendorOrderCount': 1,
+                  'shops': [
+                    {'name': shop, 'billed': true},
+                  ],
+                  'isSandbox': false,
+                  'canRequestCancellation': false,
+                },
+            ],
+            'pageInfo': {'nextCursor': null},
+          });
+        }
+        return response({'message': 'none'}, 404);
+      });
+      addTearDown(api.close);
+      await tester.pumpWidget(app(CustomerOrders(api: api)));
+      await tester.pumpAndSettle();
+      final follow = find.text('تابع الطلب');
+      expect(follow, findsNWidgets(2));
+      double top(String shop) =>
+          tester.getTopLeft(find.textContaining(shop)).dy;
+      final earlier = tester.getTopLeft(find.text('طلبات قبل كده')).dy;
+      expect(top('بقالة'), lessThan(top('كشري')), reason: 'the newest first');
+      expect(top('كشري'), lessThan(earlier));
+      expect(top('محل قديم'), greaterThan(earlier));
+
+      await tester.tap(follow.last);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<CustomerOrderTracking>(find.byType(CustomerOrderTracking))
+            .orderId,
+        'order-1',
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'after a real delivery, «طلباتي» and the details lead to the receipt, a problem and a return',
     (tester) async {
       tester.view.physicalSize = const Size(411, 1800);

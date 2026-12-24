@@ -411,6 +411,16 @@ class ShopTitle extends StatelessWidget {
   );
 }
 
+/// The hour in Egypt, the way people say it: «8:15 م».
+String hourText(DateTime instant) {
+  final local = cairoClock(instant),
+      hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+  return tr('{time} {period}', {
+    'time': '$hour:${local.minute.toString().padLeft(2, '0')}',
+    'period': local.hour < 12 ? tr('ص') : tr('م'),
+  });
+}
+
 /// «تجهيز ~20 د» from the shop's own preparation time; null when it has not said. Never a promise of arrival.
 String? prepText(Branch branch) {
   final seconds = branch.readyInSeconds;

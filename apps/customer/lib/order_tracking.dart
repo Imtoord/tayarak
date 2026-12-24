@@ -116,13 +116,15 @@ class CustomerOrderTracking extends StatefulWidget {
     required this.api,
     required this.orderId,
     this.showMap,
-    this.clock = DateTime.now,
+    this.clock = serviceNow,
   });
   final TayarakApi api;
   final String orderId;
 
   /// Whether to draw the map; by default only when the build has a basemap.
   final bool? showMap;
+
+  /// The service names the moment of arrival, so the minutes to it are counted with the service's clock.
   final DateTime Function() clock;
   @override
   State<CustomerOrderTracking> createState() => _CustomerOrderTrackingState();
@@ -354,18 +356,31 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
       'PICKING_UP',
       'OUT_FOR_DELIVERY',
     ].contains(value.status);
-    String? line;
-    if (moving && view?.arrivesAt != null) {
-      final minutes = view!.arrivesAt!.difference(widget.clock()).inMinutes;
-      line = minutes <= 1
-          ? tr('هيوصل خلال دقيقة تقريبًا (تقدير، مش وعد)')
-          : tr('هيوصل خلال {n} دقيقة تقريبًا (تقدير، مش وعد)', {'n': minutes});
-    } else if (moving && view?.state == 'LOCATION_STALE') {
-      line = tr('مكان المندوب مش متحدّث دلوقتي. الطلب لسه معاه.');
+    final arrival = moving ? view?.arrivesAt : null;
+    final lines = <String>[];
+    if (moving && view?.state == 'LOCATION_STALE') {
+      // Why the Rider is not on the map comes first; what is left is the hour of the plan.
+      lines.add(tr('مكان المندوب مش متحدّث دلوقتي. الطلب لسه معاه.'));
+      if (arrival != null) {
+        lines.add(
+          tr('الوصول المتوقع حوالي {time} (تقدير من خطة المشوار، مش وعد)', {
+            'time': hourText(arrival),
+          }),
+        );
+      }
+    } else if (arrival != null) {
+      final minutes = arrival.difference(widget.clock()).inMinutes;
+      lines.add(
+        minutes <= 1
+            ? tr('هيوصل خلال دقيقة تقريبًا (تقدير، مش وعد)')
+            : tr('هيوصل خلال {n} دقيقة تقريبًا (تقدير، مش وعد)', {
+                'n': minutes,
+              }),
+      );
     } else if (value.status == 'PENDING_CONFIRMATION') {
-      line = shopsAnswerFirst(value.shops.length);
+      lines.add(shopsAnswerFirst(value.shops.length));
     } else if (view?.state == 'WAITING_FOR_RIDER' && !value.isPickup) {
-      line = tr('لسه بندوّر على مندوب لطلبك.');
+      lines.add(tr('لسه بندوّر على مندوب لطلبك.'));
     }
     return Row(
       children: [
@@ -385,7 +400,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
                   ),
                 ),
               ),
-              if (line != null)
+              for (final line in lines)
                 Text(
                   line,
                   style: const TextStyle(color: tayarakMuted, fontSize: 14),
@@ -619,7 +634,8 @@ class _MapPlaceholder extends StatelessWidget {
 }
 
 /// The shops, the Rider and the door on one map; the camera fits them once and follows only if the Rider leaves the
-/// view. The dashed line joins the points in their order; it is not the road.
+/// view. A customer who zoomed in on another part of the trip keeps that view until they zoom out to the Rider. The
+/// dashed line joins the points in their order; it is not the road.
 class _TrackingMap extends StatefulWidget {
   const _TrackingMap({required this.view});
   final OrderTrackingView view;
@@ -629,6 +645,9 @@ class _TrackingMap extends StatefulWidget {
 
 class _TrackingMapState extends State<_TrackingMap> {
   final controller = MapController();
+
+  /// The customer zoomed since the camera last fitted the whole trip.
+  bool zoomed = false;
 
   List<LatLng> get points => [
     if (widget.view.rider != null) widget.view.rider!.latLng,
@@ -651,15 +670,19 @@ class _TrackingMapState extends State<_TrackingMap> {
   @override
   void didUpdateWidget(_TrackingMap old) {
     super.didUpdateWidget(old);
-    final rider = widget.view.rider?.latLng;
-    if (rider == null || rider == old.view.rider?.latLng) return;
+    final rider = widget.view.rider?.latLng, before = old.view.rider?.latLng;
+    if (rider == null || rider == before) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       try {
-        if (controller.camera.nonRotatedSize != MapCamera.kImpossibleSize &&
-            !controller.camera.visibleBounds.contains(rider)) {
-          controller.fitCamera(fit(points));
-        }
+        final camera = controller.camera;
+        if (camera.nonRotatedSize == MapCamera.kImpossibleSize) return;
+        final seen = camera.visibleBounds;
+        if (seen.contains(rider)) return;
+        // Only a Rider who was in the customer's own view is followed out of it.
+        if (zoomed && (before == null || !seen.contains(before))) return;
+        zoomed = false;
+        controller.fitCamera(fit(points));
       } catch (_) {
         // The map is not laid out yet; the next reading tries again.
       }
@@ -702,6 +725,7 @@ class _TrackingMapState extends State<_TrackingMap> {
         interactionOptions: const InteractionOptions(
           flags: InteractiveFlag.pinchZoom | InteractiveFlag.doubleTapZoom,
         ),
+        onPositionChanged: (_, byHand) => zoomed = zoomed || byHand,
       ),
       children: [
         ...basemap(),

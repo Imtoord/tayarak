@@ -300,6 +300,12 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
     if (mounted) setState(() {});
   }
 
+  /// The customer's own details. The account can be deleted there, and it then leaves the phone as after «خروج».
+  Future<void> openDetails() async {
+    await go(AccountScreen(api: widget.api));
+    if (mounted && !widget.api.authenticated) widget.onSignedOut?.call();
+  }
+
   Widget favorites() => FavoritesScreen(
     api: widget.api,
     onOpen: (item) {
@@ -413,7 +419,7 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
                   foregroundColor: tayarakInk,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                 ),
-                onPressed: () => go(AccountScreen(api: api)),
+                onPressed: openDetails,
                 child: Text(tr('تعديل')),
               ),
             const SizedBox(width: 8),
@@ -824,9 +830,12 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
         mutationKey(),
         optionIds: line.optionIds,
       );
-      store.replace(cart);
+      store.replace(cart, changed: true);
     }
-    store.replace(await widget.api.createCart(id, mutationKey()));
+    store.replace(
+      await widget.api.createCart(id, mutationKey()),
+      changed: true,
+    );
     unawaited(SavedArea.of(widget.api).remember(id));
     if (mounted) {
       setState(() {
@@ -959,7 +968,10 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.only(bottom: 24),
                 children: [
-                  if (regionId == null || changingRegion)
+                  // No area is known yet: there is nothing to choose from.
+                  if (regions.isEmpty)
+                    const SizedBox.shrink()
+                  else if (regionId == null || changingRegion)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
                       child: TayarakSelect<String>(
@@ -1050,7 +1062,16 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                         ),
                       ),
                   ],
-                  if (regions.isEmpty && !busy)
+                  // A read that failed says nothing about the areas or the shops.
+                  if (branches.isEmpty && error != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: OutlinedButton(
+                        onPressed: busy ? null : load,
+                        child: Text(tr('إعادة المحاولة')),
+                      ),
+                    )
+                  else if (regions.isEmpty && !busy)
                     EmptyState(
                       icon: Icons.location_off_outlined,
                       title: tr('لسه مفيش مناطق خدمة متاحة للحساب.'),
@@ -1064,14 +1085,6 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                       icon: Icons.map_outlined,
                       title: tr('اختار منطقتك الأول'),
                       message: tr('هنعرضلك المحلات اللي بتوصل لحد عندك.'),
-                    )
-                  else if (branches.isEmpty && error != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: OutlinedButton(
-                        onPressed: busy ? null : load,
-                        child: Text(tr('إعادة المحاولة')),
-                      ),
                     )
                   else if (list.isEmpty && !busy)
                     EmptyState(
@@ -1162,10 +1175,20 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
 
   /// The shop's own discount codes in the customer's area, when it has any.
   List<OfferDiscount> discounts = const [];
+
+  /// Grows with every change of this page: a product's sheet lies over it as a route of its own, and follows it.
+  final changes = ValueNotifier(0);
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    changes.value++;
+  }
+
   @override
   void dispose() {
     favorites.dispose();
     scroll.dispose();
+    changes.dispose();
     super.dispose();
   }
 
@@ -1327,13 +1350,19 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     var pick = 1;
     // Sizes and add-ons: the first available size is chosen, no add-ons.
     var chosen = defaultChoice(product);
+    void setSheet(VoidCallback change) {
+      change();
+      changes.value++;
+    }
+
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       clipBehavior: Clip.antiAlias,
       builder: (sheet) {
-        return StatefulBuilder(
-          builder: (sheet, setSheet) {
+        return ListenableBuilder(
+          listenable: Listenable.merge([changes, store]),
+          builder: (sheet, _) {
             final problem = product.hasOptions
                 ? choiceProblem(product, chosen)
                 : null;
@@ -1831,7 +1860,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                                 ),
                               if (busy && products.isEmpty)
                                 const ProductSkeleton(),
-                              if (products.isEmpty && !busy)
+                              if (products.isEmpty && !busy && error == null)
                                 EmptyState(
                                   icon: Icons.inventory_2_outlined,
                                   title: tr('مفيش منتجات متاحة دلوقتي.'),
@@ -2657,7 +2686,14 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
   @override
   void initState() {
     super.initState();
+    store.addListener(findOrder);
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
+  }
+
+  @override
+  void dispose() {
+    store.removeListener(findOrder);
+    super.dispose();
   }
 
   /// What the cart's region offers for real cash-on-delivery orders (roadmap F3i); null until it was asked. «Closed» is
@@ -2667,18 +2703,61 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
   bool get pickup => region?.pickup ?? false;
   bool get promotionCodes => region?.promotionCodes ?? false;
   List<String>? get vehicles => region?.vehicles;
-  Future<void> load() => work(() async {
-    final value = await widget.api.cart();
-    final id = value.regionId;
-    final status = id == null
-        ? const LiveRegionStatus()
-        : await widget.api.liveRegionStatus(id);
-    store.replace(value);
-    // A later read that fails keeps the last answer: the service checks it again with the order.
-    if (mounted && (status.known || region == null)) {
-      setState(() => region = status);
+  Future<void> load() async {
+    await work(() async {
+      final value = await widget.api.cart();
+      final id = value.regionId;
+      final status = id == null
+          ? const LiveRegionStatus()
+          : await widget.api.liveRegionStatus(id);
+      store.replace(value);
+      // A later read that fails keeps the last answer: the service checks it again with the order.
+      if (mounted && (status.known || region == null)) {
+        setState(() => region = status);
+      }
+    });
+    await findOrder();
+  }
+
+  /// The customer looks at this page, so an order's page may take its place.
+  bool get onTop => mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+
+  /// The cart came back empty while a confirmation has no answer yet: the service may have made the order. The same
+  /// confirmation goes out again. An empty cart makes no order, so the answer is the order that was made, and its page
+  /// opens, or a refusal. Without an answer it stays open, and the page says so.
+  Future<void> findOrder() async {
+    if (busy || !onTop || !store.maybeOrdered) return;
+    final api = widget.api, epoch = api.sessionRevision;
+    String? found;
+    await work(() async {
+      for (final sent in store.unanswered) {
+        if (api.sessionRevision != epoch) return;
+        try {
+          found = await sent.send(api, refused: () => store.refused(sent));
+          return;
+        } on ApiException catch (_) {
+          // The next one may be the order's.
+        }
+      }
+    });
+    if (found case final id? when onTop && api.sessionRevision == epoch) {
+      openPlaced(id);
     }
-  });
+  }
+
+  /// The order just made takes this page's place, on its map. Its cart is empty now, and is read again behind it.
+  void openPlaced(String id) {
+    store.ordered();
+    unawaited(
+      Navigator.of(context).pushReplacement<void, void>(
+        MaterialPageRoute(
+          settings: withoutFloatingCart,
+          builder: (_) => CustomerOrderTracking(api: widget.api, orderId: id),
+        ),
+      ),
+    );
+    unawaited(store.load());
+  }
 
   Future<void> reviewDelivery() async {
     final api = widget.api, epoch = widget.api.sessionRevision;
@@ -2846,7 +2925,19 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                         child: Text(tr('تحديث السلة قبل المحاولة')),
                       ),
                     ),
-                  if (groups.isEmpty && !busy && error == null)
+                  if (store.maybeOrdered && !busy)
+                    EmptyState(
+                      icon: Icons.receipt_long_outlined,
+                      title: tr('ممكن طلبك يكون اتسجّل'),
+                      message: tr(
+                        'الرد ماوصلش. شوف «طلباتي» قبل ما تطلب تاني.',
+                      ),
+                      action: FilledButton(
+                        onPressed: openOrders,
+                        child: Text(tr('طلباتي')),
+                      ),
+                    )
+                  else if (groups.isEmpty && !busy && error == null)
                     EmptyState(
                       icon: Icons.shopping_bag_outlined,
                       title: tr('السلة لسه فاضية'),
@@ -2890,6 +2981,10 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       actions: [refresh()],
       settling: blocked,
       onStale: store.load,
+      onUnanswered: (sent) {
+        if (api.sessionRevision == epoch) store.keepUnanswered(sent);
+      },
+      onRefused: store.refused,
       pickupAvailable: pickup,
       promotionCodes: promotionCodes,
       vehicles: vehicles,
@@ -2917,20 +3012,19 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
           builder: (_) => AddressForm(api: api, current: address),
         ),
       ),
-      onPlaced: (id) async {
-        // The cart is empty now; the order just placed takes this screen's place, on its map.
-        try {
-          store.replace(await api.cart());
-        } on ApiException catch (_) {}
-        if (!mounted || api.sessionRevision != epoch) return;
-        await Navigator.of(context).pushReplacement<void, void>(
-          MaterialPageRoute(
-            settings: withoutFloatingCart,
-            builder: (_) => CustomerOrderTracking(api: api, orderId: id),
-          ),
-        );
+      onPlaced: (id) {
+        if (mounted && api.sessionRevision == epoch) openPlaced(id);
       },
     );
+  }
+
+  /// «طلباتي», to see whether the order is there. Back here the cart is read again, and the order looked for.
+  Future<void> openOrders() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => CustomerOrders(api: widget.api)),
+    );
+    if (mounted) await load();
   }
 
   /// One shop's lines: its name (with «+ ضيف أصناف» back to it), each line, and the shop's products total. [inset]
@@ -3192,6 +3286,17 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
 /// The kinds of things «طلباتي» lists (design v5, picture 8).
 enum OrdersPart { orders, anything, parcels, rides }
 
+/// The real orders still on their way, the newest first: each has its card on «طلباتي», and the home's bar tells of
+/// them.
+List<LiveCustomerOrder> movingOrders(Iterable<LiveCustomerOrder> real) =>
+    real
+        .where(
+          (o) =>
+              !const ['DELIVERED', 'CANCELLED', 'DISPUTED'].contains(o.status),
+        )
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
 class CustomerOrders extends StatefulWidget {
   const CustomerOrders({super.key, required this.api, this.onSignIn});
   final TayarakApi api;
@@ -3202,23 +3307,16 @@ class CustomerOrders extends StatefulWidget {
   State<CustomerOrders> createState() => _CustomerOrdersState();
 }
 
-/// «طلباتي»: the order on its way on top with its progress and «تابع الطلب»; the earlier ones under it with their
-/// status, «اطلب تاني» and «قيّم»; «اطلب أي حاجة» requests and parcels in their own parts.
+/// «طلباتي»: every order on its way on top, each with its progress and «تابع الطلب»; the earlier ones under them with
+/// their status, «اطلب تاني» and «قيّم»; «اطلب أي حاجة» requests and parcels in their own parts.
 class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   List<OrderSummary> orders = [];
 
   /// «اطلب أي حاجة» requests (owner, 16 December 2026), in their own part of the page.
   List<AnythingOrder> anything = [];
 
-  /// The real orders as their own page has them: the one on its way, and what a delivered one still offers.
+  /// The real orders as their own page has them: the ones on their way, and what a delivered one still offers.
   List<LiveCustomerOrder> real = const [];
-
-  /// The real order on its way, with its shops and progress, for the card on top.
-  LiveCustomerOrder? get moving => real
-      .where(
-        (o) => !const ['DELIVERED', 'CANCELLED', 'DISPUTED'].contains(o.status),
-      )
-      .firstOrNull;
 
   /// Personal rides, in their own part once the customer has taken one.
   List<RideSummary> rides = const [];
@@ -3494,7 +3592,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
         ],
       );
 
-  /// The order on its way: its shops, what is paid, its progress and «تابع الطلب».
+  /// An order on its way: its shops, what is paid, its progress and «تابع الطلب».
   Widget movingCard(LiveCustomerOrder order) => frame(
     edge: tayarakRed,
     onTap: () => openTracking(order.id),
@@ -3517,7 +3615,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
         ],
         const SizedBox(height: 14),
         FilledButton(
-          key: const Key('orders-follow'),
+          key: Key('orders-follow-${order.id}'),
           onPressed: () => openTracking(order.id),
           child: Text(tr('تابع الطلب')),
         ),
@@ -3764,6 +3862,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     final tab = widget.onSignIn != null;
     final shops = orders.where((o) => o.kind != 'PARCEL').toList();
     final parcels = orders.where((o) => o.kind == 'PARCEL').toList();
+    final moving = movingOrders(real);
     final parts = [
       (OrdersPart.orders, tr('الطلبات')),
       if (anything.isNotEmpty) (OrdersPart.anything, tr('اطلب أي حاجة')),
@@ -3774,15 +3873,16 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     // Nothing among the shop orders: the first part that has something opens instead.
     if (showing == OrdersPart.orders &&
         shops.isEmpty &&
-        moving == null &&
+        moving.isEmpty &&
         parts.length > 1) {
       showing = parts[1].$1;
     }
-    final listed = shops
+    final onTheWay = {for (final order in moving) order.id};
+    final earlier = shops.where((o) => !onTheWay.contains(o.id)).toList();
+    final listed = earlier
         .where(
           (o) => filter == OrderFilter.all || orderGroup(o.status) == filter,
         )
-        .where((o) => o.id != moving?.id)
         .toList();
     void help() => Navigator.push(
       context,
@@ -3833,7 +3933,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                   ),
                 if (orders.isEmpty &&
                     anything.isEmpty &&
-                    moving == null &&
+                    moving.isEmpty &&
                     !busy &&
                     error == null)
                   EmptyState(
@@ -3841,8 +3941,8 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                     title: tr('لسه مفيش طلبات في حسابك.'),
                   ),
                 if (showing == OrdersPart.orders) ...[
-                  if (moving case final order?) movingCard(order),
-                  if (shops.isNotEmpty) ...[
+                  for (final order in moving) movingCard(order),
+                  if (earlier.isNotEmpty) ...[
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                       child: Text(
@@ -3866,7 +3966,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                       onSelected: (value) => setState(() => filter = value),
                     ),
                   ],
-                  if (shops.isNotEmpty && listed.isEmpty)
+                  if (earlier.isNotEmpty && listed.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 18),
                       child: Text(
