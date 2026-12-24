@@ -51,10 +51,16 @@ function loader(stubs) {
   return load;
 }
 
+/** Enough of a CSS selector for what the screens ask: `tag`, `[name=value]` and `:not([name=value])`. */
+const fits = (node, one) => { const [found, tag, no, name, value] = one.trim().match(/^(\w*)(:not\()?\[?(\w*)=?(\w*)\]?\)?$/) ?? []; return !!found && (!tag || node.type === tag) && (!name || (node.props[name] === value) !== !!no); };
+/** An element answers the few calls that screens make on one. The app remembers what came into view and what has the focus. */
+const element = (type, app) => ({ type, scrollIntoView() { app.shown.push(wordsOf([this])); }, focus() { app.focused = this; },
+  querySelector(list) { return every(this.children).find(node => list.split(',').some(one => fits(node, one))) ?? null; } });
+
 function drop(it) {
   for (const s of it.slots) if (s.effect) s.clean?.();
   for (const kid of it.kids.values()) drop(kid);
-  const ref = it.node?.props.ref; if (ref && ref.current === it.node) ref.current = null;
+  const ref = it.node?.props.ref; if (typeof ref === 'function') ref(null); else if (ref && ref.current === it.node) ref.current = null;
 }
 /** Runs the components under one place of the tree and returns its elements; `it.kids` keeps their state by position and key. */
 function expand(value, it, path, given, app) {
@@ -74,9 +80,9 @@ function expand(value, it, path, given, app) {
     let shown; try { shown = type(props); } finally { now = before; }
     out = expand(shown, kid, '', given, app);
   } else {
-    const node = kid.node ??= { type }; node.props = props; node.children = expand(props.children, kid, '', given, app);
+    const node = kid.node ??= element(type, app); node.props = props; node.children = expand(props.children, kid, '', given, app);
     for (const child of node.children) if (typeof child === 'object') child.parent = node;
-    if (props.ref) props.ref.current = node;
+    if (typeof props.ref === 'function') { if (kid.ref !== props.ref) { kid.ref = props.ref; kid.due.push({ s: {}, run: () => props.ref(node) }); } } else if (props.ref) props.ref.current = node;
     out = [node];
   }
   for (const [old, gone] of kid.kids) if (!kid.seen.has(old)) { drop(gone); kid.kids.delete(old); }
@@ -85,7 +91,9 @@ function expand(value, it, path, given, app) {
 }
 
 const every = nodes => nodes.flatMap(n => typeof n === 'object' ? [n, ...every(n.children)] : []);
-const wordsOf = nodes => nodes.map(n => typeof n === 'object' ? wordsOf(n.children) : n).join(' ').replace(/\s+/g, ' ').trim();
+/** What a person meets: a part that is `hidden` has no words, buttons or fields for them. */
+const visible = nodes => nodes.flatMap(n => typeof n === 'object' && !n.props.hidden ? [n, ...visible(n.children)] : []);
+const wordsOf = nodes => nodes.map(n => typeof n !== 'object' ? n : n.props.hidden ? '' : wordsOf(n.children)).join(' ').replace(/\s+/g, ' ').trim();
 
 /**
  * Opens a screen: `file` under src, its default export (or `part`) with `props`. SessionGate and RegionScope only hand
@@ -96,7 +104,7 @@ export async function open(file, { session, region = 'r1', props = {}, part = 'd
   const load = loader({ 'session-gate': { default: ({ children }) => children(session, expired) }, 'region-scope': { default: ({ children }) => children(app.region) }, select: { Select: 'select' },
     'next/link': { default: 'a' }, 'next/dynamic': { default: () => () => null }, 'react-dom': { createPortal: children => children }, ...stubs });
   const Screen = load(resolve(src, file))[part], Provider = load(resolve(src, 'l10n/provider.tsx')).default, { TopbarSlot } = load(resolve(src, 'app/ui.tsx'));
-  const app = { due: [], dirty: true, region, expired: false, props: { session, expired, ...props } }, root = { slots: [], kids: new Map() };
+  const app = { due: [], shown: [], focused: null, dirty: true, region, expired: false, props: { session, expired, ...props } }, root = { slots: [], kids: new Map() };
   const render = () => {
     for (let i = 0; app.dirty; i++) {
       if (i > 50) throw new Error('The screen never settles');
@@ -108,14 +116,16 @@ export async function open(file, { session, region = 'r1', props = {}, part = 'd
     }
   };
   const settle = async () => { for (let idle = 0; idle < 5; idle++) { if (app.dirty) { render(); idle = 0; } await new Promise(setImmediate); } };
-  const all = () => every(app.nodes);
-  const button = label => all().find(n => n.type === 'button' && (wordsOf(n.children) === label || n.props['aria-label'] === label)) ?? all().find(n => n.type === 'button' && wordsOf(n.children).includes(label));
+  const all = () => every(app.nodes), here = () => visible(app.nodes);
+  const button = label => here().find(n => n.type === 'button' && (wordsOf(n.children) === label || n.props['aria-label'] === label)) ?? here().find(n => n.type === 'button' && wordsOf(n.children).includes(label));
   const event = node => ({ preventDefault() {}, target: node, currentTarget: node });
-  const field = label => { const holder = all().find(n => n.type === 'label' && wordsOf(n.children).includes(label)); const inside = holder && every(holder.children).find(n => ['input', 'textarea', 'select'].includes(n.type));
-    const found = inside ?? all().find(n => holder && n.props.id === holder.props.htmlFor); if (!found) throw new Error(`No field ${label}`); return found; };
+  const field = label => { const holder = here().find(n => n.type === 'label' && wordsOf(n.children).includes(label)); const inside = holder && every(holder.children).find(n => ['input', 'textarea', 'select'].includes(n.type));
+    const found = inside ?? here().find(n => holder && n.props.id === holder.props.htmlFor); if (!found) throw new Error(`No field ${label}`); return found; };
   await settle();
   return {
     settle, all, button, field, words: () => wordsOf(app.nodes), expired: () => app.expired,
+    /** The words of every element the screen brought into view, the last one last, and the element that has the focus. */
+    shown: () => app.shown, focused: () => app.focused,
     /** Presses a button as a person does: a disabled one does nothing, one without its own action sends its form. */
     async press(label) {
       const node = button(label); if (!node) throw new Error(`No button ${label}`); if (node.props.disabled) throw new Error(`${label} is disabled`);
@@ -132,7 +142,7 @@ export async function open(file, { session, region = 'r1', props = {}, part = 'd
 export function service(answer, role = 'SUPER_ADMIN') {
   const calls = [];
   return { calls, revision: 0, actor: { id: 'me', role, displayName: 'Synthetic' }, sent: (path, method = 'POST') => calls.filter(c => c.method === method && c.path.includes(path)),
-    async request(path, { method = 'GET', body, key } = {}) { calls.push({ path, method, body, key }); return answer(path, { method, body, key }); } };
+    async request(path, { method = 'GET', body, key, picture } = {}) { calls.push({ path, method, body, key, ...(picture && { picture }) }); return answer(path, { method, body, key, picture }); } };
 }
 /** A promise a test settles when it wants, for an answer that is still on its way. */
 export function later() { const out = {}; out.promise = new Promise((done, fail) => Object.assign(out, { done, fail })); return out; }

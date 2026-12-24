@@ -32,6 +32,19 @@ test('the statement opens on a day the shop gave back more than it received', as
   assert.match(screen.words(), /رجّعت للعميل \(مرتجع\) 5\.00 ج\.م مستني تأكيد العميل/);
   screen.close();
 });
+test('a period that is too long or the wrong way round says why before anything is sent, and the figures stay', async () => {
+  const session = service(() => ({ from: '2026-12-24', to: '2026-12-24', branches: [branch()], rows: [] }), 'MERCHANT'), screen = await open('app/live-shop-statement.tsx', { session });
+  const rule = /اختار من يوم لـ 92 يوم، والبداية قبل النهاية\./, choose = async (from, to) => { await screen.type('من', from); await screen.type('لحد', to); };
+  await screen.press('فترة تانية'); assert.doesNotMatch(screen.words(), rule);
+  for (const period of [['2026-09-01', '2026-12-24'], ['2026-09-23', '2026-12-24'], ['2026-12-24', '2026-12-01'], ['', '2026-12-24']]) {
+    await choose(...period); assert.equal(screen.button('اعرض').props.disabled, true, period.join()); assert.match(screen.words(), rule);
+    assert.ok(screen.all().some(node => node.props.id === screen.field('من').props['aria-describedby']), 'the date fields name the reason');
+  }
+  assert.equal(session.calls.length, 1); assert.match(screen.words(), /المندوبين دفعولك 100\.00 ج\.م/);
+  await choose('2026-09-24', '2026-12-24'); assert.doesNotMatch(screen.words(), rule); await screen.press('اعرض');
+  assert.equal(session.calls[1].path, 'live/merchant/statement?from=2026-09-24&to=2026-12-24', '92 days, both of them included');
+  screen.close();
+});
 test('a branch without whole numbers is refused, not shown as a total', () => {
   assert.throws(() => liveStatementTotals([branch({ paidPiasters: 10.5 })]));
   assert.throws(() => liveStatementTotals([branch({ netPiasters: undefined })]));

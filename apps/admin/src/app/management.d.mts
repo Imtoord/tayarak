@@ -3,7 +3,9 @@ import type { InboxKind } from './inbox.mjs';
 export type Product = { id: string; branchId: string; name: string; section?: string | null; description?: string | null; pricePiasters: number; wasPricePiasters?: number | null; offerEndsAt?: string | null; stockQuantity: number; isAvailable: boolean; isApproved: boolean; version: number; weightGrams: number | null; volumeCm3: number | null; cargoClass: string | null; imageId?: string | null; imageUrl?: string | null; thumbUrl?: string | null; pendingImageId?: string | null; imageRefusedBecause?: string | null; optionGroups?: import('./product-options.mjs').OptionGroup[] };
 export type WaitingProduct = Product & { vendorName: string; branchLabel: string };
 export function parseWaiting(page: unknown): { items: WaitingProduct[]; nextAfter: string | null };
-export type Branch = { id: string; vendorId: string; regionId: string; label: string; addressText: string; latitude: string; longitude: string; isActive: boolean; closedByStaff: boolean; readyInSeconds: number | null };
+/** `isActive` is the shop's own switch; `openNow` and `nextOpensAt` also follow its weekly hours and closures. */
+export type Branch = { id: string; vendorId: string; regionId: string; label: string; addressText: string; latitude: string; longitude: string; isActive: boolean; openNow?: boolean; nextOpensAt?: string | null; closedByStaff: boolean; readyInSeconds: number | null };
+export function takesOrders(branch: Pick<Branch, 'isActive' | 'openNow'>): boolean;
 export function readRiders<T = unknown>(session: { request<R>(path: string): Promise<R> }, region: string): Promise<T[]>;
 export type PictureLinks = { imageId: string; imageUrl: string; thumbUrl: string };
 export type ShopPictureState = { shown: PictureLinks | null; pendingImageId: string | null; refusedBecause: string | null };

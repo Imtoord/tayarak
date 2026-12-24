@@ -37,7 +37,7 @@ export default function SignIn({ title, session, roles, onActor }: { title: stri
 
   if (mode === 'SECOND') return card(t('الخطوة التانية'), t('افتح تطبيق المصادقة على موبايلك واكتب الكود اللي ظاهر قدام طيارك.'), <CodeField label={t('الكود')} hint={t('الموبايل مش معاك؟ اكتب كود من أكواد الطوارئ.')} />, t('دخول'), async value => { const actor = await session.finishLogin(value('code').trim(), roles); onActor(actor); }, back);
   if (mode === 'ACTIVATE') return card(t('تفعيل الحساب'), t('اكتب الكود اللي أخدته من الإدارة، واختار كلمة مرور ماحدش غيرك يعرفها.'), <><PhoneField /><CodeField label={t('كود التفعيل')} /><NewPassword /></>, t('تفعيل الحساب'), async value => {
-    await explain(open('auth/activate', { phone: phoneNumber(value('phone')), code: value('code').trim(), password: value('password') }), { 400: t('الكود أو الرقم غلط، أو الكود خلص وقته. اطلب كود جديد من الإدارة.') }); go('LOGIN', t('الحساب اتفعّل. سجّل دخولك بكلمة المرور الجديدة.'));
+    await explain(open('auth/activate', { phone: phoneNumber(value('phone')), code: value('code').trim(), password: value('password') }), { 400: t('الكود أو الرقم غلط، أو الكود خلص وقته. لو كنت فعّلت الحساب خلاص، سجّل دخولك بكلمة المرور الجديدة. لو لأ، اطلب كود جديد من الإدارة.') }); go('LOGIN', t('الحساب اتفعّل. سجّل دخولك بكلمة المرور الجديدة.'));
   }, back);
   if (mode === 'FORGOT') return card(t('نسيت كلمة المرور'), t('اكتب رقم الموبايل، وهنبعت كود على الإيميل اللي على حساب المحل. لو الحساب معلهوش إيميل، اطلب كود تفعيل من الإدارة. موظفين الإدارة بياخدوا كود جديد من مديرهم.'), <PhoneField />, t('إرسال الكود'), async value => {
     setSent(await explain(open('auth/recovery/code', { phone: phoneNumber(value('phone')) }), { 429: t('اتبعت أكواد قريب. استنى دقيقة وجرّب، ولو لسه كده جرّب بعد ساعة.'), 503: t('الأكواد بالإيميل مش مفعّلة. اطلب كود تفعيل من الإدارة.') })); go('CODE');
@@ -46,7 +46,7 @@ export default function SignIn({ title, session, roles, onActor }: { title: stri
     const result = await explain(open('auth/code/verify', { challengeId: sent?.challengeId, code: value('code').trim() }) as Promise<{ ticket: string }>, { 400: t('الكود غلط أو خلص وقته.') }); setTicket(result.ticket); setSent(null); go('RESET');
   }, back);
   if (mode === 'RESET') return card(t('كلمة مرور جديدة'), t('هتخرج من كل الأجهزة، وتدخل بالكلمة الجديدة.'), <NewPassword />, t('حفظ'), async value => {
-    await explain(open('auth/recovery', { ticket, password: value('password') }), { 400: t('الخطوة خلص وقتها. ابدأ من الأول.'), 409: t('الحساب ده مش بيترجع بالموبايل. كلّم الإدارة.') }); setTicket(''); go('LOGIN', t('كلمة المرور اتغيرت. سجّل دخولك بيها.'));
+    await explain(open('auth/recovery', { ticket, password: value('password') }), { 400: t('الخطوة دي خلصت أو وقتها عدّى. جرّب تسجّل دخولك بكلمة المرور الجديدة، ولو ما فتحتش ابدأ من الأول.'), 409: t('الحساب ده مش بيترجع بالموبايل. كلّم الإدارة.') }); setTicket(''); go('LOGIN', t('كلمة المرور اتغيرت. سجّل دخولك بيها.'));
   }, back);
   return card(t('تسجيل الدخول'), t('استخدم الحساب اللي جهّزه لك مسؤول الخدمة.'), <><PhoneField /><label>{t('كلمة المرور')}<input name="password" type="password" autoComplete="current-password" minLength={15} maxLength={128} required /></label></>, t('تسجيل الدخول'), async value => {
     const actor = await session.login(phoneNumber(value('phone')), value('password'), roles); if (actor) onActor(actor); else go('SECOND');

@@ -81,7 +81,8 @@ WCAG 2.0/2.1 A and AA rules and must have no violations.
 |---|---|
 | Staff add a shop | No field for a number; saving without a place, or with one outside the region's boundary, is refused in the form; «خد مكاني الحالي» fills it; the arrow keys and a pasted Google Maps link move the pin; *axe*; the shop appears in the list |
 | A new shop | A refused permission and a rough reading (340 m) are explained; the place is saved from the settings (*axe*); the first product from a picture (*axe*), the next one keeps the section and starts at the picture; three pictures at once with one incomplete row (*axe*); 320 px in Arabic and English |
-| Open orders | A shop with open orders cannot move its place |
+| Open orders | A shop with open orders cannot move its place, and the refusal comes into view |
+| The map's code is lost | Its files are cut off in the browser: the place is taken without a map, and the next press brings the map |
 
 Not covered yet: chat sending, a held conversation and a report decision, the inline questions with the
 keyboard, and screen-reader output.
@@ -100,11 +101,11 @@ After the English/dark-mode portal (#194) was merged, two more real problems sho
 
 ## Last local run
 
-2026-12-23, the same computer, after the design pass of every screen: `corepack pnpm e2e` **21 passed, 0 failed, 7 skipped**
-(the six tests of `roles.spec.ts` and the one of a shop with open orders run in the desktop project only), 3.6 minutes with the
-portal build. `corepack pnpm test` 390/390, lint, build, `node test/l10n-scan.mjs` and `python scripts/check_repo.py` passed.
+2026-12-24, the same computer, after the last review: `corepack pnpm e2e` **22 passed, 0 failed, 8 skipped** (the six tests
+of `roles.spec.ts` and the one of a shop with open orders run in the desktop project only, the one of the lost map code in the
+mobile project only), 5.2 minutes with the portal build and other work running beside it. `corepack pnpm test` 453/453.
 
-The runs before it found three things, fixed in the same change:
+The runs of 23 December found three things, fixed in the same change:
 
 - A main button that had just become ready faded from grey to red, and for a moment its words could not be read (axe
   `color-contrast`). It now shows its red at once; only the pointer fades it.

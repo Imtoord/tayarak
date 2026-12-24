@@ -8,6 +8,8 @@
  */
 import { useT } from '../../l10n/provider';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { AskForm } from '../inline-ask';
+import { showOpened, showPart } from '../into-view';
 import { quickProduct } from '../management.mjs';
 import { keysAfterChange, type QuickKeys } from '../menu.mjs';
 import { preparePicture } from '../picture.mjs';
@@ -15,28 +17,34 @@ import { newKeys, refused, saveQuick, starterSections } from '../quick-save.mjs'
 import { Icon } from '../ui';
 import { ApiError, type WebSession } from '../web-session.mjs';
 import QuickMany from './quick-many';
-import { MoreFields, PictureButtons, SectionChips, type Size } from './quick-parts';
+import { MoreFields, PictureButtons, type QuickHold, SectionChips, type Size } from './quick-parts';
 
 type Picture = { blob: Blob; url: string };
 const empty = { name: '', price: '', description: '' };
 
-export default function QuickProduct({ session, expired, branch, staff, category, sections, onSaved, onClose }: { session: WebSession; expired: () => void; branch: string; staff: boolean; category?: string; sections: string[]; onSaved: () => void; onClose: () => void }) {
-  const t = useT(), box = useRef<HTMLElement>(null);
+export default function QuickProduct({ session, expired, branch, staff, category, sections, hold, locked, onSaved, onClose }: { session: WebSession; expired: () => void; branch: string; staff: boolean; category?: string; sections: string[]; hold: QuickHold; locked: boolean; onSaved: () => void; onClose: () => void }) {
+  const t = useT(), { asking, saving, setSaving, onTyped } = hold;
   const [many, setMany] = useState(false), [section, setSection] = useState(''), names = sections.length ? sections : starterSections(category);
-  useEffect(() => { box.current?.scrollIntoView({ block: 'start' }); }, []);
-  const shared = { session, expired, branch, staff, sections: names, section, onSection: setSection, onSaved, onClose };
-  return <section ref={box} className="panel quick-product"><header><h3>{many ? t('كذا منتج مرة واحدة') : t('منتج جديد')}</h3><button type="button" className="link-button" onClick={() => setMany(!many)}>{many ? t('منتج واحد بس') : t('ضيف كذا منتج مرة واحدة')}</button></header>
-    {many ? <QuickMany {...shared} /> : <OneProduct {...shared} />}</section>;
+  const shared = { session, expired, branch, staff, sections: names, section, onSection: setSection, saving, setSaving, onTyped, onSaved, onClose: () => hold.leave('quick-end', onClose) };
+  // The question on top may change the branch, which waits for the page's own steps. Closing the form waits for nothing but its own save.
+  const question = (id: 'quick-top' | 'quick-end') => asking.ask?.id === id && <div ref={showPart} className="quick-ask"><AskForm asking={asking} id={id} busy={saving || (locked && id === 'quick-top')} /></div>;
+  // Both forms stay, so changing over loses nothing of either. The one that is not shown is out of the keyboard's way too.
+  return <section ref={showOpened} className="panel quick-product"><header><h3>{many ? t('كذا منتج مرة واحدة') : t('منتج جديد')}</h3><button type="button" className="link-button" disabled={saving} onClick={() => setMany(!many)}>{many ? t('منتج واحد بس') : t('ضيف كذا منتج مرة واحدة')}</button></header>
+    {question('quick-top')}<OneProduct {...shared} hidden={many} /><QuickMany {...shared} hidden={!many} />{question('quick-end')}</section>;
 }
-export type QuickProps = { session: WebSession; expired: () => void; branch: string; staff: boolean; sections: string[]; section: string; onSection: (section: string) => void; onSaved: () => void; onClose: () => void };
+export type QuickProps = { session: WebSession; expired: () => void; branch: string; staff: boolean; sections: string[]; section: string; onSection: (section: string) => void; hidden: boolean; onSaved: () => void; onClose: () => void } & Pick<QuickHold, 'saving' | 'setSaving' | 'onTyped'>;
 
-function OneProduct({ session, expired, branch, staff, sections, section, onSection, onSaved, onClose }: QuickProps) {
+function OneProduct({ session, expired, branch, staff, sections, section, onSection, hidden, saving: busy, setSaving: setBusy, onTyped, onSaved, onClose }: QuickProps) {
   const t = useT();
   const [values, setValues] = useState(empty), [size, setSize] = useState<Size>('SMALL'), [stock, setStock] = useState(''), [picture, setPicture] = useState<Picture | null>(null), [drawing, setDrawing] = useState(false);
-  const [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [done, setDone] = useState<{ message: string; url: string } | null>(null);
-  const keys = useRef<QuickKeys | null>(null), sent = useRef<Blob | null>(null), held = useRef<HTMLElement | null>(null), start = useRef<HTMLInputElement>(null), turn = useRef(0);
+  const [problem, setProblem] = useState(''), [done, setDone] = useState<{ message: string; url: string } | null>(null);
+  const keys = useRef<QuickKeys | null>(null), sent = useRef<Blob | null>(null), focused = useRef<HTMLElement | null>(null), start = useRef<HTMLInputElement>(null), turn = useRef(0);
   const urls = useRef<string[]>([]);
-  useEffect(() => { const made = urls.current; start.current?.focus({ preventScroll: true }); return () => { made.forEach(url => URL.revokeObjectURL(url)); }; }, []);
+  useEffect(() => { const made = urls.current; return () => { made.forEach(url => URL.revokeObjectURL(url)); }; }, []);
+  const typed = !!picture || drawing || [...Object.values(values), stock].some(text => text.trim()), held = !typed ? 'NOTHING' : keys.current?.id ? 'PICTURE' : 'UNSAVED';
+  useEffect(() => { onTyped('one', held); return () => onTyped('one', 'NOTHING'); }, [onTyped, held]);
+  // The section is chosen for both forms: with another one, a product that is not saved yet is another request.
+  useEffect(() => { if (!keys.current?.id) keys.current = null; }, [section]);
 
   const changed = (field: string) => {
     const saved = keys.current?.id;
@@ -54,14 +62,14 @@ function OneProduct({ session, expired, branch, staff, sections, section, onSect
   };
   // The locked form drops the focus: it goes to the picture of the next product, or after a refusal back to where it was.
   useEffect(() => {
-    if (busy || !held.current) return;
-    (done ? start.current : held.current)?.focus(); held.current = null;
+    if (busy || !focused.current) return;
+    (done ? start.current : focused.current)?.focus(); focused.current = null;
   }, [busy, done]);
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setProblem(''); setDone(null);
     let body: ReturnType<typeof quickProduct>;
     try { body = quickProduct({ ...values, section, size, stock }, staff); } catch (error) { setProblem(error instanceof ApiError ? error.message : t('راجع البيانات.')); return; }
-    keys.current ??= newKeys(() => crypto.randomUUID()); sent.current = picture?.blob ?? null; held.current = document.activeElement as HTMLElement | null;
+    keys.current ??= newKeys(() => crypto.randomUUID()); sent.current = picture?.blob ?? null; focused.current = document.activeElement as HTMLElement | null;
     setBusy(true);
     try {
       await saveQuick(session, branch, keys.current, body, picture?.blob);
@@ -77,7 +85,7 @@ function OneProduct({ session, expired, branch, staff, sections, section, onSect
   };
   const type = (field: keyof typeof empty, value: string) => { setValues(old => ({ ...old, [field]: value })); changed(field); };
 
-  return <form className="edit-form" inert={busy} onSubmit={save}>
+  return <form className="edit-form" hidden={hidden} inert={busy} onSubmit={save}>
     {done && <div role="status" className="quick-done">{done.url ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={done.url} alt="" width={44} height={44} /> : <Icon name="check" />}<div><strong>{t('اتحفظ — ضيف منتج تاني')}</strong><span>{done.message}</span></div></div>}
     <div className="quick-photo" data-empty={!picture || undefined} aria-busy={drawing}>
       {picture ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={picture.url} alt={t('الصورة اللي اخترتها')} /> : <p><Icon name="camera" />{drawing ? t('بنجهّز الصورة…') : t('ابدأ بصورة المنتج')}<small>{t('صورة واضحة للمنتج لوحده.')}</small></p>}

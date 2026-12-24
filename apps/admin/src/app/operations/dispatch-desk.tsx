@@ -8,12 +8,14 @@ import { orderCode } from '../payments.mjs';
 import { usePortalTask } from '../portal-task';
 import { dispatchActions, offerEnds } from '../dispatch-actions.mjs';
 import { Badge, Icon, Segments } from '../ui';
-import type { Tone } from '../recovery.mjs';
+import { busyAgain, type Tone } from '../recovery.mjs';
 import { Select } from '../select';
 
 type Rider = { id: string; displayName?: string; vehicleType: string; status: string; online: boolean; locationFresh: boolean };
 type Job = { id: string; orderId: string; regionId: string; state: string; version: number; order: { isSandbox: boolean; chosenVehicleType: string }; offers: { id: string; riderId: string; state: string; expiresAt: string }[] };
 type Command = { key: string; jobId: string; body: { riderId: string; expectedVersion: number; reason: string } };
+/** An answer that says nothing of this try was recorded. */
+const nothingSaved = (e: unknown) => e instanceof ApiError && [400, 401, 403, 404, 409, 429, 503].includes(e.status);
 const labels: Record<string, string> = { SINGLE: msg('عرض لمندوب'), GROUP: msg('عروض لمجموعة'), ADMIN: msg('مساعدة الإدارة'), ASSIGNED: msg('قبله المندوب'), COMPLETED: msg('اكتمل التوصيل التجريبي'), FROZEN: msg('متوقف للمراجعة'), OFFERED: msg('بانتظار الرد'), ACCEPTED: msg('مقبول'), REJECTED: msg('مرفوض'), REVOKED: msg('مسحوب'), EXPIRED: msg('انتهى'), MOTORCYCLE: msg('موتوسيكل'), BICYCLE: msg('عجلة'), TUKTUK: msg('توك توك'), CAR: msg('سيارة') };
 
 const offerTone: Record<string, Tone> = { OFFERED: 'info', ACCEPTED: 'success', REJECTED: 'danger', REVOKED: 'neutral', EXPIRED: 'neutral' };
@@ -40,11 +42,13 @@ export default function DispatchDesk({ session, expired, region, round = 0 }: { 
   const run = (action: () => Promise<void>, again?: (id?: string) => Promise<void>) => baseRun(async () => {
     try { await action(); } catch (e) {
       const id = pending.current?.jobId ?? job?.id;
+      // The answer to an earlier try of this offer was lost, so it may be there already: a busy server (429) says nothing about that.
+      const kept = uncertain && !!pending.current && e instanceof ApiError && e.status === 429;
       // A rejected refresh must never leave an authorized-looking previous job.
       clear();
-      if (e instanceof ApiError && [400, 401, 403, 404, 409, 503].includes(e.status)) { pending.current = null; setUncertain(false); }
+      if (!kept && nothingSaved(e)) { pending.current = null; setUncertain(false); }
       if (again && e instanceof ApiError && e.status >= 400 && ![401, 403].includes(e.status)) await again(id).catch(() => undefined);
-      throw e;
+      throw kept ? busyAgain() : e;
     }
   });
   const loadRegion = async (id: string, target?: string) => {
@@ -82,7 +86,7 @@ export default function DispatchDesk({ session, expired, region, round = 0 }: { 
       const response = await session.request<{ requiresRiderAcceptance: boolean }>(`admin/dispatch/jobs/${encodeURIComponent(command.jobId)}/manual-assign`, { method: 'POST', key: command.key, body: command.body });
       if (!response.requiresRiderAcceptance) throw new Error('Unexpected assignment contract');
     } catch (e) {
-      if (!(e instanceof ApiError) || ![400, 401, 403, 404, 409, 503].includes(e.status)) setUncertain(true);
+      if (!nothingSaved(e)) setUncertain(true);
       throw e;
     }
     pending.current = null; setUncertain(false); setChosen(''); setReason('');

@@ -14,6 +14,7 @@ import { ledgerCsv, ledgerKinds, type Ledger } from '../../live-ledger.mjs';
 import { parseRiderStatement, riderStatementCsv, riderStatementFileName, riderStatementHtml, statementLines } from '../../rider-statement.mjs';
 import { saveFile } from '../../sales-view';
 import MoneyGapsPanel from '../../money-gaps-panel';
+import { periodRule, validPeriod } from '../../period-form';
 import { beforeReversal, poundsToPiasters } from '../../money-gaps.mjs';
 import { refundReversal } from '../../live-return-rules.mjs';
 import { orderCode } from '../../payments.mjs';
@@ -42,7 +43,7 @@ const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/C
 function PeriodReport({ session, run, busy, regionId }: { session: WebSession; run: (task: () => Promise<void>) => Promise<void>; busy: boolean; regionId: string }) {
   const { t, money } = useI18n();
   const [from, setFrom] = useState(today), [to, setTo] = useState(today), [report, setReport] = useState<Report | null>(null), [note, setNote] = useState('');
-  const q = `?from=${from}&to=${to}`, base = `live/regions/${encodeURIComponent(regionId)}`;
+  const q = `?from=${from}&to=${to}`, base = `live/regions/${encodeURIComponent(regionId)}`, valid = validPeriod(from, to), help = valid ? undefined : 'report-period-help';
   const download = () => run(async () => {
     const ledger = await session.request<Ledger>(`${base}/ledger${q}`);
     const url = URL.createObjectURL(new Blob([ledgerCsv(ledger)], { type: 'text/csv;charset=utf-8' })), link = document.createElement('a');
@@ -50,10 +51,11 @@ function PeriodReport({ session, run, busy, regionId }: { session: WebSession; r
     setNote(ledger.truncated ? msg('الملف فيه أول 5000 سطر بس. قسّم الفترة.') : fill('اتنزل {length} سطر. التنزيل اتسجل في سجل التعديلات.', { length: ledger.rows.length }));
   });
   return <section className="stops-card"><h2>{t('تقرير الفترة وملف المحاسب')}</h2>
-    <div className="field-pair"><label>{t('من')}<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label><label>{t('لحد')}<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label></div>
+    <div className="field-pair"><label>{t('من')}<input type="date" value={from} aria-describedby={help} onChange={e => setFrom(e.target.value)} /></label><label>{t('لحد')}<input type="date" value={to} aria-describedby={help} onChange={e => setTo(e.target.value)} /></label></div>
+    {!valid && <p id={help} className="portal-error">{t(periodRule)}</p>}
     <div className="button-row">
-      <button className="primary" disabled={busy || !from || !to} onClick={() => void run(async () => setReport(await session.request<Report>(`${base}/report${q}`)))}>{t('اعرض التقرير')}</button>
-      <button disabled={busy || !from || !to} onClick={() => void download()}>{t('نزّل ملف المحاسب (CSV)')}</button></div>
+      <button className="primary" disabled={busy || !valid} onClick={() => void run(async () => setReport(await session.request<Report>(`${base}/report${q}`)))}>{t('اعرض التقرير')}</button>
+      <button disabled={busy || !valid} onClick={() => void download()}>{t('نزّل ملف المحاسب (CSV)')}</button></div>
     {note && <p className="hint">{t(note)}</p>}
     {report && <><dl className="finance-balances">{Object.entries(ledgerKinds).filter(([k]) => k !== 'REVERSAL').map(([k, label]) => <div key={k}><dt>{t(label)}</dt><dd><bdi>{money(report.totals[k] ?? 0)}</bdi></dd></div>)}
       <div><dt>{t('عمولة اتدفعت واتأكدت')}</dt><dd><bdi>{money(report.totals.commissionPaidConfirmedPiasters ?? 0)}</bdi></dd></div></dl>
@@ -69,7 +71,7 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
   const [queue, setQueue] = useState<Queue | null>(null), [off, setOff] = useState(false);
   // 1.0.0 re-test: disputes and reversal reasons are asked on the page, not in the browser's prompt().
   const asking = useAsk();
-  const [gapsWaiting, setGapsWaiting] = useState<number | null>(null), [riders, setRiders] = useState<{ id: string; displayName: string }[]>([]);
+  const [gapsWaiting, setGapsWaiting] = useState<number | null>(null), [reads, setReads] = useState(0), [riders, setRiders] = useState<{ id: string; displayName: string }[]>([]);
   const [rider, setRider] = useState(''), [span, setSpan] = useState<'WEEK' | 'MONTH'>('WEEK'), [weekOf, setWeekOf] = useState(today), [monthOf, setMonthOf] = useState(() => today().slice(0, 7)), [statement, setStatement] = useState<Statement | null>(null);
   const [amount, setAmount] = useState(''), [evidence, setEvidence] = useState('');
   const [charge, setCharge] = useState(''), [chargeEvidence, setChargeEvidence] = useState('');
@@ -104,7 +106,7 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
     <div className="button-row"><button disabled={busy} onClick={() => void run(load)}>{t('تحديث')}</button></div></>;
   const waiting = queue && gapsWaiting !== null ? queue.unconfirmedCommissionPayments.length + queue.reversals.length + (queue.disputedRefunds?.length ?? 0) + gapsWaiting : null;
   return <>
-    <Refresh busy={busy} onClick={() => void run(load)} />
+    <Refresh busy={busy} onClick={() => { void run(load); setReads(count => count + 1); }} />
     {own.error && <p role="alert" className="portal-error">{t(own.error)}</p>}{gaps.error && gaps.error !== own.error && <p role="alert" className="portal-error">{t(gaps.error)}</p>}
     {!queue && busy && <Skeleton />}
     {waiting === 0 && <Empty icon="check" title={t('مفيش فلوس مستنية تأكيد أو قرار')}>{t('دفعات العمولة وطلبات إلغاء القيود والمرتجعات اللي محتاجة قرارك بتظهر هنا.')}</Empty>}
@@ -126,7 +128,7 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
         <div className="actions"><button disabled={busy} onClick={() => asking.open({ id: `refund-${r.refundEntryId}`, field: 'note', danger: true, label: t(refundReversal.question), submit: t(refundReversal.submit), send: reason => void post(`ledger/${r.refundEntryId}/reversal-requests`, { reason }) })}>{t('اطلب إلغاء القيد')}</button></div>
         <AskForm asking={asking} id={`refund-${r.refundEntryId}`} busy={busy} /></article>; })}
     </section>}
-    <MoneyGapsPanel session={session} run={gaps.run} busy={busy} regionId={regionId} onWaiting={setGapsWaiting} nameOf={nameOf} />
+    <MoneyGapsPanel session={session} run={gaps.run} busy={busy} regionId={regionId} reads={reads} onWaiting={setGapsWaiting} nameOf={nameOf} />
     {/* The two reports are side by side until a statement is open; its rows then take the whole width. */}
     <div className={statement ? 'screen-part' : 'statement-layout'}>
     <section className="stops-card"><h2>{t('كشف حساب مندوب')}</h2>

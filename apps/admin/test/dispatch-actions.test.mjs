@@ -50,6 +50,14 @@ it('a refused offer leaves the waiting orders, the open one and the typed reason
   }
 });
 
+it('a busy server says nothing was offered, unless the answer to an earlier try was lost', async () => {
+  let answer = () => refuse(429, 'busy'); const { session, screen } = await desk([waitingJob('aaaaaa')], (path, { method }) => method === 'POST' ? answer() : undefined), keys = () => session.sent('manual-assign').map(call => call.key);
+  const offer = async () => { await screen.press('AAAAAA'); await screen.type('المندوب', 'one'); await screen.type('السبب', 'nearest Rider'); await screen.press('ابعت العرض'); };
+  await offer(); assert.match(screen.words(), /busy/); assert.doesNotMatch(screen.words(), /مش مؤكدة/);
+  answer = () => refuse(0, 'no signal'); await offer(); assert.notEqual(keys()[1], keys()[0]); assert.match(screen.words(), /مش مؤكدة/);
+  answer = () => refuse(429, 'busy'); await screen.press('تأكيد نفس'); assert.match(screen.words(), /مش مؤكدة/); assert.match(screen.words(), /أكّد نفس الخطوة/); assert.doesNotMatch(screen.words(), /busy/);
+  answer = () => ({ requiresRiderAcceptance: true }); await screen.press('تأكيد نفس'); assert.match(screen.words(), /اترسل العرض/); assert.equal(new Set(keys().slice(1)).size, 1, 'one offer, however often it was sent'); screen.close();
+});
 it('an order that cannot be opened does not hide the others, and "no order waiting" is only an answer', async () => {
   const one = await desk([waitingJob('aaaaaa'), waitingJob('bbbbbb')], path => path.endsWith('/jobs/aaaaaa') ? refuse(404) : undefined);
   await one.screen.press('AAAAAA'); assert.match(one.screen.words(), /refused/); assert.match(one.screen.words(), /BBBBBB/); assert.doesNotMatch(one.screen.words(), none); one.screen.close();

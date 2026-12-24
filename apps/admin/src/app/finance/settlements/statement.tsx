@@ -33,10 +33,11 @@ export function AnswerForm({ action, off, onSubmit }: { action: string; off: boo
 }
 export type Answer = { event: Settlement['events'][number]; action: string; note: string };
 export type Adjustment = { direction: string; amount: string; reason: string; note: string };
-export default function Statement({ row, busy, locked, onAnswer, onAdjust }: { row: Settlement; busy: boolean; locked: boolean; onAnswer: (answer: Answer) => void; onAdjust: (adjustment: Adjustment) => void }) {
+/** [onAdjust] answers with why the adjustment was not sent, or '' when it was: the words stand beside the button. */
+export default function Statement({ row, busy, locked, onAnswer, onAdjust }: { row: Settlement; busy: boolean; locked: boolean; onAnswer: (answer: Answer) => void; onAdjust: (adjustment: Adjustment) => string }) {
   const { t, date } = useI18n();
-  const [open, setOpen] = useState(''), [confirmed, setConfirmed] = useState(false), off = busy || locked;
-  const choose = (name: string) => { setOpen(open === name ? '' : name); setConfirmed(false); };
+  const [open, setOpen] = useState(''), [confirmed, setConfirmed] = useState(false), [problem, setProblem] = useState(''), off = busy || locked;
+  const choose = (name: string) => { setOpen(open === name ? '' : name); setConfirmed(false); setProblem(''); };
   const value = (event: FormEvent<HTMLFormElement>, name: string) => String(new FormData(event.currentTarget).get(name) ?? '').trim();
   const check = (label: string) => <label className="check"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />{label}</label>;
   return <><h4>{t('سجل الكشف')}</h4><ol className="timeline">{row.events.map(event => {
@@ -51,10 +52,10 @@ export default function Statement({ row, busy, locked, onAnswer, onAdjust }: { r
         <button className="primary" disabled={off || !confirmed}>{t('تسجيل: {action}', { action: form.label })}</button></form>}</li>;
   })}</ol>
     {row.actions.includes('ADJUSTMENT_PROPOSED') && <div className="case-actions"><button type="button" aria-expanded={open === 'adjust'} disabled={off} onClick={() => choose('adjust')}>{t('اقتراح تعديل على العمولة')}</button>
-      {open === 'adjust' && <form onSubmit={e => { e.preventDefault(); if (confirmed) onAdjust({ direction: value(e, 'direction'), amount: value(e, 'amount'), reason: value(e, 'reason'), note: value(e, 'note') }); }}>
+      {open === 'adjust' && <form onSubmit={e => { e.preventDefault(); if (confirmed) setProblem(onAdjust({ direction: value(e, 'direction'), amount: value(e, 'amount'), reason: value(e, 'reason'), note: value(e, 'note') })); }}>
         <fieldset><legend>{t('اتجاه التعديل')}</legend><label className="check"><input type="radio" name="direction" value="LESS" defaultChecked />{t('يقلل اللي على المندوب')}</label><label className="check"><input type="radio" name="direction" value="MORE" />{t('يزوّد اللي على المندوب')}</label></fieldset>
         <label>{t('المبلغ بالجنيه')}<input name="amount" inputMode="decimal" dir="ltr" required maxLength={32} autoComplete="off" /></label>
         <label>{t('السبب')}<Select name="reason" required defaultValue=""><option value="" disabled>{t('اختار السبب')}</option>{adjustmentReasons.map(reason => <option key={reason} value={reason}>{t(reasonLabels[reason])}</option>)}</Select></label>
         <label>{t('التفاصيل')}<textarea name="note" required maxLength={500} rows={3} placeholder={t('من غير أرقام حسابات أو بيانات شخصية')} /></label>
-        {check(t('التعديل مش هيتحسب غير لما حد تاني من الإدارة أو المالية يوافق عليه.'))}<button className="primary" disabled={off || !confirmed}>{t('إرسال للمراجعة')}</button></form>}</div>}</>;
+        {check(t('التعديل مش هيتحسب غير لما حد تاني من الإدارة أو المالية يوافق عليه.'))}{problem && <p role="alert" className="portal-error">{t(problem)}</p>}<button className="primary" disabled={off || !confirmed}>{t('إرسال للمراجعة')}</button></form>}</div>}</>;
 }

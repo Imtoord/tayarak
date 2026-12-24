@@ -2,6 +2,7 @@
 import { useI18n, useT } from '../../l10n/provider';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { type Banner, bannerEdit, bannerQuery, localValue, parseBanners } from '../banners.mjs';
+import { showOpened } from '../into-view';
 import { accepted, parseVendors, type Vendor } from '../management.mjs';
 import { pictureSrc, preparePicture } from '../picture.mjs';
 import RecoveryStatus from '../recovery-status';
@@ -47,8 +48,8 @@ function Banners({ session, expired, region }: { session: WebSession; expired: (
     try {
       const values = Object.fromEntries(new FormData(form)), picture = (form.elements.namedItem('picture') as HTMLInputElement).files?.[0];
       if (!picture) throw new Error(t('اختار صورة للبانر.'));
-      const query = bannerQuery(values), blob = await preparePicture(picture, 'wide');
-      desk.sendPicture(`admin/regions/${encodeURIComponent(region)}/banners?${query}`, blob, t('البانر ظهر في الصفحة الرئيسية للعملاء.'), { done: () => setOpen(false), reload: load });
+      const query = bannerQuery(values);
+      await desk.sendPicture(`admin/regions/${encodeURIComponent(region)}/banners?${query}`, () => preparePicture(picture, 'wide'), t('البانر ظهر في الصفحة الرئيسية للعملاء.'), { done: () => setOpen(false), reload: load });
     } catch (error) { setProblem(error instanceof Error ? error.message : t('البانر مااتحفظش.')); }
   };
   const edit = (banner: Banner, form: HTMLFormElement) => {
@@ -59,12 +60,13 @@ function Banners({ session, expired, region }: { session: WebSession; expired: (
   return <><TopBar><button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(() => load())}><Icon name="refresh" /></button><button className="primary" disabled={locked} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="plus" /><span>{t('بانر جديد')}</span></button></TopBar>
     <PageHead title={t('بانرات الصفحة الرئيسية')} more={<><p>{t('البانرات بتتقلب لوحدها كل ثانيتين. البانر اللي بيفتح محل بيختفي لوحده لما المحل يقفل.')}</p><p>{t('التشغيل والإيقاف والتعديل من صفحة «العروض والكوبونات»، وكل عرض محتاج زميل تاني يشغّله.')}</p></>}>{t('بتظهر فوق الرئيسية للعملاء بالترتيب، لحد 10 بانرات.')}</PageHead>
     <RecoveryStatus {...desk} />
-    {open && <section className="panel"><h3>{t('بانر جديد')}</h3>
+    {open && <section ref={showOpened} className="panel"><h3>{t('بانر جديد')}</h3>
       <form className="edit-form" onSubmit={event => { event.preventDefault(); void create(event.currentTarget); }}>
         <BannerFields shops={shops} />
         <label htmlFor={file}>{t('الصورة: عريضة، وهنقصّها من النص لو محتاجة')}</label><input id={file} name="picture" type="file" accept="image/*" required />
         {problem && <p role="alert" className="portal-error">{t(problem)}</p>}
-        <div className="button-row"><button className="primary" disabled={locked}>{t('حفظ البانر')}</button><button type="button" onClick={() => setOpen(false)}>{t('رجوع')}</button></div>
+        <div className="button-row"><button className="primary" disabled={locked}>{t('حفظ البانر')}</button><button type="button" disabled={desk.busy} onClick={() => setOpen(false)}>{t('رجوع')}</button></div>
+        {desk.preparing.length > 0 && <p role="status" className="small-note">{t('بنجهّز الصورة…')}</p>}
       </form></section>}
     {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty icon="picture" title={t('مفيش بانرات في المنطقة')}>{t('العملاء بيشوفوا الصورة الثابتة لحد ما تضيف بانر.')}</Empty>}
     <div className="banner-grid">{rows && [...rows].sort((one, two) => one.sortOrder - two.sortOrder).map(banner => <article className="case-card banner-card" key={banner.id}>

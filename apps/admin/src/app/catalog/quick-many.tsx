@@ -15,16 +15,20 @@ import type { QuickProps } from './quick-product';
 
 const most = 20, fresh = () => crypto.randomUUID();
 
-export default function QuickMany({ session, expired, branch, staff, sections, section, onSection, onSaved, onClose }: QuickProps) {
+export default function QuickMany({ session, expired, branch, staff, sections, section, onSection, hidden, saving: busy, setSaving: setBusy, onTyped, onSaved, onClose }: QuickProps) {
   const t = useT();
-  const [rows, setRows] = useState<QuickRow[]>([]), [size, setSize] = useState<Size>('SMALL'), [stock, setStock] = useState(''), [drawing, setDrawing] = useState(0), [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [done, setDone] = useState('');
+  const [rows, setRows] = useState<QuickRow[]>([]), [size, setSize] = useState<Size>('SMALL'), [stock, setStock] = useState(''), [drawing, setDrawing] = useState(0), [problem, setProblem] = useState(''), [done, setDone] = useState('');
   const list = useRef<HTMLUListElement>(null), live = useRef(true), urls = useRef<string[]>([]);
   useEffect(() => { live.current = true; const made = urls.current; return () => { live.current = false; made.forEach(url => URL.revokeObjectURL(url)); }; }, []);
-  const waiting = rows.filter(row => row.state !== 'SAVED');
+  const waiting = rows.filter(row => row.state !== 'SAVED'), held = drawing > 0 || waiting.some(row => !row.keys.id) ? 'UNSAVED' : waiting.length ? 'PICTURE' : 'NOTHING';
+  useEffect(() => { onTyped('many', held); return () => onTyped('many', 'NOTHING'); }, [onTyped, held]);
   const change = (id: string, next: Partial<QuickRow>) => setRows(old => old.map(row => row.id === id ? { ...row, ...next } : row));
   // Another name or price is another request, unless the product is already saved and only its picture is missing.
   const type = (row: QuickRow, next: Partial<QuickRow>) => change(row.id, { ...next, problem: '', state: 'READY', keys: newKeys(fresh) });
   const again = () => setRows(old => old.map(row => row.keys.id || row.state === 'SAVED' ? row : { ...row, keys: newKeys(fresh) }));
+  // The section is chosen for both forms, so it may change while this one is not shown.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { again(); }, [section]);
 
   const choose = async (files: File[]) => {
     setProblem(''); setDone(''); if (rows.length && !waiting.length) setRows([]);
@@ -53,13 +57,13 @@ export default function QuickMany({ session, expired, branch, staff, sections, s
     if (wrong) { list.current?.querySelector<HTMLElement>(`[data-row="${wrong}"] input`)?.focus(); return; }
     setBusy(true); const saved = new Set<string>();
     const stopped = await saveMany(waiting, row => saveQuick(session, branch, row.keys, bodies.get(row.id)!, row.picture), (id, next) => { if (next.state === 'SAVED') saved.add(id); if (live.current) change(id, next); }, fresh);
-    if (!live.current) return;
-    setBusy(false); if (saved.size || waiting.some(row => row.keys.id)) onSaved();
+    setBusy(false); if (!live.current) return;
+    if (saved.size || waiting.some(row => row.keys.id)) onSaved();
     if (stopped instanceof ApiError && stopped.status === 401) { expired(); return; }
     if (saved.size === waiting.length) setDone(staff ? t('اتحفظ {count} منتج وظهروا للعملاء.', { count: saved.size }) : t('اتحفظ {count} منتج، وهيظهروا للعملاء بعد مراجعة الإدارة.', { count: saved.size }));
     else setProblem(t('اتحفظ {saved} من {total}. اللي مااتحفظش فاضل هنا: صلّحه ودوس «احفظ» تاني.', { saved: saved.size, total: waiting.length }));
   };
-  return <form className="edit-form quick-many" inert={busy} onSubmit={save}>
+  return <form className="edit-form quick-many" hidden={hidden} inert={busy} onSubmit={save}>
     {done && <div role="status" className="quick-done"><Icon name="check" /><div><strong>{done}</strong><span>{t('اختار صور تانية علشان تكمّل.')}</span></div></div>}
     <div className="quick-photo" data-empty={!rows.length || undefined}>{!rows.length && <p><Icon name="picture" />{t('اختار صور المنتجات كلها مرة واحدة')}<small>{t('وبعدها اكتب اسم وسعر جنب كل صورة. لحد {most} صورة.', { most })}</small></p>}
       <PictureButtons many chosen={!!rows.length} disabled={busy || drawing > 0} onFiles={files => void choose(files)} /></div>
@@ -74,7 +78,7 @@ export default function QuickMany({ session, expired, branch, staff, sections, s
         {row.state === 'SAVED' ? <Badge tone="success">{t('اتحفظ')}</Badge> : row.state === 'SAVING' ? <Badge>{t('بيتحفظ…')}</Badge> : row.keys.id ? <Badge tone="warning">{t('اتحفظ من غير صورة')}</Badge>
           : <button type="button" className="icon-button" aria-label={t('شيل المنتج رقم {number}', { number })} onClick={() => setRows(old => old.filter(other => other.id !== row.id))}><Icon name="close" /></button>}
         {row.problem && <p role="alert">{t(row.problem)}</p>}</li>; })}</ul>}
-    {!!waiting.length && <><SectionChips value={section} sections={sections} onChange={name => { onSection(name); again(); }} />
+    {!!waiting.length && <><SectionChips value={section} sections={sections} onChange={onSection} />
       <MoreFields size={size} onSize={value => { setSize(value); again(); }} stock={stock} onStock={value => { setStock(value); again(); }} /></>}
     {problem && <p role="alert" className="portal-error">{problem}</p>}
     <div className="button-row">{!!waiting.length && <button className="primary" disabled={busy || drawing > 0}>{busy ? t('بيتحفظ…') : t('احفظ المنتجات ({count})', { count: waiting.length })}</button>}<button type="button" disabled={busy} onClick={onClose}>{t('قفل')}</button></div>
