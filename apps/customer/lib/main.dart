@@ -665,7 +665,7 @@ class _CustomerHomeState extends State<CustomerHome> {
         if (sessionRead && !api.authenticated)
           _NextStep(
             title: tr('شوف المحلات اللي بتوصل لك'),
-            line: tr('ادخل بحسابك واختار منطقتك، وهتظهر هنا.'),
+            line: tr('ادخل بحسابك وهتظهر هنا.'),
             action: tr('تسجيل الدخول أو حساب جديد'),
             onTap: askSignIn,
           )

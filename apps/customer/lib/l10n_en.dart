@@ -737,8 +737,7 @@ const customerEnglish = <String, String>{
   'عايز تاكل إيه؟': "What would you like to eat?",
   'كل الأنواع': "All types",
   'شوف المحلات اللي بتوصل لك': "See the shops that deliver to you",
-  'ادخل بحسابك واختار منطقتك، وهتظهر هنا.':
-      "Sign in and choose your area, and they show here.",
+  'ادخل بحسابك وهتظهر هنا.': "Sign in and they show here.",
   'تسجيل الدخول أو حساب جديد': "Sign in or create an account",
   'فاضل تختار منطقتك': "One step left: your area",
   'وهتشوف هنا المحلات اللي بتوصل لحد عندك.':
