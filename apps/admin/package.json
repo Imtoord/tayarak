@@ -12,16 +12,16 @@
   },
   "dependencies": {
     "@protomaps/basemaps": "5.7.2",
-    "maplibre-gl": "6.22.0",
+    "maplibre-gl": "6.23.0",
     "next": "^15.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@types/node": "^26.6.12",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.0.0",
     "typescript": "^5.7.0"
   }
