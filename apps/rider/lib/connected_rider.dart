@@ -462,6 +462,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
         if (current != null) keepRoad(current);
         routeProblem = routeError?.message;
         custody = available;
+        // The ride is over, whoever ended it: back to «الطلبات» for the next offer.
+        if (rides?.ride != null && ridesNow?.ride == null) tripOpen = false;
         rides = ridesNow;
         liveOrders = live;
         // Recorded, so its key is spent: if staff undo that payment, paying again is a new request.
@@ -473,8 +475,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
           }
         }
         if (moved) wholeWay();
-        // A trip just accepted, or open when the app starts: straight to its map, unless offers wait on «الرئيسية».
-        if (moved && ridesNow?.ride == null && self.offers.isEmpty) openTrip();
+        // A trip just accepted, or open when the app starts: straight to its map, unless offers wait on «الطلبات».
+        if (moved && self.offers.isEmpty) openTrip();
       });
       if (!self.online &&
           DevicePosition.supported &&
@@ -719,8 +721,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
     ],
   ];
 
-  /// A trip of shop orders or parcels in hand (a personal ride has its own card on «الطلبات»).
-  bool get hasTrip => rides?.ride == null && route?.stops.isNotEmpty == true;
+  /// Work in hand with a way to show: shop orders, parcels or a personal ride.
+  bool get hasTrip => route?.stops.isNotEmpty == true;
 
   /// «الطلبات» shows the trip's full-screen map.
   bool get showTrip => tab == 0 && tripOpen && hasTrip;
@@ -1026,6 +1028,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
           keys: stepKeys,
           step: perform,
           reload: read,
+          onMap: hasTrip ? () => setState(openTrip) : null,
         ),
       ],
       // The work in hand comes first; the offers that still wait are under it.
@@ -1482,7 +1485,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
       onRide: (context, id) async {
         await perform(read);
         if (!mounted) return;
-        openList(rides?.offers.where((o) => o.rideId == id).firstOrNull?.id);
+        if (rides?.ride?.id == id && hasTrip) {
+          setState(openTrip);
+        } else {
+          openList(rides?.offers.where((o) => o.rideId == id).firstOrNull?.id);
+        }
         if (context.mounted) Navigator.popUntil(context, (r) => r.isFirst);
       },
       // The request itself while it is this Rider's; otherwise the page with the nearby ones.
@@ -1588,13 +1595,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
     key: offerCards[offer.id] ??= GlobalKey(),
     offer: offer,
     busy: busy,
-    onAccept: () => perform(
-      () => accept(
+    at: ownPlace == null ? null : point(ownPlace!),
+    onAccept: () => perform(() async {
+      await accept(
         'accept-ride:${offer.id}',
         (key) => api.acceptRideOffer(offer.id, key),
         () => rides?.ride?.id == offer.rideId,
-      ),
-    ),
+      );
+      if (mounted && rides?.ride != null && hasTrip) setState(openTrip);
+    }),
     onReject: () => perform(() async {
       await send(
         'reject-ride:${offer.id}',
@@ -1875,7 +1884,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
   /// «الطلبات» with a trip in hand (design v5 ٥ and ٦): the map fills the screen, a white card on top says where to
   /// go, and the sheet under it has one step at a time with one big button, done here without another screen.
   Widget tripView() {
-    final stops = route!.stops, next = stops.first;
+    final stops = route!.stops, next = stops.first, ride = rides?.ride;
     final pickup = next.kind == 'PICKUP', cancelled = cancelledAt(next);
     final warning =
         route!.state == 'FROZEN' ||
@@ -1923,7 +1932,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
                                 borderRadius: BorderRadius.circular(14),
                               ),
                               child: Icon(
-                                cancelled
+                                ride != null
+                                    ? (pickup ? ridePickupIcon : rideEndIcon)
+                                    : cancelled
                                     ? Icons.info_outline
                                     : next.returning
                                     ? Icons.assignment_return_outlined
@@ -1942,7 +1953,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    cancelled
+                                    ride != null
+                                        ? switch (ride.stage) {
+                                            'ASSIGNED' => tr(
+                                              'رايح لنقطة الركوب',
+                                            ),
+                                            'ARRIVED' => tr('عند نقطة الركوب'),
+                                            _ => tr('رايح للوجهة'),
+                                          }
+                                        : cancelled
                                         ? tr('الطلب اتلغى')
                                         : next.returning
                                         ? tr('راجع للراسل')
@@ -1969,7 +1988,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
                                 ],
                               ),
                             ),
-                            if (widget.directions && !cancelled) ...[
+                            if (widget.directions &&
+                                !cancelled &&
+                                ride?.stage != 'ARRIVED') ...[
                               RoundAction(
                                 icon: Icons.directions,
                                 tooltip: tr('وجّهني بتطبيق الخرايط'),
@@ -2134,13 +2155,16 @@ class _ConnectedRiderState extends State<ConnectedRider>
                               ),
                             ),
                             const SizedBox(height: 6),
-                            StepChips(
-                              pickup: pickup,
-                              left: stops.length,
-                              parcel: next.parcel,
-                              returning: next.returning,
-                              onStops: showStops,
-                            ),
+                            if (ride != null)
+                              RideSteps(stage: ride.stage)
+                            else
+                              StepChips(
+                                pickup: pickup,
+                                left: stops.length,
+                                parcel: next.parcel,
+                                returning: next.returning,
+                                onStops: showStops,
+                              ),
                           ],
                         ),
                       ),
@@ -2159,7 +2183,20 @@ class _ConnectedRiderState extends State<ConnectedRider>
                         ),
                       ),
                     const SizedBox(height: 6),
-                    stepPanel(next, short: !sheetOpen),
+                    if (ride != null)
+                      RiderRideCard(
+                        key: ValueKey('ride-${ride.id}'),
+                        api: api,
+                        ride: ride,
+                        busy: busy,
+                        keys: stepKeys,
+                        step: perform,
+                        reload: read,
+                        inSheet: true,
+                        short: !sheetOpen,
+                      )
+                    else
+                      stepPanel(next, short: !sheetOpen),
                     if (route!.sandbox && sheetOpen) ...sandboxLinks(stops),
                   ],
                 ),
@@ -2558,7 +2595,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
     Size size,
   ) {
     final here = ownPlace == null ? null : point(ownPlace!);
-    final room = fitPadding(size);
+    final room = fitPadding(size), riding = rides?.ride != null;
     return RiderMap(
       map: map,
       at: here,
@@ -2606,20 +2643,29 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 width: entry.key == 0 ? 46 : 38,
                 height: entry.key == 0 ? 46 : 38,
                 child: Tooltip(
-                  message: entry.value.kind == 'PICKUP'
-                      ? tr('استلام {number}', {'number': entry.key + 1})
-                      : tr('تسليم {number}', {'number': entry.key + 1}),
+                  message: switch (entry.value.kind) {
+                    'PICKUP' when riding => tr('نقطة الركوب'),
+                    'PICKUP' => tr('استلام {number}', {
+                      'number': entry.key + 1,
+                    }),
+                    _ when riding => tr('الوجهة'),
+                    _ => tr('تسليم {number}', {'number': entry.key + 1}),
+                  },
                   child: entry.value.kind == 'PICKUP'
                       ? pin(
                           tayarakInk,
-                          entry.value.parcel
+                          riding
+                              ? ridePickupIcon
+                              : entry.value.parcel
                               ? Icons.inventory_2
                               : Icons.storefront,
                           entry.key == 0 ? 46 : 38,
                         )
                       : pin(
                           successInk,
-                          entry.value.returning
+                          riding
+                              ? rideEndIcon
+                              : entry.value.returning
                               ? Icons.assignment_return
                               : Icons.home,
                           entry.key == 0 ? 46 : 38,

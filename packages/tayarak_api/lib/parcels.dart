@@ -323,7 +323,7 @@ String parcelCodeMessage(Parcel parcel) => tr(
 );
 
 extension ParcelCalls on TayarakApi {
-  /// Whether parcels are open in [regionId]. Any failure means no: the app shows "not available yet".
+  /// Whether parcels are open in [regionId]; an older or a closed service means no.
   Future<ParcelAvailability> parcelAvailability(String regionId) async {
     try {
       return ParcelAvailability.fromJson(
@@ -335,7 +335,8 @@ extension ParcelCalls on TayarakApi {
           ),
         ),
       );
-    } on ApiException {
+    } on ApiException catch (e) {
+      if (!e.closed) rethrow;
       return ParcelAvailability.closed(regionId);
     }
   }

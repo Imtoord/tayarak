@@ -113,7 +113,6 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('ديروط'), findsWidgets);
         expect(find.text('عيش بلدي'), findsOneWidget);
-        expect(find.text('مشوار شخصي'), findsOneWidget);
         expect(
           find.text('عندك مشوار شغال'),
           deleted ? findsNothing : findsOneWidget,
@@ -147,7 +146,6 @@ void main() {
         expect(find.textContaining('اختار منطقة التوصيل'), findsWidgets);
         expect(find.text('عيش بلدي'), findsNothing);
         expect(find.text('عندك مشوار شغال'), findsNothing);
-        expect(find.text('مشوار شخصي'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       },
     );

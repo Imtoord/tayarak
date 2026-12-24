@@ -6,6 +6,7 @@ import 'package:tayarak_api/account_screens.dart'
     show SessionStart, newPasswordMinimum;
 import 'package:tayarak_api/crash_reports.dart';
 import 'package:tayarak_api/cuisines.dart';
+import 'package:tayarak_api/keep_fresh.dart';
 import 'package:tayarak_api/parcel_screens.dart';
 import 'package:tayarak_api/pharmacy_screen.dart';
 import 'package:flutter/services.dart';
@@ -115,11 +116,19 @@ class _CustomerHomeState extends State<CustomerHome> {
         store: KeystoreSessionStore.forThisDevice('customer'),
       );
   late final AppLifecycleListener lifecycle;
+
+  /// The ride's bar follows its ride: every few seconds while there is one, and on the way back from any page.
+  late final KeepFresh rideFresh;
   @override
   void initState() {
     super.initState();
     // An area that could not be read is read again when the customer comes back to the app.
     lifecycle = AppLifecycleListener(onResume: () => unawaited(loadRegion()));
+    rideFresh = KeepFresh(
+      this,
+      loadRide,
+      next: () => Duration(seconds: activeRide == null ? 300 : 20),
+    );
     if (widget.client == null) {
       // Off unless the build carries the Firebase settings (docs/production/PUSH.md).
       PushNotices.attach(
@@ -131,10 +140,7 @@ class _CustomerHomeState extends State<CustomerHome> {
         },
       );
     }
-    // Signed in already (a client handed in): whether rides are open here decides the ride tile.
-    if (widget.client?.authenticated == true) {
-      unawaited(loadRide().catchError((Object _) {}));
-    }
+    if (widget.client?.authenticated == true) unawaited(loadRide());
     // On Android the customer stays signed in between launches (roadmap F5d): [SessionStart] opens a kept session.
     unawaited(
       api.findSession().then((_) {
@@ -149,12 +155,13 @@ class _CustomerHomeState extends State<CustomerHome> {
     if (me == null) return;
     // The home shows the area this account chose on this phone, as the shops page does (QA 1.0.0 re-test).
     unawaited(loadRegion());
-    unawaited(loadRide().catchError((Object _) {}));
+    unawaited(loadRide());
   }
 
   @override
   void dispose() {
     lifecycle.dispose();
+    rideFresh.dispose();
     if (widget.client == null) api.close();
     super.dispose();
   }
@@ -172,12 +179,10 @@ class _CustomerHomeState extends State<CustomerHome> {
   bool areaMissing = false;
   void setRegion(String? name) {
     if (!mounted) return;
-    final changed = name != region;
     setState(() {
       region = name;
       areaMissing = false;
     });
-    if (changed) unawaited(loadRide().catchError((Object _) {}));
   }
 
   /// A returning customer sees their own region, not a request to choose one.
@@ -193,46 +198,72 @@ class _CustomerHomeState extends State<CustomerHome> {
     } on ApiException catch (_) {}
   }
 
-  /// The customer's open ride, for the bar on the home. Null when there is none or rides are closed.
-  String? activeRideId;
-
-  /// Whether personal rides are open in the customer's area: the home shows «مشوار شخصي» only then.
-  bool rideOpen = false;
-
-  /// Whether staff opened pharmacy chat in the customer's area: the home shows «صيدليات» only then.
-  bool pharmaciesOpen = false;
+  /// The customer's open ride, for the bar on the home. A read that did not come changes nothing.
+  CustomerRide? activeRide;
   Future<void> loadRide() async {
     if (!api.authenticated) return;
     final session = api.sessionRevision;
-    final ride = await api.activeRide();
-    var open = false, pharmacies = false;
     try {
-      final id = (await api.cart()).regionId;
-      if (id != null) {
-        open = (await api.rideRegion(id)).open;
-        try {
-          pharmacies = (await api.pharmacies(id)).open;
-        } catch (_) {
-          // Closed, or an older service: no pharmacy tile.
-        }
+      final ride = await api.activeRide();
+      // An answer for an account that has left since says nothing about the screen of now.
+      if (!mounted || api.sessionRevision != session) return;
+      if (ride?.id != activeRide?.id || ride?.stage != activeRide?.stage) {
+        setState(() => activeRide = ride);
+        rideFresh.restart();
       }
     } on ApiException catch (_) {}
-    // An answer for an account that has left since says nothing about the screen of now.
-    if (!mounted || api.sessionRevision != session) return;
-    if (ride?.id != activeRideId ||
-        open != rideOpen ||
-        pharmacies != pharmaciesOpen) {
-      setState(() {
-        activeRideId = ride?.id;
-        rideOpen = open;
-        pharmaciesOpen = pharmacies;
-      });
-    }
   }
 
-  bool openingRide = false;
+  /// The service that is being opened: its tile shows it, and no other one opens meanwhile.
+  String? opening;
 
-  /// Personal ride: open only where the service says so for the customer's region; an open ride is shown first.
+  /// Reads what a service needs while its tile shows it, then shows what [read] answers with: its page, or why it does
+  /// not open. A failed read says so, and is never told as «the service is closed».
+  Future<void> openService(
+    String title,
+    Future<VoidCallback> Function() read,
+  ) async {
+    if (opening != null) return;
+    setState(() => opening = title);
+    VoidCallback show;
+    try {
+      show = await read();
+    } on ApiException catch (e) {
+      show = () => details(
+        title,
+        e.message,
+        action: tr('جرّب تاني'),
+        onAction: () => openService(title, read),
+      );
+    } finally {
+      if (mounted) setState(() => opening = null);
+    }
+    if (mounted) show();
+  }
+
+  /// A service that is open or closed by area: [read] gets the customer's own, and a customer without one is asked to
+  /// choose it.
+  Future<VoidCallback> inArea(
+    String title,
+    Future<VoidCallback> Function(Region area) read,
+  ) async {
+    final areas = await api.regions();
+    // The cart's area, or the one kept on this phone after an order emptied the cart, or the only one there is.
+    final id = await SavedArea.of(api).restore(await api.cart(), areas);
+    final area = areas.where((area) => area.id == id).firstOrNull;
+    if (area != null) return await read(area);
+    return () => details(
+      title,
+      tr('اختار منطقتك الأول، علشان نعرف الخدمة دي شغالة فيها ولا لأ.'),
+      action: tr('اختار منطقتك'),
+      onAction: chooseRegion,
+    );
+  }
+
+  Future<void> openPage(Widget page) =>
+      Navigator.push<void>(context, MaterialPageRoute(builder: (_) => page));
+
+  /// Personal ride: an open ride first, wherever the customer is; a new one only where the service has rides open.
   Future<void> openRide() async {
     final title = tr('مشوار شخصي');
     if (!api.authenticated) {
@@ -242,55 +273,40 @@ class _CustomerHomeState extends State<CustomerHome> {
         login: true,
       );
     }
-    if (openingRide) return;
-    openingRide = true;
-    try {
-      Region? area;
-      var status = RideRegionStatus.closed;
-      try {
-        final id = (await api.cart()).regionId;
-        if (id != null) {
-          status = await api.rideRegion(id);
-          if (status.open) {
-            area = (await api.regions()).where((r) => r.id == id).firstOrNull;
-          }
+    await openService(title, () async {
+      final active = await api.activeRide();
+      if (active != null) {
+        return () => openPage(CustomerRideScreen(api: api, rideId: active.id));
+      }
+      return inArea(title, (area) async {
+        final status = await api.rideRegion(area.id);
+        if (!status.open || status.vehicles.isEmpty) {
+          return () => details(
+            title,
+            tr(
+              'المشاوير لسه مش شغالة في {area}. أول ما تشتغل هتطلبها من هنا.',
+              {'area': area.name},
+            ),
+          );
         }
-      } on ApiException catch (_) {}
-      if (!mounted) return;
-      if (!status.open || status.vehicles.isEmpty || area == null) {
-        return details(
-          title,
-          tr('الخدمة دي لسه مش متاحة. هتظهر هنا أول ما تتفعّل.'),
+        if (status.paused) {
+          return () => details(
+            title,
+            tr('طلبات المشاوير واقفة مؤقتًا في منطقتك. جرّب كمان شوية.'),
+          );
+        }
+        return () => openPage(
+          CustomerRideRequest(
+            api: api,
+            regionId: area.id,
+            status: status,
+            center: area.centerLat == null
+                ? null
+                : LatLng(area.centerLat!, area.centerLng!),
+          ),
         );
-      }
-      final open = await api.activeRide();
-      if (!mounted) return;
-      if (open == null && status.paused) {
-        return details(
-          title,
-          tr('طلبات المشاوير واقفة مؤقتًا في منطقتك. جرّب كمان شوية.'),
-        );
-      }
-      final region = area;
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => open != null
-              ? CustomerRideScreen(api: api, rideId: open.id)
-              : CustomerRideRequest(
-                  api: api,
-                  regionId: region.id,
-                  status: status,
-                  center: region.centerLat == null
-                      ? null
-                      : LatLng(region.centerLat!, region.centerLng!),
-                ),
-        ),
-      );
-      if (mounted) await loadRide();
-    } finally {
-      openingRide = false;
-    }
+      });
+    });
   }
 
   void details(
@@ -298,6 +314,8 @@ class _CustomerHomeState extends State<CustomerHome> {
     String message, {
     bool login = false,
     Widget? more,
+    String? action,
+    VoidCallback? onAction,
   }) => showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -319,9 +337,9 @@ class _CustomerHomeState extends State<CustomerHome> {
             FilledButton(
               onPressed: () {
                 Navigator.pop(sheet);
-                if (login) askSignIn();
+                login ? askSignIn() : onAction?.call();
               },
-              child: Text(login ? tr('تسجيل الدخول') : tr('تمام')),
+              child: Text(login ? tr('تسجيل الدخول') : action ?? tr('تمام')),
             ),
           ],
         ),
@@ -353,40 +371,40 @@ class _CustomerHomeState extends State<CustomerHome> {
     }
   }
 
-  /// Pharmacies: buying medicine stays off. Where staff opened pharmacy chat for the customer's region, the list of
-  /// pharmacies to ask a question («كلّم الصيدلية», docs/production/PHARMACY_CHAT.md); the same message everywhere else.
-  bool openingPharmacies = false;
+  /// Pharmacies: the ones the customer can ask a question («كلّم الصيدلية», docs/production/PHARMACY_CHAT.md) where
+  /// staff opened it for the area. Buying medicine stays off everywhere.
   Future<void> openPharmacies() async {
     final title = tr('صيدليات');
-    void closed() => details(
-      title,
-      tr(
-        'شراء الأدوية غير مفعّل. لازم مراجعة صيدلي مرخّص والموافقات القانونية قبل إتاحته.',
-      ),
-    );
-    if (!api.authenticated) return closed();
-    if (openingPharmacies) return;
-    openingPharmacies = true;
-    try {
-      String? regionId;
-      PharmacyList? list;
-      try {
-        regionId = (await api.cart()).regionId;
-        if (regionId != null) list = await api.pharmacies(regionId);
-      } on ApiException catch (_) {}
-      if (!mounted) return;
-      if (regionId == null || list == null || !list.open) return closed();
-      final region = regionId;
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) =>
-              PharmacyListScreen(api: api, regionId: region, first: list),
-        ),
+    if (!api.authenticated) {
+      return details(
+        title,
+        tr('سجّل دخولك علشان تكلّم صيدليات منطقتك.'),
+        login: true,
       );
-    } finally {
-      openingPharmacies = false;
     }
+    await openService(
+      title,
+      () => inArea(title, (area) async {
+        PharmacyList? list;
+        try {
+          list = await api.pharmacies(area.id);
+        } on ApiException catch (e) {
+          if (!e.closed) rethrow;
+        }
+        if (list == null || !list.open) {
+          return () => details(
+            title,
+            tr(
+              'الكلام مع الصيدليات لسه مش مفتوح في {area}. وشراء الأدوية من التطبيق مقفول لحد ما تخلص الموافقات القانونية.',
+              {'area': area.name},
+            ),
+          );
+        }
+        return () => openPage(
+          PharmacyListScreen(api: api, regionId: area.id, first: list),
+        );
+      }),
+    );
   }
 
   /// «اطلب أي حاجة»: the request screen where the service opened it; it offers the shop list everywhere else.
@@ -406,29 +424,24 @@ class _CustomerHomeState extends State<CustomerHome> {
     );
   }
 
-  /// Parcel delivery: the hub where the service opened parcels for the customer's region, the same "not available
-  /// yet" sheet everywhere else (docs/production/PARCELS.md).
-  bool openingParcels = false;
+  /// Parcel delivery: the hub where the service opened parcels for the customer's region, a sheet that says it does
+  /// not work yet everywhere else (docs/production/PARCELS.md).
   Future<void> openParcels() async {
     final title = tr('توصيل طرد');
     if (!api.authenticated) {
       return details(title, tr('سجّل دخولك علشان تبعت طرد.'), login: true);
     }
-    if (openingParcels) return;
-    setState(() => openingParcels = true);
-    try {
+    await openService(title, () async {
       final area = await findParcelRegion(api);
-      if (!mounted) return;
-      if (!area.open && !area.paused) {
-        return details(
-          title,
-          tr('الخدمة دي لسه مش متاحة. هتظهر هنا أول ما تتفعّل.'),
-        );
-      }
-      await openParcelHub(context, api, area);
-    } finally {
-      if (mounted) setState(() => openingParcels = false);
-    }
+      return !area.open && !area.paused
+          ? () => details(
+              title,
+              tr(
+                'توصيل الطرود لسه مش شغال في منطقتك. أول ما يشتغل هتبعت طرودك من هنا.',
+              ),
+            )
+          : () => openParcelHub(context, api, area);
+    });
   }
 
   /// The service areas come with an account, so a guest is asked to sign in, as everywhere else on the home.
@@ -487,9 +500,8 @@ class _CustomerHomeState extends State<CustomerHome> {
     // What the customer opened stays on the phone only, and never outlives the account (F10.1).
     unawaited(RecentlyViewed.of(api).clear());
     unawaited(SavedArea.of(api).forget());
-    // Nor do its ride and what its area offers.
-    activeRideId = null;
-    rideOpen = pharmaciesOpen = false;
+    // Nor does its ride.
+    activeRide = null;
     setRegion(null);
   }
 
@@ -576,7 +588,8 @@ class _CustomerHomeState extends State<CustomerHome> {
     );
   }
 
-  /// What the home offers today: each service only where it works or says honestly that it does not yet.
+  /// Everything the app offers, always in the same eight places (owner, 24 December 2026). A service that is not open
+  /// in the customer's area says so when it is pressed.
   List<HomeService> services() => [
     (
       title: tr('مطاعم'),
@@ -590,6 +603,19 @@ class _CustomerHomeState extends State<CustomerHome> {
       tint: Cuisine.of('SHAWARMA')!.tint,
       onTap: () => openShops(tr('سوبر ماركت'), 'GROCERY'),
     ),
+    // Questions to a pharmacy; medicine is never sold here.
+    (
+      title: tr('صيدليات'),
+      emoji: '💊',
+      tint: Cuisine.of('SEAFOOD')!.tint,
+      onTap: openPharmacies,
+    ),
+    (
+      title: tr('مشوار شخصي'),
+      emoji: '🛵',
+      tint: Cuisine.of('CREPE')!.tint,
+      onTap: openRide,
+    ),
     (
       title: tr('اطلب أي حاجة'),
       emoji: '🛍️',
@@ -602,22 +628,18 @@ class _CustomerHomeState extends State<CustomerHome> {
       tint: Cuisine.of('SEAFOOD')!.tint,
       onTap: openParcels,
     ),
-    // Cars and drivers are a different service: shown only where the area has them open.
-    if (rideOpen || activeRideId != null)
-      (
-        title: tr('مشوار شخصي'),
-        emoji: '🛵',
-        tint: Cuisine.of('CREPE')!.tint,
-        onTap: openRide,
-      ),
-    // Medicine is never sold here; the tile shows only where staff opened questions to pharmacies.
-    if (pharmaciesOpen)
-      (
-        title: tr('صيدليات'),
-        emoji: '💊',
-        tint: Cuisine.of('BREAKFAST')!.tint,
-        onTap: openPharmacies,
-      ),
+    (
+      title: tr('مخابز'),
+      emoji: '🥖',
+      tint: Cuisine.of('KOSHARY')!.tint,
+      onTap: () => openShops(tr('مخابز'), 'BAKERY'),
+    ),
+    (
+      title: tr('محلات متنوعة'),
+      emoji: '🏪',
+      tint: Cuisine.of('SHAWARMA')!.tint,
+      onTap: () => openShops(tr('محلات متنوعة'), 'OTHER'),
+    ),
   ];
 
   Widget home(BuildContext context) {
@@ -637,7 +659,22 @@ class _CustomerHomeState extends State<CustomerHome> {
                 ),
         ),
         _SearchBox(onTap: openSearch),
-        _ServiceTiles(services: services()),
+        _ServiceTiles(services: services(), opening: opening),
+        // The one step that is left before the shops, on the first screen.
+        if (sessionRead && !api.authenticated)
+          _NextStep(
+            title: tr('شوف المحلات اللي بتوصل لك'),
+            line: tr('ادخل بحسابك وهتظهر هنا.'),
+            action: tr('تسجيل الدخول أو حساب جديد'),
+            onTap: askSignIn,
+          )
+        else if (areaMissing)
+          _NextStep(
+            title: tr('فاضل تختار منطقتك'),
+            line: tr('وهتشوف هنا المحلات اللي بتوصل لحد عندك.'),
+            action: tr('اختار منطقتك'),
+            onTap: chooseRegion,
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           child: HomeBanners(
@@ -674,20 +711,6 @@ class _CustomerHomeState extends State<CustomerHome> {
           onTap: (cuisine) =>
               openShops(tr('مطاعم'), 'RESTAURANT', cuisine: cuisine.id),
         ),
-        if (sessionRead && !api.authenticated)
-          _NextStep(
-            title: tr('شوف المحلات اللي بتوصل لك'),
-            line: tr('ادخل بحسابك وهتظهر هنا.'),
-            action: tr('تسجيل الدخول أو حساب جديد'),
-            onTap: askSignIn,
-          )
-        else if (areaMissing)
-          _NextStep(
-            title: tr('فاضل تختار منطقتك'),
-            line: tr('وهتشوف هنا المحلات اللي بتوصل لحد عندك.'),
-            action: tr('اختار منطقتك'),
-            onTap: chooseRegion,
-          ),
         HomeOpenNow(
           api: api,
           region: region,
@@ -709,13 +732,14 @@ class _CustomerHomeState extends State<CustomerHome> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (activeRideId != null)
+        if (activeRide case final ride?)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: LiveBar(
               title: tr('عندك مشوار شغال'),
-              subtitle: tr('دوس علشان تتابعه'),
-              onTap: openRide,
+              subtitle: rideStageText(ride.stage),
+              onTap: () =>
+                  openPage(CustomerRideScreen(api: api, rideId: ride.id)),
             ),
           ),
         HomeLiveBar(
@@ -885,39 +909,54 @@ class _SearchBox extends StatelessWidget {
   );
 }
 
-/// The services, four to a row: a picture on its soft colour and the name under it.
+/// The services, four to a row, or two where large words need the room: a picture on its soft colour and the name
+/// under it.
 class _ServiceTiles extends StatelessWidget {
-  const _ServiceTiles({required this.services});
+  const _ServiceTiles({required this.services, this.opening});
   final List<HomeService> services;
+
+  /// The name of the service that is being opened.
+  final String? opening;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-    child: Column(
-      children: [
-        for (var i = 0; i < services.length; i += 4) ...[
-          if (i > 0) const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var j = i; j < i + 4; j++) ...[
-                if (j > i) const SizedBox(width: 10),
-                Expanded(
-                  child: j < services.length
-                      ? _ServiceTile(service: services[j])
-                      : const SizedBox.shrink(),
-                ),
-              ],
+    child: LayoutBuilder(
+      builder: (context, box) {
+        // The longest word of a name in two words must fit a quarter of the row whole.
+        final word = MediaQuery.textScalerOf(context).scale(12.5) * 4.3;
+        final perRow = (box.maxWidth - 30) / 4 < word ? 2 : 4;
+        return Column(
+          children: [
+            for (var i = 0; i < services.length; i += perRow) ...[
+              if (i > 0) const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var j = i; j < i + perRow; j++) ...[
+                    if (j > i) const SizedBox(width: 10),
+                    Expanded(
+                      child: j < services.length
+                          ? _ServiceTile(
+                              service: services[j],
+                              opening: services[j].title == opening,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ],
+              ),
             ],
-          ),
-        ],
-      ],
+          ],
+        );
+      },
     ),
   );
 }
 
 class _ServiceTile extends StatelessWidget {
-  const _ServiceTile({required this.service});
+  const _ServiceTile({required this.service, this.opening = false});
   final HomeService service;
+  final bool opening;
   static const _name = TextStyle(
     fontSize: 12.5,
     height: 1.3,
@@ -940,11 +979,16 @@ class _ServiceTile extends StatelessWidget {
               color: service.tint,
               borderRadius: BorderRadius.circular(18),
             ),
-            child: Text(
-              service.emoji,
-              textScaler: TextScaler.noScaling,
-              style: const TextStyle(fontSize: 30, height: 1.1),
-            ),
+            child: opening
+                ? const SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                  )
+                : Text(
+                    service.emoji,
+                    textScaler: TextScaler.noScaling,
+                    style: const TextStyle(fontSize: 30, height: 1.1),
+                  ),
           ),
           const SizedBox(height: 6),
           // A name of one word is made smaller where it is too wide, never cut in the middle («Supermarket»).

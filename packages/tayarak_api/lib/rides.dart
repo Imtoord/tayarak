@@ -19,10 +19,17 @@ class RidePoint implements DeliveryPlace {
     if (lat.abs() > 90 || lng.abs() > 180) _badRide();
     return RidePoint(label, lat.toDouble(), lng.toDouble());
   }
+
+  /// Sent as the words of a place that was only marked on the map.
+  static final pinOnly = keepArabic('المكان المحدد على الخريطة');
+
   @override
   final String text;
   @override
   final double latitude, longitude;
+
+  /// [text] as a screen shows it: each person reads [pinOnly] in their own language.
+  String get shown => text == pinOnly ? tr('المكان المحدد على الخريطة') : text;
 }
 
 /// Whether rides are open in a region, and for which vehicles a fare is set.
@@ -222,7 +229,8 @@ extension RideCalls on TayarakApi {
           ),
         ),
       );
-    } on ApiException {
+    } on ApiException catch (e) {
+      if (!e.closed) rethrow;
       return RideRegionStatus.closed;
     }
   }
@@ -275,7 +283,8 @@ extension RideCalls on TayarakApi {
         await _request('GET', 'live/rides/active'),
       )['ride'];
       return ride is Map<String, dynamic> ? CustomerRide.fromJson(ride) : null;
-    } on ApiException {
+    } on ApiException catch (e) {
+      if (!e.closed) rethrow;
       return null;
     }
   }

@@ -53,4 +53,5 @@ const enH = <String, String>{
       'You will confirm with Google before we send the code.',
   'هتأكد بحساب جوجل قبل المسح.':
       'You will confirm with Google before anything is deleted.',
+  'المكان المحدد على الخريطة': 'The place marked on the map',
 };

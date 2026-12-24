@@ -141,11 +141,15 @@ class ChatScreen extends StatefulWidget {
     required this.orderId,
     required this.channel,
     required this.title,
+    this.place,
     this.shop = false,
     this.quickReplies = const [],
   });
   final TayarakApi api;
   final String orderId, channel, title;
+
+  /// The branch of the shop in the title, for the line under it.
+  final String? place;
 
   /// A conversation with a shop that is not a pharmacy, known before the service says so (the page shows it at once).
   final bool shop;
@@ -610,12 +614,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         title: widget.title,
         // Which order, unless the title the app gave already says it.
         subtitle: asking
-            ? tr('سؤال من غير طلب')
+            ? [?widget.place, tr('سؤال من غير طلب')].join(' • ')
             : widget.title.contains(code)
             ? null
             : tr('طلب {code}', {'code': code}),
-        // Who is on the other side, unless the title is exactly that.
-        besideTitle: widget.title == role
+        // Who is on the other side, unless the title is exactly that. Under the title: a shop's name needs its line.
+        besideSubtitle: widget.title == role
             ? null
             : Semantics(
                 label: asking
