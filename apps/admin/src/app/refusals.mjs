@@ -18,6 +18,7 @@ const texts = {
   'Branch location is outside the region boundary': msg('المكان ده بره حدود المنطقة. حرّك العلامة لمكان المحل. لو المكان صح، الإدارة تراجع حدود المنطقة.'),
   'Finish the open orders before moving the shop': msg('الفرع عنده طلبات شغالة. خلّصها الأول وبعدها غيّر المكان.'),
   'This code already exists in this region': msg('الكود ده مستخدم في المنطقة. اختار كود تاني.'),
+  'Finish the ride you are on first': msg('المندوب ده معاه مشوار شغال. اختار مندوب تاني.'),
   'This order is already finished': msg('الطلب ده خلص أو اتلغى بالفعل.'),
   'The cuisines changed; refresh': msg('حد تاني غيّر أنواع الأكل قبلك. جبنا اللي اتحفظ، راجعه واحفظ تاني.'),
 };

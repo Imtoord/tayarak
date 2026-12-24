@@ -1,10 +1,14 @@
 import 'reflect-metadata';
 import '../dist/env.js';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { databaseUrl } from '../dist/database/url.js';
+import { databaseUrl, workerRounds } from '../dist/database/url.js';
 import { loadConfig } from '../dist/config.js';
 import { PrismaService } from '../dist/database/prisma.service.js';
+
+// As recovery-fixture.mjs does: a local .env may turn the worker on, and it refuses the small pools used here.
+process.env.DISPATCH_WORKER_ENABLED = 'false';
 
 const base = 'postgresql://tayarak:pw@127.0.0.1:5432/tayarak?schema=public';
 const params = env => Object.fromEntries(new URL(databaseUrl({ DATABASE_URL: base, ...env })).searchParams);
@@ -27,6 +31,39 @@ test('out-of-range values refuse startup, naming the setting only', () => {
     assert.throws(() => loadConfig({ ...env, [name]: value }), error => error.problems.some(p => p.startsWith(`${name} must be`)) && !error.message.includes('pw@'), `${name}=${value}`);
   }
   loadConfig({ ...env, DB_POOL_SIZE: '10', DB_STATEMENT_TIMEOUT_MS: '1000' });
+});
+
+test('the dispatch worker gets room for all its rounds, and refuses a pool they could fill', () => {
+  const worker = { NODE_ENV: 'development', DATABASE_URL: base, IDENTITY_STAFF_MFA_REQUIRED: 'false', DISPATCH_WORKER_ENABLED: 'true' };
+  assert.equal(params(worker).connection_limit, String(workerRounds * 2), 'not the default, which is 5 on two processors');
+  assert.equal(params({ ...worker, DB_POOL_SIZE: String(workerRounds + 1) }).connection_limit, String(workerRounds + 1));
+  assert.throws(() => loadConfig({ ...worker, DB_POOL_SIZE: String(workerRounds) }), error => error.problems.some(p => p === `DB_POOL_SIZE must be a whole number from ${workerRounds + 1} to 100`));
+  assert.equal(params({ DISPATCH_WORKER_ENABLED: 'false', DB_POOL_SIZE: '5' }).connection_limit, '5', 'without the worker a small pool only waits longer');
+  // A limit written in DATABASE_URL by hand is held to the same least.
+  const inUrl = n => ({ ...worker, DATABASE_URL: `${base}&connection_limit=${n}` });
+  assert.equal(params(inUrl(workerRounds + 1)).connection_limit, String(workerRounds + 1));
+  for (const n of [String(workerRounds), '', 'ten']) assert.throws(() => loadConfig(inUrl(n)), error => error.problems.some(p => p === `connection_limit in DATABASE_URL must be at least ${workerRounds + 1} for the dispatch worker`) && !error.message.includes('pw@'), n);
+  // Every round takes an advisory lock of its own: a new one must be counted too.
+  const src = new URL('../src/', import.meta.url), locks = readdirSync(src, { recursive: true }).filter(f => f.endsWith('.ts')).flatMap(f => [...readFileSync(new URL(f.replaceAll('\\', '/'), src), 'utf8').matchAll(/pg_try_advisory_xact_lock\(hashtextextended\('([^']+)'/g)].map(m => m[1]));
+  assert.equal(new Set(locks).size, workerRounds, locks.join(', '));
+});
+
+test('the smallest pool of the worker is enough when all its rounds overlap, and one connection less is not', async () => {
+  const saved = { ...process.env };
+  const together = async size => {
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL; process.env.DB_POOL_TIMEOUT_SECONDS = '3'; process.env.DB_POOL_SIZE = String(size);
+    const db = new PrismaService();
+    try {
+      let holding = 0, all; const everyone = new Promise(done => { all = done; });
+      // As a round does it: a transaction keeps the lock while the work goes through another connection.
+      const round = () => db.$transaction(async tx => { await tx.$queryRaw`SELECT 1`; if (++holding === workerRounds) all(); await everyone; await db.$queryRaw`SELECT 1`; }, { maxWait: 5000, timeout: 15_000 }).finally(all);
+      return (await Promise.allSettled(Array.from({ length: workerRounds }, round))).filter(r => r.status === 'fulfilled').length;
+    } finally { await db.$disconnect(); }
+  };
+  try {
+    assert.equal(await together(workerRounds + 1), workerRounds);
+    assert.ok(await together(workerRounds) < workerRounds, 'the rounds wait for each other until one gives up');
+  } finally { for (const k of ['DATABASE_URL', 'DB_POOL_TIMEOUT_SECONDS', 'DB_POOL_SIZE']) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
 });
 
 test('the API connection really carries the limits, and PostgreSQL cancels a statement that runs too long', async () => {

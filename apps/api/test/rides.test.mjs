@@ -5,11 +5,12 @@ import { RoadRouting } from '../dist/logistics/routing.js';
 import { loadConfig } from '../dist/config.js';
 import { rideProblems, ridePickupWaitMinutes, rideSearchMinutes } from '../dist/rides/ride-config.js';
 import { RideService } from '../dist/rides/rides.js';
+import { parcelPolicy } from '../dist/parcels/parcel-config.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
 // Personal ride (مشوار شخصي), part 2: the ride from the request to the cash fare. Synthetic people and places only.
 const rules = { LIVE_COD_MAX_ORDER_PIASTERS: '1000000', LIVE_COD_MAX_OPEN_ORDERS: '5', LIVE_COD_SHOP_ACCEPT_MINUTES: '10', LIVE_COD_WEEK_START: '6' };
-const names = ['LIVE_COD_REGIONS', 'LIVE_RIDE_REGIONS', 'LOGISTICS_DISPATCH_ENABLED', 'LIVE_RIDE_PICKUP_WAIT_MINUTES', 'LIVE_RIDE_SEARCH_MINUTES', 'LIVE_CHAT_ENABLED', 'REVIEW_WINDOW_DAYS', 'ANYTHING_ORDERS_REGIONS', 'ANYTHING_MAX_GOODS_PIASTERS', ...Object.keys(rules)];
+const names = ['LIVE_COD_REGIONS', 'LIVE_RIDE_REGIONS', 'LOGISTICS_DISPATCH_ENABLED', 'LIVE_RIDE_PICKUP_WAIT_MINUTES', 'LIVE_RIDE_SEARCH_MINUTES', 'LIVE_CHAT_ENABLED', 'REVIEW_WINDOW_DAYS', 'ANYTHING_ORDERS_REGIONS', 'ANYTHING_MAX_GOODS_PIASTERS', 'PARCEL_REGIONS', ...Object.keys(rules)];
 const A = { pickupText: 'Synthetic pickup', pickupLat: 27.002, pickupLng: 31.002 }, B = { destinationText: 'Synthetic destination', destinationLat: 27.02, destinationLng: 31.02 };
 // The stand-in road is the straight line, so a nearer Rider is really nearer. A to B is 2826 m: fare 2700, commission 405.
 const metres = (a, b) => a.lat === b.lat && a.lng === b.lng ? 0 : Math.max(1, Math.round(Math.hypot(a.lat - b.lat, a.lng - b.lng) * 111_000));
@@ -35,7 +36,7 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
 
   function open() {
     Object.assign(process.env, { LIVE_COD_REGIONS: L.region.id, LIVE_RIDE_REGIONS: L.region.id, LOGISTICS_DISPATCH_ENABLED: 'true' }, rules);
-    for (const n of ['LIVE_RIDE_PICKUP_WAIT_MINUTES', 'LIVE_RIDE_SEARCH_MINUTES', 'LIVE_CHAT_ENABLED', 'REVIEW_WINDOW_DAYS', 'ANYTHING_ORDERS_REGIONS']) delete process.env[n];
+    for (const n of ['LIVE_RIDE_PICKUP_WAIT_MINUTES', 'LIVE_RIDE_SEARCH_MINUTES', 'LIVE_CHAT_ENABLED', 'REVIEW_WINDOW_DAYS', 'ANYTHING_ORDERS_REGIONS', 'PARCEL_REGIONS']) delete process.env[n];
   }
   const quote = (customer, extra = {}) => L.ok(customer, '/live/rides/quotes', 'POST', { regionId: L.region.id, vehicleType: 'MOTORCYCLE', ...A, ...B, locationConsent: true, ...extra });
   const ask = async (customer, key) => L.api(customer, '/live/rides', 'POST', { quoteId: (await quote(customer)).id }, key);
@@ -601,6 +602,38 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     assert.equal(await L.db.cashLedgerEntry.count({ where: { kind: 'RIDER_COMMISSION_ACCRUAL', orderId: id, amountPiasters: COMMISSION } }), 1);
     assert.equal(await L.db.referral.count(), 0);
     assert.equal(await L.db.dispatchJob.count({ where: { order: { ride: { isNot: null } } } }), 0);
+  });
+
+  it('leaves the customer room to send a parcel, however few open orders are allowed', async () => {
+    const { customer } = await request();
+    Object.assign(process.env, { PARCEL_REGIONS: L.region.id, LIVE_COD_MAX_OPEN_ORDERS: '1' });
+    const send = async () => {
+      const q = await L.ok(customer, '/parcels/quotes', 'POST', { regionId: L.region.id, vehicleType: 'MOTORCYCLE', size: 'SMALL', ...A, dropoffText: B.destinationText, dropoffLat: B.destinationLat, dropoffLng: B.destinationLng, locationConsent: true });
+      return L.api(customer, '/parcels', 'POST', { quoteId: q.id, recipientName: 'Synthetic recipient', recipientPhone: '+201000000999', description: 'Synthetic documents', feePayer: 'SENDER', noProhibitedItems: true, policyVersion: parcelPolicy.version });
+    };
+    assert.equal((await send()).status, 201, 'a ride takes no place of an order');
+    const second = await send();
+    assert.deepEqual([second.status, second.body.message], [409, 'Finish your open orders first'], 'the parcel took the only place');
+  });
+
+  it('tells a Rider on a ride to finish it when they accept a shop order that was offered before', async () => {
+    const rider = await riderAt(27.001, 31.001);
+    const { shop, offer } = await withMockRoads(async () => {
+      const o = await L.order(1); await L.advance(o);
+      const job = await L.ok(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Synthetic matching' });
+      return { shop: o, offer: job.offers.find(v => v.riderId === rider.profileId && v.state === 'OFFERED') };
+    });
+    assert.ok(offer, 'the shop order is on the screen of the Rider');
+    const { id } = await request(), [ride] = (await home(rider)).offers;
+    await L.ok(rider, `/live/rides/offers/${ride.id}/accept`, 'POST', {});
+    const late = await withMockRoads(() => L.api(rider, `/dispatch/offers/${offer.id}/accept`, 'POST', {}));
+    assert.deepEqual([late.status, late.body.message], [409, 'Finish the ride you are on first']);
+    // Staff get the same answer for this Rider, and the order still waits for another one.
+    const job = await L.db.dispatchJob.findUniqueOrThrow({ where: { orderId: shop.id } });
+    const byStaff = await withMockRoads(() => L.api(L.admin, `/admin/dispatch/jobs/${job.id}/manual-assign`, 'POST', { riderId: rider.profileId, reason: 'Synthetic manual offer', expectedVersion: job.version }));
+    assert.deepEqual([byStaff.status, byStaff.body.message], [409, 'Finish the ride you are on first']);
+    assert.equal(await L.db.dispatchAssignment.count({ where: { orderId: shop.id } }), 0);
+    assert.equal((await row(id)).stage, 'ASSIGNED');
   });
 
   it('stops new steps when the region is closed mid-ride, but a cancellation always works', async () => {

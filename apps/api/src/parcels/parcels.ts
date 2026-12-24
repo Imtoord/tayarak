@@ -226,7 +226,7 @@ export class ParcelService {
     if (!quote) throw new NotFoundException();
     const rules = assertParcelRegion(quote.regionId);
     await assertOrderingOpen(this.db, user.id);
-    const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, status: { notIn: endedOrderStatuses } } });
+    const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, ride: null, status: { notIn: endedOrderStatuses } } });
     if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
     const result = await this.mutations.run(user, key, 'parcel:create', body, async tx => {
       await currentCustomer(tx, user);

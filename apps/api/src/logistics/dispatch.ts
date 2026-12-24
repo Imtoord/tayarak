@@ -20,7 +20,7 @@ import { sweepReferrals } from '../referrals/engine';
 import { growMarginMs, growthMs, metersBetween, openOfferMs, searchRadius } from './search-radius';
 import { shopPlace } from '../commerce/shop-place';
 
-const orderInclude = { region: true, vendorOrders: { include: { items: true, branch: { include: { vendor: true } } } }, cancellations: { where: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] as const } } }, quote: true, parcel: true } satisfies Prisma.OrderInclude;
+const orderInclude = { region: true, vendorOrders: { include: { items: true, branch: { include: { vendor: true } } } }, cancellations: { where: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] as const } } }, quote: true, parcel: true, ride: { select: { orderId: true } } } satisfies Prisma.OrderInclude;
 const jobView = { id: true, orderId: true, regionId: true, state: true, version: true, updatedAt: true,
   order: { select: { isSandbox: true, regionId: true, chosenVehicleType: true } },
   offers: { select: { id: true, riderId: true, state: true, expiresAt: true } },
@@ -183,6 +183,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     if (!rider || !policy || !rider.user.isActive || rider.user.role !== 'RIDER' || rider.status !== 'ACTIVE' || !rider.online || rider.regionId !== order.regionId || rider.vehicleType !== order.chosenVehicleType || !rider.locationConsentAt || !rider.locationAt || now-rider.locationAt.valueOf() > policy.locationMaxAgeSeconds*1000 || rider.latitude === null || rider.longitude === null || rider.capacityWeightGrams === null || rider.capacityVolumeCm3 === null || rider.cashLimitPiasters === null || !rider.cargoClasses.length || rider.dispatchRoute?.isFrozen) throw new ConflictException('Rider not eligible');
     const active = rider.dispatchRoute?.assignments ?? [];
     const existing = active.map(a => a.order);
+    // A ride carries a person and has no priced road to plan with: nothing is taken along (an offer from before it may still be open).
+    if (existing.some(o => o.ride)) throw new ConflictException('Finish the ride you are on first');
     if (active.length >= (rider.maxOrdersOverride ?? policy.maxOrders) || active.some(a => a.orderId === orderId) || await this.db.dispatchAssignment.count({ where: { orderId, active: true } })) throw new ConflictException('Rider/order assignment limit');
     const custody = await this.db.merchantPayment.count({ where: { vendorOrder: { orderId }, OR: [{ paidAt: { not: null } }, { status: { in: ['PAID','PARTIALLY_REFUNDED','REFUNDED','DISPUTED'] } }] } });
     if (custody || await sandboxRiderGoodsPaid(this.db,orderId) || await this.db.sandboxCustodyEvent.count({where:{orderId}}) || order.vendorOrders.some(v => ['PICKED_UP','RETURN_REQUESTED','RETURNED'].includes(v.status)) || order.parcel?.pickedUpAt) throw new ConflictException('Paid or collected goods require reviewed chain of custody');

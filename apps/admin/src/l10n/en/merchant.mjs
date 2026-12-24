@@ -481,6 +481,7 @@ export default {
   'الطلب ده مش ملغي، فمفيش بضاعة راجعة.': 'This order is not cancelled, so no goods are coming back.',
   'في تغيير في المنتجات مستني رد العميل. استنى رده قبل ما تخلّص التجهيز.': 'A product change is waiting for the customer. Wait for the answer before you finish preparing.',
   'الطلب ده خلص أو اتلغى بالفعل.': 'This order is already finished or cancelled.',
+  'المندوب ده معاه مشوار شغال. اختار مندوب تاني.': 'This Rider is on a ride. Choose another Rider.',
   'الطلب ده بيتلغى. وقّف التجهيز.': 'This order is being cancelled. Stop preparing it.',
   'الطلب اتلغى.': 'The order was cancelled.',
   'مواعيد الفرع واستقبال الطلبات': 'Branch hours and taking orders',

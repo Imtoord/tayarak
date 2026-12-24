@@ -46,7 +46,7 @@ The API adds limits to `DATABASE_URL` when it connects (`apps/api/src/database/u
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `DB_POOL_SIZE` | Prisma's (2 × processors + 1) | Connections per API process. Keep processes × size well below PostgreSQL's `max_connections`, with room for migrations, backups and an operator. |
+| `DB_POOL_SIZE` | Prisma's (2 × processors + 1); 10 for the dispatch worker | Connections per API process. Keep processes × size well below PostgreSQL's `max_connections`, with room for migrations, backups and an operator. With `DISPATCH_WORKER_ENABLED=true` the API refuses fewer than 6, here or as `connection_limit` in `DATABASE_URL`: each of the worker's five rounds keeps one connection for its lock and works through another, so a smaller pool can be full of rounds that wait for each other. |
 | `DB_POOL_TIMEOUT_SECONDS` | 10 | How long a request waits for a free connection |
 | `DB_STATEMENT_TIMEOUT_MS` | 15000 | PostgreSQL cancels a single statement after this, including a lock wait. Same as the 15 s transaction limit. |
 | `DB_IDLE_TRANSACTION_TIMEOUT_MS` | 60000 | Ends a transaction left open by a crashed caller |
