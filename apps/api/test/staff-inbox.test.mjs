@@ -144,6 +144,7 @@ describe('Staff inbox', { concurrency: false }, () => {
     for (const bad of ['&state=CLOSED', '&before=' + 'x'.repeat(65)]) assert.equal((await L.api(L.admin, path + bad)).status, 400, bad);
     assert.equal((await L.api(L.admin, `/chat-reports?regionId=${other.id}`)).status, 404, 'another region’s');
     assert.equal(count(await L.ok(L.admin, '/admin/inbox'), 'chatReports'), 20);
-    await db.pharmacyConversation.delete({ where: { id: talk.id } }); await db.chatReport.deleteMany({ where: { orderId: o.id } });
+    // The service's own login may not delete these rows, so the fixtures' login tidies up.
+    await L.db.pharmacyConversation.delete({ where: { id: talk.id } }); await L.db.chatReport.deleteMany({ where: { orderId: o.id } });
   });
 });
