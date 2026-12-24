@@ -65,7 +65,10 @@ api_found = set()
 for f in list(root.glob('apps/api/src/**/*.ts')):
     if any(part in ('node_modules', 'dist') for part in f.parts): continue
     api_found.update(key_re.findall(f.read_text(encoding='utf-8', errors='ignore')))
-compose_text = ''.join((root / p).read_text(encoding='utf-8') for p in ('deploy/compose.prod.yml', 'deploy/routing/compose.routing.yml', 'apps/api/Dockerfile'))
+# Only the part the API and its worker get: a setting given to another service, such as `retention`, does not reach them.
+api_block = re.search(r'^x-api-environment:.*?(?=^services:)', (root / 'deploy/compose.prod.yml').read_text(encoding='utf-8'), re.M | re.S)
+if not api_block: print('deploy/compose.prod.yml: x-api-environment was not found'); sys.exit(1)
+compose_text = api_block[0] + ''.join((root / p).read_text(encoding='utf-8') for p in ('deploy/routing/compose.routing.yml', 'apps/api/Dockerfile'))
 not_in_production = {
     'ADMIN_ORIGIN': 'older name of CLIENT_ORIGINS, which compose sets',
     'DB_SESSION_ROLE': 'test harness only: compose signs in as tayarak_app directly',

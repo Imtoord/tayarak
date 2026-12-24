@@ -9,6 +9,11 @@ Only after the owner approves this specific release, and with CI green on `main`
    $compose build
    ```
    The portal's settings are built in. `MAP_PROVIDER=protomaps` must be in `deploy/.env.prod` before this step (Compose passes it on as `NEXT_PUBLIC_MAP_PROVIDER`); without it the portal builds without a map and says nothing.
+
+   Then let the new version read its settings. It touches nothing that runs, and names every setting it would refuse at its start:
+   ```sh
+   $compose run --rm --no-deps -T -e DISPATCH_WORKER_ENABLED=true api node -e "require('./dist/config.js').loadConfig(); console.log('settings ok')"
+   ```
 2. **Backup first.** Take a base backup now and wait for `base_backup.done`:
    ```sh
    $compose exec -T -u postgres backup sh /deploy/backup/backup.sh now
@@ -36,7 +41,7 @@ Only after the owner approves this specific release, and with CI green on `main`
    - one read in each role works;
    - a cart in the customer app gets a delivery price (`POST /api/quotes` answers 201). A 503 means the routing file was left out or an OSRM server is not healthy;
    - the portal's `/health` page shows the new version, and a dispatch round less than a minute old.
-6. Ask staff and shops to load the portal again: a page that was open during the release goes on with the old code until then.
+6. Ask staff and shops to load the portal again and sign in: a page that was open during the release goes on with the old code until then.
 7. Watch for 30 minutes: `$compose logs -f api worker | grep -v '"status":2'`, error rate, latency.
 
 Every migration must work with the previous application version (expand, migrate, contract), so that [rollback.md](rollback.md) stays possible.

@@ -181,8 +181,10 @@ While a ride is in hand the shop-order trip buttons are hidden, because a ride h
 1. A test server only: the owner's word is enough (given on 24 December 2026). For the public, the owner and counsel decide D18 first.
 2. The region is a real-order region (`LIVE_COD_REGIONS` and its four rules), has a road provider and a vehicle policy.
 3. An admin sets a ride fare for each vehicle in «المشاوير» → «أجرة المشاوير».
-4. `LIVE_RIDE_REGIONS=<region id>`, `LOGISTICS_DISPATCH_ENABLED=true`, `DISPATCH_WORKER_ENABLED=true`; optionally `LIVE_RIDE_PICKUP_WAIT_MINUTES` and `LIVE_RIDE_SEARCH_MINUTES`. Restart the API.
+4. `LIVE_RIDE_REGIONS=<region id>`, `LOGISTICS_DISPATCH_ENABLED=true`, `DISPATCH_WORKER_ENABLED=true`; optionally `LIVE_RIDE_PICKUP_WAIT_MINUTES` and `LIVE_RIDE_SEARCH_MINUTES`. Then `$compose up -d api worker` ([runbooks/README.md](runbooks/README.md)): a restart keeps the old settings, and a worker without them never widens the search for a Rider.
 5. The customer's «مشوار شخصي» tile opens the request; Riders see ride offers on their trip page.
+
+**To close rides again**, a super admin switches `RIDES` off for the region in «تشغيل الخدمات» ([REGION_ROLLOUT.md](REGION_ROLLOUT.md)): no new ride starts within five seconds, and rides in progress end as usual. Do not empty `LIVE_RIDE_REGIONS` while a ride is open: its Rider can then not record the arrival, the start or the fare.
 
 ## Tests
 

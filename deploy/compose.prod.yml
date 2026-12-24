@@ -97,6 +97,8 @@ x-api-environment: &api-environment
   DB_IDLE_TRANSACTION_TIMEOUT_MS: ${DB_IDLE_TRANSACTION_TIMEOUT_MS:-}
   LIVE_CHAT_ENABLED: ${LIVE_CHAT_ENABLED:-false}
   CHAT_STAFF_INBOX_ENABLED: ${CHAT_STAFF_INBOX_ENABLED:-false}
+  # `retention` deletes by it; the API tells the customer and the pharmacy the same number of days.
+  RETENTION_PHARMACY_CHAT_DAYS: ${RETENTION_PHARMACY_CHAT_DAYS:-}
   PUSH_PROVIDER: ${PUSH_PROVIDER:-disabled}
   FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
   FCM_CREDENTIALS_FILE: ${FCM_CREDENTIALS_FILE:-}
