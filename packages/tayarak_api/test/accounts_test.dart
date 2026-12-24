@@ -261,6 +261,37 @@ void main() {
     },
   );
 
+  testWidgets("the keyboard's own key signs in after the password", (
+    tester,
+  ) async {
+    final sent = <Json>[];
+    final api = TayarakApi(
+      base: Uri.parse('https://synthetic.example/api/'),
+      transport: MockClient((request) async {
+        if (request.url.path == '/api/auth/login') {
+          sent.add(jsonDecode(request.body) as Json);
+          return json(session());
+        }
+        return request.url.path.endsWith('/me')
+            ? json({'id': 'c1', 'displayName': 'نهى', 'role': 'CUSTOMER'})
+            : json({}, 404);
+      }),
+    );
+    addTearDown(api.close);
+    await open(tester, api, 'CUSTOMER');
+    await tester.enterText(field('رقم الموبايل'), '01012345678');
+    await tester.enterText(field('كلمة المرور'), 'short');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('كلمة المرور 8 حروف على الأقل'), findsOneWidget);
+    expect(sent, isEmpty);
+    await tester.enterText(field('كلمة المرور'), phrase);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(sent.single['phone'], '+201012345678');
+    expect(api.authenticated, isTrue);
+  });
+
   testWidgets('a setup code may be typed with Arabic digits', (tester) async {
     Json? sent;
     final api = TayarakApi(

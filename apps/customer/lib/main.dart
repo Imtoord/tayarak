@@ -135,7 +135,7 @@ class _CustomerHomeState extends State<CustomerHome> {
     // On Android the customer stays signed in between launches (roadmap F5d): [SessionStart] opens a kept session.
     unawaited(
       api.findSession().then((_) {
-        if (mounted && api.sessionWaiting) setState(() {});
+        if (mounted) setState(() => sessionRead = true);
       }),
     );
   }
@@ -158,12 +158,21 @@ class _CustomerHomeState extends State<CustomerHome> {
   static const homeTab = 0, offersTab = 1, ordersTab = 2, accountTab = 3;
   int tab = homeTab;
 
+  /// Whether this phone keeps a session is known; until then nobody is taken for a guest.
+  bool sessionRead = false;
+
   /// Null until a region is chosen.
   String? region;
+
+  /// The service answered that this account has no area yet.
+  bool areaMissing = false;
   void setRegion(String? name) {
     if (!mounted) return;
     final changed = name != region;
-    setState(() => region = name);
+    setState(() {
+      region = name;
+      areaMissing = false;
+    });
     if (changed) unawaited(loadRide().catchError((Object _) {}));
   }
 
@@ -174,9 +183,9 @@ class _CustomerHomeState extends State<CustomerHome> {
       final areas = await api.regions();
       // The cart's area, or the one this account chose on this phone before (an order empties the cart, B12).
       final id = await SavedArea.of(api).restore(await api.cart(), areas);
-      if (id == null) return;
       final name = areas.where((area) => area.id == id).firstOrNull?.name;
-      if (name != null && api.authenticated) setRegion(name);
+      if (!mounted || !api.authenticated || region != null) return;
+      name == null ? setState(() => areaMissing = true) : setRegion(name);
     } on ApiException catch (_) {}
   }
 
@@ -304,7 +313,7 @@ class _CustomerHomeState extends State<CustomerHome> {
             FilledButton(
               onPressed: () {
                 Navigator.pop(sheet);
-                if (login) setState(() => tab = accountTab);
+                if (login) askSignIn();
               },
               child: Text(login ? tr('تسجيل الدخول') : tr('تمام')),
             ),
@@ -453,8 +462,25 @@ class _CustomerHomeState extends State<CustomerHome> {
           login: true,
         );
 
+  /// The tab that sent a guest to «حسابي» to sign in.
+  int? signInFrom;
+  void askSignIn() => setState(() {
+    signInFrom = tab;
+    tab = accountTab;
+  });
+
+  /// Back to the tab that asked for the account, or still on «حسابي» when the customer opened it themselves.
+  void signedIn() {
+    selectTab(signInFrom ?? tab);
+    // Every tab works in the account's area; the home has just asked for it.
+    if (tab != homeTab) unawaited(loadRegion());
+  }
+
   void selectTab(int index) {
-    setState(() => tab = index);
+    setState(() {
+      tab = index;
+      signInFrom = null;
+    });
     if (index == homeTab) {
       loadRegion();
       loadRide();
@@ -494,7 +520,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                     child: CustomerOffersPage(
                       api: api,
                       region: region,
-                      onSignIn: () => setState(() => tab = accountTab),
+                      onSignIn: askSignIn,
                       onBrowseShops: () => openShops(tr('المحلات'), 'ALL'),
                     ),
                   ),
@@ -502,7 +528,7 @@ class _CustomerHomeState extends State<CustomerHome> {
               ),
               ordersTab when api.authenticated => CustomerOrders(
                 api: api,
-                onSignIn: () => setState(() => tab = accountTab),
+                onSignIn: askSignIn,
               ),
               ordersTab => ListView(
                 children: [
@@ -512,7 +538,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                     title: tr('لسه مفيش طلبات'),
                     message: tr('سجّل دخولك علشان تتابع طلباتك خطوة بخطوة.'),
                     action: FilledButton(
-                      onPressed: () => setState(() => tab = accountTab),
+                      onPressed: askSignIn,
                       child: Text(tr('تسجيل الدخول')),
                     ),
                   ),
@@ -520,7 +546,7 @@ class _CustomerHomeState extends State<CustomerHome> {
               ),
               accountTab => CustomerAccount(
                 api: api,
-                onSignedIn: () => setState(() {}),
+                onSignedIn: signedIn,
                 onRegionSelected: setRegion,
                 onSignedOut: () {
                   // What the customer opened stays on the phone only, and never outlives the account (F10.1).
@@ -636,6 +662,20 @@ class _CustomerHomeState extends State<CustomerHome> {
           onTap: (cuisine) =>
               openShops(tr('مطاعم'), 'RESTAURANT', cuisine: cuisine.id),
         ),
+        if (sessionRead && !api.authenticated)
+          _NextStep(
+            title: tr('شوف المحلات اللي بتوصل لك'),
+            line: tr('ادخل بحسابك وهتظهر هنا.'),
+            action: tr('تسجيل الدخول أو حساب جديد'),
+            onTap: askSignIn,
+          )
+        else if (areaMissing)
+          _NextStep(
+            title: tr('فاضل تختار منطقتك'),
+            line: tr('وهتشوف هنا المحلات اللي بتوصل لحد عندك.'),
+            action: tr('اختار منطقتك'),
+            onTap: chooseRegion,
+          ),
         HomeOpenNow(
           api: api,
           region: region,
@@ -949,6 +989,53 @@ class _CuisineRow extends StatelessWidget {
               ),
             ),
           ),
+      ],
+    ),
+  );
+}
+
+/// Where the shops will show, for somebody who sees none yet: what to do first, and the button that does it.
+class _NextStep extends StatelessWidget {
+  const _NextStep({
+    required this.title,
+    required this.line,
+    required this.action,
+    required this.onTap,
+  });
+  final String title, line, action;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Panel(
+    margin: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const RoundGlyph(Icons.storefront_outlined),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    line,
+                    style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: onTap, child: Text(action)),
       ],
     ),
   );

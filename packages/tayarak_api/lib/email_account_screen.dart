@@ -205,6 +205,14 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     });
   }
 
+  Future<void> complete() async {
+    if (joining && regions.isEmpty) await loadRegions();
+    if (joining && region == null) {
+      throw ApiException(400, tr('اختار المنطقة.'));
+    }
+    await finish();
+  }
+
   Future<void> finish() async {
     if (widget.recovery) {
       final phone = await widget.api.recoverByEmail(
@@ -266,6 +274,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       keyboardType: TextInputType.emailAddress,
       autocorrect: false,
       autofillHints: const [AutofillHints.email],
+      onFieldSubmitted: (_) => run(sendCode),
       maxLength: 254,
       decoration: InputDecoration(
         labelText: tr('الإيميل'),
@@ -307,6 +316,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       wait: wait,
       onResend: busy ? null : () => run(sendCode, check: false),
       note: tr('الكود 6 أرقام.'),
+      onDone: () => run(confirm),
     ),
     problem(),
   ];
@@ -396,7 +406,12 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       const SizedBox(height: 12),
     ],
     if (google == null)
-      PasswordField(password, label: tr('كلمة المرور الجديدة'), fresh: true),
+      PasswordField(
+        password,
+        label: tr('كلمة المرور الجديدة'),
+        fresh: true,
+        onDone: () => run(complete),
+      ),
     problem(),
   ];
 
@@ -425,13 +440,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
             : tr('بإنشاء الحساب بتوافق على الشروط وسياسة الخصوصية.'),
         child: action(
           widget.recovery ? tr('حفظ كلمة المرور') : tr('إنشاء الحساب'),
-          () async {
-            if (joining && regions.isEmpty) await loadRegions();
-            if (joining && region == null) {
-              throw ApiException(400, tr('اختار المنطقة.'));
-            }
-            await finish();
-          },
+          complete,
         ),
       ),
     },

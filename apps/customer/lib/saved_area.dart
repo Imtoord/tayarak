@@ -53,8 +53,8 @@ class SavedArea {
 
   Future<void> forget() => storage.clear();
 
-  /// The customer's area: the cart's, or else the remembered one while it is still a served region, with a new
-  /// empty cart there. Null when there is neither.
+  /// The customer's area: the cart's, or else the remembered one while it is still a served region, or else the only
+  /// region there is; the last two with a new empty cart there. Null when the customer has to choose.
   Future<String?> restore(Cart cart, List<Region> regions) async {
     final current = cart.regionId;
     if (current != null) {
@@ -66,8 +66,13 @@ class SavedArea {
       const Duration(seconds: 2),
       onTimeout: () => null,
     );
-    if (saved == null || !regions.any((r) => r.id == saved)) return null;
-    final created = await api.createCart(saved, mutationKey());
+    final area = regions.any((r) => r.id == saved)
+        ? saved
+        : regions.length == 1
+        ? regions.single.id
+        : null;
+    if (area == null) return null;
+    final created = await api.createCart(area, mutationKey());
     return created.regionId;
   }
 }

@@ -259,6 +259,46 @@ void main() {
     },
   );
 
+  for (final recovery in [false, true]) {
+    testWidgets("the keyboard's own key goes on from step to step "
+        '(${recovery ? 'a forgotten password' : 'a new account'})', (
+      tester,
+    ) async {
+      var done = false;
+      final client = api(
+        role: 'CUSTOMER',
+        recovered: {
+          'phone': '+201012345678',
+          'accessToken': 'A' * 43,
+          'expiresAt': DateTime.now()
+              .add(const Duration(hours: 1))
+              .toIso8601String(),
+        },
+      );
+      await open(tester, client, () => done = true, role: 'CUSTOMER');
+      await tester.tap(find.text(recovery ? 'نسيت كلمة المرور' : 'حساب جديد'));
+      await tester.pumpAndSettle();
+      Future<void> type(Finder field, String text) async {
+        await tester.enterText(field, text);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+      }
+
+      await type(find.byKey(const ValueKey('email')), 'a@b.com');
+      // Too short: the key says so, as the button does.
+      await type(find.byKey(const ValueKey('code')), '123');
+      expect(find.text('الكود 6 أرقام'), findsOneWidget);
+      await type(find.byKey(const ValueKey('code')), '123456');
+      if (!recovery) {
+        await tester.enterText(find.byKey(const ValueKey('name')), 'نهى');
+        await tester.enterText(find.byType(PhoneField), '01012345678');
+      }
+      await type(find.byType(PasswordField), 'جملة طويلة سهلة الحفظ');
+      expect(client.authenticated, isTrue);
+      expect(done, isTrue);
+    });
+  }
+
   testWidgets('an older service sends the person back to sign in by hand', (
     tester,
   ) async {
