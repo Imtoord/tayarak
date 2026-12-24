@@ -84,8 +84,6 @@ class _Steps extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       names[i],
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: i == current

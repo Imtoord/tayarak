@@ -343,7 +343,6 @@ const enB = <String, String>{
   'اكتب الكود الأول.': 'Enter the code first.',
   'الرد ماوصلش. جرّب تاني.': "The response didn't arrive. Try again.",
   'كود الخصم': 'Promo code',
-  'لو معاك كود اكتبه هنا': 'If you have a code, enter it here',
   'شيل الكود': 'Remove code',
   'تطبيق': 'Apply',
   'الكود {code} اتطبّق. الخصم على التوصيل هيتحسب مع سعر التوصيل.': 'Code {code} applied. The delivery discount will be calculated with the delivery fee.',

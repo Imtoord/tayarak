@@ -1,4 +1,5 @@
 // The design-v5 parts every screen shares (lib/ui.dart): what they do, not how they look.
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/ui.dart';
@@ -156,6 +157,28 @@ void main() {
       expect(find.text('التانية'), findsNothing);
     },
   );
+
+  testWidgets('large words put an amount under its name, both whole', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const label = 'المنتجات', amount = '185.00 ج.م';
+    Offset at(String text) => tester.getTopLeft(find.text(text));
+    await tester.pumpWidget(_app(const KvRow(label, amount)));
+    expect(at(label).dy, at(amount).dy);
+    await tester.pumpWidget(_app(const KvRow(label, amount), scale: 2));
+    expect(at(amount).dy, greaterThan(at(label).dy));
+    final word = tester.renderObject<RenderParagraph>(find.text(label));
+    expect(
+      word.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: label.length),
+      ),
+      hasLength(1),
+    );
+  });
 
   testWidgets('the shared parts do not overflow at twice the text size', (
     tester,

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -124,6 +125,29 @@ void main() {
       expect(find.textContaining('اختار منطقة التوصيل'), findsWidgets);
     },
   );
+
+  testWidgets('a service name of one word stays whole on a narrow phone', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    appLanguage.value = AppLanguage.en;
+    await tester.pumpWidget(const TayarakCustomer());
+    await tester.pumpAndSettle();
+    for (final name in ['Restaurants', 'Supermarket']) {
+      final word = tester.renderObject<RenderParagraph>(find.text(name));
+      final parts = word.getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: name.length),
+      );
+      expect(parts, hasLength(1), reason: name);
+      expect(tester.getSize(find.text(name)).height, lessThan(20));
+      // As wide as its tile at most: (320 - 2 × 16 - 3 × 10) / 4.
+      expect(tester.getRect(find.text(name)).width, lessThanOrEqualTo(64.5));
+    }
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a signed-in customer account reads in English', (tester) async {
     appLanguage.value = AppLanguage.en;

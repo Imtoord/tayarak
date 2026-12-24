@@ -528,7 +528,7 @@ const riderEnglish = <String, String>{
   "عملت الحساب": "You made the account",
   "عمولة {amount}": "Commission {amount}",
   "عمولة طيارك عليها": "Tayarak's commission on it",
-  "عمولة عليك": "Commission you owe",
+  "عمولة عليك": "You owe",
   "كسبت من التوصيلة دي": "You earned on this delivery",
   "كشف الحساب": "Statement",
   "كلّم الإدارة علشان ترجع تستقبل": "Contact staff to receive offers again",
