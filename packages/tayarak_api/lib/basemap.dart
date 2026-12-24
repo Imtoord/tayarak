@@ -107,6 +107,10 @@ List<Widget> basemap({
   BasemapKind.none => const [],
 };
 
+/// Room around the pins in the first view of a map: more at its foot, where the credit line is.
+EdgeInsets pinRoom(double side) =>
+    EdgeInsets.fromLTRB(side, side, side, side + 20);
+
 /// The credit OpenStreetMap's licence requires, in a corner of the map. It wraps instead of overflowing on a narrow
 /// phone or with large text, and stays in the same corner in both languages.
 class MapAttribution extends StatelessWidget {

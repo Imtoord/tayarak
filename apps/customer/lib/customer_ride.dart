@@ -260,7 +260,7 @@ class _RideMapState extends State<RideMap> {
 
   static CameraFit _fit(List<LatLng> points) => CameraFit.bounds(
     bounds: LatLngBounds.fromPoints(points),
-    padding: const EdgeInsets.all(45),
+    padding: pinRoom(45),
     maxZoom: 16,
   );
 

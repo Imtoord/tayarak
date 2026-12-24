@@ -827,7 +827,10 @@ class _ConnectedRiderState extends State<ConnectedRider>
         key: ValueKey(tab),
         controller: tab == 0 ? homeScroll : null,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: responsiveBodyPadding(context),
+        // Under the header with the switch the parts keep the space they have between them.
+        padding: tab == 0
+            ? responsiveBodyPadding(context).copyWith(top: 0)
+            : responsiveBodyPadding(context),
         children: [
           if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
           if (error != null) Notice(error!),

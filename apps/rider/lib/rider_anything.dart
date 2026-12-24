@@ -92,7 +92,7 @@ class AnythingPlacesMap extends StatelessWidget {
             ? null
             : CameraFit.bounds(
                 bounds: LatLngBounds.fromPoints(points),
-                padding: EdgeInsets.all(still ? 28 : 60),
+                padding: pinRoom(still ? 28 : 60),
                 maxZoom: 17,
               ),
         interactionOptions: still

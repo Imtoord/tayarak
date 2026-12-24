@@ -538,7 +538,7 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
           controller.fitCamera(
             CameraFit.bounds(
               bounds: LatLngBounds.fromPoints(points),
-              padding: const EdgeInsets.all(45),
+              padding: pinRoom(45),
               maxZoom: 17,
             ),
           );
@@ -600,7 +600,7 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
               ? null
               : CameraFit.bounds(
                   bounds: LatLngBounds.fromPoints(start),
-                  padding: const EdgeInsets.all(45),
+                  padding: pinRoom(45),
                   maxZoom: 17,
                 ),
           interactionOptions: const InteractionOptions(

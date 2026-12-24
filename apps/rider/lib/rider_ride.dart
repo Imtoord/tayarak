@@ -179,7 +179,7 @@ class RidePointsMap extends StatelessWidget {
                     ? null
                     : CameraFit.bounds(
                         bounds: LatLngBounds.fromPoints(all),
-                        padding: const EdgeInsets.all(30),
+                        padding: pinRoom(30),
                         maxZoom: 16,
                       ),
                 interactionOptions: const InteractionOptions(
