@@ -6,7 +6,6 @@ const enR = <String, String>{
   'الخطوة 1 من 2: استلم من المحل': 'Step 1 of 2: pick up from the shop',
   'الخطوة 2 من 2: وصّل للعميل': 'Step 2 of 2: deliver to the customer',
   'باقي {count}': '{count} left',
-  'باقي {seconds} ثانية على العرض': '{seconds} seconds left on the offer',
   '1 استلم من المحل': '1 Pick up from the shop',
   '2 وصّل للعميل': '2 Deliver to the customer',
   'استلم الطرد': 'Picked up the parcel',

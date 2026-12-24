@@ -389,11 +389,9 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
     } else if (arrival != null) {
       final minutes = arrival.difference(widget.clock()).inMinutes;
       lines.add(
-        minutes <= 1
-            ? tr('هيوصل خلال دقيقة تقريبًا (تقدير، مش وعد)')
-            : tr('هيوصل خلال {n} دقيقة تقريبًا (تقدير، مش وعد)', {
-                'n': minutes,
-              }),
+        tr('هيوصل خلال {time} تقريبًا (تقدير، مش وعد)', {
+          'time': minutesText(math.max(1, minutes)),
+        }),
       );
     } else if (value.status == 'PENDING_CONFIRMATION') {
       lines.add(shopsAnswerFirst(value.shops.length));

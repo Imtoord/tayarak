@@ -1,5 +1,5 @@
 'use client';
-import { fill, msg } from '../../l10n/text.mjs';
+import { msg } from '../../l10n/text.mjs';
 import { useI18n, useT } from '../../l10n/provider';
 import Link from 'next/link';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
@@ -7,6 +7,7 @@ import SessionGate from '../session-gate';
 import { usePortalTask } from '../portal-task';
 import { Badge, Icon, PageHead, Refresh } from '../ui';
 import { type AuditRow, parseAudit } from '../insights.mjs';
+import { agoText } from '../lengths.mjs';
 import AuditLine from '../audit/audit-line';
 import type { WebSession } from '../web-session.mjs';
 
@@ -15,7 +16,7 @@ type Age = { at: string; seconds: number } | null;
 type Health = { checkedAt: string; version: string | null; database: { up: boolean; latencyMs: number; lastMigration: string | null };
   dispatchWorker: { enabled: boolean; lastRound: Age; late: boolean | null }; retention: { lastRun: Age; late: boolean | null };
   push: { provider: string; waiting: number }; clientErrorsLastDay: number; openSupportRequests: number; backups: { lastSuccessAt: string | null; late: boolean | null; lastDrillAt: string | null } };
-const ago = (age: Age) => !age ? msg('ولا مرة') : age.seconds < 120 ? fill('من {seconds} ثانية', { seconds: age.seconds }) : age.seconds < 7200 ? fill('من {round} دقيقة', { round: Math.round(age.seconds / 60) }) : fill('من {round} ساعة', { round: Math.round(age.seconds / 3600) });
+const ago = (age: Age) => age ? agoText(age.seconds) : msg('ولا مرة');
 const state = (late: boolean | null, on = true) => !on ? <Badge>{msg('مقفول')}</Badge> : late === null ? <Badge tone="warning">{msg('لسه ماشتغلش')}</Badge> : late ? <Badge tone="danger">{msg('متأخر')}</Badge> : <Badge tone="success">{msg('شغال')}</Badge>;
 
 type Part = { key: string; name: string; lines: ReactNode[]; chip: ReactNode; tone: 'success' | 'warning' | 'danger' | 'neutral'; more?: ReactNode };

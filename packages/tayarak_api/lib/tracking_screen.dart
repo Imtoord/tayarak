@@ -94,7 +94,7 @@ String _clock(DateTime instant) {
 String _ago(DateTime instant, DateTime now) {
   final minutes = now.difference(instant).inMinutes;
   if (minutes < 1) return tr('من أقل من دقيقة');
-  if (minutes < 60) return tr('من {n} دقيقة', {'n': minutes});
+  if (minutes < 60) return tr('من {time}', {'time': minutesText(minutes)});
   return tr('الساعة {time}', {'time': _clock(instant)});
 }
 
@@ -538,7 +538,7 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
           controller.fitCamera(
             CameraFit.bounds(
               bounds: LatLngBounds.fromPoints(points),
-              padding: const EdgeInsets.all(45),
+              padding: pinRoom(45),
               maxZoom: 17,
             ),
           );
@@ -600,7 +600,7 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
               ? null
               : CameraFit.bounds(
                   bounds: LatLngBounds.fromPoints(start),
-                  padding: const EdgeInsets.all(45),
+                  padding: pinRoom(45),
                   maxZoom: 17,
                 ),
           interactionOptions: const InteractionOptions(

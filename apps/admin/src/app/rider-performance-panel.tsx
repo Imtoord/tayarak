@@ -28,6 +28,6 @@ export default function RiderPerformancePanel({ session, region, riderId, expire
     {busy && <Skeleton rows={3} />}
     {error && <p role="alert">{t(error)} <button onClick={() => void load({ current: true })}>{t('جرّب تاني')}</button></p>}
     {data && !data.completedDeliveries && !data.offers.received && <Empty title={t('مفيش نشاط في الفترة دي')} />}
-    {data && <dl className="finance-balances">{rows.map(row => <div key={row.key}><dt>{t(row.label)}</dt><dd>{t(row.value)}<small> {t(row.note)}</small></dd></div>)}</dl>}
+    {data && <dl className="finance-balances">{rows.map(row => <div key={row.key}><dt>{t(row.label)}</dt><dd>{t(row.value, row.args)}<small> {t(row.note)}</small></dd></div>)}</dl>}
   </section>;
 }

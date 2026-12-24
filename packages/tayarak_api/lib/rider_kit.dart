@@ -291,7 +291,7 @@ class OfferCountdown extends StatelessWidget {
       '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
   @override
   Widget build(BuildContext context) => Semantics(
-    label: tr('باقي {seconds} ثانية على العرض', {'seconds': seconds}),
+    label: tr('باقي {time} على العرض', {'time': secondsText(seconds)}),
     excludeSemantics: true,
     child: Row(
       mainAxisSize: MainAxisSize.min,

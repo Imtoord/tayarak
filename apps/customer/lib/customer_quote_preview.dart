@@ -451,14 +451,15 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                     q.expired
                         ? tr('احسب التوصيل تاني علشان تاخد سعر جديد.')
                         : tr(
-                            'متبقي تقريبًا {minutes} دقيقة. السعر ثابت لحد ما الوقت يخلص.',
+                            'متبقي تقريبًا {time}. السعر ثابت لحد ما الوقت يخلص.',
                             {
-                              'minutes':
-                                  (q.expiresAt
-                                              .difference(serviceNow())
-                                              .inSeconds /
-                                          60)
-                                      .ceil(),
+                              'time': minutesText(
+                                (q.expiresAt
+                                            .difference(serviceNow())
+                                            .inSeconds /
+                                        60)
+                                    .ceil(),
+                              ),
                             },
                           ),
                     icon: Icons.schedule,

@@ -221,7 +221,6 @@ export default {
   '{amount} ج.م': 'EGP {amount}',
   // Added on main after the first pass (#189–#192): backups, sales reports, Rider statement, photo retention.
   'صورة الفاتورة اتمسحت بعد انتهاء مدة حفظها. المبلغ متسجل زي ما هو.': 'The receipt photo was deleted after its retention period ended. The amount stays recorded as it was.',
-  '{seconds} ثانية': '{seconds} seconds',
   'آخر النسخ وتجارب الاسترجاع زي ما خدمة النسخ سجّلتها. أوقات وأحجام بس.': 'The latest backups and restore drills as the backup service recorded them. Times and sizes only.',
   'آخر نسخة ناجحة': 'Last successful backup',
   'مفيش ولا نسخة متسجلة': 'No backup recorded at all',

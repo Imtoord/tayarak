@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:tayarak_api/counts.dart';
 import 'package:tayarak_api/l10n.dart';
 
 /// Where positions come from: Android's GPS through Geolocator, or a stand-in in tests. Production never uses a
@@ -306,7 +307,7 @@ String? staleSharingNote(
     );
   }
   return tr(
-    'آخر موقع وصل من {n} دقيقة. لو فضل كده مش هتجيلك عروض: اتأكد من النت والـ GPS.',
-    {'n': minutes},
+    'آخر موقع وصل من {time}. لو فضل كده مش هتجيلك عروض: اتأكد من النت والـ GPS.',
+    {'time': minutesText(minutes)},
   );
 }
