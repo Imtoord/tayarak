@@ -1,6 +1,7 @@
 'use client';
 import { useI18n, useT } from '../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
+import { secondsText } from '../lengths.mjs';
 import SessionGate from '../session-gate';
 import { usePortalTask } from '../portal-task';
 import { Badge, Empty, PageHead, Refresh, Skeleton } from '../ui';
@@ -18,7 +19,7 @@ const size = (bytes: number | null) => bytes === null ? '—' : bytes >= 1024 **
 function Board({ session, expired }: { session: WebSession; expired: () => void }) {
   const { t, date } = useI18n();
   const when = (at: string) => date(at, 'dateTime');
-  const duration = (seconds: number | null) => seconds === null ? '—' : seconds < 120 ? t('{seconds} ثانية', { seconds }) : t('{minutes} دقيقة', { minutes: Math.round(seconds / 60) });
+  const duration = (seconds: number | null) => seconds === null ? '—' : t(secondsText(seconds));
   const { busy, error, run } = usePortalTask(expired), [s, setS] = useState<Status | null>(null);
   const load = useCallback(() => run(async () => setS(await session.request<Status>('admin/backups'))), [run, session]);
   useEffect(() => { void load(); }, [load]);

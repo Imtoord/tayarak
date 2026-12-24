@@ -2,6 +2,7 @@
 import { keepArabic } from '../../l10n/text.mjs';
 import { useT } from '../../l10n/provider';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { minutesText } from '../lengths.mjs';
 import { accepted, type Branch, parseVendors, preparationSeconds, takesOrders } from '../management.mjs';
 import RecoveryStatus from '../recovery-status';
 import { slotText } from '../scheduled.mjs';
@@ -49,7 +50,7 @@ export default function Opening({ session, expired, branch: chosen = '', onBranc
     </div>;
   }
   return <details className="panel opening" open={expanded || undefined}><summary>{t('فتح وقفل الفروع ووقت التجهيز')}{branches.some(row => !row.isActive) && <> • {t('في فرع مقفول')}</>}</summary><RecoveryStatus {...desk} error={error} />
-    <ul className="branch-list">{branches.map(branch => <li key={branch.id}><div><strong>{branch.label}</strong><span>{branch.readyInSeconds === null ? t('لسه مفيش وقت تجهيز') : t('بيجهز في {minutes} دقيقة', { minutes: Math.ceil(branch.readyInSeconds / 60) })}</span>{resting(branch) && <span>{restText(branch)}</span>}</div><Badge tone={takesOrders(branch) ? 'success' : 'neutral'}>{resting(branch) ? t('مقفول دلوقتي') : branch.isActive ? t('فاتح') : t('مقفول')}</Badge>
+    <ul className="branch-list">{branches.map(branch => <li key={branch.id}><div><strong>{branch.label}</strong><span>{branch.readyInSeconds === null ? t('لسه مفيش وقت تجهيز') : t('بيجهز في {time}', { time: minutesText(Math.ceil(branch.readyInSeconds / 60)) })}</span>{resting(branch) && <span>{restText(branch)}</span>}</div><Badge tone={takesOrders(branch) ? 'success' : 'neutral'}>{resting(branch) ? t('مقفول دلوقتي') : branch.isActive ? t('فاتح') : t('مقفول')}</Badge>
       {editing === branch.id ? <form className="button-row" onSubmit={event => { event.preventDefault(); let ready: number; try { ready = preparationSeconds(minutes); } catch { return; } send(branch, branch.isActive, ready); }}><label>{t('وقت التجهيز بالدقايق')}<input value={minutes} onChange={event => setMinutes(event.target.value)} inputMode="numeric" dir="ltr" maxLength={4} required /></label><button className="primary" disabled={locked}>{t('حفظ')}</button><button type="button" disabled={locked} onClick={() => setEditing('')}>{t('رجوع')}</button></form>
         : <div className="button-row">{branch.closedByStaff ? <span>{t('قفلته الإدارة. كلّم المساعدة علشان يفتح.')}</span> : <button disabled={locked} aria-label={branch.isActive ? t('اقفل فرع {label}', { label: branch.label }) : t('افتح فرع {label}', { label: branch.label })} onClick={() => send(branch, !branch.isActive)}>{branch.isActive ? t('اقفل الفرع') : t('افتح الفرع')}</button>}<button disabled={locked} aria-label={t('وقت تجهيز {label}', { label: branch.label })} onClick={() => { setMinutes(branch.readyInSeconds === null ? '' : String(Math.ceil(branch.readyInSeconds / 60))); setEditing(branch.id); }}>{t('وقت التجهيز')}</button></div>}</li>)}</ul>
     <p className="small-note">{t('خلّص طلبات الفرع قبل ما تقفله.')}</p></details>;

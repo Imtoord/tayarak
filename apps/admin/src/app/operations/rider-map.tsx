@@ -6,6 +6,7 @@ import * as libre from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { Empty } from '../ui';
 import { basemapStyle, mapProvider } from '../basemap.mjs';
+import { agoText } from '../lengths.mjs';
 import type { WebSession } from '../web-session.mjs';
 import { ApiError } from '../web-session.mjs';
 
@@ -48,7 +49,7 @@ export default function RiderMap({ session, expired, regionId, compact = false }
       for (const [id, { marker }] of markers.current) if (!shown.has(id)) { marker.remove(); markers.current.delete(id); }
       for (const r of data.riders) {
         bounds.extend([r.lng, r.lat]);
-        const color = r.activeOrders ? '#e60012' : '#2b2038', words = t('{name} • {vehicle} • {count} طلب • من {seconds} ثانية', { name: r.name, vehicle: vehicles[r.vehicleType] ?? r.vehicleType, count: r.activeOrders, seconds: r.ageSeconds });
+        const color = r.activeOrders ? '#e60012' : '#2b2038', words = t('{name} • {vehicle} • {count} طلب • {ago}', { name: r.name, vehicle: vehicles[r.vehicleType] ?? r.vehicleType, count: r.activeOrders, ago: agoText(r.ageSeconds) });
         let pin = markers.current.get(r.riderId);
         // The marker moves in place, so an open popup stays open; only a Rider who became busy or free gets a new one.
         if (pin?.color === color) { pin.marker.setLngLat([r.lng, r.lat]); pin.popup.setText(words); continue; }
@@ -65,7 +66,7 @@ export default function RiderMap({ session, expired, regionId, compact = false }
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
     {data && !data.riders.length && <Empty icon="map" title={t('مفيش مندوب متصل بموقع حديث في المنطقة.')} />}
     {!!data?.riders.length && <div ref={container} onPointerDownCapture={hold} onWheelCapture={hold} onKeyDownCapture={hold} className="map-frame" style={{ height: compact ? 420 : 360 }} />}
-    {!compact && !!data?.riders.length && <ul className="line-items">{data.riders.map(r => <li key={r.riderId}><span>{r.name} • {t(vehicles[r.vehicleType] ?? r.vehicleType)}{r.frozen ? t(' • متوقف') : ''}</span><span>{t('{count} طلب • من {seconds} ثانية', { count: r.activeOrders, seconds: r.ageSeconds })}</span></li>)}</ul>}
+    {!compact && !!data?.riders.length && <ul className="line-items">{data.riders.map(r => <li key={r.riderId}><span>{r.name} • {t(vehicles[r.vehicleType] ?? r.vehicleType)}{r.frozen ? t(' • متوقف') : ''}</span><span>{t('{count} طلب • {ago}', { count: r.activeOrders, ago: agoText(r.ageSeconds) })}</span></li>)}</ul>}
     <div className="map-notes">{data && data.hiddenStaleOrNoConsent > 0 && <p className="hint">{t('{count} مندوب متصل من غير موقع حديث مش ظاهرين على الخريطة.', { count: data.hiddenStaleOrNoConsent })}</p>}
     <p className="hint">{t('المواقع مقرّبة لحوالي 11 متر، وكل فتح للخريطة بيتسجل.')}</p></div></section>;
 }

@@ -1,5 +1,6 @@
 import { ApiError } from './web-session.mjs';
 import { fill } from '../l10n/text.mjs';
+import { minutesText } from './lengths.mjs';
 import { formatNumber } from '../l10n/l10n.mjs';
 
 const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
@@ -45,7 +46,7 @@ export const percentText = (bps, locale = 'ar') => `${number(count(bps) / 100, l
 export function durationText(seconds, locale = 'ar') {
   const minutes = Math.round(count(seconds) / 60);
   if (minutes < 1) return 'أقل من دقيقة';
-  if (minutes < 60) return fill('{minutes} دقيقة', { minutes: number(minutes, locale) });
+  if (minutes < 60) return minutesText(minutes);
   const hours = Math.floor(minutes / 60), rest = minutes % 60;
   if (!rest) return hours === 1 ? 'ساعة' : fill('{hours} ساعات', { hours: number(hours, locale) });
   return hours === 1 ? fill('ساعة و{minutes} دقيقة', { minutes: number(rest, locale) }) : fill('{hours} ساعات و{minutes} دقيقة', { hours: number(hours, locale), minutes: number(rest, locale) });

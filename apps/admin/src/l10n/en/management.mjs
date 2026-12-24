@@ -176,7 +176,6 @@ export default {
   'آخر 92 يوم': 'Last 92 days',
   'الفترة مش مدعومة.': 'This period is not supported.',
   'أقل من دقيقة': 'Less than a minute',
-  '{minutes} دقيقة': '{minutes} min',
   'ساعة': '1 hour',
   '{hours} ساعات': '{hours} hours',
   'ساعة و{minutes} دقيقة': '1 hour {minutes} min',
@@ -234,7 +233,6 @@ export default {
   'ابدأ بإضافة أول محل.': 'Start by adding the first shop.',
   '{category} • مش بيظهر للعملاء لحد ما التراخيص تتراجع': '{category} • hidden from customers until licensing is reviewed',
   'محدش هيعرف يطلب من الفرع لحد ما تكتب وقت التجهيز.': 'Nobody can order from this branch until you enter a preparation time.',
-  'بيجهز في {minutes} دقيقة': 'Prepares in {minutes} min',
   'فاتح': 'Open',
   'قفلته الإدارة': 'Closed by admin',
   'قافل بنفسه': 'Closed by the shop',
@@ -368,9 +366,6 @@ export default {
 
   // System health.
   'ولا مرة': 'Never',
-  'من {seconds} ثانية': '{seconds} sec ago',
-  'من {round} دقيقة': '{round} min ago',
-  'من {round} ساعة': '{round} h ago',
   'لسه ماشتغلش': 'Not run yet',
   'متأخر': 'Late',
   'صحة النظام': 'System health',

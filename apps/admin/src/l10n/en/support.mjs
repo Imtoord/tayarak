@@ -94,8 +94,6 @@ export default {
   'عرض طلبات المساعدة': 'Show help requests',
   'حساب': 'Account',
   'مع {name}': 'With {name}',
-  'مستني رد من {minutes} دقيقة': 'Waiting for a reply for {minutes} min',
-  'مستني رد من {hours} ساعة': 'Waiting for a reply for {hours} h',
   'متأخر': 'Late',
   'فتح طلب المساعدة {code}': 'Open help request {code}',
   'فتح والرد': 'Open and reply',
@@ -480,4 +478,5 @@ export default {
   'بتشوف محادثات العميل والمندوب، والعميل والمحل، والمندوب والمحل. محادثات «اطلب أي حاجة» ليها اختيار لوحدها. الأطراف شايفين إن الدعم ممكن يراجع المحادثة.': 'You see chats between customer and Rider, customer and shop, and Rider and shop. "Order anything" chats have their own choice. Both sides are told that support may review the chat.',
   'كل محادثات الطلبات في منطقتك.': 'All order chats in your region.',
   'قيمة البضاعة المطلوب رجوعها': 'Value of the goods asked back',
+  'مستني رد من {time}': 'Waiting for a reply for {time}',
 };

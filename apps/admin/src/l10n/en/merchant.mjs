@@ -130,7 +130,6 @@ export default {
   'فتح وقفل الفروع ووقت التجهيز': 'Opening, closing and preparation time of branches',
   'في فرع مقفول': 'A branch is closed',
   'لسه مفيش وقت تجهيز': 'No preparation time yet',
-  'بيجهز في {minutes} دقيقة': 'Prepares in {minutes} min',
   'وقت التجهيز بالدقايق': 'Preparation time in minutes',
   'حفظ': 'Save',
   'قفلته الإدارة. كلّم المساعدة علشان يفتح.': 'Closed by admin. Contact help to reopen it.',

@@ -2,6 +2,7 @@
 import { msg } from '../../l10n/text.mjs';
 import { useI18n, useT } from '../../l10n/provider';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { waitText } from '../lengths.mjs';
 import { orderStates } from '../management.mjs';
 import RecoveryStatus from '../recovery-status';
 import { OrderPhotos } from '../private-photo';
@@ -59,7 +60,7 @@ function Desk({ session, expired, region }: { session: WebSession; expired: () =
           <span className="ticket-top"><strong>{t(topics[row.topic])}</strong>{row.late ? <Badge tone="danger">{t('متأخر')}</Badge> : <Badge tone={state.tone}>{t(state.label)}</Badge>}</span>
           <span>{row.openedBy} • {askers[row.openerRole!] ? t(askers[row.openerRole!]) : t('حساب')}{row.orderCode && <> • {t('طلب {code}', { code: row.orderCode })}</>}</span>
           <span className="preview">{row.preview}</span>
-          <small>{date(row.lastMessageAt)}{row.assignedTo && <> • {t('مع {name}', { name: row.assignedTo })}</>}{typeof row.waitingMinutes === 'number' && <> • {row.waitingMinutes < 120 ? t('مستني رد من {minutes} دقيقة', { minutes: row.waitingMinutes }) : t('مستني رد من {hours} ساعة', { hours: Math.floor(row.waitingMinutes / 60) })}</>}</small></button></li>; })}</ul>}
+          <small>{date(row.lastMessageAt)}{row.assignedTo && <> • {t('مع {name}', { name: row.assignedTo })}</>}{typeof row.waitingMinutes === 'number' && <> • {t('مستني رد من {time}', { time: waitText(row.waitingMinutes) })}</>}</small></button></li>; })}</ul>}
         {before && <button disabled={desk.busy} onClick={() => read(() => load(view, before))}>{t('طلبات أكتر')}</button>}</section>
       <section className="support-talk" aria-label={t('المحادثة')}>{ticket ? <SupportThread key={ticket} session={session} expired={expired} id={ticket} desk onBack={() => setTicket('')} onOrder={openOrder} onChanged={() => read(() => load(view, null, true))} />
         : <Empty icon="chat" title={t('اختار طلب مساعدة')}>{t('المحادثة هتفتح هنا، وبيانات الطلب جنبها.')}</Empty>}</section>

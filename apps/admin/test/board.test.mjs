@@ -20,7 +20,8 @@ test('the age of an order reads as a shop says it', () => {
   assert.equal(ageText(before(25), now), 'من 25 دقيقة');
   assert.equal(ageText(before(61), now), 'من ساعة');
   assert.equal(ageText(before(185), now), 'من 3 ساعات');
-  assert.equal(ageText(before(60 * 30), now), 'من يوم'.replace('يوم', '1 يوم'));
+  assert.equal(ageText(before(60 * 30), now), 'من يوم واحد'); assert.equal(ageText(before(60 * 50), now), 'من يومين');
+  assert.equal(ageText(before(60 * 24 * 5), now), 'من 5 أيام'); assert.equal(ageText(before(60 * 24 * 12), now), 'من 12 يوم');
   assert.equal(ageText(after(5), now), 'دلوقتي', 'a clock a little ahead is not a negative age');
   assert.equal(ageText(null, now), ''); assert.equal(ageText('soon', now), '');
 });
