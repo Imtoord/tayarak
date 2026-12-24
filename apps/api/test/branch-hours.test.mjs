@@ -94,6 +94,17 @@ describe('Branch opening hours', { concurrency: false }, () => {
     await assert.rejects(L.db.$executeRaw`INSERT INTO "BranchClosure"(id,"branchId","startsAt","endsAt",reason,"createdById") VALUES ('x',${a.id},now(),now(),'r','u')`);
   });
 
+  it('tells the shop and staff in the list of shops whether each branch is open now and when it opens, next to its own switch', async () => {
+    const [a, b] = L.branches, seen = async (actor, id) => { const row = (await L.ok(actor, `/vendors?regionId=${L.region.id}`)).flatMap(v => v.branches).find(x => x.id === id); assert.ok(!('hours' in row) && !('closures' in row)); return [row.isActive, row.openNow, row.nextOpensAt && new Date(row.nextOpensAt) > new Date()]; };
+    try {
+      for (const actor of [L.merchantOf(a.id), L.admin]) assert.deepEqual(await seen(actor, a.id), [true, true, null]);
+      await L.db.branchHours.createMany({ data: notToday.map(row => ({ branchId: a.id, ...row })) });
+      for (const actor of [L.merchantOf(a.id), L.admin]) assert.deepEqual(await seen(actor, a.id), [true, false, true], 'shut by its hours, although its switch is on');
+      assert.equal((await close(L.merchantOf(b.id), b.id)).status, 201);
+      assert.deepEqual(await seen(L.merchantOf(b.id), b.id), [true, false, true], 'and by a holiday');
+    } finally { await reset(a.id); await reset(b.id); }
+  });
+
   it('refuses a closed branch at cart, quote and order, and works again when it opens', async () => {
     const [a] = L.branches, shop = L.merchantOf(a.id);
     assert.equal((await put(shop, a.id, { expectedVersion: (await L.ok(shop, hours(a.id))).version, intervals: notToday })).status, 200);

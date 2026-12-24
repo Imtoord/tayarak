@@ -106,6 +106,13 @@ for name, text in runbooks.items():
     if name == 'rotate-secret.md' and re.search(r'restart `', text): wrong.append(f'{name}: a restart does not read deploy/.env.prod again; use $compose up -d')
 # These two run from a file of the checkout: `up -d` sees no change in their settings and leaves them on the old file.
 wrong += [f'deploy.md: {s} is not restarted, so it keeps the previous release\'s {f}' for s, f in (('backup', 'backup.sh'), ('caddy', 'Caddyfile')) if f'$compose restart {s}' not in runbooks['deploy.md']]
+# `up -d` takes the old containers away before `migrate` can stop on something, so a release runs `migrate` by itself first.
+steps = runbooks['deploy.md']
+if not 0 <= steps.find('$compose run --rm --no-deps migrate') < steps.find('$compose up -d'): wrong.append('deploy.md: run migrate by itself before "$compose up -d"')
+# A build setting has one name in deploy/.env.prod and another inside the image. The first is the one a person can set.
+for inside, outside in re.findall(r'^\s+(NEXT_PUBLIC_[A-Z_]+): \$\{([A-Z_]+):-', (root / 'deploy/compose.prod.yml').read_text(encoding='utf-8'), re.M):
+    for name, text in {**runbooks, 'CURRENT_STATE.md': (root / 'docs/CURRENT_STATE.md').read_text(encoding='utf-8')}.items():
+        if inside != outside and inside in text and f'`{outside}' not in text: wrong.append(f'{name}: names {inside}, which deploy/.env.prod does not know; name {outside}')
 passwords = set(re.findall(r'\$\{([A-Z_]+_PASSWORD):\?', (root / 'deploy/compose.prod.yml').read_text(encoding='utf-8')))
 wrong += [f'rotate-secret.md: no steps for {p}' for p in sorted(passwords) if f'`{p}`' not in runbooks['rotate-secret.md']]
 if wrong:

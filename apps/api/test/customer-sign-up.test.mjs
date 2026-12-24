@@ -67,6 +67,15 @@ describe('Customers sign up by email', { concurrency: false }, () => {
     assert.equal((await call('auth/customer/sign-up', { ...body, phone: newPhone() })).status, 400, 'one ticket, one account');
   });
 
+  it('takes the right code again until its ticket is used: the first answer may have been lost on the way', async () => {
+    const email = newEmail(), sent = await call('auth/customer/sign-up/code', { email }), code = /\d{6}/.exec((await inbox(email, 1)).at(-1).subject)[0];
+    const check = () => call('auth/email/verify', { challengeId: sent.body.challengeId, code }), lost = await check(), got = await check(), body = { displayName: 'نهى', phone: newPhone(), password: secret() };
+    assert.deepEqual([lost.status, got.status, got.body.expiresAt], [200, 200, lost.body.expiresAt]);
+    assert.equal((await call('auth/customer/sign-up', { ...body, ticket: lost.body.ticket })).status, 400, 'only the newest ticket is good');
+    assert.equal((await call('auth/customer/sign-up', { ...body, ticket: got.body.ticket })).status, 201);
+    assert.equal((await check()).status, 400, 'used');
+  });
+
   it('keeps the two kinds of sign-up apart, with one account per phone and email', async () => {
     const c = await joined(), riderTicket = await ticketFor(newEmail(), 'auth/rider/sign-up/code');
     const body = { displayName: 'x', phone: newPhone(), password: 'a long enough phrase 7' };

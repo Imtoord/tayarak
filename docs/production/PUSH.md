@@ -4,7 +4,7 @@ Status: **server and apps built (Android), off by default.** The apps register o
 
 ## What the server does
 
-- **Devices:** `POST /api/devices {token, platform: "ANDROID", appVersion}` after sign-in and at each app start; `DELETE /api/devices {token}` at sign-out. A token belongs to whoever signed in last on that phone; five phones per person at most; account deletion removes them, and so does ending that phone's session from elsewhere (`docs/ACCOUNTS.md`, «Sessions»); tokens not seen for 90 days are removed.
+- **Devices:** `POST /api/devices {token, platform: "ANDROID", appVersion}` after sign-in and at each app start; `DELETE /api/devices {token}` at sign-out. A token belongs to whoever signed in last on that phone; five phones per person at most; account deletion removes them, and so does the end of that phone's session, by signing out on it or from elsewhere (`docs/ACCOUNTS.md`, «Sessions»); tokens not seen for 90 days are removed.
 - **Sending:** a leader-locked worker round of its own (`DispatchService.pushTick`, every 5 seconds) sends each **real-order** notice once, within 15 minutes of being written, then marks it `pushedAt`. Sandbox notices are never pushed. A failed send is retried in the next round until the notice is 15 minutes old. A token FCM reports as unregistered is deleted. People are told side by side, and a phone or browser whose service does not answer within 10 seconds is left alone for half a minute (a whole service after three of them), so it holds up nobody else.
 - **Content:** the notice title (Arabic), the order id, the notice kind and the notice id. A chat push says which side wrote («رسالة جديدة من المندوب») and carries the conversation's channel, so a tap opens it. Never a chat text, a name, an amount, an address or a position. A message already read on the screen is not pushed, in an order's conversation or a request's.
 - **How loud:** chat pushes name the Android channel `tayarak_chat`, the others `tayarak_orders`. Both apps create the two at start with high importance (`MainActivity.kt`), so a notice sounds and drops down over other apps. New messages of one conversation replace each other.
@@ -24,7 +24,7 @@ The FCM sender signs its own OAuth token (RS256) from the key file and calls `ht
 `packages/tayarak_api/lib/push.dart` (firebase_core 5.2.0 and firebase_messaging 17.1.0, BSD-3-Clause):
 
 - After every sign-in, sign-up or restored session it asks Android for the notification permission (once, on Android 13 and later), reads this phone's FCM token and sends it to `POST /api/devices`. A new token is sent again when FCM changes it.
-- At sign-out, while the session still works, it sends `DELETE /api/devices`. A failure there never blocks signing out.
+- At sign-out, while the session still works, it sends `DELETE /api/devices`. A failure there never blocks signing out, and the service takes this phone's registration away with the session.
 - Tapping a push opens what it is about over the app's notices list: the conversation, the order, the order-anything request, the return or the route.
 - **Shops** work in the portal. See «Browser push» below.
 - While the app is in front Firebase shows nothing, so the app shows the same notice itself, except for the conversation already on the screen.

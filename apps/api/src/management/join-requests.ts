@@ -4,6 +4,7 @@ import { AttemptLimit, AuthRequest, Principal, Public } from '../identity/identi
 import { egyptianMobile, object, plainPhone, text } from '../validation';
 import { requestOrigin } from '../request-context';
 import { tryEmail } from '../identity/email';
+import { dropRiderPhotos } from '../media/rider-photos';
 
 /**
  * "Join Tayarak" for shops and Riders (Phase 6). Anyone may send a request from the public /join page; staff of the
@@ -94,6 +95,7 @@ export class JoinRequests {
       } else {
         // The phone was never proved to be theirs, so it must not stay taken: it and the email are free again.
         await tx.rider.update({ where: { id: rider.id }, data: { status: 'INACTIVE', online: false, operationVersion: { increment: 1 } } });
+        await dropRiderPhotos(tx, rider.id, user.id, 'Sign-up declined');
         await tx.authSession.deleteMany({ where: { userId } });
         await tx.deviceToken.deleteMany({ where: { userId } });
         await tx.user.update({ where: { id: userId }, data: { phone: `declined:${userId}`, email: null, googleSub: null, isActive: false, version: { increment: 1 } } });

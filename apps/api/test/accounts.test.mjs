@@ -78,6 +78,19 @@ describe('Accounts, email codes for phone accounts, recovery and two-step sign-i
     const ip = '198.51.100.7', many = []; for (let i = 0; i < 22; i++) many.push((await call('auth/code/verify', { challengeId: 'x', code: '1' }, { ip })).status); assert.deepEqual([many[19], many[20]], [400, 429]);
   });
 
+  it('takes the right code again until its ticket is used: the first answer may have been lost on the way', async () => {
+    const { phone, email } = await signUp(), sent = await yes(codeCall('auth/recovery/code', { phone }, undefined, email)), check = code => call('auth/code/verify', { challengeId: sent.challengeId, code });
+    const lost = await yes(check(sent.code)), got = await yes(check(sent.code)), password = secret();
+    assert.equal(got.expiresAt, lost.expiresAt, 'asking again does not make it last longer');
+    assert.equal((await call('auth/recovery', { ticket: lost.ticket, password })).status, 400, 'only the newest ticket is good');
+    await yes(call('auth/recovery', { ticket: got.ticket, password })); await yes(login(phone, password));
+    assert.equal((await check(sent.code)).status, 400, 'used');
+    // Wrong guesses still end a code, also one that was already right once.
+    await later(phone); const next = await yes(codeCall('auth/recovery/code', { phone }, undefined, email)), guess = code => call('auth/code/verify', { challengeId: next.challengeId, code });
+    await yes(guess(next.code)); for (let i = 0; i < 5; i++) assert.equal((await guess(next.code === '000000' ? '111111' : '000000')).status, 400);
+    assert.equal((await guess(next.code)).status, 400);
+  });
+
   it('reads a code typed on an Arabic or Persian keyboard', async () => {
     const typed = (code, zero) => code.replace(/\d/g, d => String.fromCharCode(zero + Number(d)));
     for (const zero of [0x660, 0x6f0]) {
@@ -122,6 +135,18 @@ describe('Accounts, email codes for phone accounts, recovery and two-step sign-i
     assert.equal(done.ended, list.length);
     for (const token of [rider.token, second]) assert.equal((await call('auth/me', undefined, { method: 'GET', token })).status, 401);
     assert.equal(await L.db.auditLog.count({ where: { entityId: rider.id, action: 'ACCOUNT_SESSIONS_REVOKED', actorId: admin.id } }), 1);
+  });
+
+  it('goes on listing a phone nobody touched for a quarter of an hour: it is still signed in, and can be signed out', async () => {
+    const admin = await person('ADMIN'), rider = await person('RIDER'), monthAway = s => new Date(s.expiresAt).getTime() > Date.now() + 29 * 86_400_000;
+    const own = async () => (await yes(call('auth/account', undefined, { method: 'GET', token: rider.token }))).sessions, staff = () => yes(call(`admin/users/${rider.id}/sessions`, undefined, { method: 'GET', token: admin.token }));
+    const before = [(await own()).length, (await staff()).length];
+    const phone = await yes(call('auth/login', { phone: rider.phone, password: rider.password, keepSignedIn: true }));
+    await L.db.authSession.updateMany({ where: { tokenHash: P.hashToken(phone.accessToken) }, data: { expiresAt: new Date(Date.now() - 60_000) } });
+    for (const [n, list] of [await own(), await staff()].entries()) { assert.equal(list.length, before[n] + 1); assert.equal(list.filter(monthAway).length, 1, 'with the end of the sign-in, not of its last quarter of an hour'); assert.ok(list.every(s => !('refreshExpiresAt' in s) && !('refreshHash' in s))); }
+    assert.equal((await yes(call(`admin/users/${rider.id}/sessions/revoke`, { reason: 'Synthetic: phone reported lost' }, { token: admin.token }))).ended, before[1] + 1);
+    assert.equal((await call('auth/refresh', { refreshToken: phone.refreshToken })).status, 401);
+    assert.equal((await staff()).length, 0);
   });
 
   it('refuses an easy new password, while an existing one still signs in (SEC-22)', async () => {
@@ -256,7 +281,7 @@ describe('Accounts, email codes for phone accounts, recovery and two-step sign-i
     assert.equal(await L.db.authSession.count({ where: { expiresAt: { lte: new Date() } } }), 0);
   });
 
-  it('lets the phone apps stay signed in with a refresh token that changes on every use and ends the session if reused', async () => {
+  it('lets the phone apps stay signed in with a refresh token that changes on every use and ends the session if an old one comes back', async () => {
     const me = token => call('auth/me', undefined, { method: 'GET', token }), refresh = refreshToken => call('auth/refresh', { refreshToken });
     const customer = await signUp(), id = (await row(customer.phone)).id;
     assert.equal((await call('auth/login', { phone: customer.phone, password: customer.password, keepSignedIn: 'yes' })).status, 400);
@@ -272,8 +297,8 @@ describe('Accounts, email codes for phone accounts, recovery and two-step sign-i
     // Each use swaps both tokens; the old access token stops working.
     const second = await yes(refresh(first.refreshToken));
     assert.notEqual(second.refreshToken, first.refreshToken); assert.equal((await me(first.accessToken)).status, 401); await yes(me(second.accessToken));
-    const third = await yes(refresh(second.refreshToken));
-    // A reused refresh token means a copy exists somewhere: the whole session ends.
+    const third = await yes(refresh(second.refreshToken)); await yes(me(third.accessToken));
+    // The new pair is in use, so an old refresh token means a copy exists somewhere: the whole session ends.
     assert.equal((await refresh(second.refreshToken)).status, 401);
     assert.equal((await me(third.accessToken)).status, 401); assert.equal((await refresh(third.refreshToken)).status, 401);
     assert.equal(await L.db.auditLog.count({ where: { actorId: id, action: 'AUTH_REFRESH_REUSED' } }), 1);
@@ -293,6 +318,28 @@ describe('Accounts, email codes for phone accounts, recovery and two-step sign-i
     try { assert.equal((await refresh(last.refreshToken)).status, 401); } finally { await L.db.user.update({ where: { id }, data: { isActive: true } }); }
     for (const bad of ['short', 42, null]) assert.equal((await refresh(bad)).status, 401);
     assert.equal((await call('auth/refresh', { refreshToken: last.refreshToken, extra: 1 })).status, 400);
+  });
+
+  it('exchanges a refresh token again while nobody used the pair it gave: the answer may have been lost on the way', async () => {
+    const me = token => call('auth/me', undefined, { method: 'GET', token }), refresh = refreshToken => call('auth/refresh', { refreshToken });
+    const customer = await signUp(), id = (await row(customer.phone)).id, reused = () => L.db.auditLog.count({ where: { actorId: id, action: 'AUTH_REFRESH_REUSED' } });
+    const signIn = () => yes(call('auth/login', { phone: customer.phone, password: customer.password, keepSignedIn: true }));
+    // Two answers never arrive. The phone goes on asking with what it has, and only the newest pair is good.
+    const start = await signIn(), lost = await yes(refresh(start.refreshToken)), again = await yes(refresh(start.refreshToken)), got = await yes(refresh(start.refreshToken));
+    for (const pair of [lost, again]) { assert.equal((await me(pair.accessToken)).status, 401); assert.equal((await refresh(pair.refreshToken)).status, 401); }
+    await yes(me(got.accessToken)); assert.equal(await reused(), 0);
+    // It is in use now, by its access token or by its refresh token: the one before it is over.
+    assert.equal((await refresh(start.refreshToken)).status, 401); assert.equal(await reused(), 1);
+    assert.equal((await me(got.accessToken)).status, 401); assert.equal((await refresh(got.refreshToken)).status, 401);
+    const second = await signIn(), next = await yes(refresh(second.refreshToken)), after = await yes(refresh(next.refreshToken));
+    assert.equal((await refresh(second.refreshToken)).status, 401); await yes(me(after.accessToken));
+    // Never past the end of the sign-in, nor for a disabled account.
+    const late = await signIn(), unseen = await yes(refresh(late.refreshToken));
+    await L.db.authSession.updateMany({ where: { refreshHash: P.hashToken(unseen.refreshToken) }, data: { refreshExpiresAt: new Date(Date.now() - 1000) } });
+    assert.equal((await refresh(late.refreshToken)).status, 401);
+    const last = await signIn(); await yes(refresh(last.refreshToken));
+    await L.db.user.update({ where: { id }, data: { isActive: false } });
+    try { assert.equal((await refresh(last.refreshToken)).status, 401); } finally { await L.db.user.update({ where: { id }, data: { isActive: true } }); }
   });
 
   it('limits email codes per address and per day, counted in PostgreSQL, with hashed counters', async () => {

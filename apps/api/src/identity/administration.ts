@@ -5,7 +5,7 @@ import { PrismaService } from '../database/prisma.service';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, object, phone, searchedPhone, text } from '../validation';
 import { AccountModule, AccountService } from './accounts';
-import { AuthRequest, endSessions, IdentityService, isAdmin, Principal } from './identity';
+import { AuthRequest, endSessions, IdentityService, isAdmin, Principal, sessionStillOpen } from './identity';
 import { hashPassword } from './password';
 import { emailAddress } from './mailbox';
 import { requestOrigin } from '../request-context';
@@ -180,8 +180,8 @@ export class AccountAdministration {
     this.admin(user);
     const id = text(rawId, 'userId', 64);
     await this.target(this.db, user, id);
-    const rows = await this.db.authSession.findMany({ where: { userId: id, expiresAt: { gt: new Date() } }, orderBy: { lastSeenAt: 'desc' }, take: 50, select: { id: true, createdAt: true, lastSeenAt: true, expiresAt: true, mfaAt: true, refreshHash: true } });
-    return rows.map(({ refreshHash, ...r }) => ({ ...r, app: refreshHash !== null }));
+    const rows = await this.db.authSession.findMany({ where: { userId: id, ...sessionStillOpen(new Date()) }, orderBy: { lastSeenAt: 'desc' }, take: 50, select: { id: true, createdAt: true, lastSeenAt: true, expiresAt: true, refreshExpiresAt: true, mfaAt: true, refreshHash: true } });
+    return rows.map(({ refreshHash, refreshExpiresAt, ...r }) => ({ ...r, expiresAt: refreshExpiresAt ?? r.expiresAt, app: refreshHash !== null }));
   }
   /** Ends every session of the account at once (a lost phone, a suspected takeover), and what those phones receive. Audited with the reason. */
   revokeSessions(user: Principal, id: string, body: unknown) {

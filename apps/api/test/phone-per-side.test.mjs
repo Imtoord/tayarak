@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { fakeInbox } from '../dist/identity/email.js';
@@ -213,6 +213,35 @@ describe('One phone number holds a customer and a Rider account', { concurrency:
     const p = await both(); const answers = [];
     for (let i = 0; i < 12; i++) answers.push((await call('auth/login', { email: p.email, password: 'wrong wrong 7', role: 'CUSTOMER' })).status);
     assert.equal(answers[0], 401); assert.equal(answers.at(-1), 429);
+  });
+
+  it('guesses on one Gmail mailbox count together, whichever way its dots are written', async () => {
+    const box = 'mail' + randomBytes(5).toString('hex'), written = n => `${box.slice(0, n + 1)}.${box.slice(n + 1)}@gmail.com`, answers = [];
+    for (let i = 0; i < 12; i++) answers.push((await call('auth/login', { email: written(i), password: 'wrong wrong 7', role: 'CUSTOMER' })).status);
+    assert.deepEqual([answers[0], answers.at(-1)], [401, 429]);
+    // Any other mail service may tell them apart, and so does the count.
+    for (let i = 0; i < 12; i++) assert.equal((await call('auth/login', { email: written(i).replace('gmail.com', 'example.test'), password: 'wrong wrong 7', role: 'CUSTOMER' })).status, 401);
+  });
+
+  it('a new password starts the day of guesses again on the number and on the mailbox, whichever way it was set', async () => {
+    const box = 'day' + randomBytes(5).toString('hex'), email = `${box.slice(0, 5)}.${box.slice(5)}@gmail.com`, phone = newPhone(), first = secret();
+    assert.equal((await call('auth/rider/sign-up', { ticket: await ticketFor(email, 'auth/rider/sign-up/code'), displayName: 'كابتن تجريبي', phone, regionId: L.region.id, vehicleType: 'MOTORCYCLE', password: first })).status, 201);
+    const rider = await L.db.user.findFirstOrThrow({ where: { phone: `+2${phone}` } }), boss = await L.user('SUPER_ADMIN');
+    const full = async () => { for (const name of [rider.phone, `${box}@gmail.com`]) { const keyHash = createHash('sha256').update(`login:phone-day\u0000${name}`).digest('hex'); await L.db.$executeRaw`INSERT INTO "AttemptCounter" ("scope", "keyHash", "count", "until") VALUES ('login:phone-day', ${keyHash}, 50, clock_timestamp() + interval '20 hours') ON CONFLICT ("scope", "keyHash") DO UPDATE SET "count" = 50, "until" = EXCLUDED."until"`; } };
+    const ways = async password => [(await login(rider.phone, password, 'RIDER')).status, (await call('auth/login', { email, password, role: 'RIDER' })).status];
+    await full(); assert.deepEqual(await ways(first), [429, 429]);
+    // Staff's setup code.
+    const setup = await L.api(boss, `/admin/users/${rider.id}/setup-code`, 'POST', { reason: 'Synthetic: new password' }), second = secret(); assert.equal(setup.status, 200, JSON.stringify(setup.body));
+    assert.equal((await call('auth/activate', { phone: rider.phone, code: setup.body.setupCode, password: second })).status, 204);
+    assert.deepEqual(await ways(second), [200, 200]);
+    // A code by email, asked for by the mailbox and by the phone number.
+    await full(); const third = secret();
+    assert.equal((await call('auth/email/recovery', { ticket: await ticketFor(email, 'auth/email/recovery/code', { role: 'RIDER' }), password: third, role: 'RIDER' })).status, 204);
+    assert.deepEqual(await ways(third), [200, 200]);
+    await full(); const before = fakeInbox.filter(m => m.to === email).length, fourth = secret(), sent = await call('auth/recovery/code', { phone: rider.phone, role: 'RIDER' }); assert.equal(sent.status, 200, JSON.stringify(sent));
+    const checked = await call('auth/code/verify', { challengeId: sent.body.challengeId, code: /\d{6}/.exec((await inbox(email, before + 1)).at(-1).subject)[0] });
+    assert.equal((await call('auth/recovery', { ticket: checked.body.ticket, password: fourth })).status, 204);
+    assert.deepEqual(await ways(fourth), [200, 200]);
   });
 
   it('deleting on the web asks which account when one password opens both, and removes only that one', async () => {
