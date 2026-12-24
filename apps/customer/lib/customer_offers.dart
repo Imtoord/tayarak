@@ -296,7 +296,10 @@ class _CustomerOffersPageState extends State<CustomerOffersPage> {
         onRefresh: load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(16, 4, 16, 110 + bottom),
+          // The guest's message brings its own space around it, as on the other tabs.
+          padding: widget.api.authenticated
+              ? EdgeInsets.fromLTRB(16, 4, 16, 110 + bottom)
+              : EdgeInsets.only(bottom: 110 + bottom),
           children: children,
         ),
       ),

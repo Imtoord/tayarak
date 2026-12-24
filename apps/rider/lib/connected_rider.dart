@@ -1215,10 +1215,21 @@ class _ConnectedRiderState extends State<ConnectedRider>
             subtitle: tr('اكتب لطيارك وتابع الرد'),
             onTap: busy ? null : () => open(() => SupportScreen(api: api)),
           ),
+          // The whole row answers, like the rows around it and like the customer app's.
           KitRow(
+            key: const ValueKey('language-switch'),
             icon: Icons.language,
             title: tr('اللغة'),
-            trailing: const LanguageSwitch(),
+            onTap: () => LanguageStore.choose(
+              isEnglish ? AppLanguage.ar : AppLanguage.en,
+            ),
+            trailing: Text(
+              isEnglish ? 'English' : keepArabic('العربية'),
+              style: const TextStyle(
+                color: tayarakMuted,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
           ...legalLinks(),
         ],

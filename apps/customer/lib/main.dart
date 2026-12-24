@@ -278,39 +278,41 @@ class _CustomerHomeState extends State<CustomerHome> {
     }
   }
 
-  void details(String title, String message, {bool login = false}) =>
-      showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        builder: (sheet) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 21,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(message, style: const TextStyle(color: tayarakMuted)),
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: () {
-                    Navigator.pop(sheet);
-                    if (login) setState(() => tab = accountTab);
-                  },
-                  child: Text(login ? tr('تسجيل الدخول') : tr('تمام')),
-                ),
-              ],
+  void details(
+    String title,
+    String message, {
+    bool login = false,
+    Widget? more,
+  }) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
             ),
-          ),
+            const SizedBox(height: 8),
+            Text(message, style: const TextStyle(color: tayarakMuted)),
+            ?more,
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(sheet);
+                if (login) setState(() => tab = accountTab);
+              },
+              child: Text(login ? tr('تسجيل الدخول') : tr('تمام')),
+            ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 
   /// Opens real shops for a signed-in customer; never a pretend catalogue. [cuisine] opens the restaurants on one
   /// food type.
@@ -414,42 +416,27 @@ class _CustomerHomeState extends State<CustomerHome> {
     }
   }
 
-  Future<void> chooseRegion() async {
+  /// The service areas come with an account, so a guest is asked to sign in, as everywhere else on the home.
+  void chooseRegion() {
     if (api.authenticated) return openShops('', 'ALL');
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                tr('منطقة التوصيل'),
-                style: const TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
-                ),
+    details(
+      tr('منطقة التوصيل'),
+      tr('سجّل دخولك علشان تختار منطقتك وتشوف محلاتها.'),
+      login: true,
+      more: TayarakApi.showDemoNotes
+          ? Builder(
+              builder: (sheet) => ListRow(
+                icon: Icons.science_outlined,
+                title: tr('منطقة تجريبية'),
+                subtitle: tr('للمعاينة فقط • مش نطاق خدمة حقيقي'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  setRegion(tr('منطقة تجريبية'));
+                },
               ),
-              Text(
-                tr('مناطق الخدمة الفعلية بتظهر بعد تسجيل الدخول.'),
-                style: const TextStyle(color: tayarakMuted),
-              ),
-              if (TayarakApi.showDemoNotes)
-                ListRow(
-                  icon: Icons.science_outlined,
-                  title: tr('منطقة تجريبية'),
-                  subtitle: tr('للمعاينة فقط • مش نطاق خدمة حقيقي'),
-                  onTap: () => Navigator.pop(context, tr('منطقة تجريبية')),
-                ),
-            ],
-          ),
-        ),
-      ),
+            )
+          : null,
     );
-    if (selected != null) setRegion(selected);
   }
 
   void openSearch() => api.authenticated
