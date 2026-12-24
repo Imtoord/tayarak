@@ -3,7 +3,11 @@ export type ChatMessage = { id: string; sequence: number; body: string; photo: b
 export type ChatHistory = { items: ChatMessage[]; closed: boolean; blocked: boolean; /** This reader stopped the messages, so only they can open them again. */ blockedByMe: boolean; held: boolean; moderated: boolean; isSandbox: boolean; staffCanRead: boolean; unreadCount: number; peerReadSequence: number; nextBefore: number | null; kind: string | null; parties: { role: string; name: string }[]; hold: { reason: string; createdAt: string } | null; reports: { id: string; messageId: string; status: string; reason: string }[]; orderStatus: string | null; regionName: string | null };
 export type InboxRow = { orderId: string; channel: string; kind: 'CUSTOMER_RIDER' | 'CUSTOMER_SHOP' | 'RIDER_SHOP' | 'ANYTHING'; orderStatus: string; regionName: string; isSandbox: boolean; closed: boolean; held: boolean; blocked: boolean; openReports: number; messages: number; last: { senderRole: string; fromStaff: boolean; body: string; createdAt: string; createdAtCairo: string } };
 export type Reader = 'shop' | 'staff';
+/** A reported message in the staff's list: where it was written, never its words. `shop` and `branch` only without an order. */
+export type Report = { id: string; status: string; version: number; createdAt: string; kind: string; orderId: string | null; shop: string | null; branch: string | null };
+export type ReportReview = { id: string; status: string; version: number; reason: string; message: { body: string; kind: string; senderRole: string } | null };
 export const kinds: Record<string, string>;
+export function shopLine(shop: string, branch: string | null): string;
 export const roleNames: Record<string, string>;
 export const states: { value: string; label: string }[];
 export const orderStates: Record<string, string>;

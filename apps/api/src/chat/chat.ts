@@ -7,8 +7,9 @@ import { liveOrderNoticeTitles, orderNoticeTitles, OrderNoticeKind, sandboxMessa
 import { dispatchNoticeTitles, liveDispatchNoticeTitles } from '../logistics/dispatch-notices';
 import { requestOrigin } from '../request-context';
 import { switchedOff } from '../management/region-services';
-import { blockState, cairo, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, noticePageSize, NoticeRow, photoBody, photoData, photoFile, photoUploads, preview, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
+import { blockState, cairo, chatKind, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, noticePageSize, NoticeRow, photoBody, photoData, photoFile, photoUploads, preview, riderShopChannel, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
 import { AnythingChatController, AnythingChatService, anythingChannel } from './anything-chat';
+import { listReports, reportDecision } from './chat-reports';
 import { PharmacyChatController, PharmacyChatReportsController, PharmacyChatService } from './pharmacy-chat';
 import { shopPlace } from '../commerce/shop-place';
 
@@ -33,10 +34,6 @@ function riderOf(order: Prisma.OrderGetPayload<{ select: typeof riderSelect }>) 
   const toTheEnd = finished.includes(order.status) && (!order.ride || order.ride.riderId === held.route.riderId);
   return held.active || toTheEnd ? held.route.rider : null;
 }
-/** Rider ↔ shop conversation about one shop's part of an order. */
-export const riderShopChannel = (vendorOrderId: string) => `rs-${vendorOrderId}`;
-export type ChatKind = 'CUSTOMER_RIDER' | 'CUSTOMER_SHOP' | 'RIDER_SHOP';
-export const chatKind = (channel: string): ChatKind => channel === 'rider' ? 'CUSTOMER_RIDER' : channel.startsWith('rs-') ? 'RIDER_SHOP' : 'CUSTOMER_SHOP';
 @Injectable()
 export class ChatService {
   constructor(private readonly db: PrismaService, private readonly anything: AnythingChatService, private readonly pharmacy: PharmacyChatService) {}
@@ -201,43 +198,46 @@ export class ChatService {
       return report;
     });
   }
+  /** Staff of the order's region, while its conversations can still be read. Chat switched off since keeps no report from them. */
   private async moderator(tx: Prisma.TransactionClient, actor: Principal, orderId: string) {
-    this.gate();
-    if (!['SUPPORT', 'ADMIN', 'SUPER_ADMIN'].includes(actor.role) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true } })) throw new NotFoundException();
+    if (!staffRoles.includes(actor.role) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true } })) throw new NotFoundException();
     const order = await tx.order.findFirst({ where: { id: orderId, ...(actor.role === 'SUPER_ADMIN' ? {} : { region: { members: { some: { userId: actor.id } } } }) }, select: { isSandbox: true, createdAt: true, updatedAt: true, status: true } });
-    if (!order) throw new NotFoundException();
-    try { this.orderGate(order.isSandbox); } catch { throw new NotFoundException(); }
-    if (!this.open(order)) throw new NotFoundException();
+    if (!order || !this.open(order)) throw new NotFoundException();
   }
-  async reports(actor: Principal, regionId: string, before?: string) {
-    this.gate(); text(regionId, 'regionId', 64); if (before) text(before, 'before', 64);
-    return this.db.$transaction(async tx => {
-      if (!['SUPPORT', 'ADMIN', 'SUPER_ADMIN'].includes(actor.role) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true } })) throw new NotFoundException();
-      if (actor.role !== 'SUPER_ADMIN' && !await tx.regionMembership.findUnique({ where: { userId_regionId: { userId: actor.id, regionId } } })) throw new NotFoundException();
-      const day = new Date(Date.now() - 24 * 3600000);
-      const kinds: Prisma.OrderWhereInput[] = [];
-      if (sandboxMessagingEnabled()) kinds.push({ isSandbox: true, createdAt: { gt: day } });
-      if (liveChatEnabled()) kinds.push({ isSandbox: false, OR: [{ status: { notIn: ['DELIVERED', 'CANCELLED', 'DISPUTED'] } }, { updatedAt: { gt: day } }] });
-      const rows = await tx.chatReport.findMany({ where: { ...(before ? { id: { lt: before } } : {}), order: { regionId, OR: kinds } }, orderBy: { id: 'desc' }, take: 21, select: { id: true, status: true, version: true, createdAt: true } });
-      return { items: rows.slice(0, 20), nextBefore: rows.length > 20 ? rows[19].id : null };
-    });
+  /** Reports of every conversation in the region, order or not (chat-reports.ts). */
+  reports(actor: Principal, regionId: string, state?: string, before?: string) { return listReports(this.db, actor, regionId, state, before); }
+  /** The service of the conversation a report was written in, when it is not on an order. */
+  private async elsewhere(id: string) {
+    text(id, 'id', 64);
+    if (await this.db.pharmacyChatReport.count({ where: { id } })) return this.pharmacy;
+    return await this.db.anythingChatReport.count({ where: { id } }) ? this.anything : null;
   }
-  async review(actor: Principal, id: string, body?: unknown) {
+  /** Reads the reported message (audited each time), or decides the report. */
+  async review(actor: Principal, id: string, body?: unknown): Promise<unknown> {
+    const other = await this.elsewhere(id); if (other) return other.review(actor, id, body);
     return this.db.$transaction(async tx => {
       const report = await tx.chatReport.findUnique({ where: { id } }); if (!report) throw new NotFoundException();
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${report.orderId} FOR UPDATE`;
       await this.moderator(tx, actor, report.orderId);
       if (body !== undefined) {
-        const input = object(body, ['status', 'expectedVersion', 'reason']); const status = text(input.status, 'status', 20), version = integer(input.expectedVersion, 'expectedVersion'); const reason = text(input.reason, 'reason', 500);
-        if (!['PAUSED', 'DISMISSED'].includes(status)) throw new BadRequestException();
+        const { status, version, reason } = reportDecision(body);
         const updated = await tx.chatReport.updateMany({ where: { id, version }, data: { status, version: { increment: 1 } } }); if (updated.count !== 1) throw new ConflictException('Report changed');
         await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: `CHAT_REPORT_${status}`, entityKind: 'ChatReport', entityId: id, detailJson: { previousVersion: version, reason } } });
         return { id, status, version: version + 1 };
       }
-      const message = await tx.chatMessage.findFirst({ where: { id: report.messageId, orderId: report.orderId, channel: report.channel }, select: { body: true, createdAt: true, senderRole: true } });
+      const message = await tx.chatMessage.findFirst({ where: { id: report.messageId, orderId: report.orderId, channel: report.channel }, select: { body: true, kind: true, createdAt: true, senderRole: true } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'CHAT_REPORT_REVIEWED', entityKind: 'ChatReport', entityId: id } });
       return { id, status: report.status, version: report.version, reason: report.reason, message };
     });
+  }
+  /** The picture of a reported message, for the staff member reviewing it. */
+  async reportPhoto(actor: Principal, id: string) {
+    const other = await this.elsewhere(id); if (other) return other.reportPhoto(actor, id);
+    return photoFile(await this.db.$transaction(async tx => {
+      const report = await tx.chatReport.findUnique({ where: { id } }); if (!report) throw new NotFoundException();
+      await this.moderator(tx, actor, report.orderId);
+      return tx.chatPhoto.findFirst({ where: { messageId: report.messageId, message: { orderId: report.orderId, channel: report.channel } }, select: { bytes: true } });
+    }));
   }
   /**
    * This person's conversations (newest first, at most 40): each with the other side, the newest message,
@@ -547,7 +547,8 @@ class ChatSafetyController {
   @Get('notifications') @Header('Cache-Control', 'no-store') notices(@Req() r: AuthRequest, @Query('before') before?: string, @Query('anything') anything?: string) { return this.chat.notifications(r.principal, before, anything === '1'); }
   @Post('notifications/:id/read') @Header('Cache-Control', 'no-store') read(@Req() r: AuthRequest, @Param('id') id: string) { return this.chat.readNotification(r.principal, id); }
   @Get('chat-reports/:id') @Header('Cache-Control', 'no-store') review(@Req() r: AuthRequest, @Param('id') id: string) { return this.chat.review(r.principal, id); }
-  @Get('chat-reports') @Header('Cache-Control', 'no-store') reports(@Req() r: AuthRequest, @Query('regionId') region: string, @Query('before') before?: string) { return this.chat.reports(r.principal, region, before); }
+  @Get('chat-reports/:id/photo') @Header('Cache-Control', 'private, no-store') reportPhoto(@Req() r: AuthRequest, @Param('id') id: string) { return this.chat.reportPhoto(r.principal, id); }
+  @Get('chat-reports') @Header('Cache-Control', 'no-store') reports(@Req() r: AuthRequest, @Query('regionId') region: string, @Query('state') state?: string, @Query('before') before?: string) { return this.chat.reports(r.principal, region, state, before); }
   @Post('chat-reports/:id') @Header('Cache-Control', 'no-store') resolve(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.review(r.principal, id, body); }
 }
 @Controller('api/chats')

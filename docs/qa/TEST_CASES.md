@@ -226,7 +226,7 @@ The table counts the cases of the plan. The portal's cases after number 35 were 
 | 31 | P1 | API | The review moderation queue shows every undecided report and appeal, also after more than 50 handled ones | `apps/api/test/reviews.test.mjs`, `apps/admin/test/reviews.test.mjs` |
 | 32 | P0 | API | Referrals: one code per friend, abuse checks, two-person start, one credit after the first delivered order, revocation | `apps/api/test/referrals.test.mjs`, `packages/tayarak_api/test/referral_test.dart` |
 | 33 | P0 | API | Promotions: rules, two-person approval, shop consent, limits under concurrent orders, codes shown only while real orders accept them | `apps/api/test/promotions.test.mjs`, `apps/api/test/offers.test.mjs` |
-| 34 | P1 | end to end | Support agent end to end in the browser: open the staff chats page, a conversation, a hold and a report decision | None |
+| 34 | P1 | end to end | Support agent end to end in the browser: open the staff chats page, a conversation, a hold and a report decision | The report decision: `apps/admin/e2e/reports.spec.ts`, `apps/admin/test/chat.test.mjs`. The conversation and the hold in a browser: none |
 | 35 | P0 | real phone | On a real phone with the app closed, a chat push arrives with sound, opens its conversation, and a picture from the camera is sent and seen by the other side | By hand on a real phone |
 
 ## «اطلب أي حاجة», parcels and rides

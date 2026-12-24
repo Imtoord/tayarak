@@ -7,6 +7,7 @@ import { switchedOff } from '../management/region-services';
 import { requestOrigin } from '../request-context';
 import { boolean, integer, object, text } from '../validation';
 import { blockState, cairo, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, NoticeRow, photoBody, photoData, photoFile, photoUploads, preview, rowSelect, shown, staffRoles } from './chat-common';
+import { reportDecision } from './chat-reports';
 
 /**
  * Customer ↔ shop conversation before an order (owner, 18 December 2026: «يكون في شات وتقدر تبعت صور للمطاعم والمحلات
@@ -365,8 +366,7 @@ export class PharmacyChatService {
       if (!report) throw new NotFoundException();
       await this.lock(tx, report.conversationId);
       if (body !== undefined) {
-        const input = object(body, ['status', 'expectedVersion', 'reason']), status = text(input.status, 'status', 20), version = integer(input.expectedVersion, 'expectedVersion'), reason = text(input.reason, 'reason', 500);
-        if (!['PAUSED', 'DISMISSED'].includes(status)) throw new BadRequestException();
+        const { status, version, reason } = reportDecision(body);
         const updated = await tx.pharmacyChatReport.updateMany({ where: { id, version }, data: { status, version: { increment: 1 } } });
         if (updated.count !== 1) throw new ConflictException('Report changed');
         await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: `CHAT_REPORT_${status}`, entityKind: 'PharmacyChatReport', entityId: id, detailJson: { previousVersion: version, reason } } });

@@ -16,12 +16,12 @@ A bell at the top of every portal screen, for `ADMIN` (their regions) and `SUPER
 | Cancellations | `REQUESTED`, `PROCESSING` or `DISPUTED` | `/recovery` |
 | Returns after delivery | `LiveReturnCase.state = REQUESTED` | `/recovery` |
 | Help requests | `SupportTicket.status = OPEN` | `/support` |
-| Chat reports | `ChatReport.status = OPEN`, while the reports screen can still open it: a real order until 24 hours after it ended, a sandbox order for its first 24 hours | `/support/reports` |
+| Chat reports | an open report from any conversation: on an order, a parcel or a ride (`ChatReport`), on an order-anything request (`AnythingChatReport`), or with a shop or a pharmacy without an order (`PharmacyChatReport`). One on an order or a request leaves 24 hours after it ended (a sandbox order: 24 hours after it was placed) | `/support/reports` |
 | Review appeals | `ReviewAppeal.status = OPEN` | `/support/reviews` |
 
 «محتاج تدخل منك» on `/overview` shows the same kinds for one region. Both read one query (`countWaiting` in `apps/api/src/management/inbox.ts`), so they always agree; the overview adds the orders a shop has not answered yet.
 
-Not counted: reports on order-anything chats (`AnythingChatReport`) and on chats without an order (`PharmacyChatReport`, used by `PHARMACY_CHAT` and `SHOP_CHAT`). No portal screen can decide them yet, so they would stay in the bell for good. They need a screen before those chats open.
+The reports screen and the bell read the same rows (`openReports` in `apps/api/src/chat/chat-reports.ts`), so a report never waits in the bell without a way to decide it. The screen opens on the reports that wait; «الكل» also lists the decided ones, where a pause can be taken back. Switching a chat off does not hide what was reported before.
 
 The portal asks `GET /api/admin/inbox` every 30 seconds and plays a short sound when something new arrives. Opening the portal does not ring for what was already waiting.
 

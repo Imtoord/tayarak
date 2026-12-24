@@ -68,6 +68,7 @@ branch, dates), read markers and reports stay. The retention login has SELECT an
 | `GET /api/pharmacy-chats[?branchId=]` | customer or pharmacy merchant: conversations with unread counts; a merchant also gets `branches` (its pharmacy branches and whether each is open) |
 | `GET/POST /api/pharmacy-chats/:id/chat`, `POST …/chat/photos`, `GET …/chat/photos/:messageId`, `POST …/chat/read`, `…/chat/block`, `…/chat/reports` | the two sides; the same shape as order-anything chat, so the apps' chat screen is reused |
 | `GET /api/pharmacy-chat-reports?regionId=`, `GET /api/pharmacy-chat-reports/:id`, `GET …/:id/photo`, `POST …/:id` `{ status: PAUSED\|DISMISSED, expectedVersion, reason }` | support, admin, super admin of the region |
+| `GET /api/chat-reports?regionId=&state=OPEN&before=`, `GET /api/chat-reports/:id`, `GET …/:id/photo`, `POST …/:id` (same body) | the same staff; the reports of every conversation, used by the portal ([CHAT.md](CHAT.md)) |
 
 The customer's «محادثاتي» (`GET /api/chats`) lists pharmacy conversations with channel `pharmacy`.
 
@@ -77,7 +78,8 @@ The customer's «محادثاتي» (`GET /api/chats`) lists pharmacy conversati
   «كلّم الصيدلية»; the conversation is the usual chat screen with the pharmacy line, pharmacy ready replies and photos.
   Conversations are also in «محادثاتي» and in the notices.
 - Portal: «محادثات العملاء» (`/merchant/pharmacy-chats`) for pharmacy staff: list with unread counts, thread, text and
-  photo, report and block. Staff moderation of reports has the API above; a portal screen for it is not built yet.
+  photo, report and block. Staff decide reports in «البلاغات» (`/support/reports`), together with the reports of every
+  other conversation: the reported message or its photo, who wrote it, and pause or dismiss ([STAFF_INBOX.md](STAFF_INBOX.md)).
 
 ## Data
 

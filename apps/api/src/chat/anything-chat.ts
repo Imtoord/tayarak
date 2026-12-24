@@ -8,6 +8,7 @@ import { assertAnythingRegion } from '../anything/anything-config';
 import { anythingNoticeTitles } from '../anything/anything-notices';
 import { switchedOff } from '../management/region-services';
 import { blockState, cairo, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, NoticeRow, photoBody, photoData, photoFile, photoUploads, preview, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
+import { reportDecision } from './chat-reports';
 
 /**
  * Customer ↔ Rider conversation on an order-anything request (docs/production/CHAT.md). A request is an AnythingOrder,
@@ -183,6 +184,34 @@ export class AnythingChatService {
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'CHAT_REPORTED', entityKind: 'AnythingChatReport', entityId: report.id } });
       return report;
     });
+  }
+  /** Staff of the request's region: reads the reported message (audited each time), or decides the report (chat-reports.ts). */
+  async review(actor: Principal, id: string, body?: unknown) {
+    return this.db.$transaction(async tx => {
+      const report = await this.reported(tx, actor, id);
+      await this.lock(tx, report.anythingOrderId);
+      if (body !== undefined) {
+        const { status, version, reason } = reportDecision(body);
+        const updated = await tx.anythingChatReport.updateMany({ where: { id, version }, data: { status, version: { increment: 1 } } });
+        if (updated.count !== 1) throw new ConflictException('Report changed');
+        await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: `CHAT_REPORT_${status}`, entityKind: 'AnythingChatReport', entityId: id, detailJson: { previousVersion: version, reason } } });
+        return { id, status, version: version + 1 };
+      }
+      const message = await tx.anythingChatMessage.findFirst({ where: { id: report.messageId, anythingOrderId: report.anythingOrderId }, select: { body: true, kind: true, createdAt: true, senderRole: true } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'CHAT_REPORT_REVIEWED', entityKind: 'AnythingChatReport', entityId: id } });
+      return { id, status: report.status, version: report.version, reason: report.reason, message };
+    });
+  }
+  /** The picture of a reported message, for the staff member reviewing it. */
+  async reportPhoto(actor: Principal, id: string) {
+    return photoFile(await this.db.$transaction(async tx => { const report = await this.reported(tx, actor, id); return this.picture(tx, report.anythingOrderId, report.messageId); }));
+  }
+  private async reported(tx: Tx, actor: Principal, id: string) {
+    text(id, 'id', 64);
+    if (!staffRoles.includes(actor.role) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true }, select: { id: true } })) throw new NotFoundException();
+    const report = await tx.anythingChatReport.findFirst({ where: { id, ...(actor.role === 'SUPER_ADMIN' ? {} : { anythingOrder: { region: { members: { some: { userId: actor.id } } } } }) }, include: { anythingOrder: { select: { status: true, updatedAt: true } } } });
+    if (!report || !within(report.anythingOrder)) throw new NotFoundException();
+    return report;
   }
 
   /** This person's request conversations for "My chats" (ChatService.mine merges them with order conversations). */

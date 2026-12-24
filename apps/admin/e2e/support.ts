@@ -8,6 +8,8 @@ import { fixtureFile } from './global-setup';
 export type Fixture = {
   baseUrl: string; run: string; password: string; region: { id: string; name: string }; vendor: string; branch: string; product: string;
   superAdmin: { phone: string; name: string }; staff: Record<'support' | 'finance' | 'twoStep', { phone: string; name: string }>; merchant: { phone: string; name: string }; orders: Record<'desktop' | 'mobile', { id: string; code: string }>;
+  /** For each browser: a pharmacy's message, in a chat without an order, that waits for the staff's decision. */
+  reports: Record<'desktop' | 'mobile', { id: string; shop: string; branch: string; body: string; reason: string }>;
   live: { regionId: string; merchant: { phone: string; name: string }; open: Record<'desktop' | 'mobile', { id: string; code: string }>; stuck: Record<'desktop' | 'mobile', { id: string; code: string }> };
   /** A region with a boundary (28.0–28.2 north, 30.65–30.85 east), and a new shop without products for each browser. */
   shops: { region: { id: string; name: string } } & Record<'desktop' | 'mobile', { phone: string; name: string; vendor: string; branch: string }>;

@@ -84,7 +84,13 @@ WCAG 2.0/2.1 A and AA rules and must have no violations.
 | Open orders | A shop with open orders cannot move its place, and the refusal comes into view |
 | The map's code is lost | Its files are cut off in the browser: the place is taken without a map, and the next press brings the map |
 
-Not covered yet: chat sending, a held conversation and a report decision, the inline questions with the
+`e2e/reports.spec.ts` (both projects), with a report from a chat with a pharmacy that has no order:
+
+| Test | Steps and assertions |
+|---|---|
+| Support decides a report | The list opens on the reports that wait and says where each was written, not its words; the reported message, who wrote it and the reason (*axe*); no decision without a reason; a decision that did not arrive says so and keeps the message and the reason on the page; pausing takes it off the list, «الكل» shows it paused, and it can be dismissed again |
+
+Not covered yet: chat sending, a held conversation, the inline questions with the
 keyboard, and screen-reader output.
 
 The first run found one real accessibility problem, fixed in the same change: the numbered stop markers on the landing

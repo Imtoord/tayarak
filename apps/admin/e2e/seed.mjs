@@ -55,6 +55,17 @@ try {
   } });
   const orders = {};
   for (const viewport of ['desktop', 'mobile']) { const row = await order(viewport); orders[viewport] = { id: row.id, code: row.id.slice(-6).toUpperCase() }; }
+  // A pharmacy's message that its customer reported, one for each browser's support to decide.
+  const pharmacy = await db.vendor.create({ data: { name: `صيدلية تجريبية ${run}`, category: 'PHARMACY' } });
+  const pharmacist = await user('MERCHANT', 'صيدلي تجريبي'), reports = {};
+  for (const viewport of ['desktop', 'mobile']) {
+    const counter = await db.vendorBranch.create({ data: { vendorId: pharmacy.id, regionId: region.id, label: `فرع البلاغ ${viewport} ${run}`, addressText: 'عنوان مصطنع للاختبار', latitude: 28.1, longitude: 30.75, members: { create: { userId: pharmacist.id } } } });
+    const asker = await db.user.create({ data: { phone: phone(), displayName: `عميل بلاغ ${viewport} ${run}`, role: 'CUSTOMER', passwordHash: 'NO_LOGIN_SYNTHETIC' } });
+    const talk = await db.pharmacyConversation.create({ data: { customerId: asker.id, branchId: counter.id } });
+    const said = await db.pharmacyChatMessage.create({ data: { conversationId: talk.id, senderId: pharmacist.id, senderRole: 'MERCHANT', clientKey: `${run}-${viewport}-reported`, body: `رسالة مزعجة تجريبية ${viewport}` } });
+    const row = await db.pharmacyChatReport.create({ data: { conversationId: talk.id, messageId: said.id, reporterId: asker.id, reason: `كلام مش مناسب ${viewport}` } });
+    reports[viewport] = { id: row.id, shop: pharmacy.name, branch: counter.label, body: said.body, reason: row.reason };
+  }
   // A second region where the run opens real orders (global-setup.ts), with its own shop: one order a shop is preparing,
   // and one the old cancellation left waiting. No money row: nobody paid anything.
   const liveRegion = await db.region.create({ data: { name: `منطقة حقيقية تجريبية ${run}`, slug: `${run}-live` } });
@@ -86,6 +97,6 @@ try {
   process.stdout.write(JSON.stringify({
     run, password, region: { id: region.id, name: region.name }, vendor: vendor.name, branch: branch.label, product: product.name,
     superAdmin: { phone: superAdmin.phone, name: superAdmin.displayName }, merchant: { phone: merchant.phone, name: merchant.displayName },
-    staff, orders, live, shops,
+    staff, orders, live, shops, reports,
   }));
 } finally { await db.$disconnect(); }

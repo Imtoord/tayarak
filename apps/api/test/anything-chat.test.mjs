@@ -133,6 +133,21 @@ describe('Order-anything chat', { concurrency: false }, () => {
     assert.equal((await L.api(customer, `${chat(order.id)}/reports`, 'POST', { messageId: first.body.id, reason: 'mine' })).status, 404, 'not your own message');
     assert.ok(await L.db.auditLog.count({ where: { entityKind: 'AnythingOrder', entityId: order.id, action: 'CHAT_SENT' } }) >= 3);
 
+    // Its region's staff read the reported message, and only that one, in the list of all reports, and decide there.
+    const listed = (await L.ok(L.support, `/chat-reports?regionId=${L.region.id}&state=OPEN`)).items.find(r => r.id === report.id);
+    assert.deepEqual([listed.kind, listed.orderId, listed.shop], ['ANYTHING', order.id, null]);
+    const outsider = await L.user('ADMIN');
+    for (const actor of [outsider, customer, rider]) assert.equal((await L.api(actor, `/chat-reports/${report.id}`)).status, 404, actor.role);
+    const review = await L.ok(L.support, `/chat-reports/${report.id}`);
+    assert.deepEqual([review.message.senderRole, review.message.kind, review.reason], ['RIDER', 'TEXT', 'Synthetic report']);
+    assert.equal((await L.api(L.support, `/chat-reports/${report.id}/photo`)).status, 404, 'words, not a picture');
+    await L.ok(L.support, `/chat-reports/${report.id}`, 'POST', { status: 'PAUSED', expectedVersion: 0, reason: 'Synthetic moderation' });
+    assert.equal((await say(customer, order.id, 'موقوف')).status, 409); assert.equal((await L.ok(rider, chat(order.id))).moderated, true);
+    assert.equal((await L.api(L.support, `/chat-reports/${report.id}`, 'POST', { status: 'DISMISSED', expectedVersion: 0, reason: 'stale' })).status, 409);
+    await L.ok(L.support, `/chat-reports/${report.id}`, 'POST', { status: 'DISMISSED', expectedVersion: 1, reason: 'Synthetic second look' });
+    assert.equal((await L.ok(rider, chat(order.id))).moderated, false);
+    assert.equal(await L.db.auditLog.count({ where: { entityKind: 'AnythingChatReport', entityId: report.id, action: { in: ['CHAT_REPORT_REVIEWED', 'CHAT_REPORT_PAUSED', 'CHAT_REPORT_DISMISSED'] } } }), 3);
+
     // A Rider who gives the request back loses the conversation at once; the next Rider sees it.
     await L.ok(rider, `/anything/rider/orders/${order.id}/release`, 'POST', { reason: 'Synthetic: bike broke down' });
     assert.equal((await L.api(rider, chat(order.id))).status, 404);

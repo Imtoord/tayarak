@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { author, closedReason, conversationState, orderCode, orderStates, parseHistory, parseInbox, side, splitCairo, staffPath, unreadByShopOrder } from '../src/app/chat.mjs';
+import { author, closedReason, conversationState, orderCode, orderStates, parseHistory, parseInbox, shopLine, side, splitCairo, staffPath, unreadByShopOrder } from '../src/app/chat.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 import { later, open as openScreen, service } from './screen.mjs';
 
@@ -155,4 +155,38 @@ test('a filter chosen during the quiet refresh is asked at once, and the old ans
   slow.done({ items: [inboxRow('order1')], nextBefore: null }); await screen.settle();
   assert.match(screen.words(), /last of order2/); assert.doesNotMatch(screen.words(), /last of order1/);
   screen.close();
+});
+
+const reported = (id, change = {}) => ({ id, status: 'OPEN', version: 0, createdAt: at, kind: 'PHARMACY', orderId: null, shop: 'صيدلية النور', branch: 'المحطة', ...change });
+test('reports of every conversation: those that wait first, where each was written, and the older ones after them', async () => {
+  const session = service(path => path.includes('before=') ? { items: [reported('old', { kind: 'CUSTOMER_RIDER', orderId: 'cxyzabc123456', shop: null, branch: null })], nextBefore: null }
+    : path.includes('state=OPEN') ? { items: [reported('new')], nextBefore: 'new' } : { items: [reported('done', { status: 'PAUSED', kind: 'SHOP', shop: 'سوبر ماركت الهدى', branch: 'سوبر ماركت الهدى - الميدان' })], nextBefore: null }, 'SUPPORT');
+  const screen = await openScreen('app/support/reports/page.tsx', { session });
+  assert.match(session.calls[0].path, /^chat-reports\?regionId=r1&state=OPEN$/);
+  assert.match(screen.words(), /محادثة مع صيدلية صيدلية النور • المحطة .*بانتظار المراجعة/);
+  await screen.press('بلاغات أقدم'); assert.match(session.calls.at(-1).path, /state=OPEN&before=new/);
+  assert.match(screen.words(), /محادثة مع صيدلية.*العميل والمندوب طلب 123456/); assert.equal(screen.button('بلاغات أقدم'), undefined);
+  await screen.press('الكل'); assert.doesNotMatch(session.calls.at(-1).path, /state=/);
+  assert.match(screen.words(), /محادثة مع محل سوبر ماركت الهدى - الميدان .*الإرسال موقوف للمراجعة/); assert.doesNotMatch(screen.words(), /صيدلية النور/);
+  screen.close();
+});
+test('a reported message is read and decided with a reason, and a reported picture is shown from its own address', async () => {
+  let open = true;
+  const message = { body: 'صورة', kind: 'PHOTO', senderRole: 'MERCHANT' };
+  const session = service((path, { method }) => {
+    if (method === 'POST') { open = false; return { id: 'new', status: 'PAUSED' }; }
+    if (path.endsWith('/photo')) throw new ApiError(404, 'gone');
+    return path.startsWith('chat-reports/') ? { id: 'new', status: 'OPEN', version: 3, reason: 'كلام مش مناسب', message } : { items: open ? [reported('new')] : [], nextBefore: null };
+  }, 'SUPPORT');
+  const screen = await openScreen('app/support/reports/page.tsx', { session });
+  await screen.press('مراجعة الرسالة');
+  assert.match(screen.words(), /سبب البلاغ: كلام مش مناسب المحل :/); assert.equal(session.calls.at(-1).path, 'chat-reports/new/photo');
+  assert.equal(screen.button('إيقاف الإرسال للمراجعة').props.disabled, true, 'a decision needs its reason');
+  await screen.type('سبب القرار', '  راجعتها  '); await screen.press('إيقاف الإرسال للمراجعة');
+  assert.deepEqual(session.sent('chat-reports/new').map(c => c.body), [{ status: 'PAUSED', expectedVersion: 3, reason: 'راجعتها' }]);
+  assert.match(screen.words(), /مفيش بلاغات مستنية قرارك/);
+  screen.close();
+});
+test('a shop’s line says its name once', () => {
+  assert.deepEqual([shopLine('صيدلية النور', 'المحطة'), shopLine('صيدلية النور', 'صيدلية النور - المحطة'), shopLine('صيدلية النور', null)], ['صيدلية النور • المحطة', 'صيدلية النور - المحطة', 'صيدلية النور']);
 });
