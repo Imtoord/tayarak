@@ -293,7 +293,7 @@ The table counts the cases of the plan. The cases after number 35 (portal, and Â
 | 15 | P0 | API | Password-guess limits per phone and per IP hold and reset as designed | `apps/api/test/accounts.test.mjs`, `apps/api/test/attempt-limits.test.mjs` |
 | 16 | P0 | API | Staff second step: enrolment only before it is on, guesses stopped, recovery by phone refused | `apps/api/test/accounts.test.mjs` |
 | 17 | P0 | API | An admin manages people only in their own regions and below their level; disabling an account ends its sessions | `apps/api/test/accounts.test.mjs` |
-| 18 | P1 | API | Join requests: public form accepted, only the region's staff decide, accepting makes one account | `apps/api/test/join-requests.test.mjs` |
+| 18 | P1 | API | Join requests: public form accepted, the same form sent twice is one request, only the region's staff decide, accepting makes one account | `apps/api/test/join-requests.test.mjs` |
 | 19 | P1 | API | Deleting the customer account leaves the shop/Rider's setup and recovery codes on the same number working | `apps/api/test/phone-per-side.test.mjs` |
 | 20 | P1 | API | Ending sessions, a password reset or a phone change removes the other devices' push tokens | `apps/api/test/push.test.mjs`, `apps/api/test/customer-sign-up.test.mjs` |
 | 21 | P1 | API | A code typed in Arabic-Indic digits is accepted by recovery, sign-up, activation and second step | `apps/api/test/accounts.test.mjs` |

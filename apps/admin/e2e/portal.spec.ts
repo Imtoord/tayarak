@@ -43,28 +43,32 @@ test('sign-in refuses a wrong password and stays on the form', async ({ page }, 
 });
 
 test('a form that opens without signing in waits for the page, and the browser itself never sends it', async ({ browser, page }) => {
-  const world = fixture(), console = watchConsole(page), early = await browser.newContext({ javaScriptEnabled: false }), before = await early.newPage();
-  for (const [path, send] of [['/merchant', 'تسجيل الدخول'], ['/delete-account', 'امسح الحساب'], ['/join', 'ابعت']]) await test.step(path, async () => {
+  const world = fixture(), console = watchConsole(page), early = await browser.newContext({ javaScriptEnabled: false, viewport: page.viewportSize() }), before = await early.newPage();
+  const height = (target: typeof page) => target.locator('form').evaluate(async element => { await document.fonts.ready; return element.getBoundingClientRect().height; });
+  // Two of them as a person sees them who turned animations off on the device.
+  for (const [path, send, motion] of [['/merchant?id=synthetic', 'تسجيل الدخول', 'no-preference'], ['/delete-account', 'امسح الحساب', 'reduce'], ['/join', 'ابعت', 'reduce']] as const) await test.step(path, async () => {
     // As it looks on a weak line, before the page's scripts have arrived.
-    await before.goto(world.baseUrl + path);
-    const form = before.locator('form'), phone = form.getByLabel('رقم الموبايل');
+    await before.emulateMedia({ reducedMotion: motion }); await before.goto(world.baseUrl + path);
+    const form = before.locator('form'), phone = form.getByLabel('رقم الموبايل'), again = form.locator('.late-page a');
     await expect(form.getByRole('button', { name: 'ثواني…' })).toBeDisabled();
+    // A choice made now would be lost when the scripts arrive, so the shop-or-Rider pair waits too.
+    if (path === '/join') await expect(form.getByRole('radio', { name: 'مندوب توصيل' })).toBeDisabled();
+    // After ten seconds a link offers to open the page again. The test moves the link's own clock, so a slow machine changes nothing.
+    const at = (ms: number) => again.evaluate((link, ms) => { link.closest('.late-page')!.getAnimations()[0].currentTime = ms; return getComputedStyle(link).visibility; }, ms);
+    expect(await at(0)).toBe('hidden'); const waiting = await height(before);
+    expect(await at(9_900)).toBe('hidden'); expect(await at(10_000)).toBe('visible');
+    // It needs no script and opens the whole address again, with what stands after its question mark.
+    await phone.fill('01000000000'); await again.click(); await expect(phone).toHaveValue(''); expect(before.url()).toBe(world.baseUrl + path);
+    // Neither Enter nor the browser's own sending, as a password manager may do, leaves the page or loses what was typed.
     await phone.fill('01000000000'); await phone.press('Enter');
-    await form.evaluate(element => HTMLFormElement.prototype.submit.call(element)); // as a password manager may do
+    await form.evaluate(element => HTMLFormElement.prototype.submit.call(element));
     await before.waitForTimeout(500);
     expect(before.url()).toBe(world.baseUrl + path);
     expect(await phone.inputValue()).toBe('01000000000'); // read once: expect() would wait for the page change the browser refused
-    // A choice made now would be lost when the scripts arrive, so the shop-or-Rider pair waits too.
-    if (path === '/join') expect(await form.getByRole('radio', { name: 'مندوب توصيل' }).isDisabled()).toBe(true);
-    // Ten seconds later a link offers to open the page again; it works without the scripts.
-    const again = form.locator('.late-page a');
-    expect(await again.isVisible()).toBe(false);
-    await before.evaluate(() => { for (const one of document.getAnimations()) one.finish(); });
-    expect(await again.isVisible()).toBe(true); expect(await again.getAttribute('href')).toBe(path);
-    // With its scripts, the same page opens the form by itself.
+    // With its scripts, the same page opens the form by itself, and nothing on it moves.
     await page.goto(world.baseUrl + path);
     await expect(page.getByRole('button', { name: send, exact: true })).toBeEnabled();
-    await expect(page.locator('.late-page')).toHaveCount(0);
+    await expect(page.locator('.late-page')).toHaveCount(0); expect(await height(page)).toBe(waiting);
   });
   await early.close(); console.assertClean();
 });

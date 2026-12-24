@@ -1,0 +1,54 @@
+// The two forms that anyone may open on the web, /join and /delete-account, on a weak line: an answer that comes late or
+// not at all, and a phone whose system is old. portal.spec.ts covers the time before the page itself is ready.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { isLate, timeLimit, WebSession } from '../src/app/web-session.mjs';
+import { open } from './screen.mjs';
+
+const json = (value, status = 200) => new Response(JSON.stringify(value), { status }), regions = [{ id: 'r1', name: 'Synthetic region' }];
+const late = () => { throw new DOMException('The operation timed out', 'TimeoutError'); }, lost = () => { throw new TypeError('Failed to fetch'); };
+/** Opens a page whose form holds `fields`; `answer(path)` answers its requests, and `sent` keeps them. */
+async function form(t, file, fields, answer) {
+  const sent = [], before = globalThis.FormData;
+  t.mock.method(globalThis, 'fetch', async (path, options = {}) => { sent.push({ path, ...options }); return answer(path); });
+  globalThis.FormData = class { get(name) { return fields[name] ?? null; } };
+  const page = await open(file, { stubs: { 'l10n/preferences': { default: () => null } } });
+  t.after(() => { page.close(); globalThis.FormData = before; });
+  return { page, posts: () => sent.filter(one => one.method === 'POST'), sent };
+}
+const shop = { regionId: 'r1', name: 'Synthetic shop', phone: '01000000000', detail: 'Bakery', note: '' };
+const account = { role: 'CUSTOMER', phone: '01000000000', password: 'a synthetic password', confirm: 'on' };
+
+test('/join says that the list of regions did not arrive, and asks for it again', async t => {
+  const answers = [lost, () => json({}, 503), () => json(regions)], { page, sent } = await form(t, 'app/join/page.tsx', shop, () => answers.shift()());
+  assert.match(page.words(), /قايمة المناطق ماوصلتش/);
+  await page.press('جرّب تاني'); assert.match(page.words(), /قايمة المناطق ماوصلتش/); // the service answered with an error
+  await page.press('جرّب تاني'); assert.doesNotMatch(page.words(), /ماوصلتش/); assert.match(page.words(), /Synthetic region/);
+  assert.deepEqual(sent.map(one => one.path), Array(3).fill('/api/join/regions'));
+});
+
+test('/join after a late answer: the person reads that sending again counts once, and the same form goes', async t => {
+  const answers = [late, () => json({ received: true }, 201)], { page, posts } = await form(t, 'app/join/page.tsx', shop, path => path === '/api/join' ? answers.shift()() : json(regions));
+  await page.press('ابعت'); assert.match(page.words(), /الرد اتأخر\. ابعت تاني، ولو طلبك كان وصل مش هيتسجّل مرتين/); assert.doesNotMatch(page.words(), /مفيش اتصال/);
+  await page.press('ابعت'); assert.match(page.words(), /وصلنا طلبك/);
+  assert.equal(posts().length, 2); assert.equal(posts()[0].body, posts()[1].body);
+});
+
+test('/delete-account after a late answer: the account may be gone or not, and the page says how to find out', async t => {
+  const { page, posts } = await form(t, 'app/delete-account/page.tsx', account, late);
+  await page.press('امسح الحساب'); assert.equal(posts().length, 1);
+  assert.match(page.words(), /الرد اتأخر، وممكن يكون الحساب اتمسح\. .*لو فتح يبقى لسه ما اتمسحش/); assert.doesNotMatch(page.words(), /اتمسح حسابك/);
+  assert.equal(page.button('امسح الحساب').props.disabled, false);
+});
+
+test('a phone without AbortSignal.timeout (iOS 15) signs in and sends both forms, and still stops waiting in time', async t => {
+  const known = AbortSignal.timeout; AbortSignal.timeout = undefined; t.after(() => { AbortSignal.timeout = known; });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const signal = timeLimit(12_000); t.mock.timers.tick(11_999); assert.equal(signal.aborted, false); t.mock.timers.tick(1); assert.equal(signal.aborted, true); assert.ok(isLate(signal.reason));
+  const session = new WebSession(async (path, { signal }) => { assert.ok(signal instanceof AbortSignal); return json({ path }); });
+  assert.deepEqual(await session.request('auth/activate', { method: 'POST', body: {}, public: true }), { path: '/api/auth/activate' });
+  for (const [file, fields, send, done] of [['app/join/page.tsx', shop, 'ابعت', /وصلنا طلبك/], ['app/delete-account/page.tsx', account, 'امسح الحساب', /اتمسح حسابك/]]) await t.test(file, async t => {
+    const { page, posts } = await form(t, file, fields, path => path === '/api/join/regions' ? json(regions) : path === '/api/join' ? json({ received: true }, 201) : new Response(null, { status: 204 }));
+    await page.press(send); assert.match(page.words(), done); assert.ok(posts()[0].signal instanceof AbortSignal);
+  });
+});

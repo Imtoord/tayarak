@@ -12,6 +12,7 @@ curl -fsS https://<api domain>/api/ready
 - **`--no-deps` is required.** A full `up -d` first runs the previous version's `migrate`. It has no file for the migrations the new release added, prints `STOP`, and the API never starts. The tables and their rights stay as the new release left them.
 - `--no-build` stops here when the previous images are not on the server. Without it Compose builds the release folder you are in, and the new code runs under the old name.
 - `$compose ps` must show the previous tag on all four services: they all run the release's images.
+- When the release also changed the settings of the database or the road servers in the Compose files, `up -d` replaced those too. From the previous release's folder, bring them back first: `$compose up -d --no-deps --no-build --wait postgres osrm-car osrm-bicycle`. Their data is in volumes and stays.
 - Write the same `TAYARAK_VERSION` in `deploy/.env.prod`. Until the next release, start any service with `--no-deps` and its name.
 - The previous images must still be on the server (`docker image ls tayarak-api`). If not, check out that commit and run `$compose build` first.
 - Ask staff and shops to load the portal again, as after a release.

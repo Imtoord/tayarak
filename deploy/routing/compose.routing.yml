@@ -20,6 +20,9 @@ x-osrm: &osrm
     test: ["CMD-SHELL", "wget -q -O /dev/null 'http://127.0.0.1:5000/nearest/v1/driving/31.2357,30.0444' || exit 1"]
     interval: 30s
     retries: 5
+    # Ready within a second, and the API and the worker wait for this answer at every start: ask often until the first one.
+    start_period: 60s
+    start_interval: 2s
   logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
 
 services:

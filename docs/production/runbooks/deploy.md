@@ -34,6 +34,8 @@ Only after the owner approves this specific release, and with CI green on `main`
 
    `backup` reads `deploy/backup/backup.sh` only when it starts, and `up -d` does not start it again for a changed file. It misses no WAL: the slot keeps it. When the release changed `deploy/Caddyfile`, run `$compose restart caddy` too (a few seconds without HTTPS).
 
+   When the release changed the road servers in `deploy/routing/compose.routing.yml`, replace them before `up -d`, while the old version still serves: `$compose up -d --no-deps --wait osrm-car osrm-bicycle`. Otherwise the API waits for them with everything else.
+
    `$compose ps` must show the new tag on `api`, `worker`, `retention` and `portal`. Then write `TAYARAK_VERSION=<sha>` in `deploy/.env.prod`, so that a later command, such as a password rotation, starts this release again.
 5. Smoke checks:
    - `curl -fsS https://<api domain>/api/ready` returns `ready`;

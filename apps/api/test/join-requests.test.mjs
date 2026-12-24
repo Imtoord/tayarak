@@ -31,7 +31,22 @@ describe('Join requests', { concurrency: false }, () => {
     assert.equal((await L.api(L.admin, `/admin/join-requests/${mine.id}`, 'PATCH', { status: 'DECLINED' })).status, 409, 'closed stays closed');
     assert.equal(await L.db.auditLog.count({ where: { entityId: mine.id, action: 'JOIN_REQUEST_ACCEPTED' } }), 1);
     // The same number may send three a day.
-    for (let i = 0; i < 2; i++) await send({ kind: 'RIDER', regionId: L.region.id, name: 'x', phone });
-    assert.equal((await send({ kind: 'RIDER', regionId: L.region.id, name: 'x', phone })).status, 429);
+    for (let i = 0; i < 2; i++) assert.equal((await send({ kind: 'RIDER', regionId: L.region.id, name: `x${i}`, phone })).status, 201);
+    assert.equal((await send({ kind: 'RIDER', regionId: L.region.id, name: 'x2', phone })).status, 429);
+  });
+
+  it('counts the same form sent twice as one request while it waits, and any other form as a new one', async () => {
+    const fresh = () => L.db.attemptCounter.deleteMany({ where: { scope: { startsWith: 'join:address' } } }), phone = '011' + String(Date.now()).slice(-8), rows = () => L.db.joinRequest.findMany({ where: { phone: `+2${phone}` }, orderBy: { createdAt: 'asc' } });
+    const form = { kind: 'SHOP', regionId: L.region.id, name: 'Synthetic shop', phone, detail: 'Bakery', note: '' };
+    await fresh();
+    // The answer got lost on the way, so the person sends the form again, more often than a number may ask in a day.
+    for (let i = 0; i < 4; i++) { const answer = await send(form); assert.equal(answer.status, 201); assert.deepEqual(await answer.json(), { received: true }); }
+    assert.equal((await rows()).length, 1);
+    await fresh();
+    for (const change of [{ detail: 'Grocery' }, { note: 'Call after six' }]) assert.equal((await send({ ...form, ...change })).status, 201);
+    assert.equal((await rows()).length, 3);
+    // Staff answered the first one, so the same words are a new request, and the day's three are used up.
+    await L.ok(L.admin, `/admin/join-requests/${(await rows())[0].id}`, 'PATCH', { status: 'CONTACTED' });
+    assert.equal((await send(form)).status, 429); assert.equal((await rows()).length, 3);
   });
 });

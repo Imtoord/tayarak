@@ -4,6 +4,13 @@ import { refusalText } from './refusals.mjs';
 /** `explained`: the message is the service's own reason in clear words (refusals.mjs), so no screen should replace it. */
 /** What a service that is switched off on this server answers with (503). A screen that knows it shows the way on instead of an error. */
 export const serviceOff = 'الخدمة دي غير مفعّلة حاليًا.';
+/** A request gives up after this time. Phones that stay on an older system (iOS 15) have no AbortSignal.timeout. */
+export function timeLimit(ms) {
+  if (AbortSignal.timeout) return AbortSignal.timeout(ms);
+  const limit = new AbortController(); setTimeout(() => limit.abort(), ms); return limit.signal;
+}
+/** The answer took too long (timeLimit): what was asked may have been done all the same. */
+export const isLate = problem => problem?.name === 'TimeoutError' || problem?.name === 'AbortError';
 export class ApiError extends Error {
   constructor(status, message, explained = false) { super(message); this.status = status; this.explained = explained; }
 }
@@ -28,7 +35,7 @@ export class WebSession {
     const epoch = this.#generation, sent = picture ?? (body === undefined ? undefined : JSON.stringify(body));
     let response;
     try {
-      response = await this.fetcher(`/api/${path}`, { method, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(picture || sent?.length > 100_000 ? 40000 : 12000), headers: { Accept: 'application/json', ...(picture ? { 'Content-Type': 'image/jpeg' } : body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(isPublic ? {} : { Authorization: `Bearer ${this.#token}` }), ...(key ? { 'Idempotency-Key': key } : {}) }, ...(sent === undefined ? {} : { body: sent }) });
+      response = await this.fetcher(`/api/${path}`, { method, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: timeLimit(picture || sent?.length > 100_000 ? 40000 : 12000), headers: { Accept: 'application/json', ...(picture ? { 'Content-Type': 'image/jpeg' } : body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(isPublic ? {} : { Authorization: `Bearer ${this.#token}` }), ...(key ? { 'Idempotency-Key': key } : {}) }, ...(sent === undefined ? {} : { body: sent }) });
     } catch { throw new ApiError(0, 'مفيش اتصال بالخدمة. حدّث البيانات قبل إعادة أي تعديل.'); }
     if (epoch !== this.#generation) throw new ApiError(401, 'الجلسة اتغيّرت.');
     if (response.status === 401 && isPublic) throw new ApiError(401, 'رقم الموبايل أو كلمة المرور غلط.');
@@ -69,8 +76,8 @@ export class WebSession {
   async logout(device) {
     const token = this.#token; this.clear();
     const subscription = token && device ? await device().catch(() => null) : null;
-    if (subscription) try { await this.fetcher('/api/devices', { method: 'DELETE', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ token: subscription }), cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000) }); } catch { /* The server forgets it when someone else signs in here. */ }
-    if (token) try { await this.fetcher('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000) }); } catch { /* Local session cleared. Server expiry still applies if offline. */ }
+    if (subscription) try { await this.fetcher('/api/devices', { method: 'DELETE', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ token: subscription }), cache: 'no-store', credentials: 'omit', redirect: 'error', signal: timeLimit(5000) }); } catch { /* The server forgets it when someone else signs in here. */ }
+    if (token) try { await this.fetcher('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: timeLimit(5000) }); } catch { /* Local session cleared. Server expiry still applies if offline. */ }
   }
 }
 /** The screen's own words for a refused step, by status, unless the service named a reason that says what to do. */

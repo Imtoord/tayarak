@@ -4,7 +4,7 @@ import { useT } from '../../l10n/provider';
 import { useState } from 'react';
 import { SendButton } from '../page-ready';
 import { Select } from '../select';
-import { phoneNumber } from '../web-session.mjs';
+import { isLate, phoneNumber, timeLimit } from '../web-session.mjs';
 import { supportEmails } from '../legal-text.mjs';
 
 /**
@@ -22,10 +22,10 @@ export default function DeleteAccount() {
     try { const typed = String(data.get('phone') ?? ''); phone = phoneNumber(/^[2-9][\d\s-]{7,}$/.test(typed.trim()) ? `+${typed}` : typed); } catch { setError(t('رقم الموبايل مش مظبوط. اكتبه زي 01012345678.')); return; }
     setState('busy'); setError('');
     try {
-      const response = await fetch('/api/auth/account/deletion-by-password', { method: 'POST', signal: AbortSignal.timeout(12000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, password: data.get('password'), role: data.get('role'), confirm: 'DELETE' }) });
+      const response = await fetch('/api/auth/account/deletion-by-password', { method: 'POST', signal: timeLimit(12000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, password: data.get('password'), role: data.get('role'), confirm: 'DELETE' }) });
       if (response.status === 204) { setState('done'); form.reset(); return; }
       setError({ 401: t('رقم الموبايل أو كلمة المرور غلط.'), 403: t('الحساب ده بيتقفل من الإدارة. كلّم الدعم.'), 409: t('لسه عندك طلبات مفتوحة أو فلوس مع طيارك. خلّصها الأول.'), 429: t('محاولات كتير. استنى شوية.') }[response.status] ?? t('حصلت مشكلة. جرّب تاني.'));
-    } catch (problem) { setError((problem as Error).name === 'TimeoutError' ? t('الرد اتأخر، وممكن يكون الحساب اتمسح. جرّب تدخل بيه من التطبيق: لو مافتحش يبقى اتمسح.') : t('مفيش اتصال. جرّب تاني.')); }
+    } catch (problem) { setError(isLate(problem) ? t('الرد اتأخر، وممكن يكون الحساب اتمسح. جرّب تدخل بيه من التطبيق: لو فتح يبقى لسه ما اتمسحش.') : t('مفيش اتصال. جرّب تاني.')); }
     setState('idle');
   }
   return <main className="portal-main"><section className="stops-card public-card"><Preferences />

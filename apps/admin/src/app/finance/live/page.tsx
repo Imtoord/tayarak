@@ -101,6 +101,8 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
     await load(); await openStatement(statement!.riderId);
   });
   const wrong = (text: string) => !!text.trim() && poundsToPiasters(text) === null && <p className="hint" role="status">{t('اكتب مبلغ موجب بالجنيه لحد رقمين قروش.')}</p>;
+  // The code is letters and digits (cuid): digits alone are a phone number, which must not become part of an address.
+  const phone = /^[+\d٠-٩۰-۹\s()-]+$/.test(rider.trim());
   const file = (() => { try { return statement ? parseRiderStatement(statement) : null; } catch { return null; } })();
   if (off) return <>{own.error && <p role="alert" className="portal-error">{t(own.error)}</p>}<Empty title={t('الطلبات الحقيقية مش مفتوحة في المنطقة دي')}>{t('المنطقة لازم تكون في LIVE_COD_REGIONS، وقواعد الفلوس كلها متحددة.')}</Empty>
     <div className="button-row"><button disabled={busy} onClick={() => void run(load)}>{t('تحديث')}</button></div></>;
@@ -133,9 +135,10 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
     <div className={statement ? 'screen-part' : 'statement-layout'}>
     <section className="stops-card"><h2>{t('كشف حساب مندوب')}</h2>
       <Segments label={t('مدة الكشف')} value={span} disabled={busy} options={[{ value: 'WEEK', label: t('أسبوع') }, { value: 'MONTH', label: t('شهر') }]} onChange={setSpan} />
-      <div className="field-pair">{riders.length ? <label>{t('المندوب')}<Select value={rider} onChange={e => setRider(e.target.value)}><option value="">{t('اختار المندوب')}</option>{riders.map(row => <option key={row.id} value={row.id}>{row.displayName}</option>)}</Select></label> : <label>{t('رقم المندوب')}<input value={rider} onChange={e => setRider(e.target.value)} dir="ltr" /></label>}
+      <div className="field-pair">{riders.length ? <label>{t('المندوب')}<Select value={rider} onChange={e => setRider(e.target.value)}><option value="">{t('اختار المندوب')}</option>{riders.map(row => <option key={row.id} value={row.id}>{row.displayName}</option>)}</Select></label> : <label>{t('كود المندوب')}<input value={rider} onChange={e => setRider(e.target.value)} dir="ltr" /></label>}
         {span === 'WEEK' ? <label>{t('أي يوم في الأسبوع')}<input type="date" required value={weekOf} onChange={e => setWeekOf(e.target.value)} /></label> : <label>{t('الشهر')}<input type="month" required value={monthOf} onChange={e => setMonthOf(e.target.value)} /></label>}</div>
-      <div className="button-row"><button className={statement ? undefined : 'primary'} disabled={busy || !rider.trim() || (span === 'WEEK' ? !weekOf : !monthOf)} onClick={() => { setPaid(null); void run(() => openStatement(rider.trim())); }}>{t('اعرض الكشف')}</button></div>
+      {phone && <p className="hint" role="status">{t('ده رقم موبايل. اكتب كود المندوب اللي جنب الدفعة.')}</p>}
+      <div className="button-row"><button className={statement ? undefined : 'primary'} disabled={busy || !rider.trim() || phone || (span === 'WEEK' ? !weekOf : !monthOf)} onClick={() => { setPaid(null); void run(() => openStatement(rider.trim())); }}>{t('اعرض الكشف')}</button></div>
       {statement && <>
         <h3>{nameOf(statement.riderId)}</h3><p>{t('{period}: من {from} لـ {to} (توقيت القاهرة)', { period: statement.period === 'MONTH' ? msg('كشف الشهر') : msg('كشف الأسبوع'), from: cairo(statement.periodStart), to: cairo(statement.periodEnd) })}</p>
         {file && <><dl className="finance-balances">{[...statementLines(file).slice(0, 8), ...statementLines(file).slice(10, 13)].map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd><bdi>{t(value)}</bdi></dd></div>)}</dl>

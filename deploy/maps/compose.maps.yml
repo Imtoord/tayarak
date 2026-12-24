@@ -22,7 +22,8 @@ services:
     tmpfs: ["/tmp"]
     networks: [web]
     volumes: ["tiles:/data:ro"]
-    command: ["--file", "/data/egypt.mbtiles", "--port", "8080"]
+    # A tile's numbers are a place: --silent leaves out the line of every tile that was served.
+    command: ["--file", "/data/egypt.mbtiles", "--port", "8080", "--silent"]
     logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
 
   caddy:

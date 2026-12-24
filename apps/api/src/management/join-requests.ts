@@ -11,7 +11,8 @@ import { dropRiderPhotos } from '../media/rider-photos';
  * region call back and record what happened. No identity documents, no account is made here: an accepted shop or
  * Rider gets an account from /accounts as today. A request with a `userId` came from the Rider app, where the person
  * already made the account (identity/email-accounts.ts): accepting it opens their offers, declining it closes it. Closed requests are purged after RETENTION_JOIN_REQUESTS_DAYS (D7).
- * The same answer whether or not the phone has asked before, so the form tells nobody who applied.
+ * The same answer whether or not the phone has asked before, so the form tells nobody who applied. The same form sent
+ * again while the first one waits is one request: on a weak line people send it again when the answer does not come.
  */
 const perAddress = new AttemptLimit('join:address', 5, 'Too many requests from here; try again later', 429, 3600);
 const perPhone = new AttemptLimit('join:phone', 3, 'This number has sent enough requests today', 429, 86_400);
@@ -41,10 +42,12 @@ export class JoinRequests {
     if (input.kind !== 'SHOP' && input.kind !== 'RIDER') throw new BadRequestException('kind must be SHOP or RIDER');
     const regionId = text(input.regionId, 'regionId', 64), name = text(input.name, 'name', 80), phone = joinPhone(input.phone);
     const detail = optional(input.detail, 'detail', 120), note = optional(input.note, 'note', 500);
+    const request = { kind: input.kind, regionId, name, phone, detail, note };
     await perAddress.hit(this.db, ip);
+    if (await this.db.joinRequest.findFirst({ where: { ...request, status: 'NEW', userId: null }, select: { id: true } })) return { received: true };
     await perPhone.hit(this.db, phone);
     if (!await this.db.region.findFirst({ where: { id: regionId, isActive: true }, select: { id: true } })) throw new NotFoundException();
-    await this.db.joinRequest.create({ data: { kind: input.kind, regionId, name, phone, detail, note } });
+    await this.db.joinRequest.create({ data: request });
     return { received: true };
   }
 

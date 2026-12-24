@@ -7,7 +7,9 @@
 # Caddy trusts no proxy in front of it, so it replaces any X-Forwarded-For a caller sends with the real address, and
 # the API (TRUST_PROXY=1) counts sign-in attempts per real address. Access logs are off: the API logs each request
 # by route pattern, without query strings, phone numbers or tokens. Caddy still writes a line when the API or the portal
-# does not answer; it keeps the path of the address and drops the query, where a staff search may hold a phone or a name.
+# does not answer. It keeps the path and drops the query, where a staff search may hold a phone or a name, and the numbers
+# of a map tile, which are a place. Of the caller's address it keeps the network only, like the audit log, and no headers:
+# they repeat the whole address.
 # Per-address request limits beyond the API's own sign-in limits need a Caddy plugin (not in the official image);
 # see docs/production/DEPLOYMENT_PLAN.md.
 
@@ -20,7 +22,10 @@
 		format filter {
 			wrap json
 			fields {
-				request>uri regexp "\?.*" ""
+				request>uri regexp "\?.*|(/api/map/tiles/).*" "$1"
+				request>remote_ip ip_mask 24 48
+				request>client_ip ip_mask 24 48
+				request>headers delete
 			}
 		}
 	}

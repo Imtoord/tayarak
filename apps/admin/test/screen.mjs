@@ -20,7 +20,7 @@ const react = { Fragment: 'fragment',
   useState: first => { const { app } = now, s = slot(() => ({ value: typeof first === 'function' ? first() : first }));
     s.set ??= next => { const value = typeof next === 'function' ? next(s.value) : next; if (!Object.is(value, s.value)) { s.value = value; app.dirty = true; } }; return [s.value, s.set]; },
   createContext: value => { const context = { value }; context.Provider = { context }; return context; },
-  useContext: context => now.given.has(context) ? now.given.get(context) : context.value,
+  useContext: context => now.given.has(context) ? now.given.get(context) : context.value, useSyncExternalStore: (watch, read) => read(),
 };
 const jsx = (type, props, key) => ({ type, props: props ?? {}, key });
 
@@ -37,7 +37,7 @@ function loader(stubs) {
     const module = { exports: {} }; modules.set(file, module);
     new Function('require', 'module', 'exports', compile(file))(name => {
       const stub = Object.keys(stubs).find(key => name === key || name.endsWith(`/${key}`));
-      if (stub) return { __esModule: true, ...stubs[stub] };
+      if (stub && stubs[stub]) return { __esModule: true, ...stubs[stub] };
       if (name === 'react') return react;
       if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'fragment' };
       if (name.endsWith('.css')) return {};
@@ -54,7 +54,7 @@ function loader(stubs) {
 /** Enough of a CSS selector for what the screens ask: `tag`, `[name=value]` and `:not([name=value])`. */
 const fits = (node, one) => { const [found, tag, no, name, value] = one.trim().match(/^(\w*)(:not\()?\[?(\w*)=?(\w*)\]?\)?$/) ?? []; return !!found && (!tag || node.type === tag) && (!name || (node.props[name] === value) !== !!no); };
 /** An element answers the few calls that screens make on one. The app remembers what came into view and what has the focus. */
-const element = (type, app) => ({ type, scrollIntoView() { app.shown.push(wordsOf([this])); }, focus() { app.focused = this; },
+const element = (type, app) => ({ type, scrollIntoView() { app.shown.push(wordsOf([this])); }, focus() { app.focused = this; }, reset() {}, close() {}, showModal() {},
   querySelector(list) { return every(this.children).find(node => list.split(',').some(one => fits(node, one))) ?? null; } });
 
 function drop(it) {
@@ -97,19 +97,20 @@ const wordsOf = nodes => nodes.map(n => typeof n !== 'object' ? n : n.props.hidd
 
 /**
  * Opens a screen: `file` under src, its default export (or `part`) with `props`. SessionGate and RegionScope only hand
- * the session and the region on; `session` is what `service()` makes.
+ * the session and the region on; `session` is what `service()` makes. A stub set to null opens the real file, and `around`
+ * names a file whose default export is put around the screen.
  */
-export async function open(file, { session, region = 'r1', props = {}, part = 'default', stubs = {}, locale = 'ar' } = {}) {
+export async function open(file, { session, region = 'r1', props = {}, part = 'default', stubs = {}, locale = 'ar', around } = {}) {
   const expired = () => { app.expired = true; };
   const load = loader({ 'session-gate': { default: ({ children }) => children(session, expired) }, 'region-scope': { default: ({ children }) => children(app.region) }, select: { Select: 'select' },
     'next/link': { default: 'a' }, 'next/dynamic': { default: () => () => null }, 'react-dom': { createPortal: children => children }, ...stubs });
-  const Screen = load(resolve(src, file))[part], Provider = load(resolve(src, 'l10n/provider.tsx')).default, { TopbarSlot } = load(resolve(src, 'app/ui.tsx'));
+  const Screen = load(resolve(src, file))[part], Around = around ? load(resolve(src, around)).default : 'fragment', Provider = load(resolve(src, 'l10n/provider.tsx')).default, { TopbarSlot } = load(resolve(src, 'app/ui.tsx'));
   const app = { due: [], shown: [], focused: null, dirty: true, region, expired: false, props: { session, expired, ...props } }, root = { slots: [], kids: new Map() };
   const render = () => {
     for (let i = 0; app.dirty; i++) {
       if (i > 50) throw new Error('The screen never settles');
       app.dirty = false; root.seen = new Set();
-      app.nodes = expand(jsx(Provider, { locale, theme: 'light', children: jsx(TopbarSlot.Provider, { value: 'top bar', children: jsx(Screen, app.props) }) }), root, '', new Map(), app);
+      app.nodes = expand(jsx(Provider, { locale, theme: 'light', children: jsx(TopbarSlot.Provider, { value: 'top bar', children: jsx(Around, { children: jsx(Screen, app.props) }) }) }), root, '', new Map(), app);
       const due = app.due.splice(0);
       for (const { s } of due) { s.clean?.(); s.clean = undefined; }
       for (const { s, run } of due) s.clean = run() || undefined;

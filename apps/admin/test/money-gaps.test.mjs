@@ -44,7 +44,7 @@ const statement = (position = {}, rows = []) => ({ riderId: 'rider1', currency: 
 async function desk({ queue = { reversals: [], unconfirmedCommissionPayments: [] }, gaps = emptyGaps, account = statement(), write = () => ({}), read } = {}) {
   const session = service((path, options) => options.method === 'POST' ? write(path, options) : read?.(path) ?? (path.includes('finance-queue') ? queue : path.includes('money-queue') ? gaps : account), 'FINANCE');
   const screen = await open('app/finance/live/page.tsx', { session });
-  return { session, screen, show: async () => { await screen.type('رقم المندوب', 'rider1'); await screen.press('اعرض الكشف'); } };
+  return { session, screen, show: async () => { await screen.type('كود المندوب', 'rider1'); await screen.press('اعرض الكشف'); } };
 }
 
 test('the finance desk opens with every waiting row, not only the ones of the panel under it', async () => {
@@ -198,6 +198,14 @@ test('the period report and the accountant\'s file say how long a period can be,
   }
   await choose('2026-09-24', '2026-12-24'); assert.deepEqual(disabled(), [false, false]); assert.doesNotMatch(screen.words(), rule);
   await screen.press('اعرض التقرير'); assert.deepEqual(session.sent('/report', 'GET').map(call => call.path), ['live/regions/r1/report?from=2026-09-24&to=2026-12-24']);
+  screen.close();
+});
+
+test('the finance role writes the code of a Rider; a phone number is refused on the screen and never becomes part of an address', async () => {
+  const { session, screen } = await desk();
+  for (const phone of ['01012345678', '+20 101 234 5678', '٠١٠١٢٣٤٥٦٧٨']) { await screen.type('كود المندوب', phone); assert.match(screen.words(), /ده رقم موبايل/); await assert.rejects(screen.press('اعرض الكشف'), /disabled/); }
+  await screen.type('كود المندوب', 'cmxsynthetic1'); assert.doesNotMatch(screen.words(), /ده رقم موبايل/); await screen.press('اعرض الكشف');
+  assert.deepEqual(session.sent('/statement', 'GET').map(call => call.path), ['live/riders/cmxsynthetic1/statement']);
   screen.close();
 });
 
