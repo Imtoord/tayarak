@@ -1156,6 +1156,8 @@ model AuthSession {
   // token ends the session. Both are null for portal sessions.
   refreshHash String? @unique
   previousRefreshHash String? @unique
+  // When the current pair of tokens was first used; empty until then, while the phone may still lack it (identity.ts, refresh).
+  pairUsedAt DateTime? @db.Timestamptz(3)
   refreshExpiresAt DateTime? @db.Timestamptz(3)
   @@index([userId, expiresAt])
   @@index([expiresAt])

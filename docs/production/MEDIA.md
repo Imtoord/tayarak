@@ -61,7 +61,7 @@ The photo is personal data, so it stays in PostgreSQL. It is never in the bucket
 - the Rider (`GET rider/photo`, shown in the app's account section, and `GET rider/photo/waiting` for a photo they sent that waits);
 - the customer of an order the Rider is carrying right now (`GET orders/:id/rider-photo`), under the same rule as live tracking: a confirmed order, picked up or on its way, with no open cancellation or dispute, the route not frozen, and the Rider active. The tracking screen asks for it once and drops it when the order ends.
 
-Replacing, refusing or removing a photo keeps who, when and why, and drops the picture (`RiderPhoto_state`). At most one photo is in use and one waits for each Rider (`RiderPhoto_one_in_use`, `RiderPhoto_one_waiting`).
+Replacing, refusing or removing a photo keeps who, when and why, and drops the picture (`RiderPhoto_state`). Deleting the Rider's account and declining their sign-up drop both pictures, the one in use and the one waiting. At most one photo is in use and one waits for each Rider (`RiderPhoto_one_in_use`, `RiderPhoto_one_waiting`).
 
 API for the Rider's own photo: `POST rider/photo` with the JPEG as body (an `Idempotency-Key` makes a retry the same photo); `GET rider/photo/status` (`inUse`, `waitingSince`, `refusedBecause`; `inUse` stays true through any number of refused new photos). For staff: `GET admin/regions/:id/rider-photos-to-review`, `GET rider-photos/:id` (the waiting photo), `POST rider-photos/:id/review {approve, reason}`; the Riders list carries `waitingPhotoId`. Audit: `RIDER_PHOTO_SUBMITTED`, `RIDER_PHOTO_APPROVED`, `RIDER_PHOTO_REJECTED`.
 

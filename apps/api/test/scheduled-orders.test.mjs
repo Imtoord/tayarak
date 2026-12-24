@@ -337,4 +337,24 @@ describe('Scheduled orders', { concurrency: false }, () => {
       assert.deepEqual([started.scheduleIssue, started.stockReserved, await stock()], [null, true, 0]);
     } finally { sandboxRoadsBack(); await L.db.product.update({ where: { id: product.id }, data: { stockQuantity: shelf } }); }
   });
+
+  it('a product that was taken off the order whole does not hold it back when the shop no longer sells it', async () => {
+    const gone = L.products[2], kept = await L.db.product.create({ data: { branchId: gone.branchId, name: 'Synthetic kept', pricePiasters: 900, stockQuantity: 5, isApproved: true, weightGrams: 100, volumeCm3: 100, cargoClass: 'GENERAL' } });
+    const shelf = async () => (await Promise.all([gone, kept].map(p => L.db.product.findUniqueOrThrow({ where: { id: p.id } })))).map(p => p.stockQuantity);
+    on({ SCHEDULED_HOLD_STOCK: 'false' }); useLiveRoads();
+    try {
+      const { customer, cart } = await basket(1, 2), two = await L.ok(customer, `/cart/items/${kept.id}`, 'PUT', { qty: 1, expectedVersion: cart.version });
+      const quote = await L.ok(customer, '/quotes', 'POST', { cartVersion: two.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
+      const o = await L.ok(customer, '/live/orders', 'POST', { cartVersion: two.version, quoteId: quote.id, scheduledFor: (await slots(customer)).slots.find(s => s.available).startsAt });
+      const v = await L.db.vendorOrder.findFirstOrThrow({ where: { orderId: o.id }, include: { items: true } });
+      await L.ok(customer, `/live/orders/${o.id}/items/${v.items.find(i => i.productId === gone.id).id}/removal`, 'POST', { expectedVersion: v.version, qty: 1 });
+      await L.db.product.update({ where: { id: gone.id }, data: { isAvailable: false } });
+      const [first, second] = await shelf();
+      await L.db.order.update({ where: { id: o.id }, data: { dispatchAt: new Date(Date.now() - 1000) } });
+      await tick();
+      const started = await L.db.order.findUniqueOrThrow({ where: { id: o.id }, include: { dispatchJob: true } });
+      assert.deepEqual([started.scheduleIssue, started.stockReserved, await shelf()], [null, true, [first, second - 1]]);
+      assert.notEqual(started.dispatchJob.state, 'FROZEN');
+    } finally { sandboxRoadsBack(); await L.db.product.update({ where: { id: gone.id }, data: { isAvailable: true } }); await L.db.product.update({ where: { id: kept.id }, data: { isAvailable: false } }); }
+  });
 });

@@ -2,10 +2,10 @@ import { BadRequestException, CanActivate, ExecutionContext, ForbiddenException,
 import { APP_GUARD, Reflector } from '@nestjs/core';
 import { createHash, randomBytes } from 'node:crypto';
 import { Prisma, User, UserRole } from '@prisma/client';
-import { writeConflict } from '../database/conflicts';
+import { busy, writeConflict } from '../database/conflicts';
 import { PrismaService } from '../database/prisma.service';
 import { hashPassword, hashToken, verifyPassword } from './password';
-import { accountsAt, emailAddress } from './mailbox';
+import { accountsAt, emailAddress, mailboxKey } from './mailbox';
 import { ticket } from './secrets';
 import { staffMfaRequired } from '../config';
 import { boolean, object, password, phone } from '../validation';
@@ -52,13 +52,16 @@ export const appRoles: readonly UserRole[] = ['CUSTOMER', 'RIDER'];
 export const accessMinutes = 15, refreshDays = 30;
 /** A session is over when its access token has expired and it has no refresh token still valid. */
 export const endedSession = (now: Date): Prisma.AuthSessionWhereInput => ({ expiresAt: { lte: now }, OR: [{ refreshExpiresAt: null }, { refreshExpiresAt: { lte: now } }] });
+/** The opposite, for the lists of an account's open sessions: a phone left alone for a quarter of an hour is still signed in. */
+export const sessionStillOpen = (now: Date): Prisma.AuthSessionWhereInput => ({ OR: [{ expiresAt: { gt: now } }, { refreshExpiresAt: { gt: now } }] });
 /** `keepSignedIn` of a sign-in or a sign-up; an app that does not send it gets the short session. */
 export const staysSignedIn = (value: unknown): boolean => value !== undefined && boolean(value, 'keepSignedIn');
 /**
  * Ends the account's sessions, all of them or all but `keep`, and the notifications those phones and browsers get with
  * them: a lost phone must not go on showing this account's orders. A device whose session is not known counts as
- * another one; the apps register again at each start. Signing out on the device itself, and a session that nobody ended
- * on purpose (it ran out, or gave way to a newer sign-in), do not come through here. Returns how many sessions ended.
+ * another one; the apps register again at each start. Signing out on the device itself takes only that device (logout),
+ * and a session that nobody ended on purpose (it ran out, or gave way to a newer sign-in) takes none. Returns how many
+ * sessions ended.
  */
 export async function endSessions(tx: Prisma.TransactionClient, userId: string, keep?: string): Promise<number> {
   await tx.deviceToken.deleteMany({ where: { userId, ...(keep ? { OR: [{ sessionId: null }, { sessionId: { not: keep } }] } : {}) } });
@@ -95,8 +98,9 @@ export class AttemptLimit {
 }
 
 /**
- * Password guesses against one phone number, whichever public screen they come from (signing in, deleting the account
- * on the web page): 10 a minute and 50 a day, on top of the limits per address. Customer passwords may be as short as
+ * Password guesses against one phone number or one mailbox (every spelling of it, `mailboxKey`), whichever public screen
+ * they come from (signing in, deleting the account on the web page): 10 a minute and 50 a day, on top of the limits per
+ * address. Customer passwords may be as short as
  * 8 characters (D10), so a slow guesser spread over many addresses must also stop. Every try counts, right or wrong;
  * a person who reaches the daily limit can still recover the account with a phone code, which starts the count again.
  */
@@ -105,6 +109,10 @@ export const phoneGuessesDaily = new AttemptLimit('login:phone-day', 50, 'Too ma
 export async function guessOnPhone(db: PrismaService, phone: string): Promise<void> {
   await phoneGuesses.hit(db, phone);
   await phoneGuessesDaily.hit(db, phone);
+}
+/** Somebody proved the account is theirs and set a new password: the day's guesses start again on its number and its mailbox. */
+export async function forgetGuesses(db: Prisma.TransactionClient, account: { phone: string; email: string | null }): Promise<void> {
+  for (const name of [account.phone, ...(account.email ? [mailboxKey(account.email)] : [])]) await phoneGuessesDaily.forget(db, name);
 }
 
 @Injectable()
@@ -120,7 +128,7 @@ export class IdentityService {
       try { return await this.db.$transaction(work, { isolationLevel: 'Serializable', maxWait: 5000, timeout: 15000 }); }
       catch (error) {
         if (!writeConflict(error)) throw error;
-        if (attempt === 4) throw new ServiceUnavailableException('Busy; try again');
+        if (attempt === 4) throw busy('Busy; try again');
         // Random pauses, so two callers that collided do not collide again at the same moment.
         await new Promise(resolve => setTimeout(resolve, (0.5 + Math.random()) * 20 * 2 ** attempt));
       }
@@ -134,7 +142,7 @@ export class IdentityService {
     // at sign-up set new passwords that never opened anything. The app has to say which account on the email is meant.
     const email = input.email === undefined ? null : emailAddress(input.email);
     if (email && (!side || input.phone !== undefined)) throw new BadRequestException('Sign in with a phone, or with an email and the role');
-    const name = email ?? phone(input.phone);
+    const name = email ? mailboxKey(email) : phone(input.phone);
     await guessOnPhone(this.db, name);
     const secret = password(input.password);
     // Expired sessions of every account are removed here, so none outlive their end even without the dispatch worker.
@@ -187,8 +195,10 @@ export class IdentityService {
   }
 
   /**
-   * Swaps a refresh token for a new access token and a new refresh token. The old refresh token stops working. If it
-   * is presented again, someone else may hold a copy, so the whole session ends and its owner signs in again.
+   * Swaps a refresh token for a new access token and a new refresh token. Once somebody has used the new pair, the old
+   * refresh token is over: if it is presented again, someone else may hold a copy, so the whole session ends and its
+   * owner signs in again. Before that first use the answer may never have reached the phone (a weak network), so the
+   * old token is exchanged again and the pair that nobody used stops working.
    */
   async refresh(body: unknown, ip: string) {
     await this.refreshes.hit(this.db, ip);
@@ -197,16 +207,17 @@ export class IdentityService {
     const hash = hashToken(value);
     const result = await this.transaction(async tx => {
       const now = new Date();
-      const reused = await tx.authSession.findUnique({ where: { previousRefreshHash: hash }, select: { id: true, userId: true } });
-      if (reused) {
-        await tx.authSession.delete({ where: { id: reused.id } });
-        await tx.auditLog.create({ data: { ...requestOrigin(), actorId: reused.userId, action: 'AUTH_REFRESH_REUSED', entityKind: 'User', entityId: reused.userId } });
+      const include = { user: { select: { role: true, isActive: true } } } as const;
+      const older = await tx.authSession.findUnique({ where: { previousRefreshHash: hash }, include });
+      if (older?.pairUsedAt) {
+        await tx.authSession.delete({ where: { id: older.id } });
+        await tx.auditLog.create({ data: { ...requestOrigin(), actorId: older.userId, action: 'AUTH_REFRESH_REUSED', entityKind: 'User', entityId: older.userId } });
         return null;
       }
-      const session = await tx.authSession.findUnique({ where: { refreshHash: hash }, include: { user: { select: { role: true, isActive: true } } } });
+      const session = older ?? await tx.authSession.findUnique({ where: { refreshHash: hash }, include });
       if (!session?.refreshExpiresAt || session.refreshExpiresAt <= now || !session.user.isActive || !appRoles.includes(session.user.role)) return null;
       const token = ticket(), next = ticket(), expiresAt = new Date(now.getTime() + accessMinutes * 60_000), refreshExpiresAt = new Date(now.getTime() + refreshDays * 86_400_000);
-      await tx.authSession.update({ where: { id: session.id }, data: { tokenHash: hashToken(token), expiresAt, refreshHash: hashToken(next), previousRefreshHash: hash, refreshExpiresAt, lastSeenAt: now } });
+      await tx.authSession.update({ where: { id: session.id }, data: { tokenHash: hashToken(token), expiresAt, refreshHash: hashToken(next), previousRefreshHash: hash, pairUsedAt: null, refreshExpiresAt, lastSeenAt: now } });
       return { accessToken: token, tokenType: 'Bearer', expiresAt, refreshToken: next, refreshExpiresAt };
     });
     if (!result) throw new UnauthorizedException('Sign in again');
@@ -222,14 +233,17 @@ export class IdentityService {
       await this.db.authSession.deleteMany({ where: { id: session.id } });
       throw new UnauthorizedException('Signed out after 30 minutes without activity');
     }
-    // One write a minute at most per session, not one per request.
-    if (session.lastSeenAt.getTime() <= now - 60_000) await this.db.authSession.updateMany({ where: { id: session.id }, data: { lastSeenAt: new Date(now) } });
+    // One write a minute at most per session, not one per request, and one at the first use of a renewed pair (refresh).
+    const firstUse = session.previousRefreshHash !== null && !session.pairUsedAt;
+    if (firstUse || session.lastSeenAt.getTime() <= now - 60_000) await this.db.authSession.updateMany({ where: { id: session.id, tokenHash: session.tokenHash }, data: { lastSeenAt: new Date(now), ...(firstUse ? { pairUsedAt: new Date(now) } : {}) } });
     const { isActive: _, ...principal } = session.user;
     return { principal, sessionId: session.id, firstStepOnly: mfaRequired(principal.role) && !session.mfaAt };
   }
 
+  /** Ends this session and the notifications of the phone or browser it registered, also when that could not be done first. */
   async logout(request: AuthRequest): Promise<void> {
     await this.db.$transaction(async tx => {
+      await tx.deviceToken.deleteMany({ where: { userId: request.principal.id, sessionId: request.sessionId } });
       await tx.authSession.deleteMany({ where: { id: request.sessionId, userId: request.principal.id } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: request.principal.id, action: 'AUTH_LOGOUT', entityKind: 'User', entityId: request.principal.id } });
     });

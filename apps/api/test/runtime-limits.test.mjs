@@ -15,13 +15,13 @@ if (!process.env.TEST_DATABASE_URL || !new URL(process.env.TEST_DATABASE_URL).pa
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.NODE_ENV = 'test';
 
-test('SEC-15: two password hashes at a time, 64 waiting, and an immediate 503 beyond that', async () => {
+test('SEC-15: two password hashes at a time, 64 waiting, and an immediate "try again" beyond that', async () => {
   const stored = await hashPassword('a long enough synthetic password');
   const total = hashSlots + hashQueue + 4;
   const results = await Promise.allSettled(Array.from({ length: total }, () => verifyPassword('a long enough synthetic password', stored)));
   const refused = results.filter(r => r.status === 'rejected');
   assert.equal(refused.length, 4);
-  assert.ok(refused.every(r => r.reason?.getStatus?.() === 503));
+  assert.ok(refused.every(r => r.reason?.getStatus?.() === 429), 'busy, which is not "this service is not open" (503)');
   assert.ok(results.filter(r => r.status === 'fulfilled').every(r => r.value === true), 'every admitted check still answers correctly');
   assert.deepEqual(hashingLoad(), { running: 0, waiting: 0 }, 'every slot is given back');
   assert.equal(await verifyPassword('the wrong synthetic password!!', stored), false);
@@ -50,7 +50,7 @@ test('SEC-19: only the instance holding the advisory lock runs a dispatch worker
   } finally { await other.$disconnect(); await app.close(); }
 });
 
-test('a write that ran out of time is rolled back whole and answers 503, and the same key then does it once', async () => {
+test('a write that ran out of time is rolled back whole and says so (429, never the 503 of a service that is not open), and the same key then does it once', async () => {
   const db = new PrismaClient({ datasourceUrl: process.env.TEST_DATABASE_URL, log: [] });
   // A pool of one, for a request that finds no free connection.
   const one = new URL(process.env.TEST_DATABASE_URL); one.searchParams.set('connection_limit', '1'); const busy = new PrismaClient({ datasourceUrl: one.href, log: [] });
@@ -59,7 +59,7 @@ test('a write that ran out of time is rolled back whole and answers 503, and the
   const name = async () => (await db.user.findUniqueOrThrow({ where: { id: user.id } })).displayName;
   const key = `synthetic-${Date.now()}`; let runs = 0;
   const work = wait => async tx => { runs++; await tx.user.update({ where: { id: user.id }, data: { displayName: 'Changed' } }); await new Promise(done => setTimeout(done, wait)); return { saved: true }; };
-  const busyAnswer = error => { assert.equal(error.getStatus?.(), 503, String(error)); assert.match(error.message, /nothing was saved; try again with the same idempotency key/); return true; };
+  const busyAnswer = error => { assert.equal(error.getStatus?.(), 429, String(error)); assert.match(error.message, /nothing was saved; try again with the same idempotency key/); return true; };
   try {
     await assert.rejects(within(db, { timeout: 400 }).run(actor, key, 'synthetic', {}, work(900)), busyAnswer);
     assert.equal(runs, 1); assert.equal(await name(), 'Synthetic', 'the change of the unfinished work is gone');

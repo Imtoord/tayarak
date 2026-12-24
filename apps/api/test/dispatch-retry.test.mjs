@@ -258,6 +258,22 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
     assert.ok(!(await route()).stops.some(s => s.key === v.id));
   });
 
+  it('goes on looking for a Rider for the orders a shop already has when staff correct its pin', async () => {
+    const [r] = await onlyRiders(1), o = await placed(), [branch] = L.branches, was = await L.db.vendorBranch.findUniqueOrThrow({ where: { id: branch.id }, select: { latitude: true, longitude: true } });
+    const pin = { latitude: Number(was.latitude) + 0.0004, longitude: Number(was.longitude) + 0.0004 };
+    try {
+      await L.ok(L.admin, `/branches/${branch.id}`, 'PATCH', { ...pin, reason: 'Synthetic: the pin was across the street' });
+      await search(o); const offer = await offerTo(o, r); assert.ok(offer, 'offered at the place it was priced with');
+      await L.ok(r, `/dispatch/offers/${offer.id}/accept`, 'POST', {});
+      const shop = async id => (await L.db.dispatchRoute.findUniqueOrThrow({ where: { riderId: r.profileId } })).plan.stops.find(s => s.kind === 'PICKUP' && s.orderId === id);
+      assert.deepEqual((({ lat, lng }) => [lat, lng])(await shop(o.id)), [Number(was.latitude), Number(was.longitude)]);
+      // The next order is priced with the new pin, and the same Rider can take it too.
+      const second = await placed(); await search(second);
+      await L.ok(r, `/dispatch/offers/${(await offerTo(second, r)).id}/accept`, 'POST', {});
+      assert.deepEqual((({ lat, lng }) => [lat, lng])(await shop(second.id)), [pin.latitude, pin.longitude]);
+    } finally { await L.db.vendorBranch.update({ where: { id: branch.id }, data: was }); }
+  });
+
   it('finishes the round when one order fails: the next order is offered and the worker still reports itself', async () => {
     const [r] = await onlyRiders(1), broken = await placed(), next = await placed();
     const jobs = await L.db.dispatchJob.findMany({ where: { orderId: { in: [broken.id, next.id] } } }), of = o => jobs.find(j => j.orderId === o.id).id;

@@ -38,6 +38,16 @@ function operational(order: WorkOrder) {
 const openShops = <T extends { status: string }>(shops: T[]) => shops.filter(v => v.status !== 'CANCELLED');
 /** Where a Rider must go first: the order's shops, or a parcel's sender. */
 const pickupPoints = (order: WorkOrder) => order.parcel ? [{ lat: Number(order.parcel.pickupLat), lng: Number(order.parcel.pickupLng) }] : openShops(order.vendorOrders).map(({ branch }) => ({ lat: Number(branch.latitude), lng: Number(branch.longitude) }));
+/**
+ * The place a shop's goods are collected from: the one the order was priced with (its immutable quote), also when staff
+ * moved the shop's pin since. A moved pin counts from the next quote on. Only a practice order stops at it, because the
+ * database rules of those compare the two places.
+ */
+const quotedPickup = (order: WorkOrder, shop: WorkOrder['vendorOrders'][number]): Stop | undefined => {
+  const point = (order.quote!.snapshot as unknown as { plan: { stops: Stop[] } }).plan.stops.find(s => s.kind === 'PICKUP' && s.key === shop.branchId);
+  const moved = !!point && (point.lat !== Number(shop.branch.latitude) || point.lng !== Number(shop.branch.longitude));
+  return order.isSandbox && moved ? undefined : point;
+};
 /** Cancelled goods still on the vehicle use unplanned space, so no new master. */
 const ridersReturningGoods = async (db: Tx, riderId: string) => (await db.$queryRaw<{ cases: number }[]>`SELECT cases FROM sandbox_rider_held_returns(${riderId})`)[0].cases > 0;
 const event = async (tx: Tx, jobId: string, action: string, actorId: string | null, detail: Prisma.InputJsonValue, createdAt?: Date) => {
@@ -206,10 +216,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         if (child.status === 'PICKED_UP') { initialWeight += w; initialVolume += v; continue; }
         if (!child.branch.isActive || !child.branch.vendor.isActive) throw new ConflictException('Pickup branch unavailable');
         if (!child.expectedReadyAt) throw new ConflictException('Unknown vendor readiness');
-        // Read coordinates from the immutable quote, not mutable branch addresses.
-        const q = o.quote!.snapshot as unknown as { plan: { stops: Stop[] } };
-        const point = q.plan.stops.find(s => s.kind === 'PICKUP' && s.key === child.branchId);
-        if (!point || point.lat !== Number(child.branch.latitude) || point.lng !== Number(child.branch.longitude)) throw new ConflictException('Missing or changed quoted pickup');
+        const point = quotedPickup(o, child);
+        if (!point) throw new ConflictException('Missing or changed quoted pickup');
         pickups.push({ key: child.id, vendorOrderId: child.id, orderId: o.id, kind: 'PICKUP', lat: point.lat, lng: point.lng, weightGrams: w, volumeCm3: v, readyAt: child.status === 'READY' ? now : child.expectedReadyAt.valueOf(), deadline: planBy(o) });
       }
       return [...pickups,{ key: o.id, orderId: o.id, kind: 'DROPOFF' as const, lat: Number(o.destinationLat), lng: Number(o.destinationLng), weightGrams: weight, volumeCm3: volume, readyAt: now, deadline: planBy(o) }];
@@ -391,10 +399,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       for (const id of activeIds) {
         const o = await tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude }); operational(o);
         if (o.version !== proposal.orderVersions[id]) throw new ConflictException('Order readiness changed');
-        const quotedStops = (o.quote!.snapshot as unknown as { plan: { stops: Stop[] } }).plan.stops;
         for (const child of openShops(o.vendorOrders).filter(c => c.status !== 'PICKED_UP')) {
-          const point = quotedStops.find(s => s.kind === 'PICKUP' && s.key === child.branchId);
-          if (!child.branch.isActive || !child.branch.vendor.isActive || !point || point.lat !== Number(child.branch.latitude) || point.lng !== Number(child.branch.longitude)) throw new ConflictException('Pickup location or availability changed');
+          if (!child.branch.isActive || !child.branch.vendor.isActive || !quotedPickup(o, child)) throw new ConflictException('Pickup location or availability changed');
         }
         orders.push(o);
       }

@@ -129,8 +129,10 @@ describe('Push notifications', { concurrency: false }, () => {
     // The same phone signs in again: its device follows the new session.
     await L.signIn(customer); await L.ok(customer, '/devices', 'POST', { token: here, platform: 'ANDROID' });
     await act('sessions/end-others', L.tokenOf(customer)); assert.deepEqual(await mine(), [here]);
-    // Signing out on the phone itself removes nothing by itself: the app takes its own device away first.
-    await act('logout', L.tokenOf(customer)); assert.deepEqual(await mine(), [here]);
+    // Signing out on the phone itself takes that phone, also when the app could not do it first, and no other.
+    const left = L.tokenOf(customer), other = token();
+    await L.signIn(customer); await L.ok(customer, '/devices', 'POST', { token: other, platform: 'ANDROID' });
+    await act('logout', left); assert.deepEqual(await mine(), [other]);
     await L.ok(await L.user('SUPER_ADMIN'), `/admin/users/${customer.id}/sessions/revoke`, 'POST', { reason: 'Synthetic: phone reported lost' });
     assert.deepEqual(await mine(), [], 'staff ended every session');
   });
