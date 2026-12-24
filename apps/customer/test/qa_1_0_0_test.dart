@@ -23,6 +23,10 @@ class Service {
   Service({this.me = 'customer-1', this.store});
   final SessionStore? store;
   bool offline = false;
+
+  /// The areas alone cannot be read; [areaReads] counts the requests for them.
+  bool areasDown = false;
+  int areaReads = 0;
   String me;
   String? regionOfCart;
   List<Map<String, String>> areas = const [
@@ -57,7 +61,11 @@ class Service {
       if (path.endsWith('/me')) {
         return response({'id': me, 'displayName': 'عميل', 'role': 'CUSTOMER'});
       }
-      if (path.endsWith('/regions')) return response(areas);
+      if (path.endsWith('/regions')) {
+        areaReads++;
+        if (areasDown) throw http.ClientException('offline');
+        return response(areas);
+      }
       if (path.endsWith('/cart') && request.method == 'POST') {
         final region = (jsonDecode(request.body) as Map)['regionId'];
         created.add(region);

@@ -1250,6 +1250,54 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
   }
 }
 
+/// One «أكّد الطلب» exactly as it was sent. The service keeps one order for one [key], so the same confirmation sent
+/// again never makes a second order: its answer is the order it made the first time, or a refusal.
+class SentCheckout {
+  const SentCheckout({
+    required this.key,
+    required this.cartVersion,
+    this.quoteId,
+    this.scheduledFor,
+    this.pickup = false,
+    this.preference,
+    this.promotionCode,
+  });
+  final String key;
+  final int cartVersion;
+  final String? quoteId, scheduledFor, preference, promotionCode;
+  final bool pickup;
+
+  /// The order's id. When there is none: [refused] says that no order came of this confirmation, and [unanswered] that
+  /// nobody can tell, because no answer came or it was not the service's own. A request that was only held back (too
+  /// many at once) says neither.
+  Future<String> send(
+    TayarakApi api, {
+    VoidCallback? refused,
+    VoidCallback? unanswered,
+  }) async {
+    try {
+      final id = await api.liveCheckout(
+        cartVersion: cartVersion,
+        quoteId: quoteId,
+        scheduledFor: scheduledFor,
+        pickup: pickup,
+        key: key,
+        substitutionPreference: preference,
+        promotionCode: promotionCode,
+      );
+      if (promotionCode != null) ChosenPromotion.forget(api);
+      return id;
+    } on ApiException catch (e) {
+      if (e.status == 0 || e.status >= 500) {
+        unanswered?.call();
+      } else if (e.status != 429) {
+        refused?.call();
+      }
+      rethrow;
+    }
+  }
+}
+
 /// Places a real cash-on-delivery order: a saved address, a vehicle, a real price, then one confirmation.
 class LiveCheckoutScreen extends StatefulWidget {
   const LiveCheckoutScreen({
@@ -1267,6 +1315,8 @@ class LiveCheckoutScreen extends StatefulWidget {
     this.settling = false,
     this.onPlaced,
     this.onStale,
+    this.onUnanswered,
+    this.onRefused,
   });
   final TayarakApi api;
   final Cart cart;
@@ -1288,6 +1338,13 @@ class LiveCheckoutScreen extends StatefulWidget {
   /// The service refused because the cart or its prices moved (409): the app reads its cart again and gives the new one
   /// as [cart].
   final Future<void> Function()? onStale;
+
+  /// A confirmation that got no answer: the service may have made the order. The app keeps it, and sends the same one
+  /// again when it finds the cart empty.
+  final ValueChanged<SentCheckout>? onUnanswered;
+
+  /// A confirmation that the service refused: no order came of it.
+  final ValueChanged<SentCheckout>? onRefused;
 
   /// The region takes discount codes on real orders (LiveRegionStatus.promotionCodes): a code field shows under the
   /// price. Only a product discount a shop funds is accepted; the server checks it again with the order.
@@ -1691,14 +1748,23 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     if (mounted && error == null) setState(() => error = reason);
   }
 
+  /// Sends [checkout]; the app hears when no order came of it, or when nobody can tell.
+  Future<String> _confirm(SentCheckout checkout) => checkout.send(
+    widget.api,
+    refused: () => widget.onRefused?.call(checkout),
+    unanswered: () => widget.onUnanswered?.call(checkout),
+  );
+
   Future<void> orderPickup() => _place(() async {
     unawaited(widget.api.funnelEvent(FunnelStep.checkoutOpened));
     final action = 'order:pickup:${widget.cart.version}:$preference';
-    final id = await widget.api.liveCheckout(
-      cartVersion: widget.cart.version,
-      pickup: true,
-      key: keyFor(action),
-      substitutionPreference: preference,
+    final id = await _confirm(
+      SentCheckout(
+        key: keyFor(action),
+        cartVersion: widget.cart.version,
+        pickup: true,
+        preference: preference,
+      ),
     );
     done(action);
     placed(id);
@@ -1782,16 +1848,17 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     final code = promotion?.code, at = place;
     final action =
         'order:${quote!.id}:${slot ?? 'now'}:$preference:${code ?? ''}';
-    final id = await widget.api.liveCheckout(
-      cartVersion: widget.cart.version,
-      quoteId: quote!.id,
-      scheduledFor: later ? slot : null,
-      key: keyFor(action),
-      substitutionPreference: preference,
-      promotionCode: code,
+    final id = await _confirm(
+      SentCheckout(
+        key: keyFor(action),
+        cartVersion: widget.cart.version,
+        quoteId: quote!.id,
+        scheduledFor: later ? slot : null,
+        preference: preference,
+        promotionCode: code,
+      ),
     );
     done(action);
-    if (code != null) ChosenPromotion.forget(widget.api);
     // Chosen first next time. The order exists already, so a failure here changes nothing.
     if (at != null) {
       unawaited(widget.api.addressUsed(at.id).catchError((Object _) {}));
