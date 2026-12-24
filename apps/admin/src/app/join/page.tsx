@@ -3,13 +3,14 @@ import Preferences from '../../l10n/preferences';
 import { useT } from '../../l10n/provider';
 import { useEffect, useState } from 'react';
 import { msg } from '../../l10n/text.mjs';
+import { usePageReady } from '../page-ready';
 import { Select } from '../select';
 
 /** Sent as the same words the staff's list of requests reads. */
 const vehicles: Record<string, string> = { MOTORCYCLE: msg('موتوسيكل'), BICYCLE: msg('عجلة'), TUKTUK: msg('توك توك'), CAR: msg('عربية') };
 /** "Join Tayarak" for shops and Riders (Phase 6). Staff call back; nothing here makes an account or asks for documents. */
 export default function Join() {
-  const t = useT();
+  const t = useT(), ready = usePageReady();
   const [regions, setRegions] = useState<{ id: string; name: string }[]>([]), [kind, setKind] = useState<'SHOP' | 'RIDER'>('SHOP');
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle'), [error, setError] = useState('');
   useEffect(() => { void fetch('/api/join/regions', { credentials: 'omit' }).then(r => r.ok ? r.json() : []).then(setRegions).catch(() => setRegions([])); }, []);
@@ -40,7 +41,7 @@ export default function Join() {
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: 'absolute', insetInlineStart: 0, width: 1, height: 1, opacity: 0, overflow: 'hidden', clipPath: 'inset(50%)', pointerEvents: 'none' }} />
       <p className="hint">{t('بنستخدم اسمك ورقمك علشان نكلمك بس.')} <a href="/privacy">{t('سياسة الخصوصية')}</a>.</p>
       {error && <p role="alert" className="portal-error">{t(error)}</p>}
-      <button className="primary" disabled={state === 'busy'}>{t('ابعت')}</button>
+      <button className="primary" disabled={!ready || state === 'busy'}>{ready ? t('ابعت') : t('ثواني…')}</button>
     </form>}
   </section></main>;
 }

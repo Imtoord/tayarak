@@ -14,7 +14,7 @@ test('page policy: scripts only with the nonce, nothing from other origins, no f
   assert.deepEqual(policy['connect-src'], ["'self'"]);
   assert.deepEqual(policy['img-src'], ["'self'", 'blob:', 'data:']);
   assert.deepEqual(policy['worker-src'], ["'self'", 'blob:']);
-  for (const name of ['object-src', 'base-uri']) assert.deepEqual(policy[name], ["'none'"]);
+  for (const name of ['object-src', 'base-uri', 'form-action']) assert.deepEqual(policy[name], ["'none'"], name);
   assert.deepEqual(policy['frame-ancestors'], ["'none'"]);
   const all = Object.values(policy).flat();
   assert.ok(!all.includes("'unsafe-eval'") && !all.includes('*') && !all.some(v => /^https?:/.test(v)));
