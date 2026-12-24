@@ -42,6 +42,25 @@ test('sign-in refuses a wrong password and stays on the form', async ({ page }, 
   console.assertClean();
 });
 
+test('a form that opens without signing in waits for the page, and the browser itself never sends it', async ({ browser, page }) => {
+  const world = fixture(), console = watchConsole(page), early = await browser.newContext({ javaScriptEnabled: false }), before = await early.newPage();
+  for (const [path, send] of [['/merchant', 'تسجيل الدخول'], ['/delete-account', 'امسح الحساب'], ['/join', 'ابعت']]) await test.step(path, async () => {
+    // As it looks on a weak line, before the page's scripts have arrived.
+    await before.goto(world.baseUrl + path);
+    const form = before.locator('form'), phone = form.getByLabel('رقم الموبايل');
+    await expect(form.getByRole('button', { name: 'ثواني…' })).toBeDisabled();
+    await phone.fill('01000000000'); await phone.press('Enter');
+    await form.evaluate(element => HTMLFormElement.prototype.submit.call(element)); // as a password manager may do
+    await before.waitForTimeout(500);
+    expect(before.url()).toBe(world.baseUrl + path);
+    expect(await phone.inputValue()).toBe('01000000000'); // read once: expect() would wait for the page change the browser refused
+    // With its scripts, the same page opens the form by itself.
+    await page.goto(world.baseUrl + path);
+    await expect(page.getByRole('button', { name: send, exact: true })).toBeEnabled();
+  });
+  await early.close(); console.assertClean();
+});
+
 test('super admin: overview, English and back, regions, orders, support chats, finance, sign-out', async ({ page }, testInfo) => {
   const world = fixture(), console = watchConsole(page), mobile = testInfo.project.name === 'mobile', order = world.orders[mobile ? 'mobile' : 'desktop'];
   await page.goto(world.baseUrl + '/overview');

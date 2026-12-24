@@ -30,7 +30,7 @@ The table counts the cases of the plan. The cases after number 35 (portal, and Â
 | 4 | P0 | portal | Accept or decline a join request: it leaves the list, a second press cannot happen, and SUPPORT does not get the activate button for a Rider account | `apps/admin/test/join-requests.test.mjs` (who may activate is not tested) |
 | 5 | P0 | end to end | Wrong password keeps the person on the sign-in form with an Arabic message and no menu | `apps/admin/e2e/portal.spec.ts` |
 | 6 | P0 | portal | The token lives in memory only, a wrong role is signed out, a 401 clears the identity, and answers that arrive after sign-out are ignored | `apps/admin/test/web-session.test.mjs` |
-| 7 | P0 | portal | Every page carries the nonce CSP and fixed headers, and forwarded addresses are dropped on /api | `apps/admin/test/security-headers.test.mjs` |
+| 7 | P0 | portal | Every page carries the nonce CSP and fixed headers, forwarded addresses are dropped on /api, and the browser itself never sends a form: the ones that open without signing in wait until the page is ready | `apps/admin/test/security-headers.test.mjs`, `apps/admin/e2e/portal.spec.ts` |
 | 8 | P0 | end to end | SUPPORT-only and FINANCE-only accounts: each opens every page in its menu without 403, and a typed address of another role's page shows no data | `apps/admin/e2e/roles.spec.ts` |
 | 9 | P0 | end to end | Shop with real orders open: accept with a ready time, prepare, ready, Rider pays, and the board shows each step without a reload | `apps/admin/test/board.test.mjs` (one page at a time, no browser) |
 | 10 | P0 | end to end | Support cancels a real order with a reason, and the shop sees the cancelled order without preparation buttons and closes an old stuck one | `apps/admin/e2e/portal.spec.ts` |

@@ -13,7 +13,8 @@ export function contentSecurityPolicy(nonce, development = false, tiles = tileOr
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
-    "form-action 'self'",
+    // The page's own scripts send every form (fetch). The browser never does, so nothing typed can become part of an address.
+    "form-action 'none'",
     "frame-ancestors 'none'",
   ].join('; ');
 }

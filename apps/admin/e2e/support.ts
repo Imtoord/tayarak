@@ -102,8 +102,8 @@ export async function preferences(page: Page) {
   return page.locator('.sidebar-user .preferences').filter({ visible: true });
 }
 export async function closeMenu(page: Page) {
-  // The sheet is a modal dialog: Escape closes it, as it does for a person.
-  if (await page.locator('dialog.more-sheet[open]').count()) await page.keyboard.press('Escape');
+  // The sheet is a modal dialog: Escape closes it, as it does for a person. Its button says so a moment later, and openMenu reads that.
+  if (await page.locator('dialog.more-sheet[open]').count()) { await page.keyboard.press('Escape'); await expect(page.locator('.quick-nav .menu-toggle')).toHaveAttribute('aria-expanded', 'false'); }
 }
 
 /**
