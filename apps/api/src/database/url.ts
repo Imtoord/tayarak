@@ -14,8 +14,8 @@
  *   suite with the app as tayarak_app while the test fixtures keep the owner login. A deployment logs in as
  *   tayarak_app directly instead.
  *
- * A value already written in DATABASE_URL wins, so an operator can still tune one connection by hand. If the URL
- * has its own `options`, none of the statement, idle or role settings are added.
+ * A value already written in DATABASE_URL wins, so an operator can still tune one connection by hand; the least the
+ * worker needs holds for it too. If the URL has its own `options`, none of the statement, idle or role settings are added.
  */
 type Env = Record<string, string | undefined>;
 
@@ -43,6 +43,7 @@ export function databaseUrl(env: Env = process.env): string {
   const idle = bounded(env, 'DB_IDLE_TRANSACTION_TIMEOUT_MS', 1000, 600_000, 60_000)!;
   const params = url.searchParams;
   if (pool !== undefined && !params.has('connection_limit')) params.set('connection_limit', String(pool));
+  if (worker && !(Number(params.get('connection_limit')) > workerRounds)) throw new Error(`connection_limit in DATABASE_URL must be at least ${workerRounds + 1} for the dispatch worker`);
   if (!params.has('pool_timeout')) params.set('pool_timeout', String(wait));
   const role = env.DB_SESSION_ROLE?.trim();
   if (role && !/^[a-z_][a-z0-9_]{0,62}$/.test(role)) throw new Error('DB_SESSION_ROLE must be a lowercase PostgreSQL role name');

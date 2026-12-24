@@ -184,7 +184,7 @@ While a ride is in hand the shop-order trip buttons are hidden, because a ride h
 4. `LIVE_RIDE_REGIONS=<region id>`, `LOGISTICS_DISPATCH_ENABLED=true`, `DISPATCH_WORKER_ENABLED=true`; optionally `LIVE_RIDE_PICKUP_WAIT_MINUTES` and `LIVE_RIDE_SEARCH_MINUTES`. Then `$compose up -d api worker` ([runbooks/README.md](runbooks/README.md)): a restart keeps the old settings, and a worker without them never widens the search for a Rider.
 5. The customer's «مشوار شخصي» tile opens the request; Riders see ride offers on their trip page.
 
-**To close rides again**, a super admin switches `RIDES` off for the region in «تشغيل الخدمات» ([REGION_ROLLOUT.md](REGION_ROLLOUT.md)): no new ride starts within five seconds, and rides in progress end as usual. Do not empty `LIVE_RIDE_REGIONS` while a ride is open: its Rider can then not record the arrival, the start or the fare.
+**To close rides again**, a super admin opens «المناطق والخدمات» (`/regions`), chooses the region and turns «مشوار شخصي» off, with the reason ([REGION_ROLLOUT.md](REGION_ROLLOUT.md)): no new ride starts within five seconds, and rides in progress end as usual. Do not empty `LIVE_RIDE_REGIONS` while a ride is open: its Rider can then not record the arrival, the start or the fare.
 
 ## Tests
 

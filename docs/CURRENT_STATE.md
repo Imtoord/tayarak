@@ -36,7 +36,7 @@ The owner asked for a complete test, for every screen of both apps and the porta
 
 Checked on the server: every service is healthy, the migrations and the database rights, the sign-in options, the street map inside the built portal, a backup and its record, and no failed round of the worker after the change of `DB_POOL_SIZE`. **Not checked there:** a staff sign-in to the portal, an order or a ride from start to end, a mail, and a push to a real phone.
 
-**Still closed on staging.** Rides start when the fares are saved ([PERSONAL_RIDE.md](production/PERSONAL_RIDE.md)). Pharmacies start when an active pharmacy has a staff account and a super admin switches `PHARMACY_CHAT` on ([PHARMACY_CHAT.md](production/PHARMACY_CHAT.md)). Until then the home says they are not open in the area. The apps for the testers are customer 1.0.22 and Rider 1.0.19: sign-in by email and the fixed password recovery need the new server.
+**Still closed on staging.** Rides start when the fares are saved ([PERSONAL_RIDE.md](production/PERSONAL_RIDE.md)). Pharmacies start when an active pharmacy has a staff account and a super admin opens «محادثة الصيدليات» for the region ([PHARMACY_CHAT.md](production/PHARMACY_CHAT.md)); `LIVE_CHAT_ENABLED`, which they also need, is on there. Until then the home says they are not open in the area. The apps for the testers are customer 1.0.22 and Rider 1.0.19 or newer: sign-in by email and the fixed password recovery need the new server.
 
 **Run on an Android 14 emulator against a local API:** an order from two shops from the cart to the cash, both live maps while the Rider moves and stands still, the first view after the Rider app is opened during a trip, a new address, the change of language, a ride from the request to the cash and one that was cancelled, and a conversation with a pharmacy with a photo and a report. **Not run:** a real phone and iOS.
 
@@ -71,7 +71,7 @@ Merged in #162–#164 (docs in the next pull request):
 - shop chats on every order in the portal;
 - a staff inbox at `/support/chats` (read, hold, write as support).
 
-Everything is off until the owner sets chat retention (D7) and the flags (`LIVE_CHAT_ENABLED`, `CHAT_STAFF_INBOX_ENABLED`). Pictures and voice are on hold. See [production/CHAT.md](production/CHAT.md).
+It is off until the flags are set (`LIVE_CHAT_ENABLED`, `CHAT_STAFF_INBOX_ENABLED`); both are on in staging. Pictures and voice are on hold. See [production/CHAT.md](production/CHAT.md).
 
 ## Full test and scenario videos (10 December 2026)
 
