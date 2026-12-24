@@ -7,9 +7,9 @@ import { boolean, object, text } from '../validation';
 import { emailAllowance, emailReady, passwordChanged, sendEmail } from './email';
 import { googleIdentity } from './google';
 import { googleClientId, googleReady } from './google-config';
-import { AttemptLimit, AuthRequest, endSessions, IdentityService, onSide, phoneGuessesDaily, Public, Side, sideOf, staysSignedIn } from './identity';
+import { AttemptLimit, AuthRequest, endSessions, forgetGuesses, IdentityService, onSide, Public, Side, sideOf, staysSignedIn } from './identity';
 import { randomBytes } from 'node:crypto';
-import { accountsAt, emailAddress, gmailBox } from './mailbox';
+import { accountsAt, emailAddress, gmailBox, mailboxKey } from './mailbox';
 import { hashPassword, hashToken } from './password';
 import { longEnough, newPassword, notPhone } from './password-policy';
 import { codeHash, sameHash, numberCode, ticket } from './secrets';
@@ -64,7 +64,7 @@ export class EmailAccounts {
       // Every spelling of one Gmail mailbox (its dots) shares the wait, the hourly limit and the one code that is good.
       // An address with +something is one of its own here, as it is for the accounts: some people keep several that way.
       const box = gmailBox(email);
-      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${'email:' + (box ? `${box}@gmail.com` : email)}, 0))`;
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${'email:' + mailboxKey(email)}, 0))`;
       const spelled = box ? await tx.$queryRaw<{ email: string }[]>`SELECT DISTINCT "email" FROM "EmailChallenge" WHERE "createdAt" > ${new Date(now.getTime() - 60 * minute)} AND "email" ~ '@(gmail|googlemail)[.]com$' AND replace(split_part("email", '@', 1), '.', '') = ${box}` : [];
       const mailbox = { in: [...new Set([email, ...spelled.map(row => row.email)])] };
       // Only the rows that sent a mail: a ticket Google gave at once is verified in the moment it is made.
@@ -97,20 +97,22 @@ export class EmailAccounts {
       default: return sendEmail({ to, subject: `كود طيارك: ${code}`, text: `${mail === 'GOOGLE_CODE' ? 'كود الدخول بحساب جوجل' : purpose === 'RECOVER' ? 'كود تغيير كلمة المرور' : purpose === 'RIDER_SIGN_UP' ? 'كود إنشاء حساب المندوب' : 'كود إنشاء حسابك في طيارك'}: ${code}\nالكود صالح 10 دقايق.\n\n${warning}` });
     }
   }
+  /** The same rule as the phone codes (AccountService.verifyCode): until its ticket is used, a right code may be checked again. */
   async verify(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
     const input = object(body, ['challengeId', 'code']), id = text(input.challengeId, 'challengeId', 64), code = text(input.code, 'code', 12);
-    const value = ticket(), expiresAt = new Date(Date.now() + 20 * minute);
+    const value = ticket(), now = new Date();
     // A wrong guess must stay counted, so it is committed rather than thrown inside the transaction.
-    const ok = await this.identity.transaction(async tx => {
+    const expiresAt = await this.identity.transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "EmailChallenge" WHERE id = ${id} FOR UPDATE`;
-      const row = await tx.emailChallenge.findFirst({ where: { id, verifiedAt: null, consumedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: maxAttempts } } });
-      if (!row) return false;
-      const match = sameHash(row.codeHash, codeHash(id, code));
-      await tx.emailChallenge.update({ where: { id }, data: match ? { verifiedAt: new Date(), ticketHash: hashToken(value), expiresAt } : { attempts: { increment: 1 } } });
-      return match;
+      const row = await tx.emailChallenge.findFirst({ where: { id, consumedAt: null, expiresAt: { gt: now }, attempts: { lt: maxAttempts } } });
+      if (!row) return null;
+      if (!sameHash(row.codeHash, codeHash(id, code))) { await tx.emailChallenge.update({ where: { id }, data: { attempts: { increment: 1 } } }); return null; }
+      const until = row.verifiedAt ? row.expiresAt : new Date(now.getTime() + 20 * minute);
+      await tx.emailChallenge.update({ where: { id }, data: { verifiedAt: row.verifiedAt ?? now, ticketHash: hashToken(value), expiresAt: until } });
+      return until;
     });
-    if (!ok) throw new BadRequestException('Invalid or expired code');
+    if (!expiresAt) throw new BadRequestException('Invalid or expired code');
     return { ticket: value, expiresAt };
   }
   private async useTicket(tx: Db, raw: unknown, purpose: Purpose) {
@@ -196,7 +198,7 @@ export class EmailAccounts {
       await endSessions(tx, user.id);
       await tx.identityChallenge.updateMany({ where: { OR: [{ userId: user.id }, { forUserId: user.id }], consumedAt: null }, data: { consumedAt: new Date() } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PASSWORD_RECOVERED', entityKind: 'User', entityId: user.id } });
-      for (const name of [user.phone, email]) await phoneGuessesDaily.forget(tx, name);
+      await forgetGuesses(tx, { phone: user.phone, email });
       return { mailbox: email, user, session: signIn ? { ...await this.identity.openSession(tx, user, false, 'AUTH_LOGIN', keepSignedIn), phone: user.phone } : null };
     });
     // After the answer, like the codes. It goes to the address that received the code.

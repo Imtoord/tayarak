@@ -91,8 +91,10 @@ describe('Riders sign up by email', { concurrency: false }, () => {
   });
 
   it('declining closes the account and frees the phone, which was never proved', async () => {
-    const r = await joined(), row = await request(r.phone);
+    const r = await joined(), row = await request(r.phone), { id, userId } = await L.db.rider.findFirstOrThrow({ where: { user: { phone: r.phone } } });
+    await L.db.riderPhoto.create({ data: { riderId: id, takenById: userId, status: 'PENDING', width: 600, height: 600, sha256: 'b'.repeat(64), bytes: new Uint8Array(2000) } });
     await L.ok(L.admin, `/admin/join-requests/${row.id}`, 'PATCH', { status: 'DECLINED' });
+    const photo = await L.db.riderPhoto.findFirstOrThrow({ where: { riderId: id } }); assert.deepEqual([photo.status, photo.bytes === null, photo.removedById], ['REMOVED', true, L.admin.id], 'nor does the picture of the face stay');
     assert.equal((await call('auth/me', undefined, { token: r.token, method: 'GET' })).status, 401);
     assert.equal((await call('auth/login', { phone: r.phone, password: r.password })).status, 401);
     await later(r.email);

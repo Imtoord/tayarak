@@ -13,6 +13,7 @@ import { AuditExplorerController, AuditExplorerService } from './audit-explorer'
 import { MetricsController, MetricsService } from './metrics';
 import { OverviewController, OverviewService } from './overview';
 import { InboxController, InboxService } from './inbox';
+import { hoursSelect, withOpen } from '../commerce/hours';
 import { insideRegion } from '../commerce/service-area';
 import { cuisineList } from '../commerce/cuisines';
 import { RegionBoundaryController, RegionBoundaryService } from './region-boundary';
@@ -64,14 +65,15 @@ export class ManagementService {
       return region;
     });
   }
+  /** Each branch says whether its hours and closures leave it open now and when it opens next, besides its own switch (`isActive`). */
   async vendors(user: Principal, regionId?: string, cursor?: string) {
     const scope = this.branchWhere(user);
     const rows = await this.db.vendor.findMany({
       where: { branches: { some: { AND: [scope, regionId ? { regionId } : {}] } }, ...(cursor ? { id: { gt: cursor } } : {}) },
-      select: { id: true, name: true, category: true, cuisines: true, isActive: true, branches: { where: { AND: [scope, regionId ? { regionId } : {}] }, select: branchSelect }, images: shopImageRows },
+      select: { id: true, name: true, category: true, cuisines: true, isActive: true, branches: { where: { AND: [scope, regionId ? { regionId } : {}] }, select: { ...branchSelect, ...hoursSelect } }, images: shopImageRows },
       take: 50, orderBy: { id: 'asc' },
     });
-    return rows.map(({ images, ...vendor }) => ({ ...vendor, pictures: shopImageState(images) }));
+    return rows.map(({ images, branches, ...vendor }) => ({ ...vendor, branches: branches.map(branch => withOpen(branch)), pictures: shopImageState(images) }));
   }
   async createVendor(user: Principal, key: unknown, body: unknown) {
     this.admin(user);
@@ -163,8 +165,8 @@ export class ManagementService {
   }
   /**
    * The shop's own place on the map, set by a member of the branch who is standing in it. Always inside the region's
-   * boundary. A Rider on the way to the branch follows the old pin, so the open orders finish first; staff can correct
-   * it at any time (updateBranch).
+   * boundary. A Rider on the way to the branch follows the old pin, so the open orders finish first. Staff can correct
+   * it at any time (updateBranch): the orders already placed keep the place they were priced with (dispatch.ts).
    */
   async setPlace(user: Principal, id: string, key: unknown, body: unknown) {
     if (user.role !== UserRole.MERCHANT) throw new ForbiddenException();

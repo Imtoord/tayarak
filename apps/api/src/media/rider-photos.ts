@@ -20,6 +20,9 @@ const nothing = () => { throw new NotFoundException(); };
 /** The reviewed states a Rider sees: the photo in use, the one waiting, and why the last one was refused. */
 const ownRows = { where: { status: { in: ['PENDING', 'APPROVED', 'REJECTED'] as ('PENDING' | 'APPROVED' | 'REJECTED')[] } }, select: { id: true, status: true, takenAt: true, reviewNote: true }, orderBy: { takenAt: 'desc' as const } };
 
+/** Takes a Rider's pictures down: who, when and why stay, the picture goes. Both of them, when the account is closed. */
+export const dropRiderPhotos = (tx: Db, riderId: string, byId: string, reason: string, status: ('PENDING' | 'APPROVED')[] = ['PENDING', 'APPROVED']) => tx.riderPhoto.updateMany({ where: { riderId, status: { in: status } }, data: { status: 'REMOVED', bytes: null, removedById: byId, removedAt: new Date(), removeReason: reason } });
+
 /**
  * A Rider's photo (docs/production/MEDIA.md), so that the customer knows who is coming to the door.
  *
@@ -41,7 +44,7 @@ export class RiderPhotos {
     if (!rider) throw new NotFoundException();
     await regionAdmin(db, user, rider.regionId); return rider;
   }
-  private retire(tx: Db, riderId: string, status: 'PENDING' | 'APPROVED', user: Principal, reason: string) { return tx.riderPhoto.updateMany({ where: { riderId, status }, data: { status: 'REMOVED', bytes: null, removedById: user.id, removedAt: new Date(), removeReason: reason } }); }
+  private retire(tx: Db, riderId: string, status: 'PENDING' | 'APPROVED', user: Principal, reason: string) { return dropRiderPhotos(tx, riderId, user.id, reason, [status]); }
   private async face(request: Parameters<typeof readPicture>[0]) {
     const shot = cleanJpeg(await readPicture(request));
     if (shot.width < shot.height * 0.8 || shot.width > shot.height * 1.25) throw new BadRequestException('A Rider photo must be about square, the face in the middle');

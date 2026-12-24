@@ -4,12 +4,13 @@ import { randomBytes } from 'node:crypto';
 import { endedOrderStatuses } from '../cod/live-config';
 import { PrismaService } from '../database/prisma.service';
 import { object, password, phone, text } from '../validation';
-import { AttemptLimit, AuthRequest, endSessions, FirstStep, guessOnPhone, IdentityService, isStaff, mfaRequired, onSide, phoneGuessesDaily, Public, sideOf, workerFirst } from './identity';
+import { AttemptLimit, AuthRequest, endSessions, FirstStep, forgetGuesses, guessOnPhone, IdentityService, isStaff, mfaRequired, onSide, Public, sessionStillOpen, sideOf, workerFirst } from './identity';
 import { hashPassword, hashToken, verifyPassword } from './password';
 import { emailAllowance, emailReady, passwordChanged, sendEmail } from './email';
 import { googleIdentity } from './google';
 import { base32, codeHash, matchTotp, normalCode, numberCode, sameHash, seal, spokenCode, ticket, unseal } from './secrets';
 import { requestOrigin } from '../request-context';
+import { dropRiderPhotos } from '../media/rider-photos';
 import { longEnough, newPassword, notPhone, passwordMinimum } from './password-policy';
 
 type Db = Prisma.TransactionClient;
@@ -78,20 +79,25 @@ export class AccountService {
     }
     return { challengeId, expiresAt, resendAt: new Date(now.getTime() + minute), delivery: 'EMAIL' as const };
   }
+  /**
+   * A right code gives a ticket. Checked again before that ticket is used (its answer may never have arrived), the same
+   * code gives a new ticket in place of the first one, which still ends when the first one would have.
+   */
   async verifyCode(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
     const input = object(body, ['challengeId', 'code']), id = text(input.challengeId, 'challengeId', 64), code = text(input.code, 'code', 12);
-    const value = ticket(), expiresAt = new Date(Date.now() + 15 * minute);
+    const value = ticket(), now = new Date();
     // A wrong guess must stay counted, so it is committed rather than thrown inside the transaction.
-    const ok = await this.identity.transaction(async tx => {
+    const expiresAt = await this.identity.transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "IdentityChallenge" WHERE id = ${id} FOR UPDATE`;
-      const row = await tx.identityChallenge.findFirst({ where: { id, purpose: { in: codePurposes }, verifiedAt: null, consumedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: maxAttempts } } });
-      if (!row?.codeHash) return false;
-      const match = sameHash(row.codeHash, codeHash(id, code));
-      await tx.identityChallenge.update({ where: { id }, data: match ? { verifiedAt: new Date(), ticketHash: hashToken(value), expiresAt } : { attempts: { increment: 1 } } });
-      return match;
+      const row = await tx.identityChallenge.findFirst({ where: { id, purpose: { in: codePurposes }, consumedAt: null, expiresAt: { gt: now }, attempts: { lt: maxAttempts } } });
+      if (!row?.codeHash) return null;
+      if (!sameHash(row.codeHash, codeHash(id, code))) { await tx.identityChallenge.update({ where: { id }, data: { attempts: { increment: 1 } } }); return null; }
+      const until = row.verifiedAt ? row.expiresAt : new Date(now.getTime() + 15 * minute);
+      await tx.identityChallenge.update({ where: { id }, data: { verifiedAt: row.verifiedAt ?? now, ticketHash: hashToken(value), expiresAt: until } });
+      return until;
     });
-    if (!ok) throw invalidCode();
+    if (!expiresAt) throw invalidCode();
     return { ticket: value, expiresAt };
   }
   private async useTicket(tx: Db, value: string, purpose: Code, userId: string | null = null) {
@@ -118,8 +124,7 @@ export class AccountService {
       longEnough(secret, user.role);
       await this.setPassword(tx, user.id, passwordHash);
       await this.audit(tx, user.id, 'PASSWORD_RECOVERED');
-      // The phone code proved the number is theirs: the day's password-guess count on it starts again.
-      await phoneGuessesDaily.forget(tx, number);
+      await forgetGuesses(tx, user);
       return user;
     });
     if (user.email && (user.role === 'CUSTOMER' || user.role === 'RIDER' || user.role === 'MERCHANT')) void passwordChanged(user.email, user.role, user.phone);
@@ -130,7 +135,7 @@ export class AccountService {
     const input = object(body, ['phone', 'code', 'password']), number = phone(input.phone), code = text(input.code, 'code', 20), secret = newPassword(input.password, number), passwordHash = await hashPassword(secret);
     const ok = await this.identity.transaction(async tx => {
       // A number may hold two accounts, each with its own code (one open code per account): the code says which.
-      const open = await tx.identityChallenge.findMany({ where: { purpose: 'SETUP', phone: number, consumedAt: null, expiresAt: { gt: new Date() }, user: { phone: number, isActive: true } }, orderBy: { createdAt: 'desc' }, take: 2, include: { user: { select: { role: true } } } });
+      const open = await tx.identityChallenge.findMany({ where: { purpose: 'SETUP', phone: number, consumedAt: null, expiresAt: { gt: new Date() }, user: { phone: number, isActive: true } }, orderBy: { createdAt: 'desc' }, take: 2, include: { user: { select: { role: true, email: true } } } });
       // The role's length comes first, and both refusals answer the same: a short password must never tell that a
       // guessed code was right. Wrong guesses are limited by address, not counted on the code: it has 50 random bits,
       // and counting would let anybody who knows the phone number destroy it.
@@ -138,7 +143,7 @@ export class AccountService {
       if (!found?.userId) return false;
       await this.setPassword(tx, found.userId, passwordHash);
       await this.audit(tx, found.userId, 'ACCOUNT_ACTIVATED');
-      await phoneGuessesDaily.forget(tx, number);
+      await forgetGuesses(tx, { phone: number, email: found.user?.email ?? null });
       return true;
     });
     if (!ok) throw activationRefused();
@@ -154,11 +159,11 @@ export class AccountService {
   async account(id: string, sessionId: string) {
     const user = await this.db.user.findUniqueOrThrow({ where: { id }, select: { id: true, phone: true, displayName: true, role: true, createdAt: true, googleSub: true, passwordSetAt: true,
       mfa: { select: { enabledAt: true, _count: { select: { codes: { where: { usedAt: null } } } } } },
-      sessions: { where: { expiresAt: { gt: new Date() } }, select: { id: true, createdAt: true, expiresAt: true }, orderBy: { createdAt: 'desc' }, take: 20 } } });
+      sessions: { where: sessionStillOpen(new Date()), select: { id: true, createdAt: true, expiresAt: true, refreshExpiresAt: true }, orderBy: { createdAt: 'desc' }, take: 20 } } });
     const { mfa, sessions, googleSub, passwordSetAt, ...view } = user;
     // An account made with Google has no password until its owner sets one: the apps then confirm with Google instead.
     return { ...view, google: !!googleSub, hasPassword: !googleSub || !!passwordSetAt, mfa: { available: !this.appRole(view.role), required: mfaRequired(view.role), enabled: !!mfa?.enabledAt, recoveryCodesLeft: mfa?.enabledAt ? mfa._count.codes : 0 },
-      sessions: sessions.map(({ id: session, ...row }) => ({ ...row, current: session === sessionId })) };
+      sessions: sessions.map(({ id: session, createdAt, expiresAt, refreshExpiresAt }) => ({ createdAt, expiresAt: refreshExpiresAt ?? expiresAt, current: session === sessionId })) };
   }
   /** The phone apps have no second step, so it is offered only to the roles of the web portal. */
   private appRole(role: UserRole) { return role === 'CUSTOMER' || role === 'RIDER'; }
@@ -219,7 +224,7 @@ export class AccountService {
    * - Refused while something is still open: a customer's undelivered order or order-anything request, or a Rider's active
    *   one, goods cash, commission or fault charge. The delivery fees a Rider earned are theirs and never count.
    * - Personal fields are replaced (name, phone), and saved addresses, the cart, sessions, codes and two-step sign-in
-   *   are removed. The Rider stops sharing a position, and their last position is cleared.
+   *   are removed. The Rider stops sharing a position, and their last position and the pictures of their face are cleared.
    * - Orders, the cash ledger, the audit log and support threads keep the account's ID only, as a pseudonym, for the
    *   retention period (owner decision D7, docs/production/PRIVACY.md). The phone number can sign up again.
    */
@@ -263,7 +268,8 @@ export class AccountService {
                    commission_outstanding_piasters AS commission, charges_outstanding_piasters AS charges
               FROM tayarak_cash_ledger_rider_position(${rider.id})`;
           if (open && (open.goods !== 0n || open.commission > 0n || open.charges > 0n)) throw new ConflictException('Settle your cash with Tayarak first');
-          await tx.rider.update({ where: { id: rider.id }, data: { online: false, latitude: null, longitude: null, locationAt: null, locationConsentAt: null, operationVersion: { increment: 1 } } });
+          await tx.rider.update({ where: { id: rider.id }, data: { status: 'INACTIVE', online: false, latitude: null, longitude: null, locationAt: null, locationConsentAt: null, operationVersion: { increment: 1 } } });
+          await dropRiderPhotos(tx, rider.id, user.id, 'Account deleted');
         }
       }
       await endSessions(tx, user.id);

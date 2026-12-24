@@ -10,6 +10,8 @@ export function emailAddress(raw: unknown): string {
 }
 /** The mailbox name without its dots, for an address Gmail runs; null for any other. */
 export const gmailBox = (email: string) => /^([^@]+)@(?:gmail|googlemail)\.com$/.exec(email)?.[1].replace(/\./g, '') ?? null;
+/** One name for one mailbox, whichever way its address is written: what is counted per mailbox is counted under it. */
+export const mailboxKey = (email: string) => { const box = gmailBox(email); return box ? `${box}@gmail.com` : email; };
 
 /**
  * The accounts on this mailbox. Gmail ignores the dots of an address, so ahmed.samy@gmail.com is also the person who

@@ -1,7 +1,7 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
-import { writeConflict } from '../database/conflicts';
+import { busy, writeConflict } from '../database/conflicts';
 import { PrismaService } from '../database/prisma.service';
 import { Principal } from '../identity/identity';
 import { errorSummary } from '../logger';
@@ -17,7 +17,7 @@ const attempts = 8, longestQueue = 200, turns = new Map<string, Promise<void>>()
  * useless retries: with several servers the database still decides who gets the last piece. */
 async function inTurn<T>(keys: string[], work: () => Promise<T>): Promise<T> {
   const release: (() => void)[] = [];
-  if (keys.some(key => (waiting.get(key) ?? 0) >= longestQueue)) throw new ServiceUnavailableException('Too many people are ordering this now; retry shortly');
+  if (keys.some(key => (waiting.get(key) ?? 0) >= longestQueue)) throw busy('Too many people are ordering this now; retry shortly');
   try {
     // One order everywhere, so two carts with the same products never wait for each other forever.
     for (const key of [...new Set(keys)].sort()) {
@@ -81,7 +81,7 @@ export class Mutations {
           // back, the receipt included, so the same request may simply be sent again.
           if (error.code === 'P2028' || error.code === 'P2024') {
             this.logger.warn({ event: 'mutation.no-time', ...errorSummary(error) });
-            throw new ServiceUnavailableException('The server is busy and nothing was saved; try again with the same idempotency key');
+            throw busy('The server is busy and nothing was saved; try again with the same idempotency key');
           }
         }
         throw error;
