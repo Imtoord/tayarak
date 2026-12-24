@@ -7,8 +7,8 @@ import 'package:tayarak_customer/main.dart';
 
 import 'connected_test.dart' show logged, response;
 
-// «صيدليات» on the home page (owner, 17 December 2026; docs/production/PHARMACY_CHAT.md): buying medicine stays off;
-// where staff opened pharmacy chat, the tile lists the pharmacies to ask a question.
+// «صيدليات» on the home page (owner, 17 and 24 December 2026; docs/production/PHARMACY_CHAT.md): the tile is always
+// there and buying medicine stays off; where staff opened pharmacy chat, it lists the pharmacies to ask a question.
 
 Future<TayarakApi> customer({required bool open}) => logged((
   http.Request r,
@@ -71,15 +71,19 @@ void main() {
     expect(find.textContaining('مش طلب دوا'), findsWidgets);
   });
 
-  testWidgets('where it is closed, the same "buying medicine is off" sheet', (
-    tester,
-  ) async {
+  testWidgets('where it is closed, pressing it says so', (tester) async {
     phone(tester);
     final api = await customer(open: false);
     await tester.pumpWidget(MaterialApp(home: CustomerHome(client: api)));
     await tester.pumpAndSettle();
-    // Design v5: the tile shows only where staff opened questions to pharmacies; medicine is never sold.
-    expect(find.text('صيدليات'), findsNothing);
+    await tester.tap(find.text('صيدليات').first);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'الكلام مع الصيدليات لسه مش مفتوح في منطقة تجريبية. وشراء الأدوية من التطبيق مقفول لحد ما تخلص الموافقات القانونية.',
+      ),
+      findsOneWidget,
+    );
     expect(find.byType(PharmacyListScreen), findsNothing);
   });
 }

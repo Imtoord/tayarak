@@ -70,10 +70,8 @@ class _PharmacyListScreenState extends State<PharmacyListScreen> {
             api: widget.api,
             orderId: id,
             channel: pharmacyChatChannel,
-            title: switch (branchNote(branch.name, branch.label)) {
-              final note? => '${branch.name} • $note',
-              null => branch.name,
-            },
+            title: branch.name,
+            place: branchNote(branch.name, branch.label),
           ),
         ),
       );

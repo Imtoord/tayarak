@@ -911,6 +911,9 @@ AppBar tayarakBar(
   String? subtitle,
   Widget? beforeTitle,
   Widget? besideTitle,
+
+  /// A small chip before the subtitle, so the title keeps its whole line.
+  Widget? besideSubtitle,
   List<Widget> actions = const [],
   PreferredSizeWidget? bottom,
   bool line = false,
@@ -918,7 +921,12 @@ AppBar tayarakBar(
   final back = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
   // Room for the title (and the line under it) at the person's text size.
   final scale = MediaQuery.textScalerOf(context).scale(18) / 18;
-  final height = (18 * 1.45 + (subtitle == null ? 0 : 12.5 * 1.4)) * scale + 12;
+  final under = besideSubtitle != null
+      ? 20.0
+      : subtitle != null
+      ? 12.5 * 1.4
+      : 0.0;
+  final height = (18 * 1.45 + under) * scale + 12;
   return AppBar(
     automaticallyImplyLeading: false,
     toolbarHeight: math.max(kToolbarHeight, height),
@@ -965,17 +973,27 @@ AppBar tayarakBar(
                   ],
                 ],
               ),
-              if (subtitle != null)
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: tayarakMuted,
-                    fontSize: 12.5,
-                    height: 1.3,
-                    fontWeight: FontWeight.w500,
-                  ),
+              if (subtitle != null || besideSubtitle != null)
+                Row(
+                  children: [
+                    ?besideSubtitle,
+                    if (subtitle != null && besideSubtitle != null)
+                      const SizedBox(width: 6),
+                    if (subtitle != null)
+                      Flexible(
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: tayarakMuted,
+                            fontSize: 12.5,
+                            height: 1.3,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
             ],
           ),

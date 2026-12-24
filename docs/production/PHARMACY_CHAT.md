@@ -22,8 +22,8 @@ to declare (docs/release/DATA_SAFETY.md, point 10).
 | Region switch `PHARMACY_CHAT` | **closed** in every region (like `SHOP_PICKUP`) | a super admin opens it per region at `/rollout`, with a reason (audit `REGION_SERVICE_SET`) |
 | Region switch `CHAT` | open unless closed | switching chat off in a region closes pharmacy chat there too |
 
-Closed means: the customer app keeps the old «شراء الأدوية غير مفعّل» message, the pharmacy list answers
-`{ open: false }`, and every conversation call answers 503 — including conversations that already exist.
+Closed means: «صيدليات» stays on the customer's home and says, when it is pressed, that the chat is not open in the area
+yet and that buying medicine is off; the pharmacy list answers `{ open: false }`, and every conversation call answers 503 — including conversations that already exist.
 
 ## Who sees what
 
@@ -73,7 +73,7 @@ The customer's «محادثاتي» (`GET /api/chats`) lists pharmacy conversati
 
 ## Screens
 
-- Customer app: home «صيدليات» opens the pharmacies of the customer's region where the switch is open, each with
+- Customer app: «صيدليات» is always on the home (owner, 24 December 2026). It opens the pharmacies of the customer's region where the switch is open, each with
   «كلّم الصيدلية»; the conversation is the usual chat screen with the pharmacy line, pharmacy ready replies and photos.
   Conversations are also in «محادثاتي» and in the notices.
 - Portal: «محادثات العملاء» (`/merchant/pharmacy-chats`) for pharmacy staff: list with unread counts, thread, text and

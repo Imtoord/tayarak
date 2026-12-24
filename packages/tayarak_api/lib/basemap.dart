@@ -78,11 +78,13 @@ vtr.Theme protomapsTheme(AppLanguage language, {vtr.Logger? logger}) {
   return logger == null ? _themes.putIfAbsent(language, read) : read();
 }
 
-/// The basemap layers and the attribution OpenStreetMap's licence (ODbL) requires, or nothing.
+/// The basemap layers and the attribution OpenStreetMap's licence (ODbL) requires, or nothing. Where the page lies over
+/// the map's foot, [coveredFoot] says how much of it, so the credit stays in view above that.
 List<Widget> basemap({
   String provider = mapProvider,
   String rasterUrl = mapTileUrl,
   String apiBase = configuredApiBase,
+  double coveredFoot = 0,
 }) => switch (basemapKind(provider: provider, rasterUrl: rasterUrl)) {
   BasemapKind.protomaps => [
     StreetLayer(
@@ -92,7 +94,7 @@ List<Widget> basemap({
       urlTemplate: protomapsTileUrl(apiBase),
       maximumZoom: protomapsMaxZoom,
     ),
-    const MapAttribution(protomapsAttribution),
+    MapAttribution(protomapsAttribution, coveredFoot: coveredFoot),
   ],
   BasemapKind.raster => [
     TileLayer(
@@ -100,7 +102,7 @@ List<Widget> basemap({
       userAgentPackageName: 'tayarak',
       maxNativeZoom: 19,
     ),
-    const MapAttribution('© OpenStreetMap contributors'),
+    MapAttribution('© OpenStreetMap contributors', coveredFoot: coveredFoot),
   ],
   BasemapKind.none => const [],
 };
@@ -108,13 +110,14 @@ List<Widget> basemap({
 /// The credit OpenStreetMap's licence requires, in a corner of the map. It wraps instead of overflowing on a narrow
 /// phone or with large text, and stays in the same corner in both languages.
 class MapAttribution extends StatelessWidget {
-  const MapAttribution(this.text, {super.key});
+  const MapAttribution(this.text, {super.key, this.coveredFoot = 0});
   final String text;
+  final double coveredFoot;
   @override
   Widget build(BuildContext context) => Align(
     alignment: AlignmentDirectional.bottomStart,
     child: Container(
-      margin: const EdgeInsets.all(4),
+      margin: EdgeInsets.fromLTRB(4, 4, 4, 4 + coveredFoot),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: const Color(0xDDFFFFFF),

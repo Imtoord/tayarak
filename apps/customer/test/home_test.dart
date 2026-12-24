@@ -93,7 +93,7 @@ void main() {
   });
 
   testWidgets(
-    'four services in one row, the moving banner, and the food types, all on the first screen',
+    'eight services in two rows, the moving banner, and the food types, all on the first screen',
     (tester) async {
       tester.view.physicalSize = const Size(411, 914);
       tester.view.devicePixelRatio = 1;
@@ -102,21 +102,22 @@ void main() {
       await tester.pumpWidget(const TayarakCustomer());
       await tester.pumpAndSettle();
       final bar = tester.getTopLeft(find.text('حسابي')).dy - 20;
-      final services = ['مطاعم', 'سوبر ماركت', 'اطلب أي حاجة', 'توصيل طرد'];
-      final rows = {
-        for (final name in services) tester.getTopLeft(find.text(name)).dy,
+      // Owner, 24 December 2026: every service of the app is on the home for everybody, a guest too.
+      const first = ['مطاعم', 'سوبر ماركت', 'صيدليات', 'مشوار شخصي'],
+          second = ['اطلب أي حاجة', 'توصيل طرد', 'مخابز', 'محلات متنوعة'];
+      Set<double> tops(List<String> names) => {
+        for (final name in names) tester.getTopLeft(find.text(name)).dy,
       };
-      expect(rows, hasLength(1), reason: 'one row');
-      for (final name in [...services, 'عايز تاكل إيه؟', 'مشويات']) {
+      expect(tops(first), hasLength(1), reason: 'one row');
+      expect(tops(second), hasLength(1), reason: 'one row');
+      expect(tops(first).single, lessThan(tops(second).single));
+      for (final name in [...first, ...second, 'عايز تاكل إيه؟', 'مشويات']) {
         expect(
           tester.getBottomLeft(find.text(name).first).dy,
           lessThan(bar),
           reason: '$name needs no scrolling',
         );
       }
-      // Rides and pharmacies are closed here: no tile for a service the area does not have.
-      expect(find.text('مشوار شخصي'), findsNothing);
-      expect(find.text('صيدليات'), findsNothing);
       // Four tabs, home chosen; support lives in «حسابي» and each order.
       for (final tab in ['الرئيسية', 'عروض', 'طلباتي', 'حسابي']) {
         expect(find.text(tab), findsOneWidget, reason: tab);
@@ -124,6 +125,23 @@ void main() {
       expect(find.text('الدعم'), findsNothing);
     },
   );
+  for (final (name, asks) in [
+    ('مخابز', 'سجّل دخولك علشان تشوف المحلات المتاحة في منطقتك.'),
+    ('محلات متنوعة', 'سجّل دخولك علشان تشوف المحلات المتاحة في منطقتك.'),
+    ('صيدليات', 'سجّل دخولك علشان تكلّم صيدليات منطقتك.'),
+  ]) {
+    testWidgets('«$name» asks a guest to sign in', (tester) async {
+      tester.view.physicalSize = const Size(411, 914);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const TayarakCustomer());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+      expect(find.text(asks), findsOneWidget);
+    });
+  }
   testWidgets('the parcel tile opens the parcel service', (tester) async {
     tester.view.physicalSize = const Size(411, 914);
     tester.view.devicePixelRatio = 1;

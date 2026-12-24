@@ -302,9 +302,9 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
           : _TrackingMap(view: view!, shops: value.billed),
     ),
     bottom: PreferredSize(
-      preferredSize: const Size.fromHeight(16),
+      preferredSize: const Size.fromHeight(_sheetEdge),
       child: Container(
-        height: 16,
+        height: _sheetEdge,
         decoration: const BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -502,6 +502,9 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
   );
 }
 
+/// The page's rounded edge, which lies over the foot of the map.
+const _sheetEdge = 16.0;
+
 /// The page's name in its bar, once the map has folded into it.
 class _FoldedTitle extends StatelessWidget {
   const _FoldedTitle(this.title);
@@ -626,7 +629,7 @@ class _TrackingMapState extends State<_TrackingMap> {
         onPositionChanged: (_, byHand) => zoomed = zoomed || byHand,
       ),
       children: [
-        ...basemap(),
+        ...basemap(coveredFoot: _sheetEdge),
         if (start.toSet().length > 1)
           PolylineLayer(
             polylines: [

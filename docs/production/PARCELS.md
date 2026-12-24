@@ -115,7 +115,7 @@ Every write takes an `Idempotency-Key`, and every step is audited. The general o
 - **Home tile:** «توصيل طرد».
   - A guest is asked to sign in.
   - A signed-in customer gets the parcel hub where the service opened parcels for their region: the cart's region first, then any other open one.
-  - Everywhere else the same "not available yet" sheet as before.
+  - Everywhere else a sheet says it does not work in the area yet; a read that failed says so and offers another try.
 - **Hub** (`ParcelHomeScreen`): send a new parcel, the sending rules (one sheet: what may not be sent, the limits, the return fee, liability and the report window), and the customer's active and earlier parcels.
 - **Sending** (`SendParcelScreen`), three steps:
   1. Pickup and drop-off from saved addresses (or a new one on the map, chosen at once), and the recipient's name and mobile (written the way people write Egyptian numbers).

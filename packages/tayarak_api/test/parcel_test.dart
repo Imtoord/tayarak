@@ -170,10 +170,21 @@ void main() {
         );
       }
     });
-    test('availability is closed on any failure', () async {
-      final api = await signedIn((_) async => json({'message': 'x'}, 503));
+    test('availability is closed where the service says no, and unknown when it does not answer', () async {
+      var down = false;
+      final api = await signedIn(
+        (_) async => down
+            ? throw http.ClientException('no connection')
+            : json({'message': 'x'}, 503),
+      );
       final a = await api.parcelAvailability('region1');
       expect(a.open, isFalse);
+      down = true;
+      await expectLater(
+        api.parcelAvailability('region1'),
+        throwsA(isA<ApiException>().having((e) => e.status, 'status', 0)),
+      );
+      await expectLater(findParcelRegion(api), throwsA(isA<ApiException>()));
     });
     test(
       'the region search prefers the cart region and moves on to an open one',

@@ -112,6 +112,22 @@ void main() {
     }
   });
 
+  testWidgets('the credit stays above a page that lies over the map’s foot', (
+    tester,
+  ) async {
+    for (final covered in [0.0, 16.0]) {
+      final layers = basemap(
+        provider: '',
+        rasterUrl: 'https://t.example/{z}/{x}/{y}.png',
+        coveredFoot: covered,
+      );
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: layers.last)));
+      final map = tester.getRect(find.byType(MapAttribution));
+      final credit = tester.getRect(find.text('© OpenStreetMap contributors'));
+      expect(map.bottom - credit.bottom, covered + 6);
+    }
+  });
+
   test('keeps the raster server path and nothing when unset', () {
     final raster = basemap(
       provider: '',
