@@ -48,7 +48,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
   GoogleNeedsCode? waiting;
   bool get byGoogle =>
       waiting != null &&
-      email.text.trim().toLowerCase() == waiting!.email.toLowerCase();
+      plainEmail(email.text).toLowerCase() == waiting!.email.toLowerCase();
 
   @override
   void initState() {
@@ -151,7 +151,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     final value = byGoogle
         ? await googleCode()
         : await widget.api.sendEmailCode(
-            email.text.trim(),
+            email.text,
             recovery: widget.recovery,
             rider: widget.rider,
           );
@@ -244,8 +244,6 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     if (mounted) Navigator.pop(context, phoneNumber(phone.text));
   }
 
-  Widget problem() =>
-      error == null ? const SizedBox(height: 18) : Notice(error!);
   Widget action(String label, Future<void> Function() onPressed) =>
       FilledButton(
         onPressed: busy ? null : () => run(onPressed),
@@ -287,7 +285,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
           ? null
           : tr('اكتب إيميل زي name@gmail.com'),
     ),
-    problem(),
+    const SizedBox(height: 18),
     if (!widget.recovery)
       GoogleEntry(
         api: widget.api,
@@ -305,20 +303,25 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       sentTo: widget.recovery
           ? tr(
               'لو إيميلك عليه حساب في التطبيق ده، هيوصلك كود من 6 أرقام على {email}. لو مش لاقيه، بص في الرسايل غير المرغوبة (Spam).',
-              {'email': '\u2066${email.text.trim()}\u2069'},
+              {'email': '\u2066${plainEmail(email.text)}\u2069'},
             )
           : tr(
               'بعتنا كود من 6 أرقام على {email}. لو مش لاقيه، بص في الرسايل غير المرغوبة (Spam).',
-              {'email': '\u2066${email.text.trim()}\u2069'},
+              {'email': '\u2066${plainEmail(email.text)}\u2069'},
             ),
       change: tr('تغيير الإيميل'),
-      onChange: busy ? null : () => setState(() => sent = null),
+      onChange: busy
+          ? null
+          : () => setState(() {
+              sent = null;
+              error = null;
+            }),
       wait: wait,
       onResend: busy ? null : () => run(sendCode, check: false),
       note: tr('الكود 6 أرقام.'),
       onDone: () => run(confirm),
     ),
-    problem(),
+    const SizedBox(height: 18),
   ];
 
   List<Widget> lastStep() => [
@@ -412,7 +415,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
         fresh: true,
         onDone: () => run(complete),
       ),
-    problem(),
+    const SizedBox(height: 18),
   ];
 
   int get step => ticket != null
@@ -432,9 +435,13 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
           : tr('حساب جديد'),
     ),
     bottomNavigationBar: switch (step) {
-      1 => BottomBar(child: action(tr('إرسال الكود'), sendCode)),
-      2 => BottomBar(child: action(tr('تأكيد الكود'), confirm)),
+      1 => BottomBar(
+        problem: error,
+        child: action(tr('إرسال الكود'), sendCode),
+      ),
+      2 => BottomBar(problem: error, child: action(tr('تأكيد الكود'), confirm)),
       _ => BottomBar(
+        problem: error,
         note: widget.recovery
             ? null
             : tr('بإنشاء الحساب بتوافق على الشروط وسياسة الخصوصية.'),

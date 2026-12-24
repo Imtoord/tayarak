@@ -42,6 +42,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   List<Json> rows = [];
   String? before, error;
   bool busy = false, allowed = true;
+
+  /// One notice at a time: from the tap until the page it opened closes again.
+  bool opening = false;
   @override
   void initState() {
     super.initState();
@@ -158,6 +161,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     _ => false,
   };
   Future<void> open(Json row) async {
+    if (opening) return;
+    setState(() => opening = true);
+    try {
+      await _open(row);
+    } finally {
+      if (mounted) setState(() => opening = false);
+    }
+    if (mounted) await load();
+  }
+
+  Future<void> _open(Json row) async {
     // An «اطلب أي حاجة» notice names its request, never an order.
     final request = row['anythingOrderId'];
     final id = text(request ?? row['orderId']);
@@ -193,7 +207,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           request == null ? text(row['channel']) : anythingChatChannel,
         );
     }
-    if (mounted) await load();
   }
 
   List<Json> get unread => rows.where((row) => row['read'] != true).toList();
@@ -223,7 +236,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     body: PageBody(
       onRefresh: load,
       children: [
-        if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
+        if (busy || opening)
+          LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
         if (error != null) Notice(error!),
         if (!allowed) ...[
           Notice(
@@ -326,7 +340,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ? tr('افتح المحادثة')
                 : tr('افتح'),
             child: InkWell(
-              onTap: busy || !opens ? null : () => open(row),
+              onTap: busy || opening || !opens ? null : () => open(row),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 64),
                 child: Padding(

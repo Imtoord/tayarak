@@ -72,6 +72,65 @@ void main() {
     );
   });
 
+  test('a busy service says that nothing was saved, whatever was asked for', () async {
+    const answers = [
+      'Busy; try again',
+      'Too many people are ordering this now; retry shortly',
+      'The server is busy and nothing was saved; try again with the same idempotency key',
+    ];
+    for (final answer in answers) {
+      final api = await signedIn(
+        (_) async => json({'statusCode': 429, 'message': answer}, 429),
+        role: 'RIDER',
+      );
+      addTearDown(api.close);
+      for (final (what, call) in <(String, Future<Object?> Function())>[
+        ('a write', () => api.livePayShop('v1', 100, key: 'k1')),
+        // This step has its own words for 429, about a code that was sent a moment ago.
+        (
+          'a code',
+          () => api.sendEmailCode('a@b.com', recovery: true, rider: true),
+        ),
+        ('a photo', () async => api.submitRiderPhoto(const [1], 'k2')),
+      ]) {
+        await expectLater(
+          call(),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.status, 'status', 429)
+                .having(
+                  (e) => e.message,
+                  'message',
+                  'السيرفر مشغول دلوقتي ومفيش حاجة اتسجلت. جرّب تاني بعد شوية.',
+                ),
+          ),
+          reason: '$what: $answer',
+        );
+      }
+    }
+    // Another 429 keeps its words.
+    final api = await signedIn(
+      (_) async => json({'statusCode': 429, 'message': 'Slow down'}, 429),
+      role: 'RIDER',
+    );
+    addTearDown(api.close);
+    for (final call in [
+      () => api.livePayShop('v1', 100, key: 'k1'),
+      () => api.submitRiderPhoto(const [1], 'k2'),
+    ]) {
+      await expectLater(
+        call(),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.message,
+            'message',
+            'محاولات كتير. استنى شوية وجرب تاني.',
+          ),
+        ),
+      );
+    }
+  });
+
   test(
     'a phone set an hour ahead still signs in and stays signed in',
     () async {

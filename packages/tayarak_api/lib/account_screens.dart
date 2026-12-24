@@ -155,17 +155,15 @@ mixin _Step<T extends StatefulWidget> on State<T> {
     }
   }
 
-  Widget problem() =>
-      error == null ? const SizedBox(height: 18) : Notice(error!);
   Widget action(String label, Future<void> Function() onPressed) =>
       FilledButton(
         onPressed: busy ? null : () => run(onPressed),
         child: Text(busy ? tr('ثواني…') : label),
       );
 
-  /// The step's one button, held at the foot of the screen.
+  /// The step's one button, held at the foot of the screen, with the step's problem over it.
   Widget foot(String label, Future<void> Function() onPressed) =>
-      BottomBar(child: action(label, onPressed));
+      BottomBar(problem: error, child: action(label, onPressed));
 }
 
 /// «الخطوة 2 من 3» with its three bars, at the top of a sign-up or recovery step.
@@ -427,7 +425,7 @@ class _SignInCardState extends State<SignInCard> with _Step {
   Future<void> signIn() async {
     try {
       await widget.api.login(
-        byEmail ? email.text.trim() : phoneNumber(phone.text)!,
+        byEmail ? email.text : phoneNumber(phone.text)!,
         password.text,
         requiredRole: widget.role,
       );
@@ -673,12 +671,12 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
       fresh: true,
       onDone: () => run(activateNow),
     ),
-    problem(),
+    const SizedBox(height: 18),
   ];
   List<Widget> phoneStep() => [
     StepHeading(tr('رقم موبايلك'), message: widget.task.intro),
     PhoneField(phone),
-    problem(),
+    const SizedBox(height: 18),
   ];
   List<Widget> codeStep() => [
     CodeStep(
@@ -686,11 +684,16 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
       // No SMS (owner, 18 December 2026): the code goes to the email on the account, if it has one.
       sentTo: tr('لو الرقم عليه حساب وعليه إيميل، الكود وصل على الإيميل.'),
       change: tr('تغيير الرقم'),
-      onChange: busy ? null : () => setState(() => sent = null),
+      onChange: busy
+          ? null
+          : () => setState(() {
+              sent = null;
+              error = null;
+            }),
       wait: wait,
       onResend: busy ? null : () => run(sendCode, check: false),
     ),
-    problem(),
+    const SizedBox(height: 18),
   ];
   List<Widget> lastStep() => [
     Hint(
@@ -700,7 +703,7 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
     ),
     StepHeading(tr('كلمة المرور الجديدة')),
     PasswordField(password, label: tr('كلمة المرور الجديدة'), fresh: true),
-    problem(),
+    const SizedBox(height: 18),
   ];
 }
 
@@ -734,9 +737,12 @@ class _AccountScreenState extends State<AccountScreen> with _Step {
         builder: (_) => _EditScreen(api: widget.api, edit: edit, view: view!),
       ),
     );
-    if (!mounted || message == null) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    if (!mounted) return;
+    if (message != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+    // Also without a message: a change whose answer was lost may have been saved.
     await load();
   }
 
@@ -835,52 +841,12 @@ class _AccountScreenState extends State<AccountScreen> with _Step {
 
 extension on _AccountScreenState {
   Future<void> deleteAccount(BuildContext context) async {
-    final password = TextEditingController(), google = !view!.hasPassword;
-    final agreed = await showDialog<bool>(
+    final google = !view!.hasPassword;
+    final secret = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(tr('تمسح حسابك؟')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              tr(
-                'اسمك ورقمك وعناوينك وسلتك هيتمسحوا ومش هتقدر تدخل تاني. الطلبات القديمة وحساباتها المالية بتفضل من غير اسمك علشان القانون والمحاسبة.',
-              ),
-            ),
-            const SizedBox(height: 10),
-            if (google)
-              Text(
-                tr('هتأكد بحساب جوجل قبل المسح.'),
-                style: const TextStyle(color: tayarakMuted),
-              )
-            else
-              TextField(
-                controller: password,
-                obscureText: true,
-                decoration: InputDecoration(
-                  labelText: tr('كلمة المرور'),
-                  prefixIcon: const Icon(Icons.lock_outline),
-                ),
-              ),
-          ],
-        ),
-        actionsAlignment: MainAxisAlignment.spaceBetween,
-        actions: [
-          FilledButton.tonal(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(tr('رجوع')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(tr('امسح الحساب نهائي')),
-          ),
-        ],
-      ),
+      builder: (_) => _DeleteDialog(google: google),
     );
-    final secret = password.text;
-    password.dispose();
-    if (agreed != true || !google && secret.isEmpty || !context.mounted) return;
+    if (secret == null || !context.mounted) return;
     await run(() async {
       await (google
           ? widget.api.deleteAccount(
@@ -891,6 +857,92 @@ extension on _AccountScreenState {
       if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     }, check: false);
   }
+}
+
+/// Pops with the password, or with an empty text where Google confirms the person instead. Its words and its field
+/// scroll over the buttons, so the field can be reached with the keyboard open and with large text.
+class _DeleteDialog extends StatefulWidget {
+  const _DeleteDialog({required this.google});
+  final bool google;
+  @override
+  State<_DeleteDialog> createState() => _DeleteDialogState();
+}
+
+class _DeleteDialogState extends State<_DeleteDialog> {
+  final password = TextEditingController(), field = GlobalKey();
+  bool missing = false;
+  @override
+  void dispose() {
+    password.dispose();
+    super.dispose();
+  }
+
+  void delete() {
+    if (widget.google || password.text.isNotEmpty) {
+      return Navigator.pop(context, password.text);
+    }
+    setState(() => missing = true);
+    // The words are under the field, which may be scrolled away.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final at = field.currentContext;
+      if (at != null) Scrollable.ensureVisible(at, alignment: 1);
+    });
+  }
+
+  // The room of the keyboard is taken at once here. AlertDialog moves out of its way over a moment, and the field was
+  // brought into view for the room it had before.
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: MediaQuery.removeViewInsets(
+      context: context,
+      removeBottom: true,
+      child: _dialog(context),
+    ),
+  );
+
+  Widget _dialog(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: Text(tr('تمسح حسابك؟')),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          tr(
+            'اسمك ورقمك وعناوينك وسلتك هيتمسحوا ومش هتقدر تدخل تاني. الطلبات القديمة وحساباتها المالية بتفضل من غير اسمك علشان القانون والمحاسبة.',
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (widget.google)
+          Text(
+            tr('هتأكد بحساب جوجل قبل المسح.'),
+            style: const TextStyle(color: tayarakMuted),
+          )
+        else
+          TextField(
+            key: field,
+            controller: password,
+            obscureText: true,
+            onChanged: (_) {
+              if (missing) setState(() => missing = false);
+            },
+            decoration: InputDecoration(
+              labelText: tr('كلمة المرور'),
+              errorText: missing ? tr('اكتب كلمة المرور الأول.') : null,
+              prefixIcon: const Icon(Icons.lock_outline),
+            ),
+          ),
+      ],
+    ),
+    actionsAlignment: MainAxisAlignment.spaceBetween,
+    actions: [
+      FilledButton.tonal(
+        onPressed: () => Navigator.pop(context),
+        child: Text(tr('رجوع')),
+      ),
+      FilledButton(onPressed: delete, child: Text(tr('امسح الحساب نهائي'))),
+    ],
+  );
 }
 
 enum _Edit { name, phone, password }
@@ -916,8 +968,62 @@ class _EditScreenState extends State<_EditScreen> with _Step {
       code = TextEditingController();
   PhoneCode? sent;
 
+  /// The code was right; good for one change of the number.
+  String? ticket;
+
+  /// A change was sent and its answer never came, so it may be saved.
+  bool unsure = false;
+
   /// Made with Google and no password yet: Google confirms the person instead.
   bool get google => !widget.view.hasPassword;
+
+  /// Runs a change that may be saved although its answer is lost.
+  Future<void> change(Future<void> Function() call) async {
+    try {
+      await call();
+    } on ApiException catch (e) {
+      if (e.status == 0 || e.status >= 500) unsure = true;
+      rethrow;
+    }
+  }
+
+  Future<void> changePassword() async {
+    try {
+      await change(() => widget.api.changePassword(password.text, next.text));
+    } on ApiException catch (e) {
+      if (!unsure || e.status != 400 || e.known) rethrow;
+      throw ApiException(
+        400,
+        tr(
+          'كلمة المرور الحالية غلط، أو الجديدة اتحفظت من أول مرة. جرّب تسجّل دخولك بالجديدة.',
+        ),
+      );
+    }
+    finish(tr('كلمة المرور اتغيرت، والأجهزة التانية خرجت.'));
+  }
+
+  Future<bool> numberChanged() async =>
+      (await widget.api.account()).phone == phoneNumber(phone.text);
+
+  /// After a lost answer the account is read before anything is sent again or refused: it may have the number already.
+  Future<void> changeNumber() async {
+    if (!unsure || !await numberChanged()) {
+      ticket ??= await widget.api.verifyPhoneCode(sent!, code.text);
+      try {
+        await change(() => widget.api.changePhone(ticket!));
+      } on ApiException catch (e) {
+        // Used or over: the next press checks the code again.
+        if (e.status == 400) ticket = null;
+        if (!unsure || !await numberChanged().catchError((_) => false)) {
+          rethrow;
+        }
+      }
+    }
+    finish(
+      google ? tr('الرقم اتغير.') : tr('الرقم اتغير. ادخل بيه المرة الجاية.'),
+    );
+  }
+
   @override
   void dispose() {
     for (final field in [name, phone, password, next, code]) {
@@ -954,8 +1060,7 @@ class _EditScreenState extends State<_EditScreen> with _Step {
           );
           return finish(tr('كلمة المرور اتعملت.'));
         }
-        await widget.api.changePassword(password.text, next.text);
-        finish(tr('كلمة المرور اتغيرت، والأجهزة التانية خرجت.'));
+        await changePassword();
       }),
       _Edit.phone when sent == null => foot(tr('إرسال الكود'), () async {
         final value = await widget.api.sendPhoneCode(
@@ -966,16 +1071,7 @@ class _EditScreenState extends State<_EditScreen> with _Step {
         );
         if (mounted) setState(() => sent = value);
       }),
-      _Edit.phone => foot(tr('تأكيد الرقم الجديد'), () async {
-        await widget.api.changePhone(
-          await widget.api.verifyPhoneCode(sent!, code.text),
-        );
-        finish(
-          google
-              ? tr('الرقم اتغير.')
-              : tr('الرقم اتغير. ادخل بيه المرة الجاية.'),
-        );
-      }),
+      _Edit.phone => foot(tr('تأكيد الرقم الجديد'), changeNumber),
     },
     body: PageBody(
       children: [
@@ -996,7 +1092,7 @@ class _EditScreenState extends State<_EditScreen> with _Step {
                   ),
                   validator: _checkText,
                 ),
-                problem(),
+                const SizedBox(height: 18),
               ],
               _Edit.password => [
                 const SizedBox(height: 6),
@@ -1017,7 +1113,7 @@ class _EditScreenState extends State<_EditScreen> with _Step {
                 Hint(
                   tr('بعد تغيير كلمة المرور، الأجهزة التانية بتخرج من حسابك.'),
                 ),
-                problem(),
+                const SizedBox(height: 18),
               ],
               _Edit.phone when sent == null => [
                 const SizedBox(height: 6),
@@ -1033,18 +1129,26 @@ class _EditScreenState extends State<_EditScreen> with _Step {
                   Hint(tr('هتأكد بحساب جوجل قبل ما نبعت الكود.'))
                 else
                   PasswordField(password, label: tr('كلمة المرور الحالية')),
-                problem(),
+                const SizedBox(height: 18),
               ],
               _Edit.phone => [
                 CodeStep(
                   controller: code,
                   sentTo: tr('اكتب الكود اللي وصل على إيميلك.'),
                   change: tr('تغيير الرقم'),
-                  onChange: busy ? null : () => setState(() => sent = null),
+                  // Another number starts from the beginning.
+                  onChange: busy
+                      ? null
+                      : () => setState(() {
+                          sent = null;
+                          ticket = error = null;
+                          unsure = false;
+                          code.clear();
+                        }),
                   wait: null,
                   onResend: null,
                 ),
-                problem(),
+                const SizedBox(height: 18),
               ],
             },
           ),

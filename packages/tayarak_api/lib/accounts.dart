@@ -1,21 +1,24 @@
 part of 'tayarak_api.dart';
 
+/// Arabic (٠١٢) and Persian (۰۱۲) digits as 0-9, without the spaces and the marks nobody sees that come along when a
+/// number or an address is copied. The service leaves the same ones out of a phone (apps/api/src/validation.ts).
+String _plain(String input) => input
+    .replaceAllMapped(
+      RegExp('[\u0660-\u0669\u06f0-\u06f9]'),
+      (digit) => '${digit[0]!.codeUnitAt(0) & 0xf}',
+    )
+    .replaceAll(
+      RegExp(r'[\s\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]'),
+      '',
+    );
+
+/// An email address as it is sent to the service, which knows only plain digits. The letters stay as typed.
+String plainEmail(String input) => _plain(input);
+
 /// Accepts the way people write Egyptian numbers: 010…, ٠١٠…, 2010…, +20 10…, and +20 010… with the 0 left in, which
 /// was stored as typed and then never matched the 010… of the next sign-in.
 String? phoneNumber(String input) {
-  final digits = StringBuffer();
-  for (final rune in input.runes) {
-    if (rune >= 0x660 && rune <= 0x669) {
-      digits.write(rune - 0x660);
-    } else if (rune >= 0x6f0 && rune <= 0x6f9) {
-      digits.write(rune - 0x6f0);
-    } else if (!' \t().-\u2066\u2069\u200e\u200f'.contains(
-      String.fromCharCode(rune),
-    )) {
-      digits.writeCharCode(rune);
-    }
-  }
-  var value = digits.toString();
+  var value = _plain(input).replaceAll(RegExp(r'[().\-]'), '');
   final egyptian = RegExp(r'^(?:(?:\+|00)?20)?0?(1\d{9})$')
       .firstMatch(value)
       ?.group(1);
@@ -158,7 +161,7 @@ extension AccountCalls on TayarakApi {
       public: true,
       // One email may hold a customer and a Rider account: recovery says which.
       body: {
-        'email': email,
+        'email': plainEmail(email),
         if (recovery) 'role': rider ? 'RIDER' : 'CUSTOMER',
       },
     ).then((value) => PhoneCode.fromJson(jsonObject(value))),
@@ -445,9 +448,10 @@ extension AccountCalls on TayarakApi {
           public: true,
           body: {'phone': phone, 'code': code, 'password': password},
         ),
+        // The same refusal comes after a first try that was saved and whose answer was lost.
         {
           400: tr(
-            'الكود أو الرقم غلط، أو الكود خلص وقته. اطلب كود جديد من الإدارة.',
+            'الكود أو الرقم غلط، أو الكود خلص وقته. يمكن حسابك اتفعّل خلاص، فجرّب تسجّل دخولك بكلمة المرور اللي اخترتها دلوقتي. لو منفعش، اطلب كود جديد من الإدارة.',
           ),
         },
       );

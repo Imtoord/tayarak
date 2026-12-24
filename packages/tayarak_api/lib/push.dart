@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'chat_screen.dart';
 import 'tayarak_api.dart';
@@ -48,6 +49,74 @@ class PushTarget {
   bool get isAnything => channel == anythingChatChannel && !isChat;
 }
 
+/// Firebase's side of push on this phone. Tests hand in their own.
+abstract class PushMessages {
+  /// Starts Firebase. The others need it.
+  Future<void> start();
+
+  /// Android 13 and later ask the person once; before 13 this returns at once.
+  Future<void> askPermission();
+
+  /// This phone's address for pushes, null while it has none, and each new one that Firebase gives it.
+  Future<String?> address();
+  Stream<String> get newAddresses;
+
+  /// The push that opened the closed app, and those tapped later.
+  Future<RemoteMessage?> first();
+  Stream<RemoteMessage> get opened;
+
+  /// The pushes that arrive while the app is in front.
+  Stream<RemoteMessage> get arrived;
+}
+
+class _FirebaseMessages implements PushMessages {
+  Future<void>? _started;
+
+  @override
+  Future<void> start() async {
+    try {
+      await (_started ??= Firebase.initializeApp(
+        options: const FirebaseOptions(
+          apiKey: PushNotices._apiKey,
+          appId: PushNotices._appId,
+          messagingSenderId: PushNotices._senderId,
+          projectId: PushNotices._projectId,
+        ),
+      ));
+    } on Object {
+      _started = null; // The next try starts it again.
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> askPermission() async {
+    await FirebaseMessaging.instance.requestPermission();
+  }
+
+  // firebase_messaging 17 marks getToken and onTokenRefresh deprecated in favour of register() and onRegistered.
+  // Those return a Firebase Installation ID for FCM direct-send, a different target from the registration token
+  // the server sends to (`message.token`, FCM HTTP v1). Moving needs the server sender changed with it.
+  @override
+  // ignore: deprecated_member_use
+  Future<String?> address() => FirebaseMessaging.instance.getToken();
+
+  @override
+  Stream<String> get newAddresses =>
+      // ignore: deprecated_member_use
+      FirebaseMessaging.instance.onTokenRefresh;
+
+  @override
+  Future<RemoteMessage?> first() =>
+      FirebaseMessaging.instance.getInitialMessage();
+
+  @override
+  Stream<RemoteMessage> get opened => FirebaseMessaging.onMessageOpenedApp;
+
+  @override
+  Stream<RemoteMessage> get arrived => FirebaseMessaging.onMessage;
+}
+
 /// Push notifications on Android (docs/production/PUSH.md, owner decision D9), with firebase_core 5.2.0 and
 /// firebase_messaging 17.1.0 (BSD-3-Clause).
 ///
@@ -55,6 +124,8 @@ class PushTarget {
 /// Tapping one opens what it is about (a message opens its conversation) over the app's notices list.
 /// Firebase shows nothing while the app is in front, so the same notice is shown here through MainActivity.kt, except
 /// for the conversation already on the screen.
+///
+/// A registration can fail on a weak network. It is then repeated, and neither a tap nor a shown notice waits for it.
 ///
 /// The Firebase settings come from the build (`--dart-define=FIREBASE_*`, see docs/production/PUSH.md), never from a
 /// file in Git. Without them, on the web and in tests, push is off and the app polls while open, as before.
@@ -75,10 +146,7 @@ class PushNotices {
       _senderId.isNotEmpty &&
       _projectId.isNotEmpty;
 
-  static Future<void>? _initialized;
-  static String? _token;
-  static StreamSubscription<String>? _refresh;
-  static StreamSubscription<RemoteMessage>? _opened, _arrived;
+  static final PushMessages _firebase = _FirebaseMessages();
   static const _phone = MethodChannel('tayarak/notices');
 
   /// Whether Android lets this app show notices. True where push is off, so nothing asks the person to change it.
@@ -117,74 +185,140 @@ class PushNotices {
   }
 
   /// Connects [api]'s sign-in and sign-out to push registration. [onOpen] runs when the person taps a push; it
-  /// should open the notices list, with the push's target first.
+  /// should open the notices list, with the push's target first. Without [messages] it is this phone's Firebase.
   static void attach(
     TayarakApi api, {
     required void Function(PushTarget?) onOpen,
+    @visibleForTesting PushMessages? messages,
   }) {
-    if (!configured) return;
-    api.onSignedIn = () => _start(api, onOpen);
-    api.onSigningOut = () => _stop(api);
+    if (messages == null && !configured) return;
+    _Registration? now;
+    api.onSignedIn = () async {
+      now?.end();
+      now = _Registration(api, messages ?? _firebase, onOpen);
+    };
+    api.onSigningOut = () async => now?.signOut();
+  }
+}
+
+/// This phone's pushes for one signed-in person, from the sign-in to the sign-out.
+class _Registration {
+  _Registration(this.api, this.messages, this.onOpen)
+    : session = api.sessionRevision {
+    _front = AppLifecycleListener(onResume: register);
+    unawaited(register());
   }
 
-  static Future<void> _start(
-    TayarakApi api,
-    void Function(PushTarget?) onOpen,
-  ) async {
-    _initialized ??= Firebase.initializeApp(
-      options: const FirebaseOptions(
-        apiKey: _apiKey,
-        appId: _appId,
-        messagingSenderId: _senderId,
-        projectId: _projectId,
-      ),
-    ).then((_) {});
-    await _initialized;
-    final messaging = FirebaseMessaging.instance;
-    // Android 13 and later ask the person once; before 13 this returns "authorized" at once.
-    // The phone registers either way: notices then work at once if the person allows them later in the settings.
-    await messaging.requestPermission();
-    // firebase_messaging 17 marks getToken and onTokenRefresh deprecated in favour of register() and onRegistered.
-    // Those return a Firebase Installation ID for FCM direct-send, a different target from the registration token
-    // the server sends to (`message.token`, FCM HTTP v1). Moving needs the server sender changed with it.
-    // ignore: deprecated_member_use
-    final token = await messaging.getToken();
-    if (token == null || !api.authenticated) return;
-    await api.registerDevice(token);
-    _token = token;
-    await _refresh?.cancel();
-    // ignore: deprecated_member_use
-    _refresh = messaging.onTokenRefresh.listen((next) async {
-      if (!api.authenticated) return;
-      try {
-        await api.registerDevice(next);
-        _token = next;
-      } on Object {
-        /* Registered again at the next start. */
-      }
-    });
-    await _opened?.cancel();
-    _opened = FirebaseMessaging.onMessageOpenedApp.listen(
-      (message) => onOpen(PushTarget.from(message.data)),
-    );
-    await _arrived?.cancel();
-    _arrived = FirebaseMessaging.onMessage.listen(
-      (message) => unawaited(_show(message)),
-    );
+  final TayarakApi api;
+  final PushMessages messages;
+  final void Function(PushTarget?) onOpen;
+  final int session;
+
+  static const _shortest = Duration(seconds: 30);
+  static const _longest = Duration(minutes: 10);
+
+  late final AppLifecycleListener _front;
+  final _listeners = <StreamSubscription<Object?>>[];
+
+  /// This phone's address, and the one the service confirmed.
+  String? _address, _confirmed;
+
+  /// Every address that went out: the service may hold one whose answer was lost.
+  final _sent = <String>{};
+  Future<void>? _sending;
+  Duration _pause = _shortest;
+  Timer? _next;
+  bool _trying = false, _over = false;
+
+  /// The same person is still signed in.
+  bool get _current =>
+      !_over && api.authenticated && api.sessionRevision == session;
+  bool get _registered => _address != null && _address == _confirmed;
+
+  /// One try at a time. After a failed one the next comes when the app returns to the front, and otherwise by itself
+  /// after a pause that grows.
+  Future<void> register() async {
+    if (!_current) return end();
+    if (_trying || _registered) return;
+    _trying = true;
+    _next?.cancel();
+    try {
+      await _try();
+    } on Object {
+      /* Not registered yet: the next try is set below. */
+    }
+    _trying = false;
+    if (!_current) return end();
+    if (_registered) {
+      _pause = _shortest;
+    } else {
+      _next = Timer(_pause, register);
+      _pause = _pause * 2 > _longest ? _longest : _pause * 2;
+    }
+  }
+
+  Future<void> _try() async {
+    await messages.start();
+    if (!_current) return;
+    if (_listeners.isEmpty) await _listen();
+    if (_current && _address == null) {
+      final address = await messages.address();
+      _address ??= address; // One that came meanwhile is newer.
+    }
+    while (_current && _address != _confirmed) {
+      final address = _address!;
+      _sent.add(address);
+      await (_sending = api.registerDevice(address));
+      _confirmed = address;
+    }
+  }
+
+  /// What works without the service, so it comes before the registration.
+  Future<void> _listen() async {
+    _listeners.addAll([
+      messages.newAddresses.listen((address) {
+        _address = address;
+        unawaited(register());
+      }),
+      messages.opened.listen(_open),
+      messages.arrived.listen((message) {
+        if (_current) unawaited(PushNotices._show(message));
+      }),
+    ]);
+    // The phone registers whatever the answer is: notices then work at once if the person allows them later in the
+    // settings.
+    unawaited(messages.askPermission().catchError((Object _) {}));
     // The app was closed and the person opened it from a push.
-    final first = await messaging.getInitialMessage();
-    if (first != null) onOpen(PushTarget.from(first.data));
+    final first = await messages.first();
+    if (first != null) _open(first);
   }
 
-  static Future<void> _stop(TayarakApi api) async {
-    await _refresh?.cancel();
-    _refresh = null;
-    await _opened?.cancel();
-    _opened = null;
-    await _arrived?.cancel();
-    _arrived = null;
-    final token = _token;
-    _token = null;
-    if (token != null) await api.removeDevice(token);
+  void _open(RemoteMessage message) {
+    if (_current) onOpen(PushTarget.from(message.data));
+  }
+
+  /// Nothing more is sent, opened or shown for this person.
+  void end() {
+    if (_over) return;
+    _over = true;
+    _next?.cancel();
+    _front.dispose();
+    for (final listener in _listeners) {
+      unawaited(listener.cancel());
+    }
+  }
+
+  /// An address still on its way arrives first, then the service forgets every one it was given. The client gives this
+  /// a few seconds; a request that is later than that is refused, because its session is over.
+  Future<void> signOut() async {
+    end();
+    try {
+      await _sending;
+    } on Object {
+      /* It may have arrived all the same. */
+    }
+    if (api.sessionRevision == session) {
+      await Future.wait(_sent.map(api.removeDevice));
+    }
   }
 }

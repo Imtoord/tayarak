@@ -403,7 +403,13 @@ class _ReorderScreenState extends State<ReorderScreen> {
   ReorderPreview? preview;
   String? error, done;
   bool busy = true, offline = false;
-  String? _key, _sent;
+
+  /// The command that was sent and has no answer. It may have been done, so until the service answers it goes out again
+  /// as it was, with its key: the products are never added twice.
+  ({int cartVersion, List<String> products, String key})? _held;
+
+  /// What «جرّب تاني» does: the step that failed last.
+  late Future<void> Function() _again = load;
   @override
   void initState() {
     super.initState();
@@ -420,6 +426,7 @@ class _ReorderScreenState extends State<ReorderScreen> {
       final next = await widget.api.reorderPreview(widget.orderId);
       if (mounted) setState(() => preview = next);
     } on ApiException catch (e) {
+      _again = load;
       if (mounted) {
         setState(() {
           error = e.message;
@@ -427,6 +434,7 @@ class _ReorderScreenState extends State<ReorderScreen> {
         });
       }
     } catch (_) {
+      _again = load;
       if (mounted) setState(() => error = tr('حصلت مشكلة. جرّب تاني.'));
     } finally {
       if (mounted) setState(() => busy = false);
@@ -466,22 +474,25 @@ class _ReorderScreenState extends State<ReorderScreen> {
       ),
     );
     if (ok != true || !mounted) return;
+    _held ??= (cartVersion: p.cartVersion, products: ids, key: mutationKey());
+    await _send();
+  }
+
+  Future<void> _send() async {
+    final command = _held!;
     setState(() {
       busy = true;
       error = null;
+      offline = false;
     });
-    // The same choice is sent with the same key, so a lost answer never adds twice.
-    final signature = '${p.cartVersion}:${ids.join(',')}';
-    if (_sent != signature) _key = null;
-    _sent = signature;
-    _key ??= mutationKey();
     try {
       final result = await widget.api.reorder(
         widget.orderId,
-        p.cartVersion,
-        ids,
-        _key!,
+        command.cartVersion,
+        command.products,
+        command.key,
       );
+      _held = null;
       if (result.added > 0) widget.onAdded?.call();
       if (mounted) {
         setState(
@@ -494,7 +505,8 @@ class _ReorderScreenState extends State<ReorderScreen> {
         );
       }
     } on ApiException catch (e) {
-      if (const [400, 401, 403, 404, 409].contains(e.status)) _key = null;
+      // After a clear refusal nothing was added, and the next choice is a new command.
+      if (const [400, 401, 403, 404, 409].contains(e.status)) _held = null;
       // The new prices first, then why they are here: reading them clears the last message.
       if (e.status == 409 && mounted) await load();
       if (mounted && (e.status != 409 || error == null)) {
@@ -508,6 +520,7 @@ class _ReorderScreenState extends State<ReorderScreen> {
     } catch (_) {
       if (mounted) setState(() => error = tr('حصلت مشكلة. جرّب تاني.'));
     } finally {
+      _again = _held == null ? load : _send;
       if (mounted) setState(() => busy = false);
     }
   }
@@ -607,7 +620,7 @@ class _ReorderScreenState extends State<ReorderScreen> {
                   : error!,
               tone: offline ? Tone.warning : Tone.danger,
               action: OutlinedButton(
-                onPressed: busy ? null : load,
+                onPressed: busy ? null : _again,
                 child: Text(tr('جرّب تاني')),
               ),
             ),

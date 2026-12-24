@@ -272,6 +272,7 @@ class _SupportRequestScreenState extends State<SupportRequestScreen>
   Widget build(BuildContext context) => Scaffold(
     appBar: tayarakBar(context, title: tr('اطلب مساعدة')),
     bottomNavigationBar: BottomBar(
+      problem: error,
       child: FilledButton(
         onPressed: busy ? null : send,
         child: Text(busy ? tr('ثواني…') : tr('إرسال')),
@@ -342,7 +343,7 @@ class _SupportRequestScreenState extends State<SupportRequestScreen>
             ],
           ),
           const SizedBox(height: 6),
-          ...notices(),
+          if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
         ],
       ),
     ),

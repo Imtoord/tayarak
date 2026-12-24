@@ -1446,11 +1446,26 @@ class _OwnsFootState extends State<OwnsFoot> {
 /// The foot of a screen: the one main button, held at the bottom above the keyboard, with an optional line of
 /// explanation under it. Give it to `Scaffold.bottomNavigationBar`. No other bar lies over it ([OwnsFoot]).
 class BottomBar extends StatelessWidget {
-  const BottomBar({super.key, required this.child, this.note});
+  const BottomBar({super.key, required this.child, this.note, this.problem});
   final Widget child;
   final String? note;
+
+  /// Why the button's last press was refused. It shows over the button, where the person is looking, also while the
+  /// keyboard is open. Long words in large text scroll there, so that the button and some of the page stay.
+  final String? problem;
   @override
   Widget build(BuildContext context) => OwnsFoot(child: _bar(context));
+
+  /// At most two fifths of what the keyboard leaves of the screen.
+  Widget _problem(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxHeight:
+          (MediaQuery.sizeOf(context).height -
+              MediaQuery.viewInsetsOf(context).bottom) *
+          .4,
+    ),
+    child: SingleChildScrollView(child: Notice(problem!)),
+  );
 
   Widget _bar(BuildContext context) => DecoratedBox(
     decoration: const BoxDecoration(
@@ -1471,6 +1486,7 @@ class BottomBar extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (problem != null) _problem(context),
                   child,
                   if (note != null)
                     Padding(

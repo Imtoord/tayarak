@@ -30,6 +30,9 @@ const enH = <String, String>{
       'The password starts or ends with a space. Remove it.',
   'طلبت أكواد كتير. جرّب بعد ساعة.':
       'You asked for many codes. Try again in an hour.',
+  'فيه أكواد كتير اتطلبت من نفس الشبكة. جرّب من بيانات الموبايل، أو بعد ساعة.': 'Many codes were asked for from this network. Try with mobile data, or in an hour.',
+  'محاولات كتير النهارده. جرّب بكرة، أو اختار «نسيت كلمة المرور».':
+      'Too many tries today. Try again tomorrow, or choose "Forgot password".',
   'الرقم ده حسابه في تطبيق طيارك التاني.':
       'The account of this number is in the other Tayarak app.',
   'حدّث التطبيق وجرّب تاني.': 'Update the app and try again.',
