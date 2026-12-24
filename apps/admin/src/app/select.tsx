@@ -7,6 +7,7 @@
  * It follows the "select-only combobox" pattern of the ARIA Authoring Practices: arrows, Home/End, Enter/Space,
  * Escape, Tab and typing the first letters all work, and a screen reader hears the field's label and the choice.
  */
+import { placeName } from './names.mjs';
 import { Children, type CSSProperties, isValidElement, type KeyboardEvent, type ReactElement, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 type Option = { value: string; label: string; disabled: boolean; group?: string };
@@ -36,6 +37,8 @@ export function Select({ name = '', value, defaultValue, onChange, disabled, req
   const [own, setOwn] = useState(() => String(defaultValue ?? options.find(o => !o.disabled)?.value ?? ''));
   const current = value === undefined ? own : String(value);
   const chosen = options.find(o => o.value === current);
+  // Closed, a choice from one of several groups names its group too: two shops may each have a «الفرع الرئيسي».
+  const grouped = !!chosen?.group && options.some(o => o.group !== chosen.group);
   const [open, setOpen] = useState(false), [active, setActive] = useState(-1), [above, setAbove] = useState(false);
   const base = useId(), buttonId = id ?? `${base}-field`, listId = `${base}-list`, button = useRef<HTMLButtonElement>(null), list = useRef<HTMLUListElement>(null), typed = useRef({ text: '', at: 0 });
 
@@ -109,7 +112,7 @@ export function Select({ name = '', value, defaultValue, onChange, disabled, req
       aria-activedescendant={open && active >= 0 ? `${base}-${active}` : undefined} aria-required={required || undefined} disabled={disabled}
       aria-label={aria['aria-label']} aria-labelledby={aria['aria-labelledby']} aria-describedby={aria['aria-describedby']}
       onClick={() => (open ? setOpen(false) : show())} onKeyDown={keys}>
-      <span className="select-value">{chosen?.label ?? ''}</span>
+      <span className="select-value" dir="auto">{grouped ? placeName(chosen.group, chosen.label) : chosen?.label ?? ''}</span>
       <svg className="select-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
     </button>
     {/* What a form reads, and what `required` checks; never focused or read out itself. */}

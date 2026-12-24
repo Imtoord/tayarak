@@ -34,8 +34,8 @@ export default function FunnelSection({ session, expired, region }: { session: W
         <strong><bdi>{formatCount(step.count)}</bdi></strong>
       </li>)}</ol>
       <details><summary>{t('التعريفات والفترة اللي قبلها')}</summary>
-        <table><thead><tr><th>{t('الخطوة')}</th><th>{t('الفترة دي')}</th><th>{t('اللي قبلها')}</th><th>{t('التعريف')}</th></tr></thead>
-          <tbody>{data.steps.map((step, i) => <tr key={step.step}><td>{t(funnelInfo[step.step].label)}</td><td><bdi>{formatCount(step.count)}</bdi></td><td><bdi>{formatCount(data.previousSteps[i].count)}</bdi></td><td>{t(funnelInfo[step.step].definition)}</td></tr>)}</tbody></table>
+        <div className="table-card"><table className="data-table stack"><thead><tr><th scope="col">{t('الخطوة')}</th><th scope="col">{t('الفترة دي')}</th><th scope="col">{t('اللي قبلها')}</th><th scope="col">{t('التعريف')}</th></tr></thead>
+          <tbody>{data.steps.map((step, i) => <tr key={step.step}><td><strong>{t(funnelInfo[step.step].label)}</strong></td><td data-label={t('الفترة دي')}><bdi>{formatCount(step.count)}</bdi></td><td data-label={t('اللي قبلها')}><bdi>{formatCount(data.previousSteps[i].count)}</bdi></td><td className="cell-wide muted">{t(funnelInfo[step.step].definition)}</td></tr>)}</tbody></table></div>
         <p className="small-note">{t('النسبة ممكن تعدي 100%: عميل ممكن يطلب النهارده من سلة اتعملت إمبارح، أو طلبه يتسلم تاني يوم.')}</p>
       </details>
     </>}

@@ -100,14 +100,12 @@ export default {
   'رسوم التوصيل والعمولة يوم بيوم': 'Delivery fees and commission day by day',
   'رسوم توصيل': 'Delivery fees',
   'عمولة مستحقة': 'Commission due',
-  'قيمة البضاعة (مش إيراد المنصة)': 'Goods value (not platform revenue)',
   'الرسم بيوريك رسوم التوصيل والعمولة بس. قيمة البضاعة فلوس المحلات، وهي في الجدول لوحدها.': "The chart shows delivery fees and commission only. Goods value is the shops' money and is shown separately in the table.",
 
   // Bar chart
   '{title}: {series}. الأعلى {max}. التفاصيل في الجدول تحت.': '{title}: {series}. Highest {max}. Details are in the table below.',
   'الأعلى: {max}': 'Highest: {max}',
   'الأرقام في جدول': 'Figures as a table',
-  '{title} • يوم بيوم بتوقيت القاهرة': '{title} • day by day, Cairo time',
   'اليوم': 'Day',
 
   // Audit log
@@ -487,7 +485,7 @@ export default {
   'كل عرض بيبدأ مسودة، وزميل تاني لازم يشغّله.': 'Every promotion starts as a draft, and another colleague must turn it on.',
   'العميل بيشوف بس اللي يقدر يطلبه دلوقتي.': 'Customers see only what they can order now.',
   'الفئات بتجمع أقسام المحلات تحت اسم واحد، والمحلات المميزة بتظهر في صف «مميز».': 'Categories group shop sections under one name, and featured shops show in a "Featured" row.',
-  'صف العروض بيظهر لوحده لما الكوبونات تتفعّل للطلبات الحقيقية (قرار D12).': 'The offers row shows by itself once coupons are turned on for real orders (decision D12).',
+  'صف العروض بيظهر لوحده لما الكوبونات تتفعّل للطلبات الحقيقية.': 'The offers row shows by itself once coupons are turned on for real orders.',
   'مين عمل إيه ومتى بتوقيت القاهرة.': 'Who did what and when, in Cairo time.',
   'بنعرض السبب اللي الموظف كتبه بس، من غير بيانات شخصية. فتح السجل نفسه بيتسجل.': 'We show only the reason the staff member wrote, without personal data. Opening the log is itself recorded.',
   'العروض شغالة على الطلبات التجريبية بس. الطلبات الحقيقية مستنية قرار صاحب المشروع والمحاسب: مين يتحمل الخصم وإزاي يتسجل.': 'Promotions work on demo orders only. Real orders wait for the owner and the accountant: who bears the discount and how it is recorded.',

@@ -61,7 +61,7 @@ function HomeRows({ session, expired, region }: { session: WebSession; expired: 
   const featuredIds = new Set(featured?.filter(row => !row.ended).map(row => row.branchId));
 
   return <><Refresh busy={desk.busy} onClick={() => read(() => load())} />
-    <PageHead title={t('صفوف الصفحة الرئيسية')} more={<><p>{t('الفئات بتجمع أقسام المحلات تحت اسم واحد، والمحلات المميزة بتظهر في صف «مميز».')}</p><p>{t('صف العروض بيظهر لوحده لما الكوبونات تتفعّل للطلبات الحقيقية (قرار D12).')}</p></>}>{t('العميل بيشوف بس اللي يقدر يطلبه دلوقتي.')}</PageHead>
+    <PageHead title={t('صفوف الصفحة الرئيسية')} more={<><p>{t('الفئات بتجمع أقسام المحلات تحت اسم واحد، والمحلات المميزة بتظهر في صف «مميز».')}</p><p>{t('صف العروض بيظهر لوحده لما الكوبونات تتفعّل للطلبات الحقيقية.')}</p></>}>{t('العميل بيشوف بس اللي يقدر يطلبه دلوقتي.')}</PageHead>
     <RecoveryStatus {...desk} />
 
     <section className="panel"><header className="button-row"><h3>{t('فئات المنتجات')}</h3><button className="outline" disabled={locked} aria-expanded={open === 'category'} onClick={() => setOpen(open === 'category' ? '' : 'category')}><Icon name="plus" />{t('فئة جديدة')}</button></header>

@@ -207,7 +207,7 @@ export default {
   'قيمة مالية غير صالحة من الخدمة': 'Invalid amount from the service',
   'اكتب مبلغ موجب بالجنيه لحد رقمين قروش.': 'Enter a positive amount in pounds with up to two decimal places.',
   'المبلغ خارج الحدود المسموحة.': 'The amount is outside the allowed limits.',
-  'زي الجهاز': 'Same as device',
+  'زي الجهاز': 'Auto',
   'اللغة والمظهر': 'Language and theme',
   'غيّر اللغة': 'Change language',
   'المظهر': 'Theme',

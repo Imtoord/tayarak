@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { it } from 'node:test';
-import { auditLabels, cairoDay, entityLabels, changePercent, changeText, chartScale, formatCount, formatEgp, metricInfo, metricOrder, niceMax, parseAudit, parseDay, parseMetrics, presetRange, rangeProblem, unavailableReasons } from '../src/app/insights.mjs';
+import { auditLabels, cairoDay, entityLabels, changePercent, changeText, chartScale, formatCount, formatEgp, formatPounds, metricInfo, metricOrder, niceMax, parseAudit, parseDay, parseMetrics, presetRange, rangeProblem, unavailableReasons } from '../src/app/insights.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 
 it('finds the Cairo calendar day, also just after Cairo midnight in summer and winter', () => {
@@ -21,6 +21,7 @@ it('builds preset ranges ending today and validates custom ranges', () => {
 it('formats piasters as pounds exactly, including strings beyond the safe integer range', () => {
   assert.equal(formatEgp(0), '0 ج.م'); assert.equal(formatEgp(5), '0.05 ج.م'); assert.equal(formatEgp(12345), '123.45 ج.م'); assert.equal(formatEgp(100000000), '1,000,000 ج.م');
   assert.equal(formatEgp('900719925474099312345'), '9,007,199,254,740,993,123.45 ج.م');
+  assert.equal(formatPounds(12345), '123.45'); assert.equal(formatPounds(-2002000), '-20,020'); assert.equal(formatPounds(0), '0');
   for (const value of [1.5, 'x', null, 2 ** 60]) assert.throws(() => formatEgp(value), ApiError);
   assert.equal(formatCount(1234567), '1,234,567');
 });
