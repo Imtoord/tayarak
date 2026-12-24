@@ -40,11 +40,6 @@ IconData rideVehicleIcon(String vehicle) => switch (vehicle) {
 
 String rideVehicleLabel(String vehicle) => liveVehicles[vehicle] ?? vehicle;
 
-/// "3.2 كم" from metres; under a kilometre in metres.
-String rideDistance(int meters) => meters < 1000
-    ? tr('{n} متر', {'n': meters})
-    : tr('{n} كم', {'n': (meters / 1000).toStringAsFixed(1)});
-
 /// Whole minutes, at least one.
 String rideMinutes(int seconds) =>
     tr('حوالي {n} دقيقة', {'n': (seconds / 60).ceil().clamp(1, 9999)});
@@ -645,7 +640,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
           const SizedBox(height: 6),
           Text(
             tr('{distance} • {time}', {
-              'distance': rideDistance(fare.routeMeters),
+              'distance': distanceText(fare.routeMeters),
               'time': rideMinutes(fare.routeSeconds),
             }),
             style: const TextStyle(color: tayarakMuted),

@@ -1547,8 +1547,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
     final first = offerSeen[offer.id] ??= left < 1 ? 1 : left;
     final blocked = busy || ended;
     final parcel = offer.kind == 'PARCEL';
-    String km(int meters) =>
-        tr('{km} كم', {'km': (meters / 1000).toStringAsFixed(1)});
     return RiderPanel(
       accent: !ended,
       child: Column(
@@ -1634,7 +1632,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 )
               else if (offer.routeMeters != null)
                 StatTile(
-                  value: km(offer.routeMeters!),
+                  value: distanceText(offer.routeMeters!),
                   label: parcel
                       ? tr('من الراسل للمستلم')
                       : tr('من أول محل للعميل'),
@@ -1818,13 +1816,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
         route!.state == 'FROZEN' ||
         (road.isEmpty && ['STALE', 'UNAVAILABLE'].contains(route!.state));
     final waiting = rider?.offers.length ?? 0;
-    final length = route!.roadMeters != null && !route!.mockGeometry
-        ? tr('المسار كله {km}', {
-            'km': tr('{km} كم', {
-              'km': (route!.roadMeters! / 1000).toStringAsFixed(1),
-            }),
-          })
-        : null;
+    // At the last stop's door there is no way left to speak of.
+    final meters = route!.mockGeometry ? 0 : route!.roadMeters ?? 0;
+    final length = meters < 30
+        ? null
+        : tr('المسار كله {km}', {'km': distanceText(meters)});
     return Column(
       children: [
         if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),

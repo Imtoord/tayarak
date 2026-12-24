@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/ui.dart';
 
@@ -75,6 +76,17 @@ void main() {
     expect(shopPlace(shop, '$shop - الفرع الرئيسي'), '$shop • الفرع الرئيسي');
     expect(shopPlace(shop, shop), shop);
     expect(shopPlace('', 'فرع المحطة'), 'فرع المحطة');
+  });
+  test('a distance is in metres under a kilometre', () {
+    expect(distanceText(0), '0 متر');
+    expect(distanceText(637), '640 متر');
+    expect(distanceText(994), '990 متر');
+    expect(distanceText(996), '1.0 كم');
+    expect(distanceText(3640), '3.6 كم');
+    appLanguage.value = AppLanguage.en;
+    addTearDown(() => appLanguage.value = AppLanguage.ar);
+    expect(distanceText(637), '640 m');
+    expect(distanceText(3640), '3.6 km');
   });
   group('a line of money', () {
     testWidgets(

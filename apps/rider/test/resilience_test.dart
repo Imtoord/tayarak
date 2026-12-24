@@ -64,6 +64,7 @@ class RiderService {
   /// The road line as the service answers it: its state, and its points (longitude, latitude).
   String roadState = 'DISABLED';
   List<List<double>>? road;
+  int meters = 3600;
 
   /// Runs when the service takes a position.
   void Function()? onPosition;
@@ -189,7 +190,7 @@ class RiderService {
                   ? null
                   : {
                       'coordinates': road,
-                      'meters': 3600,
+                      'meters': meters,
                       'seconds': 540,
                       'isMock': false,
                     },

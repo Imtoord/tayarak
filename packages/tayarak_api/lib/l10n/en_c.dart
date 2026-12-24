@@ -140,7 +140,6 @@ const enC = <String, String>{
   'المستلم': 'Recipient',
   'المركبة': 'Vehicle',
   'المسافة على الطريق': 'Road distance',
-  '{km} كم': '{km} km',
   'احسب السعر تاني': 'Price it again',
   'سعر التوصيل': 'Delivery price',
   'هتدفع سعر التوصيل كاش للمندوب لما ييجي يستلم. مفيش دفع دلوقتي.': "You'll pay the delivery price in cash to the Rider at pickup. Nothing to pay now.",

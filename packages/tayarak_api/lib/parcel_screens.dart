@@ -1155,12 +1155,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
           if (vehicle != null)
             _fact(tr('المركبة'), liveVehicles[vehicle] ?? vehicle!),
           if (quote != null)
-            _fact(
-              tr('المسافة على الطريق'),
-              tr('{km} كم', {
-                'km': (quote!.routeMeters / 1000).toStringAsFixed(1),
-              }),
-            ),
+            _fact(tr('المسافة على الطريق'), distanceText(quote!.routeMeters)),
           if (quote == null && !busy) ...[
             const SizedBox(height: 8),
             OutlinedButton.icon(

@@ -499,8 +499,6 @@ const customerEnglish = <String, String>{
   'سجّل دخولك علشان تبعت طرد.': "Sign in to send a parcel.",
   '{day} • رقم {code}': "{day} • No. {code}",
   // Personal ride (customer_ride.dart).
-  '{n} متر': "{n} m",
-  '{n} كم': "{n} km",
   'حوالي {n} دقيقة': "about {n} min",
   'بندوّر على مندوب': "Looking for a Rider",
   'المندوب جايلك': "The Rider is coming",

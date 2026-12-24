@@ -77,6 +77,34 @@ void main() {
     );
   }
 
+  for (final (meters, words) in [
+    (3640, 'المسار كله 3.6 كم'),
+    (637, 'المسار كله 640 متر'),
+    (4, null),
+  ]) {
+    testWidgets('$meters metres left are told as ${words ?? 'nothing'}', (
+      tester,
+    ) async {
+      phone(tester, const Size(390, 844));
+      final s = RiderService()
+        ..offerOpen = false
+        ..roadState = 'AVAILABLE'
+        ..road = [
+          [30.8085, 27.556],
+          [30.82, 27.57],
+        ]
+        ..meters = meters;
+      await s.show(tester);
+      expect(find.text('رايح للمحل'), findsOneWidget);
+      expect(
+        find.textContaining('المسار كله'),
+        words == null ? findsNothing : findsOneWidget,
+      );
+      if (words != null) expect(find.text(words), findsOneWidget);
+      await s.close(tester);
+    });
+  }
+
   /// The page with this phone sharing its place, as when it comes back in front.
   Future<FakeSource> onTheWay(
     WidgetTester tester,
