@@ -16,6 +16,7 @@ import 'package:tayarak_api/ui.dart';
 import 'simulation.dart';
 import 'l10n_en.dart';
 import 'connected_rider.dart';
+import 'rider_map.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -175,6 +176,7 @@ class _RiderDemoState extends State<RiderDemo> {
                           initialZoom: 14.8,
                           minZoom: 12,
                           maxZoom: 19,
+                          interactionOptions: mapTouch,
                           onPositionChanged: (_, hasGesture) {
                             if (hasGesture && follow) {
                               setState(() {

@@ -63,11 +63,13 @@ const enB = <String, String>{
   'اسمك ورقمك وعناوينك وسلتك هيتمسحوا ومش هتقدر تدخل تاني. الطلبات القديمة وحساباتها المالية بتفضل من غير اسمك علشان القانون والمحاسبة.': "Your name, number, addresses and basket will be deleted and you won't be able to sign in again. Past orders and their financial records stay, without your name, for legal and accounting reasons.",
   'رجوع': 'Back',
   'امسح الحساب نهائي': 'Delete account permanently',
+  'اكتب كلمة المرور الأول.': 'Type your password first.',
   'حفظ': 'Save',
   'الاسم اتغير.': 'Your name was changed.',
   'كلمة المرور الحالية': 'Current password',
   'كلمة المرور اتغيرت، والأجهزة التانية خرجت.':
       'Password changed, and your other devices were signed out.',
+  'كلمة المرور الحالية غلط، أو الجديدة اتحفظت من أول مرة. جرّب تسجّل دخولك بالجديدة.': 'Your current password is wrong, or the new one was saved the first time. Try signing in with the new one.',
   'الرقم الجديد': 'New number',
   'تأكيد الرقم الجديد': 'Confirm new number',
   'الرقم اتغير. ادخل بيه المرة الجاية.':
@@ -562,6 +564,7 @@ const enB = <String, String>{
       'The data changed. Refresh the page and review it before trying again.',
   'محاولات كتير. استنى شوية وجرب تاني.':
       'Too many attempts. Wait a bit and try again.',
+  'السيرفر مشغول دلوقتي ومفيش حاجة اتسجلت. جرّب تاني بعد شوية.': 'The server is busy right now and nothing was saved. Try again in a little while.',
   'الخدمة دي مش مفعّلة حاليًا.': "This service isn't active right now.",
   'تعذّر تنفيذ الخطوة. جرّب تاني.': "Couldn't complete the step. Try again.",
   'جلسة غير صالحة من الخدمة.': 'Invalid session from the service.',

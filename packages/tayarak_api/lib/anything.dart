@@ -445,6 +445,10 @@ extension AnythingCalls on TayarakApi {
       throw _notRenewed();
     }
     if (response.statusCode >= 400) {
+      final known = _knownRefusal(response);
+      if (known != null) {
+        throw ApiException(response.statusCode, known, known: true);
+      }
       throw ApiException(response.statusCode, switch (response.statusCode) {
         404 => tr('الصورة مش موجودة.'),
         413 => tr('الصورة كبيرة. صوّرها تاني بدقة أقل.'),

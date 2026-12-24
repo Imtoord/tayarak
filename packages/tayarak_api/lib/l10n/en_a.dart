@@ -14,7 +14,7 @@ const enA = <String, String>{
       'This number already has an account. Sign in or recover your password.',
   'مفيش حساب بالرقم ده يترجع من هنا.':
       'There is no account with this number that can be recovered here.',
-  'الكود أو الرقم غلط، أو الكود خلص وقته. اطلب كود جديد من الإدارة.': 'The code or number is wrong, or the code has expired. Ask the admin for a new code.',
+  'الكود أو الرقم غلط، أو الكود خلص وقته. يمكن حسابك اتفعّل خلاص، فجرّب تسجّل دخولك بكلمة المرور اللي اخترتها دلوقتي. لو منفعش، اطلب كود جديد من الإدارة.': 'The code or number is wrong, or the code has expired. Your account may already be active, so try signing in with the password you just chose. If that fails, ask the admin for a new code.',
   'كلمة المرور الحالية غلط، أو الجديدة زي القديمة.': 'Your current password is wrong, or the new one is the same as the old one.',
   'الرقم ده عليه حساب تاني.': 'This number already belongs to another account.',
   'كلمة المرور غلط.': 'The password is wrong.',

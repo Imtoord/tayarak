@@ -38,7 +38,8 @@ class SplashColors {
 ///
 /// The first frame is the same mark, size and place Android's start-up screen shows. Then the pin hops
 /// and lands with a ripple, the speed lines streak, the arc is drawn again, the mark rises and the name
-/// appears. [child] is built underneath from the start, so its first network calls are not delayed.
+/// appears. [child] is built underneath from the start, so its first network calls are not delayed, and
+/// it keeps its place in the tree when the picture goes: the same page stays, with its client and its session.
 /// With reduced motion (the system "remove animations" setting) it only fades.
 class TayarakSplash extends StatefulWidget {
   const TayarakSplash({
@@ -97,12 +98,11 @@ class _TayarakSplashState extends State<TayarakSplash>
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (done) return widget.child;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        widget.child,
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      widget.child,
+      if (!done)
         AnimatedBuilder(
           animation: Listenable.merge([intro, exit]),
           builder: (context, _) {
@@ -145,9 +145,8 @@ class _TayarakSplashState extends State<TayarakSplash>
             );
           },
         ),
-      ],
-    );
-  }
+    ],
+  );
 }
 
 /// [t] runs 0→1 over the intro; [exit] 0→1 while the splash fades away.

@@ -67,7 +67,7 @@ const riderEnglish = <String, String>{
   'تسجيل الخروج': "Sign out",
   'رجوع': "Back",
   'تقفل استقبال العروض؟': "Stop receiving offers?",
-  'الطلبات اللي معاك هتفضل معاك لحد ما تسلّمها. مش هتجيلك عروض جديدة.': "The orders you're carrying stay with you until you deliver them. You won't get new offers.",
+  'الطلبات اللي معاك هتفضل معاك لحد ما تسلّمها. مش هتجيلك عروض جديدة، ومكانك مش هيبان للعميل ولا على الخريطة.': "The orders you're carrying stay with you until you deliver them. You won't get new offers, and neither the customer nor the map will show where you are.",
   'مش هتجيلك عروض لحد ما تتصل تاني.':
       "You won't get offers until you go online again.",
   'قفل الاستقبال': "Stop receiving",
@@ -129,6 +129,7 @@ const riderEnglish = <String, String>{
   'الخريطة من غير شوارع لحد ما خادم الخرايط يتفعّل':
       "The map has no streets until the map server is turned on",
   'كل محطات المسار': "All route stops",
+  'قرّب الخريطة على مكانك': "Bring the map close to you",
   'افتح الخريطة': "Open the map",
   'التفاصيل': "Details",
   'الطلب اتلغى • شوف تعمل إيه': "Order cancelled • see what to do",
@@ -151,6 +152,7 @@ const riderEnglish = <String, String>{
   'شغّل الـ GPS من إعدادات الموبايل الأول.':
       "Turn on GPS in your phone settings first.",
   'من غير إذن الموقع مش هتجيلك عروض. تقدر تديه من إعدادات التطبيق.': "Without location permission you won't get offers. You can allow it in the app settings.",
+  'التطبيق واخد إذن بمكان تقريبي بس. شغّل «الموقع الدقيق» من إعدادات التطبيق، في إذن الموقع.': "The app is only allowed an approximate location. Turn on precise location in the app's settings, under the location permission.",
   'طيارك المندوب • بتستقبل عروض': "Tayarak Rider • Receiving offers",
   'بنشارك موقعك لحد ما تقفل الاستقبال.':
       "We share your location until you stop receiving.",

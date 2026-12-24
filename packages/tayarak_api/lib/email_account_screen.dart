@@ -42,13 +42,14 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
   String? ticket, error, region, vehicle;
   List<({String id, String name, List<String> vehicles})> regions = const [];
   bool busy = false;
+  final last = LastStep();
   GoogleNewAccount? google;
 
   /// The Google account that waits for a code, while the address is still the one it named.
   GoogleNeedsCode? waiting;
   bool get byGoogle =>
       waiting != null &&
-      email.text.trim().toLowerCase() == waiting!.email.toLowerCase();
+      plainEmail(email.text).toLowerCase() == waiting!.email.toLowerCase();
 
   @override
   void initState() {
@@ -151,7 +152,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     final value = byGoogle
         ? await googleCode()
         : await widget.api.sendEmailCode(
-            email.text.trim(),
+            email.text,
             recovery: widget.recovery,
             rider: widget.rider,
           );
@@ -213,39 +214,58 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     await finish();
   }
 
+  /// Pops with the number the account signs in with, or '' when it is not known.
   Future<void> finish() async {
+    var number = '';
+    await last.run(
+      () async => number = await save(),
+      google == null ? () async => number = await signIn() : null,
+    );
+    if (mounted) Navigator.pop(context, number);
+  }
+
+  Future<String> save() async {
     if (widget.recovery) {
-      final phone = await widget.api.recoverByEmail(
+      return widget.api.recoverByEmail(
         ticket!,
         password.text,
         rider: widget.rider,
       );
-      if (mounted) Navigator.pop(context, phone);
-      return;
     }
-    if (!widget.rider) {
+    final number = phoneNumber(phone.text)!;
+    if (widget.rider) {
+      await widget.api.riderSignUp(
+        ticket!,
+        name: name.text.trim(),
+        phone: number,
+        regionId: region!,
+        vehicle: vehicle!,
+        password: google == null ? password.text : null,
+      );
+    } else {
       await widget.api.customerSignUp(
         ticket!,
         name: name.text.trim(),
-        phone: phoneNumber(phone.text)!,
+        phone: number,
         password: google == null ? password.text : null,
       );
-      if (mounted) Navigator.pop(context, phoneNumber(phone.text));
-      return;
     }
-    await widget.api.riderSignUp(
-      ticket!,
-      name: name.text.trim(),
-      phone: phoneNumber(phone.text)!,
-      regionId: region!,
-      vehicle: vehicle!,
-      password: google == null ? password.text : null,
-    );
-    if (mounted) Navigator.pop(context, phoneNumber(phone.text));
+    return number;
   }
 
-  Widget problem() =>
-      error == null ? const SizedBox(height: 18) : Notice(error!);
+  Future<String> signIn() async {
+    await widget.api.login(
+      email.text,
+      password.text,
+      requiredRole: widget.rider ? 'RIDER' : 'CUSTOMER',
+    );
+    try {
+      return (await widget.api.account()).phone;
+    } on ApiException {
+      return ''; // Signed in all the same.
+    }
+  }
+
   Widget action(String label, Future<void> Function() onPressed) =>
       FilledButton(
         onPressed: busy ? null : () => run(onPressed),
@@ -281,13 +301,14 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
         counterText: '',
         prefixIcon: const Icon(Icons.mail_outline),
       ),
+      autovalidateMode: recheck,
       validator: (value) =>
           RegExp(r'^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$')
               .hasMatch(value?.trim() ?? '')
           ? null
           : tr('اكتب إيميل زي name@gmail.com'),
     ),
-    problem(),
+    const SizedBox(height: 18),
     if (!widget.recovery)
       GoogleEntry(
         api: widget.api,
@@ -305,20 +326,25 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       sentTo: widget.recovery
           ? tr(
               'لو إيميلك عليه حساب في التطبيق ده، هيوصلك كود من 6 أرقام على {email}. لو مش لاقيه، بص في الرسايل غير المرغوبة (Spam).',
-              {'email': '\u2066${email.text.trim()}\u2069'},
+              {'email': '\u2066${plainEmail(email.text)}\u2069'},
             )
           : tr(
               'بعتنا كود من 6 أرقام على {email}. لو مش لاقيه، بص في الرسايل غير المرغوبة (Spam).',
-              {'email': '\u2066${email.text.trim()}\u2069'},
+              {'email': '\u2066${plainEmail(email.text)}\u2069'},
             ),
       change: tr('تغيير الإيميل'),
-      onChange: busy ? null : () => setState(() => sent = null),
+      onChange: busy
+          ? null
+          : () => setState(() {
+              sent = null;
+              error = null;
+            }),
       wait: wait,
       onResend: busy ? null : () => run(sendCode, check: false),
       note: tr('الكود 6 أرقام.'),
       onDone: () => run(confirm),
     ),
-    problem(),
+    const SizedBox(height: 18),
   ];
 
   List<Widget> lastStep() => [
@@ -352,6 +378,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
           counterText: '',
           prefixIcon: const Icon(Icons.person_outline),
         ),
+        autovalidateMode: recheck,
         validator: required,
       ),
       const SizedBox(height: 12),
@@ -412,7 +439,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
         fresh: true,
         onDone: () => run(complete),
       ),
-    problem(),
+    const SizedBox(height: 18),
   ];
 
   int get step => ticket != null
@@ -432,9 +459,13 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
           : tr('حساب جديد'),
     ),
     bottomNavigationBar: switch (step) {
-      1 => BottomBar(child: action(tr('إرسال الكود'), sendCode)),
-      2 => BottomBar(child: action(tr('تأكيد الكود'), confirm)),
+      1 => BottomBar(
+        problem: error,
+        child: action(tr('إرسال الكود'), sendCode),
+      ),
+      2 => BottomBar(problem: error, child: action(tr('تأكيد الكود'), confirm)),
       _ => BottomBar(
+        problem: error,
         note: widget.recovery
             ? null
             : tr('بإنشاء الحساب بتوافق على الشروط وسياسة الخصوصية.'),

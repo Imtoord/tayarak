@@ -1446,11 +1446,26 @@ class _OwnsFootState extends State<OwnsFoot> {
 /// The foot of a screen: the one main button, held at the bottom above the keyboard, with an optional line of
 /// explanation under it. Give it to `Scaffold.bottomNavigationBar`. No other bar lies over it ([OwnsFoot]).
 class BottomBar extends StatelessWidget {
-  const BottomBar({super.key, required this.child, this.note});
+  const BottomBar({super.key, required this.child, this.note, this.problem});
   final Widget child;
   final String? note;
+
+  /// Why the button's last press was refused. It shows over the button, where the person is looking, also while the
+  /// keyboard is open. Long words in large text scroll there, so that the button and some of the page stay.
+  final String? problem;
   @override
   Widget build(BuildContext context) => OwnsFoot(child: _bar(context));
+
+  /// At most two fifths of what the keyboard leaves of the screen.
+  Widget _problem(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxHeight:
+          (MediaQuery.sizeOf(context).height -
+              MediaQuery.viewInsetsOf(context).bottom) *
+          .4,
+    ),
+    child: SingleChildScrollView(child: Notice(problem!)),
+  );
 
   Widget _bar(BuildContext context) => DecoratedBox(
     decoration: const BoxDecoration(
@@ -1471,6 +1486,7 @@ class BottomBar extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (problem != null) _problem(context),
                   child,
                   if (note != null)
                     Padding(
@@ -1996,6 +2012,10 @@ final latinDigits = TextInputFormatter.withFunction(
   ),
 );
 
+/// For every field with a rule: once it was refused it is checked again as it changes, so its red words go as soon as it
+/// is right. A field nobody was told about stays quiet while it is typed in.
+const recheck = AutovalidateMode.onUserInteractionIfError;
+
 /// A code typed one digit to a box (six by default). It is one text field to the keyboard, to autofill and to a
 /// screen reader; give that field a key with [fieldKey]. It joins the [Form] around it like any other field.
 class CodeBoxes extends StatefulWidget {
@@ -2025,6 +2045,7 @@ class CodeBoxes extends StatefulWidget {
 
 class _CodeBoxesState extends State<CodeBoxes> {
   final focus = FocusNode();
+  final field = GlobalKey<FormFieldState<String>>();
   @override
   void initState() {
     super.initState();
@@ -2049,7 +2070,10 @@ class _CodeBoxesState extends State<CodeBoxes> {
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    final typed = widget.controller.text, state = field.currentState;
+    if (state != null && state.value != typed) state.didChange(typed);
   }
 
   @override
@@ -2057,6 +2081,8 @@ class _CodeBoxesState extends State<CodeBoxes> {
     final text = widget.controller.text;
     const none = InputBorder.none;
     return FormField<String>(
+      key: field,
+      autovalidateMode: recheck,
       validator: (_) => widget.validator?.call(widget.controller.text),
       builder: (field) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

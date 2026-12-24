@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HttpDate;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/live_screen.dart' show SentCheckout;
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_customer/customer_design.dart';
 import 'package:tayarak_customer/cart_store.dart';
@@ -28,6 +30,20 @@ class FakeCart {
   /// Extra fields of a line, by product.
   final fields = <String, Map<String, Object?>>{};
   final orders = <Map<String, dynamic>>[];
+
+  /// Every «أكّد الطلب» that arrived: its key and its body. One key is one order, however often it comes.
+  final sent = <(String?, String)>[];
+  final _made = <String?, String>{};
+
+  /// Confirmations that get no answer: the next [lostAnswers] after the service made the order, the next [lostOrders]
+  /// before they reach it.
+  var lostAnswers = 0, lostOrders = 0;
+
+  /// The cart waits here before it is read.
+  Completer<void>? cartGate;
+
+  /// How far the service's clock is ahead of the phone's; null when it does not say the time.
+  Duration? ahead;
   static const prices = {'p1': 1000, 'p2': 250};
   Map<String, dynamic> json() => {
     'id': 'cart',
@@ -54,6 +70,14 @@ class FakeCart {
     ],
   };
   Future<http.Response> handle(http.Request request) async {
+    final answer = await _answer(request);
+    if (ahead case final ahead?) {
+      answer.headers['date'] = HttpDate.format(DateTime.now().add(ahead));
+    }
+    return answer;
+  }
+
+  Future<http.Response> _answer(http.Request request) async {
     final path = request.url.path;
     if (path.endsWith('customer/addresses')) {
       return response({
@@ -70,6 +94,9 @@ class FakeCart {
       });
     }
     if (path.endsWith('/quotes')) {
+      if ((jsonDecode(request.body) as Map)['cartVersion'] != version) {
+        return response({'message': 'Cart empty or changed; reload it'}, 409);
+      }
       return response({
         'id': 'q1',
         'isMock': false,
@@ -83,10 +110,27 @@ class FakeCart {
       }, 201);
     }
     if (path.endsWith('live/orders')) {
-      orders.add(jsonDecode(request.body) as Map<String, dynamic>);
-      qty.clear();
-      version++;
-      return response({'id': 'o1'}, 201);
+      if (lostOrders > 0) {
+        lostOrders--;
+        throw http.ClientException('lost on the way');
+      }
+      final key = request.headers['Idempotency-Key'];
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      sent.add((key, request.body));
+      if (_made[key] == null) {
+        if (body['cartVersion'] != version || qty.isEmpty) {
+          return response({'message': 'Cart empty or changed; reload it'}, 409);
+        }
+        orders.add(body);
+        _made[key] = 'o${orders.length}';
+        qty.clear();
+        version++;
+      }
+      if (lostAnswers > 0) {
+        lostAnswers--;
+        throw http.ClientException('the answer was lost');
+      }
+      return response({'id': _made[key]}, 201);
     }
     if (path.endsWith('live/customer/orders')) return response(<Object>[]);
     if (request.method == 'PUT') {
@@ -111,6 +155,13 @@ class FakeCart {
       await gate?.future;
       return response(region, regionStatus);
     }
+    if (path.endsWith('/orders')) {
+      return response({
+        'items': <Object>[],
+        'pageInfo': {'nextCursor': null},
+      });
+    }
+    if (path.endsWith('/cart')) await cartGate?.future;
     return response(json());
   }
 }
@@ -131,7 +182,217 @@ const _open = {
   'vehicles': ['MOTORCYCLE'],
 };
 
+/// The order whose page is open.
+String openOrder(WidgetTester tester) => tester
+    .widget<CustomerOrderTracking>(find.byType(CustomerOrderTracking))
+    .orderId;
+
+Future<void> press(WidgetTester tester, Finder what) async {
+  await tester.tap(what);
+  await tester.pumpAndSettle();
+}
+
+final confirm = find.text('أكّد الطلب');
+final readAgain = find.byTooltip('تحديث السلة');
+const empty = 'السلة لسه فاضية', perhaps = 'ممكن طلبك يكون اتسجّل';
+
 void main() {
+  testWidgets(
+    'after «أكّد الطلب» the order\'s page opens at once; the cart is read behind it',
+    (tester) async {
+      final service = FakeCart()
+        ..qty['p1'] = 1
+        ..region = _open;
+      final api = await openCart(tester, service);
+      await tester.pumpAndSettle();
+      service.cartGate = Completer<void>();
+      await tester.tap(confirm);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(openOrder(tester), 'o1');
+      expect(confirm, findsNothing);
+      service.cartGate!.complete();
+      await tester.pumpAndSettle();
+      expect(CartStore.of(api).count, 0);
+      expect(service.orders, hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'the answer to «أكّد الطلب» was lost and the cart comes back empty: the same request finds the order and opens it',
+    (tester) async {
+      final service = FakeCart()
+        ..qty['p1'] = 1
+        ..region = _open
+        ..lostAnswers = 1;
+      await openCart(tester, service);
+      await tester.pumpAndSettle();
+      await press(tester, confirm);
+      expect(find.byType(CustomerOrderTracking), findsNothing);
+      expect(service.sent, hasLength(1));
+
+      await press(tester, readAgain);
+      expect(find.text(empty), findsNothing);
+      expect(openOrder(tester), 'o1');
+      expect(service.sent, hasLength(2));
+      expect(service.sent.first, service.sent.last, reason: 'key and body');
+      expect(service.orders, hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'the price ran out after an answer was lost: asking it again finds the order too',
+    (tester) async {
+      final service = FakeCart()
+        ..qty['p1'] = 1
+        ..region = _open
+        ..lostAnswers = 1;
+      final api = await openCart(tester, service);
+      addTearDown(() async {
+        service.ahead = Duration.zero;
+        await api.regions().catchError((Object _) => <Region>[]);
+      });
+      await tester.pumpAndSettle();
+      await press(tester, confirm);
+      service.ahead = const Duration(minutes: 10);
+      await api.cart();
+      await press(tester, confirm);
+      expect(find.text(empty), findsNothing);
+      expect(openOrder(tester), 'o1');
+      expect(service.sent, hasLength(2));
+      expect(service.sent.first, service.sent.last);
+      expect(service.orders, hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'no answer again: the page says that the order may have been made and leads to «طلباتي»',
+    (tester) async {
+      final service = FakeCart()
+        ..qty['p1'] = 1
+        ..region = _open
+        ..lostAnswers = 2;
+      await openCart(tester, service);
+      await tester.pumpAndSettle();
+      await press(tester, confirm);
+      await press(tester, readAgain);
+      expect(find.text(perhaps), findsOneWidget);
+      expect(find.text(empty), findsNothing);
+      await press(tester, find.widgetWithText(FilledButton, 'طلباتي'));
+      expect(find.byType(CustomerOrders), findsOneWidget);
+      // Back on the cart the connection works: the order's page opens.
+      await press(tester, find.byTooltip('رجوع'));
+      expect(openOrder(tester), 'o1');
+      expect(service.sent.toSet(), hasLength(1));
+      expect(service.orders, hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'a quantity refused because the order had already emptied the cart leads to that order',
+    (tester) async {
+      final service = FakeCart()
+        ..qty['p1'] = 1
+        ..region = _open
+        ..lostAnswers = 1;
+      await openCart(tester, service);
+      await tester.pumpAndSettle();
+      await press(tester, confirm);
+      await press(tester, find.byTooltip('زيادة رز'));
+      expect(openOrder(tester), 'o1');
+      expect(service.sent.toSet(), hasLength(1));
+      expect(service.orders, hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  test('a confirmation without an answer is kept for this cart and this sign-in only', () async {
+    final service = FakeCart()..qty['p1'] = 1;
+    final api = await logged(service.handle);
+    addTearDown(api.close);
+    final store = CartStore.of(api);
+    await store.load();
+    SentCheckout keep() {
+      final sent = SentCheckout(
+        key: mutationKey(),
+        cartVersion: service.version,
+      );
+      store.keepUnanswered(sent);
+      return sent;
+    }
+
+    final first = keep();
+    await store.load();
+    expect(store.unanswered, [first], reason: 'the cart is as it was');
+    expect(store.maybeOrdered, isFalse, reason: 'its products are there');
+    expect(await store.setQty('p1', 2), isTrue);
+    expect(store.unanswered, isEmpty, reason: 'another quantity');
+
+    // «اطلب تاني» puts products in the cart by itself.
+    keep();
+    service.qty['p2'] = 1;
+    service.version++;
+    await store.load();
+    expect(store.unanswered, isEmpty, reason: 'more products');
+
+    // An empty cart may be the work of the order, or of the customer who chose another area.
+    final last = keep();
+    service.qty.clear();
+    service.version++;
+    await store.load();
+    expect(store.unanswered, [last]);
+    expect(store.maybeOrdered, isTrue);
+    store.replace(Cart.fromJson(service.json()), changed: true);
+    expect(store.unanswered, isEmpty);
+    expect(store.maybeOrdered, isFalse);
+
+    keep();
+    await api.logout();
+    expect(store.unanswered, isEmpty, reason: 'signed out');
+  });
+
+  testWidgets(
+    'a confirmation that got no answer is not sent again once the customer changed the cart, or the service refused it',
+    (tester) async {
+      final service = FakeCart()
+        ..qty['p1'] = 1
+        ..region = _open
+        ..lostOrders = 1;
+      final api = await openCart(tester, service);
+      await tester.pumpAndSettle();
+      await press(tester, confirm);
+      expect(service.sent, isEmpty, reason: 'it never arrived');
+      await press(tester, find.byTooltip('حذف رز'));
+      expect(service.qty, isEmpty);
+      expect(find.text(empty), findsOneWidget);
+      await press(tester, readAgain);
+      expect(find.text(empty), findsOneWidget);
+      expect(service.sent, isEmpty, reason: 'the customer emptied it');
+
+      // The cart was emptied somewhere else: the service refuses the old request, and it is not asked twice.
+      await CartStore.of(api).setQty('p1', 1);
+      await tester.pumpAndSettle();
+      service.lostOrders = 1;
+      await press(tester, confirm);
+      service
+        ..qty.clear()
+        ..version += 1;
+      await press(tester, readAgain);
+      expect(find.text(empty), findsOneWidget);
+      expect(service.sent, hasLength(1));
+      await press(tester, readAgain);
+      expect(find.text(empty), findsOneWidget);
+      expect(service.sent, hasLength(1));
+      expect(service.orders, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   test(
     'the store shows a tap at once and keeps the service as judge',
     () async {

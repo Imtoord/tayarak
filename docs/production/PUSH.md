@@ -24,7 +24,8 @@ The FCM sender signs its own OAuth token (RS256) from the key file and calls `ht
 `packages/tayarak_api/lib/push.dart` (firebase_core 5.2.0 and firebase_messaging 17.1.0, BSD-3-Clause):
 
 - After every sign-in, sign-up or restored session it asks Android for the notification permission (once, on Android 13 and later), reads this phone's FCM token and sends it to `POST /api/devices`. A new token is sent again when FCM changes it.
-- At sign-out, while the session still works, it sends `DELETE /api/devices`. A failure there never blocks signing out, and the service takes this phone's registration away with the session.
+- A registration that failed is repeated when the app comes back to the front, and otherwise by itself after a pause that grows from half a minute to ten minutes, until it works or the person signs out. A tapped push and a notice in front never wait for it.
+- At sign-out, while the session still works, it sends `DELETE /api/devices` for each token it sent. A registration that is still on its way is waited for first. All of this may take five seconds, and a failure never blocks signing out: the service also removes the phone when its session signs out.
 - Tapping a push opens what it is about over the app's notices list: the conversation, the order, the order-anything request, the return or the route.
 - **Shops** work in the portal. See «Browser push» below.
 - While the app is in front Firebase shows nothing, so the app shows the same notice itself, except for the conversation already on the screen.

@@ -14,6 +14,17 @@ class PositionSource {
   Future<LocationPermission> checkPermission() => Geolocator.checkPermission();
   Future<LocationPermission> requestPermission() =>
       Geolocator.requestPermission();
+
+  /// Whether the Rider allowed this app only an approximate place; false where the phone does not say.
+  Future<bool> onlyApproximate() async {
+    try {
+      return await Geolocator.getLocationAccuracy() ==
+          LocationAccuracyStatus.reduced;
+    } on Exception {
+      return false;
+    }
+  }
+
   Stream<Position> positions(LocationSettings settings) =>
       Geolocator.getPositionStream(locationSettings: settings);
   Future<Position> current(LocationSettings settings) =>
@@ -31,8 +42,12 @@ class PositionSource {
 /// - Back in front while online, the screen restarts sharing without a prompt if Android stopped it ([start] with
 ///   `ask: false`), and sends one position at once ([sendNow]) (QA 1.0.0 B3).
 /// - At most one position every 10 seconds is passed on, and one every 30 seconds while the Rider stands still (less
-///   than 25 metres): the customer sees a move, and a stop, soon after it happens.
+///   than 25 metres): the customer sees a move, and a stop, soon after it happens. None goes out while another one is
+///   still on its way, so an older place never arrives after a newer one.
 /// - [here] is the phone's newest reading for the Rider's own map. It stays on the phone.
+/// - A rough reading that may well be the last good place ([_vague]) is no move: that place stays, here and for the
+///   customer, for [goodFor] at most.
+/// - The precise place is needed. A phone that allows only the approximate one is asked once more ([start]).
 /// - If the GPS is switched off or the position stream fails while sharing, sharing stops and [onLost] is called, so
 ///   the screen says that no position is being sent instead of still showing the Rider as reachable (phase 4).
 class DevicePosition {
@@ -48,12 +63,18 @@ class DevicePosition {
   final DateTime Function() clock;
   StreamSubscription<Position>? _subscription;
   StreamSubscription<ServiceStatus>? _service;
-  DateTime? _last, _since, _hereAt;
+  DateTime? _last, _since, _hereAt, _goodAt;
   Position? _sent, _here;
-  bool _faked = false, _refreshing = false;
+  bool _faked = false, _refreshing = false, _sending = false;
+
+  /// Counts every start and stop: what was asked for before the last one changes nothing any more.
+  int _turn = 0;
 
   /// How long a reading says where the phone is, for the Rider's own map.
   static const hereFor = Duration(seconds: 60);
+
+  /// How long the last good place stands for rough readings that may be the same place.
+  static const goodFor = Duration(minutes: 2);
 
   /// Where the phone is now, or null when it is not sharing or its last reading is old or faked.
   Position? get here {
@@ -75,14 +96,22 @@ class DevicePosition {
   static bool get supported => const PositionSource().supported;
   bool get running => _subscription != null;
 
-  AndroidSettings? _settings;
+  /// For one reading now. Android answers with a place it already has when that is younger than the interval or the
+  /// greatest age, so both are short. The time limit ends the phone's own request too.
+  static final _single = AndroidSettings(
+    accuracy: LocationAccuracy.high,
+    intervalDuration: const Duration(seconds: 2),
+    maxUpdateAge: const Duration(seconds: 2),
+    timeLimit: const Duration(seconds: 5),
+  );
 
   /// Asks Android for precise location while the app is in use. Returns a message to show when it cannot start.
   ///
-  /// With [ask] false (resuming on its own), Android's permission prompt is never shown: without the permission it
-  /// only returns the message.
+  /// With [ask] false (resuming on its own), Android's permission prompt is never shown: without the permission, or
+  /// with only the approximate place, it only returns the message.
   Future<String?> start({bool ask = true}) async {
     if (!source.supported) return tr('تحديد الموقع متاح على أندرويد بس.');
+    final before = _turn;
     if (!await source.serviceEnabled().timeout(
       const Duration(seconds: 15),
       onTimeout: () => false,
@@ -100,7 +129,21 @@ class DevicePosition {
         'من غير إذن الموقع مش هتجيلك عروض. تقدر تديه من إعدادات التطبيق.',
       );
     }
-    await stop();
+    if (await source.onlyApproximate()) {
+      // Asked again, Android offers the precise place.
+      if (ask) await source.requestPermission();
+      if (!ask || await source.onlyApproximate()) {
+        return tr(
+          'التطبيق واخد إذن بمكان تقريبي بس. شغّل «الموقع الدقيق» من إعدادات التطبيق، في إذن الموقع.',
+        );
+      }
+    }
+    // Switched off, or started by another call, while the phone was being asked: that holds.
+    if (before != _turn) return null;
+    final stopped = stop(), turn = _turn;
+    await stopped;
+    if (turn != _turn) return null;
+    // Never a time limit here: it would end the stream.
     final settings = AndroidSettings(
       accuracy: LocationAccuracy.high,
       // No distance filter: a Rider waiting in one place must still report, or dispatch sees a stale position
@@ -115,7 +158,6 @@ class DevicePosition {
         setOngoing: true,
       ),
     );
-    _settings = settings;
     _since = clock();
     _subscription = source
         .positions(settings)
@@ -123,28 +165,37 @@ class DevicePosition {
     _service = source.serviceStatus().listen((status) {
       if (status == ServiceStatus.disabled) _lose();
     }, onError: (Object _) {});
-    try {
-      final first = await source
-          .current(settings)
-          .timeout(const Duration(seconds: 20));
-      await _pass(first, force: true);
-    } on Exception {
-      /* The stream sends the first fix when it comes. */
+    final first = await _read(4);
+    if (first != null) await _pass(first, force: true);
+    return null;
+  }
+
+  /// The place as the phone measures it now, or null when it finds none (the stream sends the next one when it
+  /// comes). The phone cannot be told to give a reading up, so each try is short: the one under way when sharing
+  /// stops ends by itself soon after, and no other one begins.
+  Future<Position?> _read(int tries) async {
+    final turn = _turn;
+    for (var i = 0; i < tries && turn == _turn; i++) {
+      try {
+        final fix = await source.current(_single);
+        return turn == _turn ? fix : null;
+      } on TimeoutException {
+        continue;
+      } on Exception {
+        break;
+      }
     }
     return null;
   }
 
-  /// A newer reading while the Rider looks at the trip's map. One at a time; the limits of [_pass] still hold.
+  /// A newer reading while the Rider looks at the trip's map. One at a time; the limits of [_pass] still hold. It
+  /// does not wait for the network, so the Rider's own arrow keeps moving on a slow one.
   Future<void> refresh() async {
-    final settings = _settings;
-    if (!running || settings == null || _refreshing) return;
+    if (!running || _refreshing) return;
     _refreshing = true;
     try {
-      await _pass(
-        await source.current(settings).timeout(const Duration(seconds: 10)),
-      );
-    } on Exception {
-      /* The stream sends the next fix when it comes. */
+      final fix = await _read(2);
+      if (fix != null) unawaited(_pass(fix));
     } finally {
       _refreshing = false;
     }
@@ -152,48 +203,60 @@ class DevicePosition {
 
   /// One position now, past the time limits: the app came back to the front and the service may hold an old one.
   Future<void> sendNow() async {
-    final settings = _settings;
-    if (!running || settings == null) return;
-    try {
-      final fix = await source
-          .current(settings)
-          .timeout(const Duration(seconds: 20));
-      await _pass(fix, force: true);
-    } on Exception {
-      /* The stream sends the next fix when it comes. */
-    }
+    if (!running) return;
+    final fix = await _read(4);
+    if (fix != null) await _pass(fix, force: true);
   }
 
   Future<void> _pass(Position p, {bool force = false}) async {
     if (!running) return;
-    final now = clock();
+    final now = clock(), good = _here;
     _faked = p.isMocked;
-    if (!p.isMocked && _here?.timestamp.isAfter(p.timestamp) != true) {
-      _here = p;
+    // A faked position is never sent, and no place for the map.
+    if (p.isMocked) return;
+    final vague = good != null && _vague(p, good, now);
+    final place = vague ? good : p;
+    if (good?.timestamp.isAfter(p.timestamp) != true) {
+      _here = place;
       _hereAt = now;
+      if (!vague) _goodAt = now;
     }
     final last = _last, sent = _sent;
     if (!force && last != null) {
-      final still =
-          sent != null &&
-          Geolocator.distanceBetween(
-                sent.latitude,
-                sent.longitude,
-                p.latitude,
-                p.longitude,
-              ) <
-              25;
+      final still = sent != null && _metres(sent, place) < 25;
       if (now.difference(last).inSeconds < (still ? 30 : 10)) return;
     }
-    if (p.isMocked) return; // A faked position is never sent.
+    if (_sending) return;
+    _sending = true;
     _last = now;
+    final turn = _turn;
     try {
-      await send(p.latitude, p.longitude);
-      _sent = p;
+      await send(place.latitude, place.longitude);
+      if (turn == _turn) _sent = place;
     } on Exception {
-      _last = null; // Try again with the next fix.
+      if (turn == _turn) _last = null; // Try again with the next fix.
+    } finally {
+      _sending = false;
     }
   }
+
+  /// Whether [p] says nothing against the last good place: it is rough, worse than that one and not farther away
+  /// than it may be wrong. After [goodFor] without a better one it counts, because an old place is untrue too.
+  bool _vague(Position p, Position good, DateTime now) {
+    final at = _goodAt;
+    return p.accuracy > 60 &&
+        p.accuracy > good.accuracy &&
+        at != null &&
+        now.difference(at) < goodFor &&
+        _metres(good, p) <= p.accuracy;
+  }
+
+  static double _metres(Position a, Position b) => Geolocator.distanceBetween(
+    a.latitude,
+    a.longitude,
+    b.latitude,
+    b.longitude,
+  );
 
   /// The GPS went away while sharing: stop, and let the screen say so.
   Future<void> _lose() async {
@@ -203,16 +266,15 @@ class DevicePosition {
   }
 
   Future<void> stop() async {
-    await _subscription?.cancel();
-    await _service?.cancel();
+    _turn++;
+    final positions = _subscription, service = _service;
     _subscription = null;
     _service = null;
-    _settings = null;
-    _last = null;
-    _since = null;
-    _hereAt = null;
+    _last = _since = _hereAt = _goodAt = null;
     _here = _sent = null;
     _faked = false;
+    await positions?.cancel();
+    await service?.cancel();
   }
 }
 

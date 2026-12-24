@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -525,11 +526,13 @@ void main() {
       ...change,
     };
 
-    /// A signed-in customer whose notices are answered by [page]; every address asked for is kept in [asked].
+    /// A signed-in customer whose notices are answered by [page]; every address asked for is kept in [asked]. The
+    /// answer to a notice that was read waits for [reading].
     Future<TayarakApi> customer(
       List<Uri> asked,
-      Json Function(Uri url) page,
-    ) async {
+      Json Function(Uri url) page, {
+      Future<void>? reading,
+    }) async {
       http.Response json(Object value) => http.Response(
         jsonEncode(value),
         200,
@@ -555,7 +558,10 @@ void main() {
             });
           }
           asked.add(request.url);
-          if (request.method == 'POST') return json({'read': true});
+          if (request.method == 'POST') {
+            await reading;
+            return json({'read': true});
+          }
           if (path.endsWith('/chat')) {
             return json({
               'items': <Object>[],
@@ -638,6 +644,52 @@ void main() {
         await tester.pumpWidget(screen(NotificationsScreen(api: api)));
         await tester.pumpAndSettle();
         expect(_row(tester, 'n1').onTap, isNull);
+        await tester.pumpWidget(const SizedBox());
+        api.close();
+      },
+    );
+
+    testWidgets(
+      'a notice tapped twice on a slow network opens once, and the line says that it is on its way',
+      (tester) async {
+        final asked = <Uri>[], opened = <String>[];
+        final answer = Completer<void>();
+        final api = await customer(
+          asked,
+          (_) => {
+            'items': [
+              for (final n in [1, 2]) notice(n, change: {'read': false}),
+            ],
+            'nextBefore': null,
+          },
+          reading: answer.future,
+        );
+        await tester.pumpWidget(
+          screen(
+            NotificationsScreen(
+              api: api,
+              onOrder: (context, id) async => opened.add(id),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+        await tester.tap(find.text('تحديث رقم 1'));
+        await tester.tap(find.text('تحديث رقم 1'));
+        await tester.pump();
+        final line = find.byType(LinearProgressIndicator).evaluate().length;
+        await tester.tap(find.text('تحديث رقم 2'));
+        await tester.pump();
+        expect(opened, isEmpty);
+        answer.complete();
+        await tester.pumpAndSettle();
+        expect(opened, ['order-1']);
+        expect(line, 1);
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+        // The next notice opens as usual.
+        await tester.tap(find.text('تحديث رقم 2'));
+        await tester.pumpAndSettle();
+        expect(opened, ['order-1', 'order-2']);
         await tester.pumpWidget(const SizedBox());
         api.close();
       },

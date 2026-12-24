@@ -15,6 +15,8 @@ import 'package:tayarak_rider/rider_home.dart' show DeliveredScreen;
 import 'package:material_ui/material_ui.dart';
 
 import 'connected_test.dart' show app, response;
+import 'device_position_test.dart' show FakeSource, at;
+import 'qa_1_0_0_test.dart' show backgroundAndBack;
 
 Json trip() => {
   'geometryState': 'DISABLED',
@@ -45,6 +47,21 @@ class RiderService {
   bool paid = false, delivered = false, taken = false, offerOpen = true;
   bool parcel = false, returning = false, dropAnswer = false;
   bool inHand = true;
+
+  /// Where the customer of the offered order lives.
+  double secondLat = 27.58, secondLng = 30.83;
+
+  /// Shops whose own offers wait before that one.
+  List<String> earlier = const [];
+
+  /// The first order's status when it is not the one its payment gives.
+  String? orderStatus;
+
+  /// Today's figures on top of the list.
+  bool figures = false;
+
+  /// The page's next read waits for this, then fails.
+  Completer<void>? failing;
 
   /// The route has no stop for the unpaid shop, as after staff undid its payment.
   bool shopStopGone = false;
@@ -112,12 +129,27 @@ class RiderService {
           delivered = true;
           return response({});
         case 'rider/self':
+          if (failing case final held?) {
+            failing = null;
+            await held.future;
+            return refuse(500);
+          }
           if (selfStatus != 200) return refuse(selfStatus);
           return response({
             'activeMasterOrderCount':
                 (inHand && !delivered ? 1 : 0) + (taken ? 1 : 0),
             'rider': {'status': 'ACTIVE', 'online': true},
             'offers': [
+              for (final shop in earlier)
+                {
+                  'id': 'offer-$shop',
+                  'job': {'orderId': 'order-$shop'},
+                  'shops': [shop],
+                  'shopCount': 1,
+                  'expiresAt': DateTime.now()
+                      .add(const Duration(days: 3650))
+                      .toIso8601String(),
+                },
               if (offerOpen && !taken)
                 {
                   'id': 'offer-2',
@@ -169,8 +201,8 @@ class RiderService {
                 'kind': 'DROPOFF',
                 'title': 'العميل',
                 'address': 'شارع النيل',
-                'lat': 27.58,
-                'lng': 30.83,
+                'lat': secondLat,
+                'lng': secondLng,
               },
           ];
           if (stops.isEmpty) {
@@ -201,7 +233,8 @@ class RiderService {
           return response([
             {
               'id': 'order-1',
-              'status': paid ? 'OUT_FOR_DELIVERY' : 'CONFIRMED',
+              'status':
+                  orderStatus ?? (paid ? 'OUT_FOR_DELIVERY' : 'CONFIRMED'),
               'destinationText': 'بيت العميل',
               'deliveryFeePiasters': 1900,
               'toCollectPiasters': 11900,
@@ -235,7 +268,15 @@ class RiderService {
           ]);
         case 'live/rider/statement':
           figuresReads++;
-          return refuse(404);
+          if (!figures) return refuse(404);
+          return response({
+            'period': 'WEEK',
+            'periodStart': '2026-12-12T22:00:00Z',
+            'periodEnd': '2026-12-19T22:00:00Z',
+            'position': <String, Object?>{},
+            'rows': [],
+            'commissionDue': {'overdue': false, 'dueDays': 7},
+          });
         case 'notifications':
           return response({
             'items': [
@@ -289,9 +330,7 @@ class RiderService {
     );
     await refresh(tester);
     if (map && find.byType(FlutterMap).evaluate().isEmpty) {
-      await tester.ensureVisible(find.text('افتح الخريطة'));
-      await tester.tap(find.text('افتح الخريطة'));
-      await tester.pumpAndSettle();
+      await press(tester, find.text('افتح الخريطة'));
     }
   }
 
@@ -315,6 +354,7 @@ void tallPhone(WidgetTester tester) {
 
 Future<void> press(WidgetTester tester, Finder what) async {
   await tester.ensureVisible(what);
+  await tester.pumpAndSettle();
   await tester.tap(what);
   await tester.pumpAndSettle();
 }
@@ -692,6 +732,57 @@ void main() {
   );
 
   testWidgets(
+    'a refresh that fails while a tap waits for it leaves no error on the step that went through',
+    (tester) async {
+      tallPhone(tester);
+      var now = DateTime.utc(2026, 12, 23, 10);
+      final s = RiderService()..inHand = false;
+      await s.show(
+        tester,
+        gps: FakeSource()..first = at(27.55, 30.8),
+        clock: () => now,
+      );
+      backgroundAndBack(tester);
+      await tester.pumpAndSettle();
+      final refresh = s.failing = Completer<void>();
+      now = now.add(const Duration(seconds: 16));
+      await tester.pump(const Duration(seconds: 1));
+      expect(s.failing, isNull, reason: 'the refresh is on its way');
+      await tester.tap(find.text('اقبل الطلب'));
+      await tester.pump();
+      expect(s.keys['accept'], isNull);
+      refresh.complete();
+      await tester.pumpAndSettle();
+      expect(s.keys['accept'], hasLength(1));
+      expect(find.byType(FlutterMap), findsOneWidget);
+      expect(find.byType(Notice), findsNothing);
+      await s.close(tester);
+    },
+  );
+
+  testWidgets(
+    'a payment that was recorded leads to the customer, also when the page cannot be read after it',
+    (tester) async {
+      tallPhone(tester);
+      final s = RiderService()..offerOpen = false;
+      await s.show(tester);
+      s.selfStatus = 503;
+      await press(tester, find.text('دفعت واستلمت الطلب'));
+      await press(tester, find.text('أيوه'));
+      expect(s.paid, isTrue);
+      expect(find.text('استلم من كل المحلات الأول'), findsNothing);
+      expect(find.text('سلّم للعميل'), findsOneWidget);
+      expect(find.text('سلّم الطلب وحصّل الفلوس'), findsOneWidget);
+      expect(find.text('خُد من العميل كاش'), findsOneWidget);
+      // The next read that goes through brings the step itself back.
+      s.selfStatus = 200;
+      await s.refresh(tester);
+      expect(find.textContaining('سلّمت وحصّلت'), findsOneWidget);
+      await s.close(tester);
+    },
+  );
+
+  testWidgets(
     'a refused accept keeps the trip in hand and says that the road is the reason',
     (tester) async {
       tallPhone(tester);
@@ -734,7 +825,10 @@ void main() {
       final s = RiderService()
         ..inHand = false
         ..dropAnswer = true;
-      await s.show(tester);
+      await s.show(tester, gps: FakeSource()..first = at(27.55, 30.8));
+      // The phone shares its place, as on any working day.
+      backgroundAndBack(tester);
+      await tester.pumpAndSettle();
       await press(tester, find.text('اقبل الطلب'));
       expect(find.textContaining('مفيش اتصال بالخدمة'), findsOneWidget);
       await press(tester, find.text('اقبل الطلب'));

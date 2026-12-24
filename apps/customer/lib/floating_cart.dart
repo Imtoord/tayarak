@@ -107,6 +107,13 @@ class FloatingCartController extends NavigatorObserver
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    // The first page of another navigator: the app started again (a change of language). A navigator that is thrown
+    // away does not say that its pages are gone, and the start-up picture shows once more.
+    if (_routes.isNotEmpty && _routes.last.navigator != route.navigator) {
+      _routes.clear();
+      _owned.clear();
+      _opened = false;
+    }
     _routes.add(route);
     _tell();
   }

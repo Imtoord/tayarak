@@ -26,6 +26,7 @@ class TayarakSelect<T> extends FormField<T> {
     super.validator,
     String? hint,
   }) : super(
+         autovalidateMode: recheck,
          enabled: onChanged != null,
          builder: (field) {
            final state = field as _TayarakSelectState<T>;

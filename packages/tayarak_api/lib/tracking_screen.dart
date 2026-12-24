@@ -103,7 +103,7 @@ class OrderTrackingScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.orderId,
-    this.clock = DateTime.now,
+    this.clock = serviceNow,
     this.showMap,
     this.anything = false,
   });
@@ -113,6 +113,8 @@ class OrderTrackingScreen extends StatefulWidget {
   /// [orderId] is an order-anything request: the same screen, from `GET /api/anything/orders/:id/tracking`. No
   /// Rider photo is asked for (that service exists for orders only).
   final bool anything;
+
+  /// The service's clock: the times in its answer are its own, and the phone's clock may be wrong.
   final DateTime Function() clock;
 
   /// Whether to draw the map; by default only when the build has a basemap.
@@ -498,7 +500,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
 }
 
 /// One map for the whole visit: the camera fits the points once and follows only if the Rider leaves the view, so
-/// the tiles are not loaded again on every reading and a customer who moved the map keeps their view.
+/// the tiles are not loaded again on every reading. A customer who moved or zoomed the map away from the Rider keeps
+/// their view until the Rider is in it again. North is always up.
 class _LiveTrackingMap extends StatefulWidget {
   const _LiveTrackingMap({required this.view});
   final OrderTrackingView view;
@@ -508,6 +511,9 @@ class _LiveTrackingMap extends StatefulWidget {
 
 class _LiveTrackingMapState extends State<_LiveTrackingMap> {
   final controller = MapController();
+
+  /// The customer's own fingers left the Rider outside the view.
+  bool held = false;
 
   List<LatLng> get points => [
     widget.view.destination!.latLng,
@@ -523,8 +529,12 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       try {
-        if (controller.camera.nonRotatedSize != MapCamera.kImpossibleSize &&
-            !controller.camera.visibleBounds.contains(rider)) {
+        if (controller.camera.nonRotatedSize == MapCamera.kImpossibleSize) {
+          return;
+        }
+        if (controller.camera.visibleBounds.contains(rider)) {
+          held = false;
+        } else if (!held) {
           controller.fitCamera(
             CameraFit.bounds(
               bounds: LatLngBounds.fromPoints(points),
@@ -593,6 +603,14 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
                   padding: const EdgeInsets.all(45),
                   maxZoom: 17,
                 ),
+          interactionOptions: const InteractionOptions(
+            flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+          ),
+          onPositionChanged: (camera, hasGesture) {
+            if (!hasGesture) return;
+            final rider = widget.view.rider?.latLng;
+            held = rider == null || !camera.visibleBounds.contains(rider);
+          },
         ),
         children: [
           ...basemap(),

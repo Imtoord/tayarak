@@ -157,6 +157,11 @@ String? _knownRefusal(http.Response response) {
       'Wrong start code' => tr(
         'كود البدء غلط. اتأكد منه مع العميل واكتبه تاني.',
       ),
+      // The service had no room for the request and saved nothing (identity/password.ts, management/mutations.ts).
+      'Busy; try again' ||
+      'Too many people are ordering this now; retry shortly' ||
+      'The server is busy and nothing was saved; try again with the same idempotency key' =>
+        tr('السيرفر مشغول دلوقتي ومفيش حاجة اتسجلت. جرّب تاني بعد شوية.'),
       _ => _accountRefusal(message),
     };
   } catch (_) {
@@ -178,10 +183,16 @@ String? _accountRefusal(String message) => switch (message) {
     'كلمة المرور فيها حرف مش ظاهر. اكتبها بإيدك من غير نسخ.',
   ),
   'Password must not start or end with a space' => passwordSpaceMessage,
-  'Too many codes this hour; try again later' ||
-  'Too many codes from this address; try again later' => tr(
+  'Too many codes this hour; try again later' => tr(
     'طلبت أكواد كتير. جرّب بعد ساعة.',
   ),
+  // Counted for everybody on one Wi-Fi or one address of a mobile company, not for this person.
+  'Too many codes from this address; try again later' => tr(
+    'فيه أكواد كتير اتطلبت من نفس الشبكة. جرّب من بيانات الموبايل، أو بعد ساعة.',
+  ),
+  // A new password starts the day's count again.
+  'Too many login attempts for this number today; try again tomorrow or reset the password' =>
+    tr('محاولات كتير النهارده. جرّب بكرة، أو اختار «نسيت كلمة المرور».'),
   'This password opens your account in the other app' => tr(
     'كلمة المرور دي بتاعة حسابك في التطبيق التاني. كل حساب ليه كلمة مرور لوحده، ولو نسيتها اختار «نسيت كلمة المرور».',
   ),
@@ -1089,6 +1100,8 @@ class TayarakApi {
     );
   }
 
+  /// [ends]: when its time is over the request is ended on the phone as well, so it cannot reach the service after a
+  /// newer one. The others may still do their work, and the person asks again with the same key.
   Future<dynamic> _request(
     String method,
     String path, {
@@ -1098,6 +1111,7 @@ class TayarakApi {
     Map<String, String>? query,
     bool renewed = false,
     bool anySession = false,
+    bool ends = false,
   }) async {
     if (path.startsWith('/') ||
         path.contains('..') ||
@@ -1108,20 +1122,33 @@ class TayarakApi {
     final epoch = _generation;
     final url = base.resolve(path).replace(queryParameters: query);
     http.Response response;
-    Future<http.Response> send() => _http
-        .send(
-          http.Request(method, url)
-            ..followRedirects = false
-            ..headers.addAll({
-              'Accept': 'application/json',
-              if (body != null) 'Content-Type': 'application/json',
-              if (!public) 'Authorization': 'Bearer $_token',
-              'Idempotency-Key': ?key,
-            })
-            ..body = body == null ? '' : jsonEncode(body),
-        )
-        .then(http.Response.fromStream)
-        .timeout(const Duration(seconds: 12));
+    Future<http.Response> send() {
+      final over = Completer<void>();
+      final request = ends
+          ? http.AbortableRequest(method, url, abortTrigger: over.future)
+          : http.Request(method, url);
+      return _http
+          .send(
+            request
+              ..followRedirects = false
+              ..headers.addAll({
+                'Accept': 'application/json',
+                if (body != null) 'Content-Type': 'application/json',
+                if (!public) 'Authorization': 'Bearer $_token',
+                'Idempotency-Key': ?key,
+              })
+              ..body = body == null ? '' : jsonEncode(body),
+          )
+          .then(http.Response.fromStream)
+          .timeout(
+            const Duration(seconds: 12),
+            onTimeout: () {
+              over.complete();
+              throw TimeoutException(null);
+            },
+          );
+    }
+
     try {
       try {
         response = await send();
@@ -1163,6 +1190,7 @@ class TayarakApi {
           key: key,
           query: query,
           renewed: true,
+          ends: ends,
         );
       }
       if (renewed || _refresh == null) _forget();
@@ -1354,7 +1382,7 @@ class TayarakApi {
           'auth/login',
           public: true,
           body: {
-            byEmail ? 'email' : 'phone': name,
+            if (byEmail) 'email': plainEmail(name) else 'phone': name,
             'password': password,
             if (store != null) 'keepSignedIn': true,
             // One number may hold a customer and a Rider account: the app says which one it signs in to.
@@ -1366,6 +1394,9 @@ class TayarakApi {
     } on ApiException catch (e) {
       if (byEmail && e.message == _wrongSignIn) {
         throw ApiException(401, tr('الإيميل أو كلمة المرور غلط.'));
+      }
+      if (byEmail && e.status == 400 && !e.known) {
+        throw ApiException(400, tr('الإيميل مش مظبوط. راجعه.'));
       }
       if (e.message != _otherAppOnly) rethrow;
       throw ApiException(
@@ -1918,12 +1949,14 @@ class TayarakApi {
     );
   }
 
-  /// The caller decides where this comes from. No app reads the device's GPS.
+  /// The place of an online Rider who gave consent; the Rider app reads it from the phone. The service keeps the last
+  /// one that reaches it, so one that took too long is ended and cannot replace a newer one.
   Future<void> sendPosition(Coordinate at) async {
     await _request(
       'POST',
       'rider/location',
       body: {'latitude': at.latitude, 'longitude': at.longitude},
+      ends: true,
     );
   }
 
