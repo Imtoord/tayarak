@@ -20,10 +20,6 @@ import 'package:tayarak_api/ui.dart';
 /// Runs a step with the page's busy state and error notice.
 typedef RideStep = Future<void> Function(Future<void> Function() action);
 
-String rideKm(int meters) => meters < 1000
-    ? tr('{n} متر', {'n': meters})
-    : tr('{n} كم', {'n': (meters / 1000).toStringAsFixed(1)});
-
 String rideMin(int seconds) =>
     tr('{n} دقيقة', {'n': (seconds / 60).ceil().clamp(1, 9999)});
 
@@ -77,7 +73,7 @@ class RideOfferCard extends StatelessWidget {
           LegLine(
             title: offer.pickup.text,
             subtitle: tr('الركوب • بعيد عنك {distance}', {
-              'distance': rideKm(offer.pickupMeters),
+              'distance': distanceText(offer.pickupMeters),
             }),
             line: true,
           ),
@@ -87,7 +83,7 @@ class RideOfferCard extends StatelessWidget {
             subtitle: offer.routeMeters == null
                 ? tr('الوجهة')
                 : tr('الوجهة • طول المشوار {distance}', {
-                    'distance': rideKm(offer.routeMeters!),
+                    'distance': distanceText(offer.routeMeters!),
                   }),
           ),
           const SizedBox(height: 14),

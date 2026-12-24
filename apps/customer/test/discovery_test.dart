@@ -81,6 +81,25 @@ void main() {
     api.close();
   });
 
+  testWidgets('the save button stays over the keyboard', (t) async {
+    final api = await apiFor(
+      (r) async => reply({'items': <Json>[]}),
+      preview: false,
+    );
+    await show(t, AddressForm(api: api));
+    t.view.physicalSize = const Size(360, 640);
+    t.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await t.showKeyboard(find.byType(TextFormField).last);
+    await t.pumpAndSettle();
+    final save = t.getRect(find.widgetWithText(FilledButton, 'حفظ العنوان'));
+    final words = t.getRect(find.byType(TextFormField).last);
+    expect(save.bottom, lessThanOrEqualTo(640 - 280));
+    expect(words.top, greaterThan(kToolbarHeight));
+    expect(words.top, lessThan(save.top));
+    await t.pumpWidget(const SizedBox());
+    api.close();
+  });
+
   testWidgets(
     'outside the demo an address is saved only at a point the customer chose',
     (t) async {

@@ -6,9 +6,10 @@
 ///
 /// - a request that brings nothing for [StreetTiles.patience] is given up and asked again; a slow one that keeps
 ///   coming is waited for;
-/// - what is on screen is loaded, and nothing around it;
+/// - what is on screen is loaded, and nothing around it, also when the screen moved the map as it opened;
 /// - a tile that failed is asked again, more slowly each time, for as long as it is on screen;
 /// - a tile nobody shows any more is dropped at once, and asking for it later starts afresh;
+/// - a street keeps its width where it crosses from one tile to the next;
 /// - closer than the last drawn zoom, the streets grow instead of disappearing.
 ///
 /// The reading and drawing parts are not exported by the package. Its version is pinned in pubspec.yaml and
@@ -26,11 +27,18 @@ import 'package:material_ui/material_ui.dart' hide Theme;
 import 'package:vector_map_tiles/src/cache/byte_storage_factory.dart';
 import 'package:vector_map_tiles/src/cache/caches.dart';
 import 'package:vector_map_tiles/src/executors/shared_executor.dart';
-import 'package:vector_map_tiles/src/raster/raster_tile_provider.dart';
+import 'package:vector_map_tiles/src/raster/storage_image_cache.dart';
 import 'package:vector_map_tiles/src/raster/tile_loader.dart';
+import 'package:vector_map_tiles/src/stream/caches_tile_provider.dart';
+import 'package:vector_map_tiles/src/stream/tile_processor.dart';
+import 'package:vector_map_tiles/src/stream/tile_supplier.dart' as supply;
 import 'package:vector_map_tiles/src/stream/tile_supplier_raster.dart';
+import 'package:vector_map_tiles/src/stream/tileset_executor_preprocessor.dart';
+import 'package:vector_map_tiles/src/stream/tileset_ui_preprocessor.dart';
+import 'package:vector_map_tiles/src/stream/translated_tile_request.dart';
 import 'package:vector_map_tiles/vector_map_tiles.dart';
-import 'package:vector_tile_renderer/vector_tile_renderer.dart' show Theme;
+import 'package:vector_tile_renderer/vector_tile_renderer.dart'
+    show Theme, TilesetPreprocessor;
 
 /// How many tiles are read or drawn at the same time (times two inside the package).
 const _concurrency = 4;
@@ -65,6 +73,19 @@ class _StreetLayerState extends State<StreetLayer> with WidgetsBindingObserver {
   late final Caches caches;
   late final _StreetImages images;
   late final Timer tidy;
+  late MapController map;
+
+  /// The map tells its layers about a new size (its first one too) only after the frame, with the view it had while
+  /// that frame was built. When the screen moved the map in between, that news is older than the move it follows:
+  /// listened to, it drops the streets on show for those of a view nobody sees, and they stay. So only news of the
+  /// view as it is counts; every change brings its own.
+  late final _news = TileUpdateTransformer.fromHandlers(
+    handleData: (event, out) {
+      if (!event.wasTriggeredByTap() && event.mapEvent.camera == map.camera) {
+        out.add(event);
+      }
+    },
+  );
 
   @override
   void initState() {
@@ -90,17 +111,29 @@ class _StreetLayerState extends State<StreetLayer> with WidgetsBindingObserver {
       cacheStorage: createByteStorage(null),
     );
     images = _StreetImages(
-      createTileLoader(
+      TileLoader(
         widget.theme,
         null,
-        caches,
+        null,
+        _Cutouts(
+          CachesTileProvider(
+            caches,
+            TileProcessor(executor),
+            TilesetExecutorPreprocessor(
+              TilesetPreprocessor(widget.theme),
+              executor,
+            ),
+            TilesetUiPreprocessor(
+              TilesetPreprocessor(widget.theme, initializeGeometry: true),
+            ),
+          ),
+        ),
         RasterTileProvider(
           providers: providers,
           cache: caches.imageLoadingCache,
         ),
-        executor,
         TileOffset.DEFAULT,
-        Duration.zero,
+        StorageImageCache(widget.theme, caches.storageCache),
         _concurrency,
       ),
     );
@@ -109,6 +142,12 @@ class _StreetLayerState extends State<StreetLayer> with WidgetsBindingObserver {
       const Duration(seconds: 3),
       () => unawaited(caches.applyConstraints()),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    map = MapController.of(context);
   }
 
   @override
@@ -130,6 +169,7 @@ class _StreetLayerState extends State<StreetLayer> with WidgetsBindingObserver {
     maxNativeZoom: _lastDrawnZoom,
     panBuffer: 0,
     evictErrorTileStrategy: EvictErrorTileStrategy.notVisible,
+    tileUpdateTransformer: _news,
     tileProvider: images,
   );
 }
@@ -191,6 +231,27 @@ class StreetTiles extends VectorTileProvider {
           : Retryable.none,
     );
   }
+}
+
+/// Closer than the server's last zoom, a tile is a piece of the last one the server has. Cut exactly at its edges, a
+/// street that crosses them would end there and show a notch, so the piece is cut a little larger than it is drawn.
+class _Cutouts extends supply.TileProvider {
+  _Cutouts(this.tiles);
+  final supply.TileProvider tiles;
+
+  @override
+  int get maximumZoom => tiles.maximumZoom;
+
+  supply.TileRequest _piece(supply.TileRequest request) =>
+      createTranslatedRequest(request, maximumZoom: maximumZoom);
+
+  @override
+  Future<supply.TileResponse> provide(supply.TileRequest request) =>
+      tiles.provide(_piece(request));
+
+  @override
+  Future<supply.TileResponse> provideLocalCopy(supply.TileRequest request) =>
+      tiles.provideLocalCopy(_piece(request));
 }
 
 /// Draws the tiles the map shows and keeps asking for those that failed.

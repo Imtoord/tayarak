@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -9,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/basemap.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/map/streets.dart';
+import 'package:vector_tile_renderer/vector_tile_renderer.dart' as vtr;
 
 /// The streets on a phone network, against a real server on this machine: slow, cut, silent and refusing.
 void main() {
@@ -90,17 +93,19 @@ void main() {
     Key? layer,
     Duration patience = const Duration(seconds: 12),
     MapController? controller,
+    double zoom = 14,
+    vtr.Theme? theme,
   }) => MaterialApp(
     home: FlutterMap(
       mapController: controller,
-      options: const MapOptions(
-        initialCenter: LatLng(27.5661, 30.8118),
-        initialZoom: 14,
+      options: MapOptions(
+        initialCenter: const LatLng(27.5661, 30.8118),
+        initialZoom: zoom,
       ),
       children: [
         StreetLayer(
           key: layer,
-          theme: protomapsTheme(AppLanguage.ar),
+          theme: theme ?? protomapsTheme(AppLanguage.ar),
           source: 'protomaps',
           urlTemplate: protomapsTileUrl('http://127.0.0.1:${server.port}/api/'),
           maximumZoom: protomapsMaxZoom,
@@ -238,6 +243,81 @@ void main() {
     await leave(tester);
   });
 
+  testWidgets('moved in its first frame, the map draws the new place', (
+    tester,
+  ) async {
+    await serve(tester);
+    final controller = MapController();
+    // A screen that shows the whole way as soon as its map stands there.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => controller.move(const LatLng(27.5661, 30.8118), 16),
+    );
+    await tester.pumpWidget(map(controller: controller));
+    bool sharp() =>
+        complete(tester) &&
+        find
+            .byType(RawImage)
+            .evaluate()
+            .every((picture) => picture.size!.width.round() == 256);
+    await run(tester, limit: const Duration(seconds: 15), done: sharp);
+    expect(sharp(), isTrue);
+    await leave(tester);
+  });
+
+  testWidgets('a street keeps its width from one tile to the next', (
+    tester,
+  ) async {
+    final tile = _streetTile();
+    answer = (request, _) async {
+      request.response.add(tile);
+      await request.response.close();
+    };
+    await serve(tester);
+    var edges = 0;
+    // The server's last zoom, then every closer zoom cut out of it.
+    for (final zoom in [15, 16, 17, 18]) {
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: ValueKey(zoom),
+          child: map(zoom: zoom.toDouble(), theme: _onlyStreets),
+        ),
+      );
+      await run(tester, done: () => complete(tester));
+      expect(complete(tester), isTrue);
+      for (final picture in pictures(tester)) {
+        final image = picture.image!;
+        final pixels = (await tester.runAsync(
+          () => image.toByteData(format: ui.ImageByteFormat.rawStraightRgba),
+        ))!;
+        // How much of one row or column is street.
+        int street({int? x, int? y}) {
+          var found = 0;
+          for (var i = 0; i < (x == null ? image.width : image.height); i++) {
+            final at = ((y ?? i) * image.width + (x ?? i)) * 4;
+            if (pixels.getUint8(at) > 128 && pixels.getUint8(at + 1) < 128) {
+              found++;
+            }
+          }
+          return found;
+        }
+
+        final last = image.width - 1;
+        for (final (edge, inside) in [
+          (street(x: 0), street(x: 24)),
+          (street(x: last), street(x: last - 24)),
+          (street(y: 0), street(y: 24)),
+          (street(y: last), street(y: last - 24)),
+        ]) {
+          if (edge == 0 || inside == 0) continue; // It does not cross here.
+          edges++;
+          expect(edge, closeTo(inside, 3), reason: 'zoom $zoom');
+        }
+      }
+    }
+    expect(edges, greaterThan(8));
+    await leave(tester);
+  });
+
   testWidgets('nothing is asked for once the map is gone', (tester) async {
     answer = (request, _) => cut(request);
     await serve(tester);
@@ -257,4 +337,59 @@ void main() {
       isNot(protomapsTheme(AppLanguage.en).id),
     );
   });
+}
+
+/// Only streets, 20 wide at every zoom, on white.
+final _onlyStreets = vtr.ThemeReader().read({
+  'id': 'only-streets',
+  'metadata': {'version': 1},
+  'version': 8,
+  'sources': {
+    'protomaps': {'type': 'vector'},
+  },
+  'layers': [
+    {
+      'id': 'land',
+      'type': 'background',
+      'paint': {'background-color': '#ffffff'},
+    },
+    {
+      'id': 'streets',
+      'type': 'line',
+      'source': 'protomaps',
+      'source-layer': 'roads',
+      'paint': {'line-color': '#ff0000', 'line-width': 20},
+    },
+  ],
+});
+
+/// A vector tile with one slanting street that goes on past both sides, as the map's own tiles do.
+List<int> _streetTile() {
+  List<int> number(int value) => [
+    for (; value > 127; value >>= 7) (value & 127) | 128,
+    value,
+  ];
+  int step(int value) => value < 0 ? -value * 2 - 1 : value * 2;
+  List<int> field(int id, List<int> bytes) => [
+    ...number(id << 3 | 2),
+    ...number(bytes.length),
+    ...bytes,
+  ];
+  const x = -400, y = 100, dx = 4900, dy = 2450;
+  final feature = [
+    ...field(2, [0, 0]), // kind = road
+    ...number(3 << 3), 2, // a line
+    ...field(4, [
+      ...[9, ...number(step(x)), ...number(step(y))], // move to
+      ...[10, ...number(step(dx)), ...number(step(dy))], // line to
+    ]),
+  ];
+  return field(3, [
+    ...number(15 << 3), 2, // version 2
+    ...field(1, utf8.encode('roads')),
+    ...field(2, feature),
+    ...field(3, utf8.encode('kind')),
+    ...field(4, field(1, utf8.encode('road'))),
+    ...number(5 << 3), ...number(4096),
+  ]);
 }

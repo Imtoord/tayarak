@@ -2,6 +2,8 @@
 // (see ../l10n.dart). Keys are the exact Arabic strings passed to tr().
 const enI = <String, String>{
   // counts.dart
+  '{n} متر': '{n} m',
+  '{km} كم': '{km} km',
   'مطعم واحد': '1 restaurant',
   'مطعمين': '2 restaurants',
   '{n} مطاعم': '{n} restaurants',

@@ -461,20 +461,17 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
       ),
     ),
     // The answer to «حفظ» shows right over it, where the customer is looking.
-    bottomNavigationBar: OwnsFoot(
-      child: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            stateNotice(),
-            FilledButton(
-              onPressed: busy ? null : save,
-              child: Text(tr('حفظ العنوان')),
-            ),
-          ],
-        ),
+    bottomNavigationBar: BottomBar(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          stateNotice(),
+          FilledButton(
+            onPressed: busy ? null : save,
+            child: Text(tr('حفظ العنوان')),
+          ),
+        ],
       ),
     ),
   );

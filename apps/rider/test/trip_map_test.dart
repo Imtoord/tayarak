@@ -77,6 +77,34 @@ void main() {
     );
   }
 
+  for (final (meters, words) in [
+    (3640, 'المسار كله 3.6 كم'),
+    (637, 'المسار كله 640 متر'),
+    (4, null),
+  ]) {
+    testWidgets('$meters metres left are told as ${words ?? 'nothing'}', (
+      tester,
+    ) async {
+      phone(tester, const Size(390, 844));
+      final s = RiderService()
+        ..offerOpen = false
+        ..roadState = 'AVAILABLE'
+        ..road = [
+          [30.8085, 27.556],
+          [30.82, 27.57],
+        ]
+        ..meters = meters;
+      await s.show(tester);
+      expect(find.text('رايح للمحل'), findsOneWidget);
+      expect(
+        find.textContaining('المسار كله'),
+        words == null ? findsNothing : findsOneWidget,
+      );
+      if (words != null) expect(find.text(words), findsOneWidget);
+      await s.close(tester);
+    });
+  }
+
   /// The page with this phone sharing its place, as when it comes back in front.
   Future<FakeSource> onTheWay(
     WidgetTester tester,
@@ -165,6 +193,23 @@ void main() {
     expect(camera.visibleBounds.contains(const LatLng(27.600, 30.860)), isTrue);
     await s.close(tester);
   });
+
+  testWidgets(
+    'opened on the way, the map shows the customer and the Rider together',
+    (tester) async {
+      // Only the customer is left, and the service has no place of this phone yet: the map starts at their door.
+      final s = RiderService()
+        ..offerOpen = false
+        ..paid = true;
+      final gps = await onTheWay(tester, s);
+      await read(tester, gps, reading(27.560, 30.810));
+      final seen = MapCamera.of(tester.element(find.byIcon(Icons.navigation)))
+          .visibleBounds;
+      expect(seen.contains(const LatLng(27.560, 30.810)), isTrue);
+      expect(seen.contains(const LatLng(27.57, 30.82)), isTrue);
+      await s.close(tester);
+    },
+  );
 
   testWidgets(
     'the road starts at the Rider and stays while the service has none',

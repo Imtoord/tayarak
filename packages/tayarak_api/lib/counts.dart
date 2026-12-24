@@ -38,6 +38,14 @@ String shopPlace(String shop, String? label) => [
   branchNote(shop, label) ?? '',
 ].where((part) => part.isNotEmpty).join(' • ');
 
+/// A distance as people say it: under a kilometre in metres, to the nearest ten.
+String distanceText(int meters) {
+  final near = (meters / 10).round() * 10;
+  return near < 1000
+      ? tr('{n} متر', {'n': near})
+      : tr('{km} كم', {'km': (meters / 1000).toStringAsFixed(1)});
+}
+
 /// The shops of an order in one line, each name once («كشري أبو علي + فرن الأمل»).
 String shopNames(Iterable<String> names) => names
     .map((name) => name.trim())

@@ -55,10 +55,6 @@ mixin _Work<T extends StatefulWidget> on State<T> {
   ];
 }
 
-String _km(int meters) => meters < 1000
-    ? tr('{m} متر', {'m': '$meters'})
-    : tr('{km} كم', {'km': (meters / 1000).toStringAsFixed(1)});
-
 /// Where to buy and where to deliver, as the customer pinned them. The customer's place shows only once the request is
 /// this Rider's, as with every other offer. Inside a page it is a still picture; on its own screen it moves and zooms.
 class AnythingPlacesMap extends StatelessWidget {
@@ -358,7 +354,7 @@ class _RiderAnythingScreenState extends State<RiderAnythingScreen> with _Work {
                       o.storeName ??
                           (o.storePinned ? tr('محل متحدد') : tr('أي محل قريب')),
                       tr('مسافة التوصيل {distance}', {
-                        'distance': _km(o.routeMeters),
+                        'distance': distanceText(o.routeMeters),
                       }),
                     ].join(' • '),
                     style: const TextStyle(color: tayarakMuted, fontSize: 13),
@@ -378,7 +374,10 @@ class _RiderAnythingScreenState extends State<RiderAnythingScreen> with _Work {
             ),
             StatTile(value: egp(o.maxGoodsPiasters), label: tr('هتصرف لحد')),
             if (o.distanceMeters != null)
-              StatTile(value: _km(o.distanceMeters!), label: tr('بعيد عنك')),
+              StatTile(
+                value: distanceText(o.distanceMeters!),
+                label: tr('بعيد عنك'),
+              ),
           ],
         ),
         const SizedBox(height: 12),
