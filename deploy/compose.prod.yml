@@ -108,7 +108,7 @@ x-api-environment: &api-environment
 
 services:
   postgres:
-    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    image: postgres:19-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241
     restart: unless-stopped
     environment: *database
     # Only the backup login may replicate (deploy/db/pg_hba.conf). If the backup service stops, the server keeps at
@@ -127,7 +127,7 @@ services:
     logging: *logging
 
   db-roles:
-    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    image: postgres:19-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241
     command: ["sh", "/deploy/db/setup.sh", "roles"]
     environment:
       <<: *database
@@ -145,7 +145,7 @@ services:
 
   # Continuous WAL streaming plus a daily base backup into the `backups` volume (deploy/backup/backup.sh).
   backup:
-    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    image: postgres:19-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241
     command: ["sh", "/deploy/backup/backup.sh"]
     restart: unless-stopped
     environment:
@@ -195,7 +195,7 @@ services:
   # Restore the newest backup into a throw-away copy and report it (docs/production/runbooks/restore.md):
   #   docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod --profile drill run --rm restore-drill
   restore-drill:
-    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    image: postgres:19-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241
     profiles: [drill]
     command: ["sh", "/deploy/backup/restore-drill.sh"]
     environment:
@@ -225,7 +225,7 @@ services:
     logging: *logging
 
   db-grants:
-    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    image: postgres:19-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241
     command: ["sh", "/deploy/db/setup.sh", "grants"]
     environment:
       POSTGRES_DB: tayarak
