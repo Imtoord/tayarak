@@ -6,7 +6,7 @@
 - Customer can **request cancellation of the complete master order** at any time, even after one or more pickups.
 - Rider can attempt to return already picked-up items. A refund is owed/paid only in accordance with approved item/merchant/legal return rules. Record proof of merchant acceptance and actual money returned.
 - Customer COD is the default method; optional InstaPay / Vodafone Cash are pending verification, never trusted from a screenshot alone.
-- Platform commission is based on delivery fees (not product sales) and is configurable by vehicle and center. Rider remits commission weekly or monthly, independent of merchants.
+- The Rider's commission is based on delivery fees (not product sales) and is configurable by vehicle and center. A shop's own commission on its goods is a separate account between the shop and the platform ([production/SHOP_COMMISSION.md](production/SHOP_COMMISSION.md)). Rider remits commission weekly or monthly, independent of merchants.
 
 ## Scenario A: completed COD order (illustrative figures ONLY)
 | Event | Actor | Amount (EGP) | Bookkeeping |

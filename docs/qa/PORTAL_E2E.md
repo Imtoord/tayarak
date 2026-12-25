@@ -39,8 +39,8 @@ The HTML report goes to `apps/admin/playwright-report/`, failure screenshots and
 - `apps/admin/e2e/seed.mjs` writes one fresh synthetic world with a random `e2e-xxxxxx` prefix: a region, a grocery
   shop with one branch and one approved product, a super admin and a merchant (random `+1998…` test phones, one random
   password generated per run, never printed), a customer without a password, and two confirmed orders (one per
-  viewport); a second region with real orders; and a third with a boundary and one new shop without products per
-  viewport. It writes only to the database it is given explicitly in `E2E_DATABASE_URL` (never the ambient
+  viewport); a second region with real orders; a third with a boundary and one new shop without products per
+  viewport; and a fourth with real cash and one shop per viewport that owes commission. It writes only to the database it is given explicitly in `E2E_DATABASE_URL` (never the ambient
   `DATABASE_URL`), and refuses a database that is not on loopback or whose name does not end in `_dev` or `_e2e`, and
   any run with `NODE_ENV=production` or `TAYARAK_ENVIRONMENT` set to `staging` or `production`. It also clears the `login:*` attempt counters, because
   every portal sign-in reaches the API from the same loopback address and the limit is 10 a minute.
@@ -66,6 +66,7 @@ WCAG 2.0/2.1 A and AA rules and must have no violations.
 | Super admin | Sign in → overview (choose the seeded region, "محتاج تدخّل" and metrics; *axe*) → English from the header: title "Overview", open "Regions" from the English sidebar, still `lang="en"`, "Service regions"; *axe* in English; back to Arabic → on a wide screen, search from the box in the top bar: the search page shows the text and its answer, and its address stays `/search` → regions (the region chosen on the overview is still chosen, with its boundary and services; add a region through the form with an audit reason; *axe*) → orders (seeded order card with status "اتأكد", open its shops and products; *axe*) → support chats (region chosen; *axe*) → finance "عمولات الطلبات الحقيقية" (one line says that nothing waits, the statement and the period report are there, the statement button is off until a Rider is chosen; *axe*) → sign out back to the sign-in form |
 | Merchant | Sign in → branch orders (own order with product and "طلب جديد"; only shop screens in the sidebar; *axe*) → theme "ألوان داكنة": `data-theme="dark"`; *axe* in dark mode. Pressing "قبول الطلب" is **refused** with "الخدمة دي غير مفعّلة حاليًا." because real orders are not open in any region by default; the test asserts that honest refusal → catalog (opened from the sidebar, still `data-theme="dark"`): add a product (goes to "مستني مراجعة الإدارة"; *axe* in dark mode), change the seeded product's price (shown at once) → sign out |
 | Cancellation | Support finds a real order by its code, must give a reason, cancels it (*axe*) → the shop sees an old stuck order without «قبول الطلب» or «مش هقدر أجهّزه» (*axe*), closes it with «البضاعة رجعت الفرع», and neither cancelled order offers any action |
+| Commission | One region with real cash and one shop per viewport. Finance opens «العمولة», opens the shop (its 10 % and what it owes; *axe*) and records a payment (more than the shop owes is refused, and the person who recorded it cannot confirm it) → a super admin, a second person, confirms that it arrived, gives the shop another percentage and sets one for delivery → at the address `/commission` the shop gets its own first screen, and reads its percentage, payment and balance in «كشف البضاعة», without the staff's reason |
 
 `e2e/roles.spec.ts` runs in the desktop project only and sets its own screen sizes:
 

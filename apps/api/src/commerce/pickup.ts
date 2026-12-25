@@ -5,7 +5,7 @@ import { assertSwitchedOn } from '../management/region-services';
 /**
  * «استلام من المحل» (owner, 15 December 2026; docs/production/SHOP_PICKUP.md). The customer collects a one-shop order
  * at the shop and pays the shop cash there. Nothing here moves or records money for the platform: no delivery price,
- * no fee, no commission, no Rider and no cash ledger row (the database refuses the last two as well).
+ * no fee or commission on one, no Rider and no cash ledger row (the database refuses the last two as well).
  */
 
 /** The ready times a shop may promise when it accepts a pickup order, in minutes. */

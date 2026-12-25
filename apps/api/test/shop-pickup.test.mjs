@@ -5,7 +5,7 @@ import { RoadRouting } from '../dist/logistics/routing.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
 // «استلام من المحل» (owner, 15 December 2026): a real one-shop order the customer collects and pays at the shop. No quote,
-// no fee, no commission, no Rider, no dispatch job and no cash ledger row; a per-region switch that is off by default.
+// no fee or commission on one, no Rider, no dispatch job and no cash ledger row; a per-region switch that is off by default.
 const rules = { LIVE_COD_MAX_ORDER_PIASTERS: '1000000', LIVE_COD_MAX_OPEN_ORDERS: '20', LIVE_COD_SHOP_ACCEPT_MINUTES: '10', LIVE_COD_WEEK_START: '6' };
 const names = ['LIVE_COD_REGIONS', 'LOGISTICS_DISPATCH_ENABLED', ...Object.keys(rules)];
 let L, superAdmin, saved = {};

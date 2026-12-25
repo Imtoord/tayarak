@@ -29,7 +29,7 @@ async function walk(page: Page, visit: (path: string) => Promise<void>) {
 
 for (const [role, own, other, data] of [
   ['support', ['/support', '/support/chats', '/support/reports', '/recovery', '/support/reviews', '/join-requests', '/anything', '/parcels', '/rides', '/account'], '/accounts', /\/api\/admin\/accounts/],
-  ['finance', ['/finance', '/finance/payments', '/finance/live', '/finance/settlements', '/finance/sales', '/account'], '/support', /\/api\/support\//],
+  ['finance', ['/commission', '/finance', '/finance/payments', '/finance/live', '/finance/settlements', '/finance/sales', '/account'], '/support', /\/api\/support\//],
 ] as const) test(`${role} staff: another role's address opens their own first screen, and no screen of their menu is refused`, async ({ page }) => {
   const world = fixture(), console = watchConsole(page), refused: string[] = [], asked: string[] = [];
   page.on('response', answer => { const { pathname } = new URL(answer.url()); if (!pathname.startsWith('/api/')) return; asked.push(pathname); if (answer.status() === 403 || (answer.status() >= 500 && answer.status() !== 503)) refused.push(`${answer.status()} ${pathname} on ${new URL(page.url()).pathname}`); });

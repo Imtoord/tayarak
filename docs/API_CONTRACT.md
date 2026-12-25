@@ -193,3 +193,7 @@ See [DISCOVERY_AND_ADDRESSES.md](DISCOVERY_AND_ADDRESSES.md#home-rows). Code: `a
 | `GET /api/admin/regions/:id/featured-shops` | same | `[{id, branchId, shopName, sortOrder, endsAt, createdAt, ended, shown}]` |
 | `POST /api/admin/regions/:id/featured-shops` | same; `Idempotency-Key` | `{branchId, sortOrder? 0–99, endsAt? (future ISO)}` → 201. 404: not an active, non-pharmacy shop of the region. 409: already featured or 12 featured. Audit `SHOP_FEATURED`. |
 | `DELETE /api/featured-shops/:id` | same | `{reason}`; audit `SHOP_UNFEATURED`. |
+
+## Commission page and shop commission (25 December 2026)
+
+`/api/commission/*` is for the portal only; its routes, roles and bodies are in [production/SHOP_COMMISSION.md](production/SHOP_COMMISSION.md). The phone apps do not call it, and no answer to a customer or a Rider names a shop's percentage.

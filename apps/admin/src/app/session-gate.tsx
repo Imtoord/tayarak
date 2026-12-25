@@ -33,6 +33,7 @@ const screens = [
   { href: '/support/reports', label: msg('بلاغات المحادثات'), icon: 'shield', roles: [...staff, 'SUPPORT'], parent: '/support' },
   { href: '/recovery', label: msg('الإلغاءات والمرتجعات'), short: msg('الإلغاءات'), icon: 'returns', roles: [...staff, 'SUPPORT'] },
   { href: '/support/reviews', label: msg('مراجعة التقييمات'), nav: msg('التقييمات'), icon: 'star', roles: [...staff, 'SUPPORT'] },
+  { href: '/commission', label: msg('العمولة'), icon: 'wallet', roles: [...staff, 'FINANCE'] },
   { href: '/finance', label: msg('المراجعة المحاسبية'), short: msg('المراجعة'), icon: 'ledger', roles: [...staff, 'FINANCE'] },
   { href: '/finance/payments', label: msg('تأكيد المدفوعات'), short: msg('المدفوعات'), icon: 'shield', roles: [...staff, 'FINANCE'], parent: '/finance' },
   { href: '/finance/live', label: msg('عمولات الطلبات الحقيقية'), short: msg('العمولات'), icon: 'wallet', roles: [...staff, 'FINANCE'], parent: '/finance' },
@@ -70,7 +71,7 @@ const screens = [
 const sections = [
   { label: msg('التشغيل'), hrefs: ['/overview', '/search', '/operations', '/orders', '/anything', '/parcels', '/rides', '/merchant', '/merchant/returns'] },
   { label: msg('العملاء'), hrefs: ['/support', '/support/chats', '/support/reports', '/recovery', '/support/reviews', '/merchant/pharmacy-chats'] },
-  { label: msg('الفلوس'), hrefs: ['/finance', '/finance/payments', '/finance/live', '/finance/settlements', '/finance/sales', '/merchant/statement', '/merchant/sales'] },
+  { label: msg('الفلوس'), hrefs: ['/commission', '/finance', '/finance/payments', '/finance/live', '/finance/settlements', '/finance/sales', '/merchant/statement', '/merchant/sales'] },
   { label: msg('الناس'), hrefs: ['/vendors', '/catalog', '/riders', '/join-requests', '/accounts', '/merchant/promotions', '/merchant/reviews'] },
   { label: msg('الإعدادات'), hrefs: ['/regions', '/rollout', '/pricing', '/banners', '/promotions', '/home-rows', '/referrals', '/merchant/hours', '/merchant/settings', '/merchant/help'] },
   { label: msg('النظام'), hrefs: ['/health', '/backups', '/audit'] },
@@ -182,7 +183,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
   const menu = (where: string) => shop
     ? <div className="menu-section">{shopMenu.flatMap(href => mine.filter(screen => screen.href === href)).map(screen => link(screen, where))}</div>
     : sections.map(section => { const rows = section.hrefs.flatMap(href => mine.filter(screen => screen.href === href)); const shown = rows.filter(screen => !parentOf(screen)); return shown.length ? <div className="menu-section" key={section.label}><p>{t(section.label)}</p>{shown.map(screen => link(screen, where))}</div> : null; });
-  const signOut = () => { sheet.current?.close(); setActor(null); void session.logout(browserToken); };
+  const signOut = () => { sheet.current?.close(); setSheetOpen(false); setActor(null); void session.logout(browserToken); };
   const footer = (where: string) => <div className="sidebar-user">
     {help && link(help, where)}
     <div className="account-row"><Link href="/account" className="nav-link account-link" aria-current={pathname === '/account' ? 'page' : undefined}><span className="avatar" aria-hidden="true">{[...actor.displayName.trim()][0] ?? ''}</span><span className="sidebar-name"><strong>{actor.displayName}</strong><span>{t('{role} • حسابي', { role: roleLabels[actor.role] ?? actor.role })}</span></span></Link>
@@ -206,6 +207,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
       <button type="button" className="nav-link menu-toggle" aria-haspopup="dialog" aria-expanded={sheetOpen} onClick={() => { sheet.current?.showModal(); setSheetOpen(true); }}><Icon name="more" /><span className="nav-label">{t('المزيد')}</span></button></nav>
     <dialog ref={sheet} className="more-sheet" aria-label={t('كل الأقسام')} onClose={() => setSheetOpen(false)} onClick={event => { if (event.target === event.currentTarget) sheet.current?.close(); }}>
       <div className="more-sheet-body"><header><Brand area={areas[actor.role]} /><button type="button" className="icon-button" aria-label={t('اقفل القايمة')} onClick={() => sheet.current?.close()}><Icon name="close" /></button></header>
-        <nav aria-label={t('أقسام البوابة')}>{menu('sheet')}</nav>{footer('sheet')}</div></dialog>
+        {/* The link of the open screen changes no address, so the sheet closes on the press itself. */}
+        <nav aria-label={t('أقسام البوابة')} onClick={event => { if ((event.target as Element).closest('a[aria-current=page]')) sheet.current?.close(); }}>{menu('sheet')}</nav>{footer('sheet')}</div></dialog>
   </div></NavCounts.Provider>;
 }

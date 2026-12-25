@@ -16,6 +16,7 @@ curl -fsS https://<api domain>/api/ready
 - Write the same `TAYARAK_VERSION` in `deploy/.env.prod`. Until the next release, start any service with `--no-deps` and its name.
 - The previous images must still be on the server (`docker image ls tayarak-api`). If not, check out that commit and run `$compose build` first.
 - Ask staff and shops to load the portal again, as after a release.
+- Going back past the release that added shop commission, once a shop had a percentage: read "Going back to an older version" in [SHOP_COMMISSION.md](../SHOP_COMMISSION.md) before going forward again.
 
 **Database:** there are no down migrations. If a migration itself damaged data:
 

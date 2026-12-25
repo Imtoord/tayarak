@@ -26,6 +26,7 @@ import { assertNoPendingSubstitution, closeOpenSubstitutions } from './substitut
 import { substitutionPreference } from './substitutions';
 import { assertSlotOffered, requireRules, scheduledInput, shiftedFromQuote, takeSlot } from './scheduled';
 import { requestOrigin } from '../request-context';
+import { currentShopRates } from '../cod/shop-commission';
 import { assertPickupOpen, customerMayCancelPickup, fulfilmentInput, pickupPlace, readyMinutesInput } from './pickup';
 
 const orderView = { id: true, status: true, version: true, isSandbox: true, regionId: true, currency: true, productsTotalPiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true,
@@ -179,6 +180,8 @@ export class OrdersService {
         const group = groups.get(claim.promotion.branchId!)!;
         group.shopDiscountPiasters = claim.discount.goodsDiscountPiasters;
       }
+      // The shop's commission percentage of this moment stays on its part, whatever staff set later (cod/shop-commission.ts).
+      if (live) { const rates = await currentShopRates(tx, [...groups.keys()]); for (const [branchId, group] of groups) group.commissionBpsSnapshot = rates.get(branchId) ?? 0; }
       const idempotencyKey = createHash('sha256').update(`${user.id}:${key}`).digest('hex');
       const order = await tx.order.create({ data: { ...destination, ...promotionSnapshot(claim), ...(bound ? { quoteId: bound.quote.id, deliveryBy: dispatchAt ? shiftedFromQuote(bound.snapshot.consentAt, dispatchAt, bound.snapshot.deliveryBy) : new Date(bound.snapshot.deliveryBy), locationConsentAt: new Date(bound.snapshot.consentAt), chosenVehicleType: bound.quote.vehicleType, routeMeters: bound.quote.routeMeters, pricingRuleVersion: bound.quote.tariffVersion, deliveryFeePiasters: bound.quote.feePiasters, commissionBpsSnapshot: bound.quote.commissionBps, commissionPiasters: bound.quote.commissionPiasters } : {}), customerId: user.id, regionId: cart.regionId, status: 'PENDING_CONFIRMATION', isSandbox: !live, fulfilment: pickup ? 'PICKUP' : 'DELIVERY', productsTotalPiasters: total, substitutionPreference: preference, idempotencyKey, ...(scheduledFor ? { scheduledFor, dispatchAt, slotHeld: true, stockReserved: reserveNow } : {}), vendorOrders: { create: [...groups.values()] } }, select: orderView });
       if (claim) await recordRedemption(tx, claim, order.id, user.id, !live);
