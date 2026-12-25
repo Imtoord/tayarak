@@ -31,9 +31,11 @@ no-show), migration `20261215110000_shop_pickup`. Tests: `apps/api/test/shop-pic
 Before ready, the shop can still refuse an order it cannot fill («مش هقدر أجهّزه»), as with delivery orders. Once ready,
 the plain refusal is refused (409): the goods wait for the customer, and only the no-show ends them.
 
-## Money: nothing for the platform
+## Money: no delivery fee, and the shop's own commission
 
-- No delivery quote, no fee, no commission and no vehicle are stored (`Order_pickup_valid` check constraint).
+- The shop's percentage of its goods counts here as on a delivered order, from the moment the shop says the customer collected
+  (0 % until staff set one, [SHOP_COMMISSION.md](SHOP_COMMISSION.md)). It is on the shop's commission account, not in the cash ledger.
+- No delivery quote, no fee, no commission on a fee and no vehicle are stored (`Order_pickup_valid` check constraint).
 - No dispatch job ever exists for a pickup order: the service never creates one, staff matching answers 409, and a
   trigger (`shop_pickup_no_dispatch`) refuses one in the database. No Rider is offered it.
 - No `CashLedgerEntry` row is ever written for it; a trigger (`shop_pickup_no_cash_ledger`) refuses one.
@@ -55,9 +57,8 @@ To open it for Dairut once approved: `/rollout` → Dairut → «استلام م
 
 ## Open owner questions
 
-1. **Commission on pickup orders.** Today the platform's commission is a share of the delivery fee, so a pickup order
-   earns the platform nothing. Should shops pay a commission on pickup goods (and how would it be collected, since the
-   shop takes the cash)? Until decided, there is none.
+1. **Commission on pickup orders.** Answered on 25 December 2026: each shop has its own percentage, on pickup as on delivery, and pays it
+   separately ([SHOP_COMMISSION.md](SHOP_COMMISSION.md)).
 2. **Referral rewards.** The referral sweep counts any delivered shop order, so a pickup order would qualify a referee
    once D13 opens rewards. Should pickup orders count?
 3. **Returns after pickup.** Should the in-app return flow open for pickup orders (the customer would bring the goods

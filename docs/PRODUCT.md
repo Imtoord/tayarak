@@ -20,7 +20,7 @@ Customer, rider (independent), merchant manager (branch-based), support, finance
 ## Payment methods
 - CASH_ON_DELIVERY: default, rider collects upon successful delivery.
 - INSTAPAY / VODAFONE_CASH: pending until verified by an authorized reconciliation mechanism; customer receipt screenshot is not verification. Special design needed to fund merchant payout if cash is not collected at delivery.
-- Platform commission is **only a share of the delivery fee** by vehicle type (separate vendor sales commission would need explicit future decision).
+- Platform commission is a share of the delivery fee or ride fare by vehicle type, and, since the owner's decision of 25 December 2026, a percentage of its goods that each shop agrees with the platform, 0 % until staff set one ([production/SHOP_COMMISSION.md](production/SHOP_COMMISSION.md)).
 
 ## Scope vs launch prerequisites
 This starter supplies architecture and first code. It is not yet a functional order platform. Before launch: determine licensed pharmacy ordering policies, legal cancellation/return policy, return-cost owner, passenger/tuk-tuk routing constraints, merchant contracts, rider cash exposure rules, electronic payment reconciliation, user support, and privacy policies.

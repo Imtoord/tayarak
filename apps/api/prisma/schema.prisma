@@ -214,6 +214,9 @@ model RegionBoundaryVersion {
 }
 
 model User {
+  shopCommissionRatesSet ShopCommissionRate[] @relation("ShopCommissionRateSetBy")
+  shopCommissionEntries ShopCommissionEntry[] @relation("ShopCommissionActor")
+  shopCommissionAnswers ShopCommissionAnswer[] @relation("ShopCommissionAnswerActor")
  pharmacyConversations PharmacyConversation[]
  promotionsCreated Promotion[] @relation("PromotionCreator")
  personalPromotions Promotion[] @relation("PromotionOwner")
@@ -470,6 +473,8 @@ model VendorBranch {
   members BranchMembership[]
   homeBanners HomeBanner[]
   featured FeaturedShop[]
+  commissionRates ShopCommissionRate[]
+  commissionEntries ShopCommissionEntry[]
   @@index([regionId, isActive])
 }
 
@@ -961,6 +966,9 @@ model VendorOrder {
   /// A shop-funded product discount (MERCHANT promotion of this branch) on a real order: the shop receives and the
   /// customer pays itemTotalPiasters minus this (docs/production/PROMOTIONS.md). Never more than itemTotalPiasters.
   shopDiscountPiasters Int @default(0)
+  /// The shop's commission percentage when the customer ordered (docs/production/SHOP_COMMISSION.md). Fixed at checkout.
+  commissionBpsSnapshot Int @default(0)
+  commissionEntries ShopCommissionEntry[]
   items OrderItem[]
   substitutions SubstitutionProposal[]
   pickupStops DeliveryStop[]
@@ -3423,4 +3431,69 @@ model PharmacyChatNotice {
   @@unique([recipientId, messageId])
   @@index([pushedAt, createdAt])
   @@index([recipientId, createdAt])
+}
+
+// ---- The shops' commission (docs/production/SHOP_COMMISSION.md) ------------------------------------------------------
+
+/// One version of a shop's commission percentage. No row means 0 %. Append-only; the highest version is the current one.
+model ShopCommissionRate {
+  id String @id @default(cuid())
+  branchId String
+  branch VendorBranch @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  version Int
+  commissionBps Int
+  reason String
+  setById String
+  setBy User @relation("ShopCommissionRateSetBy", fields: [setById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+  @@unique([branchId, version])
+}
+enum ShopCommissionKind {
+  ACCRUAL // The shop owes its percentage of the goods of one delivered or collected shop order
+  RETURN_CREDIT // The shop refunded a customer: the commission on those goods is taken off
+  RETURN_CREDIT_UNDONE // That refund was undone, so its commission is owed again
+  PAYMENT // The shop paid the platform; a second staff member confirms it
+  WAIVER // Staff take an amount off what is owed; it counts once a second staff member confirms it
+  REVERSAL // Cancels one payment or waiver in full, once a second staff member confirms it
+}
+/// The shops' own account with the platform: append-only, and never mixed with the Riders' cash (CashLedgerEntry).
+model ShopCommissionEntry {
+  id String @id @default(cuid())
+  branchId String
+  branch VendorBranch @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  kind ShopCommissionKind
+  amountPiasters Int
+  /// What the commission is counted on, and at which percentage. Only on an accrual.
+  goodsPiasters Int?
+  commissionBps Int?
+  vendorOrderId String?
+  vendorOrder VendorOrder? @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversalOfId String?
+  reversalOf ShopCommissionEntry? @relation("ShopCommissionReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversals ShopCommissionEntry[] @relation("ShopCommissionReversal")
+  actorId String
+  actor User @relation("ShopCommissionActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorRole String
+  evidenceReference String?
+  note String?
+  occurredAt DateTime @db.Timestamptz(3)
+  recordedAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+  idempotencyKey String @unique
+  answer ShopCommissionAnswer?
+  @@index([branchId, recordedAt, id])
+  @@index([vendorOrderId])
+  @@index([reversalOfId])
+}
+/// The second staff member's answer to a payment, waiver or reversal. One per row, never by the person who recorded it.
+model ShopCommissionAnswer {
+  id String @id @default(cuid())
+  entryId String @unique
+  entry ShopCommissionEntry @relation(fields: [entryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  answer CashLedgerAnswer
+  actorId String
+  actor User @relation("ShopCommissionAnswerActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorRole String
+  note String?
+  recordedAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+  idempotencyKey String @unique
 }

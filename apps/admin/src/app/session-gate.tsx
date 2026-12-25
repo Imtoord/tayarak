@@ -33,6 +33,7 @@ const screens = [
   { href: '/support/reports', label: msg('بلاغات المحادثات'), icon: 'shield', roles: [...staff, 'SUPPORT'], parent: '/support' },
   { href: '/recovery', label: msg('الإلغاءات والمرتجعات'), short: msg('الإلغاءات'), icon: 'returns', roles: [...staff, 'SUPPORT'] },
   { href: '/support/reviews', label: msg('مراجعة التقييمات'), nav: msg('التقييمات'), icon: 'star', roles: [...staff, 'SUPPORT'] },
+  { href: '/commission', label: msg('العمولة'), icon: 'wallet', roles: [...staff, 'FINANCE'] },
   { href: '/finance', label: msg('المراجعة المحاسبية'), short: msg('المراجعة'), icon: 'ledger', roles: [...staff, 'FINANCE'] },
   { href: '/finance/payments', label: msg('تأكيد المدفوعات'), short: msg('المدفوعات'), icon: 'shield', roles: [...staff, 'FINANCE'], parent: '/finance' },
   { href: '/finance/live', label: msg('عمولات الطلبات الحقيقية'), short: msg('العمولات'), icon: 'wallet', roles: [...staff, 'FINANCE'], parent: '/finance' },
@@ -70,7 +71,7 @@ const screens = [
 const sections = [
   { label: msg('التشغيل'), hrefs: ['/overview', '/search', '/operations', '/orders', '/anything', '/parcels', '/rides', '/merchant', '/merchant/returns'] },
   { label: msg('العملاء'), hrefs: ['/support', '/support/chats', '/support/reports', '/recovery', '/support/reviews', '/merchant/pharmacy-chats'] },
-  { label: msg('الفلوس'), hrefs: ['/finance', '/finance/payments', '/finance/live', '/finance/settlements', '/finance/sales', '/merchant/statement', '/merchant/sales'] },
+  { label: msg('الفلوس'), hrefs: ['/commission', '/finance', '/finance/payments', '/finance/live', '/finance/settlements', '/finance/sales', '/merchant/statement', '/merchant/sales'] },
   { label: msg('الناس'), hrefs: ['/vendors', '/catalog', '/riders', '/join-requests', '/accounts', '/merchant/promotions', '/merchant/reviews'] },
   { label: msg('الإعدادات'), hrefs: ['/regions', '/rollout', '/pricing', '/banners', '/promotions', '/home-rows', '/referrals', '/merchant/hours', '/merchant/settings', '/merchant/help'] },
   { label: msg('النظام'), hrefs: ['/health', '/backups', '/audit'] },

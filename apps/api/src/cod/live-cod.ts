@@ -12,7 +12,7 @@ import { cancelLiveOrder, closeLiveOrder, dropStops, refuseVendorOrder, restoreP
 import { customerMayCancelPickup, noShowOpensAt, noShowReason, pickupView } from '../commerce/pickup';
 import { deliveryPhotos, orderPhotoFacts } from './order-photos';
 import { settleAfterCommit } from '../referrals/engine';
-import { calendarDay, integer, object, text } from '../validation';
+import { integer, object, text } from '../validation';
 import { assertLiveRegion, endedOrderStatuses, liveCodRules } from './live-config';
 import { regionsSwitchedOff, switchedOff } from '../management/region-services';
 import { promotionsApproved } from '../promotions/gate';
@@ -23,6 +23,8 @@ import { emitOrderNotice } from '../commerce/order-notices';
 import { liveChatEnabled } from '../chat/chat';
 import { liveReturnWindowHours } from './live-return-config';
 import { commissionDue } from './commission-due';
+import { accrueShopCommission, settleReturnCommission } from './shop-commission';
+import { statementPeriod } from './statement-period';
 import { requestOrigin } from '../request-context';
 
 /**
@@ -191,6 +193,8 @@ export class LiveCodService {
           actorId: user.id, actorRole: user.role, evidenceReference: evidence, occurredAt: at, idempotencyKey: ledgerKey(user, key, `${operation}:goods:${v.id}`) } });
         rows.push(row.id);
         await tx.vendorOrder.update({ where: { id: v.id }, data: { status: 'DELIVERED', version: { increment: 1 } } });
+        // The shop's own account with the platform; the Rider has no part in it.
+        await accrueShopCommission(tx, user, v, at, ledgerKey(user, key, `${operation}:shop-commission:${v.id}`));
       }
       if (fee > 0) rows.push((await tx.cashLedgerEntry.create({ data: { kind: 'CUSTOMER_FEE_COLLECTION', revision: await this.nextRevision(tx, 'CUSTOMER_FEE_COLLECTION', order.id, null), amountPiasters: fee, riderId: rider.id, orderId: order.id, customerId: order.customerId,
         actorId: user.id, actorRole: user.role, evidenceReference: evidence, occurredAt: at, idempotencyKey: ledgerKey(user, key, `${operation}:fee`) } })).id);
@@ -289,7 +293,8 @@ export class LiveCodService {
 
   /**
    * «العميل استلم ودفع»: the shop states that the customer took the goods and paid the shop. The order ends here. This is the
-   * shop's own statement, recorded as such in the audit log: the platform received nothing and writes no money row.
+   * shop's own statement, recorded as such in the audit log: the platform received nothing and writes no cash row. Only the
+   * shop's commission on these goods, if it has one, is added to what the shop owes (shop-commission.ts).
    */
   async pickupCollected(user: Principal, vendorOrderId: string, key: unknown, body: unknown) {
     const input = object(body, ['expectedVersion']), expectedVersion = integer(input.expectedVersion, 'expectedVersion');
@@ -300,6 +305,7 @@ export class LiveCodService {
       if (['CANCELLATION_REQUESTED', 'CANCELLED', 'DISPUTED'].includes(vendor.order.status)) throw new ConflictException('This order is being cancelled or disputed');
       if (vendor.version !== expectedVersion || vendor.status !== 'READY') throw new ConflictException('Mark the order ready first, or refresh');
       await tx.vendorOrder.update({ where: { id: vendorOrderId }, data: { status: 'DELIVERED', version: { increment: 1 } } });
+      await accrueShopCommission(tx, user, vendor, new Date(), ledgerKey(user, key, `live:vendor-order:${vendorOrderId}:pickup-collected:shop-commission`));
       await closeLiveOrder(tx, vendor.orderId, 'DELIVERED');
       await emitOrderNotice(tx, vendor.orderId, 'PICKUP_COLLECTED', `pickup-collected:${vendorOrderId}`, vendorOrderId);
       // On the order, like LIVE_ORDER_DELIVERED, so the overview counts it among today's delivered orders.
@@ -454,20 +460,7 @@ export class LiveCodService {
     if (riderId !== null) await staffRegion(this.db, user, rider.regionId, ['FINANCE', 'ADMIN', 'SUPER_ADMIN', 'SUPPORT']);
     const { rules } = liveCodRules();
     if (!rules) throw new BadRequestException('Statements need LIVE_COD_WEEK_START');
-    if (input.weekOf !== undefined && input.monthOf !== undefined) throw new BadRequestException('Ask for a week or a month, not both');
-    let period: { start: Date; end: Date };
-    if (input.monthOf !== undefined) {
-      const monthOf = text(input.monthOf, 'monthOf', 7);
-      if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(monthOf)) throw new BadRequestException('monthOf must be YYYY-MM');
-      [period] = await this.db.$queryRaw<{ start: Date; end: Date }[]>`
-        SELECT (d::timestamp AT TIME ZONE 'Africa/Cairo') AS start, ((d + interval '1 month')::timestamp AT TIME ZONE 'Africa/Cairo') AS "end"
-        FROM (SELECT (${monthOf} || '-01')::date AS d) s`;
-    } else {
-      const weekOf = input.weekOf === undefined ? new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }) : calendarDay(input.weekOf, 'weekOf');
-      [period] = await this.db.$queryRaw<{ start: Date; end: Date }[]>`
-        SELECT (d::timestamp AT TIME ZONE 'Africa/Cairo') AS start, ((d + 7)::timestamp AT TIME ZONE 'Africa/Cairo') AS "end"
-        FROM (SELECT ${weekOf}::date - ((extract(dow FROM ${weekOf}::date)::int - ${rules.weekStart}::int + 7) % 7) AS d) s`;
-    }
+    const period = await statementPeriod(this.db, input, rules.weekStart);
     // A shop's refund to a customer and the platform's fee refund name the Rider only for the trail; they are not the
     // Rider's cash and stay off the Rider's statement (the fault charge they follow is on it).
     const notRiders: CashLedgerKind[] = ['SHOP_CUSTOMER_REFUND', 'CUSTOMER_FEE_REFUND'];
@@ -605,7 +598,11 @@ export class LiveCodService {
         }
       }
       // The shop owes this refund again and records it on the same return; the customer is asked about the new row.
-      if (input.approve && e.kind === 'SHOP_CUSTOMER_REFUND' && e.orderId && e.vendorOrderId) await emitOrderNotice(tx, e.orderId, 'RETURN_UPDATED', `refund-reversed:${e.id}`, e.vendorOrderId);
+      if (input.approve && e.kind === 'SHOP_CUSTOMER_REFUND' && e.orderId && e.vendorOrderId) {
+        await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${e.orderId} FOR UPDATE`;
+        await settleReturnCommission(tx, user, e.vendorOrderId, ledgerKey(user, key, `${operation}:shop-commission`));
+        await emitOrderNotice(tx, e.orderId, 'RETURN_UPDATED', `refund-reversed:${e.id}`, e.vendorOrderId);
+      }
       await tx.cashLedgerReversalRequest.update({ where: { id: requestId }, data: { decidedById: user.id, decidedAt: new Date(), approved: input.approve as boolean, reversalId } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: input.approve ? 'LIVE_REVERSAL_APPROVED' : 'LIVE_REVERSAL_REFUSED', entityKind: 'CashLedgerEntry', entityId: e.id, detailJson: { requestId, reversalId, note } } });
       return { requestId, approved: input.approve as boolean, reversalId };

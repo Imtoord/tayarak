@@ -6,6 +6,14 @@ Updated 24 December 2026; each section keeps its own date. This is the checkpoin
 
 No real payment or SMS has happened, and no order from the public. Push is built for Android (PUSH.md); it is not recorded yet that a notice reached a real phone through Google. GitHub's checks have run on every pull request since 13 December 2026.
 
+## The commission page and three demo shops (25 December 2026)
+
+Asked for by the owner. One migration, `20261225210000_shop_commission`.
+
+- «العمولة» in the portal holds every percentage: deliveries and rides for each vehicle, and each shop's own percentage of its goods, 0 % until staff change it. A shop's account, its payments and its waivers are on the same page, and the shop reads its account on «كشف البضاعة»: [SHOP_COMMISSION.md](production/SHOP_COMMISSION.md).
+- On staging, in the pilot area, a super admin's switches opened shop pickup, pharmacy chat and shop chat before the order, and three demo shops were added: a pharmacy with no products, a bakery and a supermarket. Shop discounts, scheduled orders and referral rewards stay closed.
+- Pharmacy orders stay off; the chat sells nothing.
+
 ## One list for the Rider, vehicles and the live line (25 December 2026)
 
 Asked for by the owner. The pull request that carries this section holds all of it, with one migration, `20261225120000_live_signals`.

@@ -25,6 +25,8 @@ Each row is **one movement of cash, or one obligation, between named parties**, 
 | `ANYTHING_REFUSAL_REIMBURSEMENT` | Platform → Rider | order-anything request | Support confirmed the customer refused the bought goods; finance pays the Rider back the receipt amount (D19) |
 | `REVERSAL` | Cancels one row | the row it cancels | A mistake. The corrected row is then recorded again |
 
+What a **shop** owes the platform (its own percentage of its goods) is not in this ledger: no Rider holds that money. It has its own append-only tables, [SHOP_COMMISSION.md](SHOP_COMMISSION.md).
+
 The categories stay separate, as the product rules require:
 - **goods principal** (shop payments, refunds, customer goods);
 - **delivery fee** (customer fee);

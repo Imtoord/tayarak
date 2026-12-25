@@ -9,6 +9,7 @@ import { branchScope, currentCustomer } from '../commerce/access';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { integer, object, text } from '../validation';
 import { liveReturnWindowHours } from './live-return-config';
+import { settleReturnCommission } from './shop-commission';
 import { requestOrigin } from '../request-context';
 import { orderPhotoFacts, orderPhotoSelect } from './order-photos';
 import { shopCash } from '../commerce/substitution-rules';
@@ -253,6 +254,8 @@ export class LiveReturnService {
       const entry = await tx.cashLedgerEntry.create({ data: { kind: 'SHOP_CUSTOMER_REFUND', revision: earlier.length + 1, amountPiasters: amount, riderId: collected.riderId, orderId: current.orderId,
         vendorOrderId: current.vendorOrderId, branchId: current.vendorOrder.branchId, customerId: current.customerId, liveReturnCaseId: id,
         actorId: user.id, actorRole: user.role, evidenceReference: evidence, note, occurredAt: new Date(), idempotencyKey: createHash('sha256').update(`${user.id}:${String(key)}:${operation}`).digest('hex') } });
+      // The shop does not pay commission on goods it took back.
+      await settleReturnCommission(tx, user, current.vendorOrderId, createHash('sha256').update(`${user.id}:${String(key)}:${operation}:shop-commission`).digest('hex'));
       await emitOrderNotice(tx, current.orderId, 'RETURN_UPDATED', `live-return:${id}:refund:${entry.id}`, current.vendorOrderId);
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_RETURN_REFUND_RECORDED', entityKind: 'LiveReturnCase', entityId: id, detailJson: { entryId: entry.id, amountPiasters: amount } } });
       return shown(await tx.liveReturnCase.findUniqueOrThrow({ where: { id }, select: caseView }));

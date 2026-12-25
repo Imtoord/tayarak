@@ -6,6 +6,7 @@ import PeriodForm from '../../period-form';
 import RecoveryStatus from '../../recovery-status';
 import SessionGate from '../../session-gate';
 import LiveShopStatement from '../../live-shop-statement';
+import OwnCommissionSection from '../../own-commission';
 import { type Goods, parseGoods } from '../../settlements.mjs';
 import { Empty, Skeleton } from '../../ui';
 import { useRecovery } from '../../use-recovery';
@@ -23,4 +24,4 @@ function GoodsStatement({ session, expired }: { session: WebSession; expired: ()
     {goods && (goods.branches.length ? <><GoodsTable rows={goods.branches} /><p className="small-note">{t('المرتجع المقبول ظاهر لوحده، ومش متخصم من الباقي. «تحت المراجعة» معناها إن في قيد اتصحح والمالية بتراجعه.')}</p></> : <Empty icon="ledger" title={t('مفيش بضاعة اتسلمت في الفترة دي')}>{t('جرّب فترة أطول.')}</Empty>)}</section>;
 }
 export default function Page() {
-  const t = useT(); return <SessionGate title={t('كشف البضاعة')} roles={['MERCHANT']}>{(session, expired) => <><LiveShopStatement session={session} expired={expired} /><GoodsStatement session={session} expired={expired} /></>}</SessionGate>; }
+  const t = useT(); return <SessionGate title={t('كشف البضاعة')} roles={['MERCHANT']}>{(session, expired) => <><LiveShopStatement session={session} expired={expired} /><OwnCommissionSection session={session} expired={expired} /><GoodsStatement session={session} expired={expired} /></>}</SessionGate>; }

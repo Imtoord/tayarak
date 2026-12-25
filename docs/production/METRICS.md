@@ -56,7 +56,7 @@ Portal text (Arabic): رسوم التوصيل اللي اتحصّلت من ال�
 
 ### platformCommissionAccrued
 Sum of `RIDER_COMMISSION_ACCRUAL` ledger rows with `occurredAt` in the period, excluding rows that were reversed. It is an amount owed, not money received. It covers every service, as `commissionCollected` does: shop orders, parcels, personal rides, and order-anything, whose row names an `AnythingOrder` (and its region) instead of an `Order`. The order counts, goods and delivery fees above cover shop orders and parcels only, so the commission can be more than their share of the fees.
-Portal text (Arabic): العمولة المستحقة للمنصة على كل اللي اتسلم في الفترة: الطلبات والطرود و«اطلب أي حاجة» والمشاوير. دي مستحقة مش اتحصّلت.
+Portal text (Arabic): العمولة المستحقة على المندوبين من كل اللي اتسلم في الفترة: الطلبات والطرود و«اطلب أي حاجة» والمشاوير. دي مستحقة مش اتحصّلت، وعمولة المحلات في صفحة «العمولة».
 
 ### commissionCollected
 Sum of `RIDER_COMMISSION_PAYMENT` ledger rows with `occurredAt` in the period that a staff member confirmed (`CashLedgerAcknowledgement.answer = CONFIRMED`), excluding rows that were reversed. A payment that is unanswered or disputed is not counted. The Rider's region is used because a payment names no order. It is `0`, not unavailable, when nothing was paid.

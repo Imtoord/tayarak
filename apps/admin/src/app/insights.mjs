@@ -79,7 +79,7 @@ export const metricInfo = {
   averageOrderValue: { label: 'متوسط ثمن البضاعة في الطلب', definition: 'متوسط ثمن البضاعة في الطلب الواحد من الطلبات اللي اتعملت في الفترة، من غير رسوم التوصيل.' },
   grossMerchandiseValue: { label: 'قيمة البضاعة المسلّمة (مش إيراد المنصة)', definition: 'قيمة البضاعة في الطلبات اللي اتسلمت في الفترة. دي فلوس المحلات مش إيراد المنصة.' },
   deliveryFees: { label: 'رسوم التوصيل المحصّلة', definition: 'رسوم التوصيل اللي اتحصّلت من العملاء في الطلبات اللي اتسلمت في الفترة. المنصة بتاخد منها العمولة بس.' },
-  platformCommissionAccrued: { label: 'عمولة مستحقة للمنصة', definition: 'العمولة المستحقة للمنصة على كل اللي اتسلم في الفترة: الطلبات والطرود و«اطلب أي حاجة» والمشاوير. دي مستحقة مش اتحصّلت.' },
+  platformCommissionAccrued: { label: 'عمولة مستحقة للمنصة', definition: 'العمولة المستحقة على المندوبين من كل اللي اتسلم في الفترة: الطلبات والطرود و«اطلب أي حاجة» والمشاوير. دي مستحقة مش اتحصّلت، وعمولة المحلات في صفحة «العمولة».' },
   commissionCollected: { label: 'عمولة اتحصّلت', definition: 'العمولة اللي المندوبين دفعوها واتأكدت من موظف في الفترة. اللي لسه مستني تأكيد أو متنازع عليه مش محسوب.' },
   activeCustomers: { label: 'عملاء نشطين', definition: 'عدد العملاء المختلفين اللي عملوا طلب حقيقي في الفترة.' },
   returningCustomers: { label: 'عملاء رجعوا تاني', definition: 'عملاء طلبوا في الفترة دي وكانوا طلبوا كمان في الفترة اللي قبلها.' },
@@ -147,6 +147,9 @@ export const auditLabels = {
   SANDBOX_RETURN_POLICY_SET: 'تعديل سياسة المرتجعات التجريبية', REGION_SERVICE_SET: 'قفل أو فتح خدمة في منطقة', AUDIT_LOG_VIEWED: 'فتح سجل المراجعة',
   LIVE_ORDER_CREATED: 'طلب حقيقي اتعمل', LIVE_ORDER_DELIVERED: 'طلب حقيقي اتسلم', LIVE_ORDER_CANCELLATION: 'إلغاء طلب حقيقي', ORDER_CANCELLATION_REQUESTED: 'طلب إلغاء',
   LIVE_SHOP_PAID: 'دفع للمحل', LIVE_SHOP_REFUND_RECORDED: 'استرداد من المحل', LIVE_COMMISSION_PAYMENT_RECORDED: 'تسجيل دفع عمولة', LIVE_REVERSAL_REQUESTED: 'طلب تصحيح قيد',
+  SHOP_COMMISSION_SET: 'تغيير نسبة محل', SHOP_COMMISSION_PAYMENT_RECORDED: 'تسجيل دفع عمولة محل', SHOP_COMMISSION_PAYMENT_CONFIRMED: 'تأكيد دفع عمولة محل', SHOP_COMMISSION_PAYMENT_REFUSED: 'رفض دفع عمولة محل',
+  SHOP_COMMISSION_WAIVER_REQUESTED: 'طلب إعفاء محل من عمولة', SHOP_COMMISSION_WAIVER_CONFIRMED: 'تأكيد إعفاء محل من عمولة', SHOP_COMMISSION_WAIVER_REFUSED: 'رفض إعفاء محل من عمولة',
+  SHOP_COMMISSION_REVERSAL_REQUESTED: 'طلب إلغاء قيد عمولة محل', SHOP_COMMISSION_REVERSAL_CONFIRMED: 'تأكيد إلغاء قيد عمولة محل', SHOP_COMMISSION_REVERSAL_REFUSED: 'رفض إلغاء قيد عمولة محل',
   LIVE_VENDOR_ORDER_REFUSED: 'المحل رفض طلب', LIVE_GOODS_HANDED_OVER: 'تسليم بضاعة للمندوب', LIVE_GOODS_RETURNED: 'رجوع بضاعة',
   PICKUP_COLLECTED_STATED_BY_SHOP: 'المحل قال إن العميل استلم ودفع', PICKUP_NO_SHOW_CANCELLED: 'المحل لغى علشان العميل ما جاش', SANDBOX_CANCELLATION_RESOLVED: 'إنهاء إلغاء تجريبي', CHAT_REPORT_REVIEWED: 'مراجعة بلاغ محادثة',
 };
