@@ -19,7 +19,7 @@ Each row is **one movement of cash, or one obligation, between named parties**, 
 | `RIDER_COMMISSION_ACCRUAL` | Rider owes platform | order or order-anything request | The commission on that delivery fee becomes due. **No cash moves** |
 | `RIDER_COMMISSION_PAYMENT` | Rider → platform | Rider only | The Rider pays commission (any amount, any time; statements come in F3h) |
 | `SHOP_CUSTOMER_REFUND` | Shop → customer | an accepted return case, its order, shop order, branch and customer | The shop hands back the goods value of a return it has received (D4). Not the Rider's cash |
-| `RIDER_FAULT_CHARGE` | Rider owes platform | order or order-anything request | Two staff members found the Rider at fault: the delivery fee the Rider collected is owed to the platform. **No cash moves** |
+| `RIDER_FAULT_CHARGE` | Rider owes platform | order or order-anything request | Finance found the Rider at fault: the delivery fee the Rider collected is owed to the platform. **No cash moves** |
 | `CUSTOMER_FEE_REFUND` | Platform → customer | order or order-anything request, its customer | Finance pays the customer back the delivery fee after an approved fault. Not the Rider's cash |
 | `RIDER_CHARGE_PAYMENT` | Rider → platform | Rider only | The Rider pays fault charges (never counted as commission) |
 | `ANYTHING_REFUSAL_REIMBURSEMENT` | Platform → Rider | order-anything request | Support confirmed the customer refused the bought goods; finance pays the Rider back the receipt amount (D19) |
@@ -80,7 +80,7 @@ All rules are in migration `20261206003000_production_cash_ledger` and hold what
    - the shop answers its goods payment or refund;
    - staff answer a commission payment.
 
-   There is one answer per row, never from the person who recorded the row, and answers are append-only too. A disputed row stays as recorded until a reversal and a new row resolve it.
+   There is one answer per row. It is never from the person who recorded the row, except for a payment to the platform (`RIDER_COMMISSION_PAYMENT`, `RIDER_CHARGE_PAYMENT`), which its recorder confirms. Answers are append-only too. A disputed row stays as recorded until a reversal and a new row resolve it.
 
 Every row records:
 - `actorId` and `actorRole`;
@@ -91,14 +91,14 @@ Every row records:
 
 ## Undoing a row, and recording it again
 
-Code: `apps/api/src/cod/live-cod.ts`. Two different staff members (FINANCE, ADMIN or SUPER_ADMIN of the region) take part in both.
+Code: `apps/api/src/cod/live-cod.ts`. FINANCE, ADMIN or SUPER_ADMIN of the region do both. One person is enough since 25 December 2026 (OWNER_DECISIONS.md); before that, a second one had to decide.
 
-- **Undo:** one asks with a reason (`POST /api/live/ledger/:id/reversal-requests`), another decides (`POST /api/live/reversal-requests/:id/decision`). Only an approval writes the `REVERSAL`.
+- **Undo:** `POST /api/live/ledger/:id/reversal-requests` with a reason and `approve: true` records the request, its approval and the `REVERSAL` together; the portal does this. Without `approve` the request waits in the finance queue until someone, also the person who asked, decides it (`POST /api/live/reversal-requests/:id/decision`).
 - **What happens next depends on the step:**
   - a shop's payment undone before the delivery: the goods go back to `READY` and the Rider pays again;
   - a shop's refund to a customer (`SHOP_CUSTOMER_REFUND`): the shop records it again on the same return, and the customer, told by a notice, is asked again;
   - commission and charge payments, fee refunds, reimbursements: finance records a new one the normal way.
-- **Record again:** once the delivery that writes a row is over, nobody can write that row any more. If it was undone by mistake, or the money moved after it was undone, one staff member asks to record it again with a reason (`POST /api/live/ledger/:id/record-again`, on the undone row) and another decides on the same list and route as a reversal. An approval writes exactly the same row as the next `revision`: kind, parties, order, shop part, amount, receipt and the time it happened. So a commission's due date and a return window do not start over.
+- **Record again:** once the delivery that writes a row is over, nobody can write that row any more. If it was undone by mistake, or the money moved after it was undone, staff record it again with a reason (`POST /api/live/ledger/:id/record-again`, on the undone row), at once with `approve: true` or through the same list and route as a reversal. An approval writes exactly the same row as the next `revision`: kind, parties, order, shop part, amount, receipt and the time it happened. So a commission's due date and a return window do not start over.
   - Only for the rows a delivery writes: a shop's payment and refund, the customer's goods and fee, the commission, and an order-anything purchase and its collection.
   - Refused (409) while the row still counts, when a newer row replaced it, and while the Rider can still record it in the app.
   - Another amount is not possible here. Whether staff may record a corrected amount after a delivery is a question for the owner and the accountant.
@@ -134,19 +134,19 @@ Code: `apps/api/src/cod/live-returns.ts` (the shop's refund), `apps/api/src/cod/
 - The customer confirms or disputes it in the app: `POST /api/live/ledger/:id/receiver-answer`. Staff may answer for the customer only with written evidence in the note ("customer confirmed by phone, 14:05"). Never auto-confirmed.
 - Nothing else moves: the delivery fee stays with the Rider, the commission accrual stays, and the Rider's position does not change. The shop's statement shows it on its own line (`refundedToCustomersPiasters`).
 
-**2. The Rider was at fault.** Support or finance asks, with a reason (`POST /api/live/rider-faults`, naming the order or request and optionally the return case and support request). A **different** finance or admin staff member decides (`…/decision`). An approval records `RIDER_FAULT_CHARGE` for exactly the fee the Rider collected; a refusal moves nothing. Finance then pays the customer the fee and records it with a reference (`…/fee-refund` → `CUSTOMER_FEE_REFUND`), which the customer confirms. The Rider pays charges with `POST /api/live/riders/:id/charge-payments` (never more than owed), confirmed by a second staff member with the same `…/ledger/:id/answer` as commission payments. Commission on that fee is untouched; if the accountant wants it waived, it is the usual two-person reversal. Charges do not make a Rider "overdue" for offers.
+**2. The Rider was at fault.** Support or finance asks, with a reason (`POST /api/live/rider-faults`, naming the order or request and optionally the return case and support request). A finance or admin staff member decides (`…/decision`), and may be the one who asked. An approval records `RIDER_FAULT_CHARGE` for exactly the fee the Rider collected; a refusal moves nothing. Finance then pays the customer the fee and records it with a reference (`…/fee-refund` → `CUSTOMER_FEE_REFUND`), which the customer confirms. The Rider pays charges with `POST /api/live/riders/:id/charge-payments` (never more than owed); recording it confirms it, as for commission payments. Commission on that fee is untouched; if the accountant wants it waived, it is the usual reversal. Charges do not make a Rider "overdue" for offers.
 
-**3. A refused order-anything purchase (D19).** Support confirms the refusal after reviewing it (`POST /api/anything/orders/:id/refusal`, with the decision note and optionally the support request): an append-only `AnythingRefusal` row, the request cancelled if still open, and the customer's new orders paused (`User.orderingPausedAt`, audited). A **different** finance staff member pays the Rider back the receipt amount (`…/reimbursement` → `ANYTHING_REFUSAL_REIMBURSEMENT`); the Rider confirms it in the statement screen. Staff lift the pause with a reason (`POST /api/live/customers/:id/unpause`, audited). While paused, the customer cannot place a real order, a parcel, a ride or a request; signing in, following orders and answering refunds still work.
+**3. A refused order-anything purchase (D19).** Support confirms the refusal after reviewing it (`POST /api/anything/orders/:id/refusal`, with the decision note and optionally the support request): an append-only `AnythingRefusal` row, the request cancelled if still open, and the customer's new orders paused (`User.orderingPausedAt`, audited). Finance pays the Rider back the receipt amount (`…/reimbursement` → `ANYTHING_REFUSAL_REIMBURSEMENT`); the Rider confirms it in the statement screen. Staff lift the pause with a reason (`POST /api/live/customers/:id/unpause`, audited). While paused, the customer cannot place a real order, a parcel, a ride or a request; signing in, following orders and answering refunds still work.
 
 **What PostgreSQL enforces here:**
 - each new kind names exactly its parties (`CashLedgerEntry_parties_by_kind`), and only a shop's refund (or its reversal) names a return case;
 - a shop's refund: the case of that shop part and customer, goods received, its exact value, one live row per case, naming the Rider who collected those goods;
-- a fault charge: an open fault case on that delivery and Rider at the fee collected, recorded by someone other than the asker; a fee refund only after a live charge, at the same amount;
-- a fault case is decided once, never by the asker, and an approval must name its charge; it is never deleted;
-- a reimbursement: a confirmed refusal at the receipt amount, recorded by someone other than the confirmer, the Rider's purchase still standing, and no goods collection from the customer;
+- a fault charge: an open fault case on that delivery and Rider at the fee collected; a fee refund only after a live charge, at the same amount;
+- a fault case is decided once, and an approval must name its charge; it is never deleted;
+- a reimbursement: a confirmed refusal at the receipt amount, the Rider's purchase still standing, and no goods collection from the customer;
 - answers to the new refund and reimbursement rows come from the receiver, or from staff with a written note; never from whoever recorded the row.
 
-Screens: the portal's returns card (shop: record the refund; staff: "Rider at fault", answer for the customer with evidence; money roles also: ask to reverse a refund the customer says never came), `/finance/live` (refunds the customer says never came, with the same request, fault decisions, fee refunds to pay, reimbursements to pay, charge payments to confirm, charge payments in the Rider statement), `/anything` (confirm a refusal, paused customers); the customer app's return screen (refund and fee refund, with confirm or "not received"); the Rider app's statement (reimbursement to confirm, charges lines).
+Screens: the portal's returns card (shop: record the refund; staff: "Rider at fault", answer for the customer with evidence; money roles also: cancel a refund the customer says never came), `/finance/live` (refunds the customer says never came, with the same step, fault decisions, fee refunds to pay, reimbursements to pay, older charge payments that still wait, charge payments in the Rider statement), `/anything` (confirm a refusal, paused customers); the customer app's return screen (refund and fee refund, with confirm or "not received"); the Rider app's statement (reimbursement to confirm, charges lines).
 
 Questions for the accountant: should commission on a fee refunded for a Rider fault be waived automatically? Where are the platform's own payouts (fee refunds, reimbursements) booked, since the platform has no cash book yet (question 1 below)?
 

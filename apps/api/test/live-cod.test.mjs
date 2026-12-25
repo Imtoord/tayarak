@@ -119,12 +119,14 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     seen = await listed();
     assert.equal(seen.receiptAnswer, 'CONFIRMED'); assert.ok(Date.parse(seen.receivedConfirmedAt) > 0, 'B8: the confirmation comes back with the order');
 
-    // Commission: one staff member records, another confirms; a correction needs two people as well.
+    // Commission: one staff member is enough (owner, 25 December 2026): recording a payment confirms it, and the same person corrects it.
     const finance = await L.user('FINANCE'); await L.db.regionMembership.create({ data: { userId: finance.id, regionId: L.region.id } });
     const payment = await L.ok(finance, `/live/riders/${r.profileId}/commission-payments`, 'POST', { amountPiasters: order.commissionPiasters, evidenceReference: 'cash-box-7' });
-    assert.equal((await L.api(finance, `/live/ledger/${payment.entryId}/answer`, 'POST', { answer: 'CONFIRMED' })).status, 403);
-    assert.equal((await L.ok(L.admin, `/live/regions/${L.region.id}/finance-queue`)).unconfirmedCommissionPayments.length, 1);
-    await L.ok(L.admin, `/live/ledger/${payment.entryId}/answer`, 'POST', { answer: 'CONFIRMED' });
+    assert.equal(payment.answer, 'CONFIRMED');
+    assert.deepEqual((await L.db.cashLedgerAcknowledgement.findMany({ where: { entryId: payment.entryId }, select: { answer: true, actorId: true } })), [{ answer: 'CONFIRMED', actorId: finance.id }]);
+    assert.equal((await L.ok(finance, `/live/regions/${L.region.id}/finance-queue`)).unconfirmedCommissionPayments.length, 0, 'nothing waits for anyone');
+    assert.equal((await L.api(L.admin, `/live/ledger/${payment.entryId}/answer`, 'POST', { answer: 'DISPUTED', note: 'x' })).status, 409, 'answered once');
+    for (const action of ['LIVE_COMMISSION_PAYMENT_RECORDED', 'LIVE_COMMISSION_PAYMENT_CONFIRMED']) assert.equal(await L.db.auditLog.count({ where: { action, actorId: finance.id } }), 1, action);
     p = await position(r);
     assert.equal(p.commission_outstanding_piasters, 0);
     const week = await L.ok(r, '/live/rider/statement');
@@ -150,11 +152,27 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     assert.deepEqual([old.rows.length, old.position], [0, month.position], 'the position always counts every row');
     for (const bad of ['monthOf=2026-13', 'monthOf=2026-1', 'monthOf=x', 'monthOf=0000-01', 'weekOf=2026-02-30', 'weekOf=0000-01-01', 'weekOf=x', `monthOf=${thisMonth}&weekOf=2026-12-07`]) assert.equal((await L.api(r, `/live/rider/statement?${bad}`)).status, 400, bad);
     const request = await L.ok(finance, `/live/ledger/${payment.entryId}/reversal-requests`, 'POST', { reason: 'Recorded on the wrong Rider' });
-    assert.equal((await L.api(finance, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true })).status, 403, 'not by the requester');
-    await L.ok(L.admin, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true });
+    assert.equal((await L.api(await L.user('SUPPORT'), `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true })).status, 403, 'support does not decide about money');
+    await L.ok(finance, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true });
     assert.equal((await position(r)).commission_outstanding_piasters, order.commissionPiasters, 'the reversed payment no longer counts');
     assert.equal((await L.api(L.admin, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true })).status, 409);
     await assert.rejects(L.db.cashLedgerReversalRequest.update({ where: { id: request.requestId }, data: { reason: 'edited' } }), /never edited/);
+
+    // A payment recorded before one person was enough still waits, and whoever recorded it may confirm it now.
+    const waits = await L.db.cashLedgerEntry.create({ data: { kind: 'RIDER_COMMISSION_PAYMENT', amountPiasters: 10, riderId: r.profileId, actorId: finance.id, actorRole: 'FINANCE', evidenceReference: 'cash-box-old', occurredAt: new Date(), idempotencyKey: randomUUID() } });
+    assert.deepEqual((await L.ok(finance, `/live/regions/${L.region.id}/finance-queue`)).unconfirmedCommissionPayments.map(x => x.id), [waits.id]);
+    await L.ok(finance, `/live/ledger/${waits.id}/answer`, 'POST', { answer: 'CONFIRMED' });
+
+    // Undone in one step with `approve: true`: the request, the decision and the reversal together, by one person; a retry replays it.
+    const undoKey = randomUUID(), path = `/live/ledger/${waits.id}/reversal-requests`, body = { reason: 'Synthetic: wrong amount', approve: true };
+    for (const approve of [false, 'yes', null]) assert.equal((await L.api(finance, path, 'POST', { ...body, approve })).status, 400);
+    const undone = await L.ok(finance, path, 'POST', body, undoKey);
+    assert.deepEqual(await L.ok(finance, path, 'POST', body, undoKey), undone, 'replayed');
+    const stored = await L.db.cashLedgerReversalRequest.findUniqueOrThrow({ where: { id: undone.requestId } });
+    assert.deepEqual([undone.approved, stored.requestedById, stored.decidedById, stored.reversalId], [true, finance.id, finance.id, undone.reversalId]);
+    assert.equal(await L.db.cashLedgerEntry.count({ where: { reversalOfId: waits.id } }), 1);
+    assert.equal((await position(r)).commission_outstanding_piasters, order.commissionPiasters);
+    assert.equal((await L.ok(finance, `/live/regions/${L.region.id}/finance-queue`)).reversals.length, 0);
   });
 
   it('cancels: an unpaid shop part is restocked at once; a paid one only after the shop refunds the Rider and has its goods back', async () => {

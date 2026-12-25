@@ -40,7 +40,7 @@ import { requestOrigin } from '../request-context';
  * 3. Cancellation and returns: a shop part not yet paid for is restocked at once; a paid part waits until the shop has
  *    given the Rider's money back (a refund row the shop confirms) and has its goods again. No refund goes to the
  *    customer: under cash on delivery the customer has paid nothing before delivery.
- * 4. Commission: finance records a Rider's payment, and a second staff member confirms it. Any correction is a
+ * 4. Commission: finance records a Rider's payment, and that confirms it (one person is enough). Any correction is a
  *    reversal that one staff member requests and another approves. A row that only the delivery itself writes comes back
  *    the same way once the delivery is over: one asks to record the reversed row again, another approves.
  */
@@ -64,6 +64,18 @@ const deliveryKinds: CashLedgerKind[] = ['MERCHANT_GOODS_PAYMENT', 'MERCHANT_GOO
 export async function refuseRepeatedPayment(tx: Tx, kind: 'RIDER_COMMISSION_PAYMENT' | 'RIDER_CHARGE_PAYMENT', riderId: string, evidenceReference: string, amountPiasters: number) {
   if (await tx.cashLedgerEntry.count({ where: { kind, riderId, evidenceReference, amountPiasters, ...live } })) throw new ConflictException('This payment is already recorded with the same receipt and amount');
 }
+
+type Paid = { id: string; kind: CashLedgerKind };
+async function answerPayment(tx: Tx, user: Principal, entry: Paid, answer: CashLedgerAnswer, note: string | null, idempotencyKey: string) {
+  await tx.cashLedgerAcknowledgement.create({ data: { entryId: entry.id, answer, actorId: user.id, actorRole: user.role, note, idempotencyKey } });
+  await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: `${entry.kind === 'RIDER_CHARGE_PAYMENT' ? 'RIDER_CHARGE_PAYMENT' : 'LIVE_COMMISSION_PAYMENT'}_${answer === 'CONFIRMED' ? 'CONFIRMED' : 'DISPUTED'}`, entityKind: 'CashLedgerEntry', entityId: entry.id } });
+}
+/** A Rider's payment to the platform is confirmed by whoever took the money and recorded it. A wrong one is reversed. */
+export const confirmPayment = (tx: Tx, user: Principal, entry: Paid, idempotencyKey: string) => answerPayment(tx, user, entry, 'CONFIRMED', null, idempotencyKey);
+
+const decisionOf = (requestId: string) => `live:reversal-request:${requestId}:decision`;
+/** `approve` of a request is either absent (it waits) or true (decided in the same step). */
+const atOnce = (value: unknown) => { if (value !== undefined && value !== true) throw new BadRequestException('approve must be true when sent'); return value === true; };
 
 async function staffRegion(tx: Tx, user: Principal, regionId: string, roles: UserRole[] = staffRoles) {
   if (!roles.includes(user.role)) throw new ForbiddenException();
@@ -489,7 +501,7 @@ export class LiveCodService {
       position: Object.fromEntries(Object.entries(position ?? {}).map(([k, v]) => [k, Number(v)])) };
   }
 
-  /** Finance records cash a Rider paid towards commission; a second staff member must confirm it. */
+  /** Finance records cash a Rider paid towards commission. Recording it confirms it: one staff member is enough (owner, 25 December 2026). */
   async commissionPayment(user: Principal, riderId: string, key: unknown, body: unknown) {
     const input = object(body, ['amountPiasters', 'evidenceReference', 'note']), amount = piasters(input.amountPiasters, 'amountPiasters');
     const evidence = text(input.evidenceReference, 'evidenceReference', 120), note = optionalText(input.note, 'note', 500);
@@ -503,10 +515,12 @@ export class LiveCodService {
       await refuseRepeatedPayment(tx, 'RIDER_COMMISSION_PAYMENT', riderId, evidence, amount);
       const row = await tx.cashLedgerEntry.create({ data: { kind: 'RIDER_COMMISSION_PAYMENT', amountPiasters: amount, riderId, actorId: user.id, actorRole: user.role, evidenceReference: evidence, note, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_COMMISSION_PAYMENT_RECORDED', entityKind: 'Rider', entityId: riderId, detailJson: { entryId: row.id, amountPiasters: amount } } });
-      return { entryId: row.id, amountPiasters: amount, awaiting: 'SECOND_STAFF_CONFIRMATION' };
+      await confirmPayment(tx, user, row, ledgerKey(user, key, `${operation}:confirmed`));
+      return { entryId: row.id, amountPiasters: amount, answer: 'CONFIRMED' as const };
     });
   }
 
+  /** A payment that still waits, from before one person was enough. */
   async staffAnswer(user: Principal, entryId: string, key: unknown, body: unknown) {
     const input = object(body, ['answer', 'note']), answer = input.answer as CashLedgerAnswer, note = optionalText(input.note, 'note', 500);
     if (!answers.includes(answer)) throw new BadRequestException('Invalid answer');
@@ -516,16 +530,17 @@ export class LiveCodService {
       if (!entry) throw new NotFoundException();
       await staffRegion(tx, user, entry.rider.regionId, moneyRoles);
       if (entry.acknowledgement) throw new ConflictException('Already answered');
-      if (entry.actorId === user.id) throw new ForbiddenException('A second staff member confirms this payment');
-      await tx.cashLedgerAcknowledgement.create({ data: { entryId, answer, actorId: user.id, actorRole: user.role, note, idempotencyKey: ledgerKey(user, key, operation) } });
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: `${entry.kind === 'RIDER_CHARGE_PAYMENT' ? 'RIDER_CHARGE_PAYMENT' : 'LIVE_COMMISSION_PAYMENT'}_${answer === 'CONFIRMED' ? 'CONFIRMED' : 'DISPUTED'}`, entityKind: 'CashLedgerEntry', entityId: entryId } });
+      await answerPayment(tx, user, entry, answer, note, ledgerKey(user, key, operation));
       return { entryId, answer };
     });
   }
 
-  /** One staff member asks to cancel a wrong row; a different one approves, and only then is the reversal recorded. */
+  /**
+   * Staff ask to cancel a wrong row. With `approve: true` the same person approves it in the same step and the reversal is
+   * recorded; without it the request waits in the finance queue, and any of them decides (decideReversal).
+   */
   async requestReversal(user: Principal, entryId: string, key: unknown, body: unknown) {
-    const input = object(body, ['reason']), reason = text(input.reason, 'reason', 500);
+    const input = object(body, ['reason', 'approve']), reason = text(input.reason, 'reason', 500), approve = atOnce(input.approve);
     return this.mutations.run(user, key, `live:entry:${entryId}:reversal-request`, body, async tx => {
       const entry = await tx.cashLedgerEntry.findFirst({ where: { id: entryId, kind: { not: 'REVERSAL' }, ...live }, include: { rider: true } });
       if (!entry) throw new NotFoundException();
@@ -533,7 +548,7 @@ export class LiveCodService {
       if (await tx.cashLedgerReversalRequest.count({ where: { entryId, decidedAt: null } })) throw new ConflictException('A request for this row is already open');
       const request = await tx.cashLedgerReversalRequest.create({ data: { entryId, requestedById: user.id, reason } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_REVERSAL_REQUESTED', entityKind: 'CashLedgerEntry', entityId: entryId, detailJson: { requestId: request.id, reason } } });
-      return { requestId: request.id, awaiting: 'SECOND_STAFF_DECISION' };
+      return approve ? this.decide(tx, user, request.id, key, true, null) : { requestId: request.id, awaiting: 'STAFF_DECISION' as const };
     });
   }
 
@@ -552,11 +567,11 @@ export class LiveCodService {
 
   /**
    * A row reversed by mistake, or a payment made only after its row was undone, when the delivery that writes it is over:
-   * one staff member asks to record exactly that row again, and a second one decides in the same list as the reversals.
+   * staff ask to record exactly that row again, and decide at once or in the same list as the reversals.
    * The request is kept as a CashLedgerReversalRequest on a row that is already reversed, which can mean nothing else.
    */
   async requestRecordAgain(user: Principal, entryId: string, key: unknown, body: unknown) {
-    const input = object(body, ['reason']), reason = text(input.reason, 'reason', 500);
+    const input = object(body, ['reason', 'approve']), reason = text(input.reason, 'reason', 500), approve = atOnce(input.approve);
     return this.mutations.run(user, key, `live:entry:${entryId}:record-again`, body, async tx => {
       const entry = await tx.cashLedgerEntry.findFirst({ where: { id: entryId, kind: { not: 'REVERSAL' } }, include: { rider: true, reversedBy: { select: { id: true } } } });
       if (!entry) throw new NotFoundException();
@@ -567,46 +582,46 @@ export class LiveCodService {
       if (await tx.cashLedgerReversalRequest.count({ where: { entryId, decidedAt: null } })) throw new ConflictException('A request for this row is already open');
       const request = await tx.cashLedgerReversalRequest.create({ data: { entryId, requestedById: user.id, reason } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_RECORD_AGAIN_REQUESTED', entityKind: 'CashLedgerEntry', entityId: entryId, detailJson: { requestId: request.id, reason } } });
-      return { requestId: request.id, awaiting: 'SECOND_STAFF_DECISION' };
+      return approve ? this.decide(tx, user, request.id, key, true, null) : { requestId: request.id, awaiting: 'STAFF_DECISION' as const };
     });
   }
 
-  /** The second person decides: a reversal of a row that counts, or a reversed row recorded again (requestRecordAgain). */
+  /** Staff decide a request that waits: a reversal of a row that counts, or a reversed row recorded again (requestRecordAgain). */
   async decideReversal(user: Principal, requestId: string, key: unknown, body: unknown) {
     const input = object(body, ['approve', 'note']), note = optionalText(input.note, 'note', 500);
     if (typeof input.approve !== 'boolean') throw new BadRequestException('approve must be true or false');
-    const operation = `live:reversal-request:${requestId}:decision`;
-    return this.mutations.run(user, key, operation, body, async tx => {
-      await tx.$queryRaw`SELECT id FROM "CashLedgerReversalRequest" WHERE id = ${requestId} FOR UPDATE`;
-      const request = await tx.cashLedgerReversalRequest.findUnique({ where: { id: requestId }, include: { entry: { include: { rider: true, reversedBy: { select: { id: true } } } } } });
-      if (!request) throw new NotFoundException();
-      await staffRegion(tx, user, request.entry.rider.regionId, moneyRoles);
-      if (request.decidedAt) throw new ConflictException('Already decided');
-      if (request.requestedById === user.id) throw new ForbiddenException('A second staff member decides');
-      const e = request.entry;
-      if (e.reversedBy) return this.decideRecordAgain(tx, user, request, input.approve as boolean, note, ledgerKey(user, key, operation));
-      let reversalId: string | null = null;
-      if (input.approve) reversalId = (await tx.cashLedgerEntry.create({ data: { kind: 'REVERSAL', amountPiasters: e.amountPiasters, riderId: e.riderId, orderId: e.orderId, anythingOrderId: e.anythingOrderId, vendorOrderId: e.vendorOrderId, branchId: e.branchId, customerId: e.customerId, liveReturnCaseId: e.liveReturnCaseId, reversalOfId: e.id,
-        actorId: user.id, actorRole: user.role, note: `${request.reason}${note ? ` — ${note}` : ''}`, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } })).id;
-      // The payment never happened, so the goods never left: the part waits for the Rider again and can be paid for.
-      if (input.approve && e.kind === 'MERCHANT_GOODS_PAYMENT' && e.orderId && e.vendorOrderId) {
-        await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${e.orderId} FOR UPDATE`;
-        const order = await tx.order.findUniqueOrThrow({ where: { id: e.orderId }, select: { status: true } });
-        if (['PICKING_UP', 'OUT_FOR_DELIVERY'].includes(order.status) && (await tx.vendorOrder.updateMany({ where: { id: e.vendorOrderId, status: 'PICKED_UP' }, data: { status: 'READY', version: { increment: 1 } } })).count) {
-          await tx.order.update({ where: { id: e.orderId }, data: { status: 'PICKING_UP', version: { increment: 1 } } });
-          await restorePickupStop(tx, e.vendorOrderId);
-        }
+    return this.mutations.run(user, key, decisionOf(requestId), body, tx => this.decide(tx, user, requestId, key, input.approve as boolean, note));
+  }
+  private async decide(tx: Tx, user: Principal, requestId: string, key: unknown, approve: boolean, note: string | null) {
+    const operation = decisionOf(requestId);
+    await tx.$queryRaw`SELECT id FROM "CashLedgerReversalRequest" WHERE id = ${requestId} FOR UPDATE`;
+    const request = await tx.cashLedgerReversalRequest.findUnique({ where: { id: requestId }, include: { entry: { include: { rider: true, reversedBy: { select: { id: true } } } } } });
+    if (!request) throw new NotFoundException();
+    await staffRegion(tx, user, request.entry.rider.regionId, moneyRoles);
+    if (request.decidedAt) throw new ConflictException('Already decided');
+    const e = request.entry;
+    if (e.reversedBy) return this.decideRecordAgain(tx, user, request, approve, note, ledgerKey(user, key, operation));
+    let reversalId: string | null = null;
+    if (approve) reversalId = (await tx.cashLedgerEntry.create({ data: { kind: 'REVERSAL', amountPiasters: e.amountPiasters, riderId: e.riderId, orderId: e.orderId, anythingOrderId: e.anythingOrderId, vendorOrderId: e.vendorOrderId, branchId: e.branchId, customerId: e.customerId, liveReturnCaseId: e.liveReturnCaseId, reversalOfId: e.id,
+      actorId: user.id, actorRole: user.role, note: `${request.reason}${note ? ` — ${note}` : ''}`, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } })).id;
+    // The payment never happened, so the goods never left: the part waits for the Rider again and can be paid for.
+    if (approve && e.kind === 'MERCHANT_GOODS_PAYMENT' && e.orderId && e.vendorOrderId) {
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${e.orderId} FOR UPDATE`;
+      const order = await tx.order.findUniqueOrThrow({ where: { id: e.orderId }, select: { status: true } });
+      if (['PICKING_UP', 'OUT_FOR_DELIVERY'].includes(order.status) && (await tx.vendorOrder.updateMany({ where: { id: e.vendorOrderId, status: 'PICKED_UP' }, data: { status: 'READY', version: { increment: 1 } } })).count) {
+        await tx.order.update({ where: { id: e.orderId }, data: { status: 'PICKING_UP', version: { increment: 1 } } });
+        await restorePickupStop(tx, e.vendorOrderId);
       }
-      // The shop owes this refund again and records it on the same return; the customer is asked about the new row.
-      if (input.approve && e.kind === 'SHOP_CUSTOMER_REFUND' && e.orderId && e.vendorOrderId) {
-        await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${e.orderId} FOR UPDATE`;
-        await settleReturnCommission(tx, user, e.vendorOrderId, ledgerKey(user, key, `${operation}:shop-commission`));
-        await emitOrderNotice(tx, e.orderId, 'RETURN_UPDATED', `refund-reversed:${e.id}`, e.vendorOrderId);
-      }
-      await tx.cashLedgerReversalRequest.update({ where: { id: requestId }, data: { decidedById: user.id, decidedAt: new Date(), approved: input.approve as boolean, reversalId } });
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: input.approve ? 'LIVE_REVERSAL_APPROVED' : 'LIVE_REVERSAL_REFUSED', entityKind: 'CashLedgerEntry', entityId: e.id, detailJson: { requestId, reversalId, note } } });
-      return { requestId, approved: input.approve as boolean, reversalId };
-    });
+    }
+    // The shop owes this refund again and records it on the same return; the customer is asked about the new row.
+    if (approve && e.kind === 'SHOP_CUSTOMER_REFUND' && e.orderId && e.vendorOrderId) {
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${e.orderId} FOR UPDATE`;
+      await settleReturnCommission(tx, user, e.vendorOrderId, ledgerKey(user, key, `${operation}:shop-commission`));
+      await emitOrderNotice(tx, e.orderId, 'RETURN_UPDATED', `refund-reversed:${e.id}`, e.vendorOrderId);
+    }
+    await tx.cashLedgerReversalRequest.update({ where: { id: requestId }, data: { decidedById: user.id, decidedAt: new Date(), approved: approve, reversalId } });
+    await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: approve ? 'LIVE_REVERSAL_APPROVED' : 'LIVE_REVERSAL_REFUSED', entityKind: 'CashLedgerEntry', entityId: e.id, detailJson: { requestId, reversalId, note } } });
+    return { requestId, approved: approve, reversalId };
   }
 
   /**

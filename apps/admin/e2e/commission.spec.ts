@@ -10,9 +10,9 @@ const looked = async (page: Page, testInfo: TestInfo, name: string) => {
 };
 const kpi = (page: Page, label: string) => page.locator('.kpi').filter({ hasText: label }).locator('strong').innerText().then(money);
 
-test('a shop\'s payment is recorded, confirmed by another person, and the percentages are changed on one page', async ({ page }, testInfo) => {
+test('a shop\'s payment is recorded and corrected by one person, and the percentages are changed on one page', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
-  const world = fixture(), console = watchConsole(page), mobile = testInfo.project.name === 'mobile', mine = world.commission[mobile ? 'mobile' : 'desktop'], receipt = `e2e-${testInfo.project.name}`;
+  const world = fixture(), console = watchConsole(page), mobile = testInfo.project.name === 'mobile', mine = world.commission[mobile ? 'mobile' : 'desktop'], receipt = `e2e-${testInfo.project.name}`, again = `${receipt}-again`;
   const row = page.getByRole('row').filter({ hasText: mine.vendor }), opened = page.locator('.row-detail'), open = () => page.getByRole('button', { name: `عمولة ${mine.vendor} الفرع الرئيسي` }).click();
 
   await test.step('the accountant sees what the shop owes and records its payment', async () => {
@@ -31,23 +31,22 @@ test('a shop\'s payment is recorded, confirmed by another person, and the percen
     await opened.getByLabel('المبلغ بالجنيه').fill('30');
     await opened.getByRole('button', { name: 'سجّل الدفعة' }).click();
     await expect(page.locator('.portal-success')).toContainText('الدفعة اتسجلت');
-    await expect(opened.getByRole('row').filter({ hasText: receipt })).toContainText('محسوب • مستني تأكيد');
+    await expect(opened.getByRole('row').filter({ hasText: receipt })).toContainText('اتأكد');
     await expect.poll(async () => money(await opened.locator('.finance-balances .grand').first().innerText())).toContain('20');
-    await page.getByRole('button', { name: /^مستني تأكيد/ }).click();
-    const waits = page.locator('article.case-card').filter({ hasText: receipt });
-    await expect(waits).toContainText('إنت اللي سجلته'); await expect(waits.getByRole('button')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^مستني تأكيد/ }), 'nothing waits for a second person').toHaveCount(0);
     await signOut(page);
   });
 
-  await test.step('the administrator confirms it, and changes the shop\'s and the motorcycle\'s percentage', async () => {
+  await test.step('the administrator cancels it and records it again alone, and changes the shop\'s and the motorcycle\'s percentage', async () => {
     await signIn(page, world.superAdmin.phone, world.password); await expect(page.locator('.sidebar-user').first()).toContainText(world.superAdmin.name);
     await openScreen(page, 'العمولة', 'العمولة'); await expect(page.locator('dialog.more-sheet[open]')).toHaveCount(0); await chooseRegion(page, world.commission.regionId);
-    await page.getByRole('button', { name: /^مستني تأكيد/ }).click();
-    const waits = page.locator('article.case-card').filter({ hasText: receipt });
-    await looked(page, testInfo, 'commission-waiting');
-    await waits.getByRole('button', { name: 'الفلوس وصلت' }).click();
-    await expect(page.locator('.portal-success')).toContainText('اتأكد'); await expect(waits).toHaveCount(0);
-    await page.getByRole('button', { name: 'المحلات', exact: true }).click(); await open();
+    await open();
+    const paid = opened.getByRole('row').filter({ hasText: receipt });
+    await paid.getByRole('button', { name: 'إلغاء القيد' }).click(); await opened.getByRole('textbox', { name: 'ليه القيد ده غلط؟' }).fill('إيصال غلط'); await opened.getByRole('button', { name: 'ألغي القيد' }).click();
+    await expect(page.locator('.portal-success')).toContainText('القيد اتلغى'); await expect.poll(async () => money(await opened.locator('.finance-balances .grand').first().innerText())).toContain('50');
+    await looked(page, testInfo, 'commission-cancelled');
+    await opened.getByRole('button', { name: 'المحل دفع' }).click(); await opened.getByLabel('المبلغ بالجنيه').fill('30'); await opened.getByLabel('رقم الإيصال أو التحويل').fill(again);
+    await opened.getByRole('button', { name: 'سجّل الدفعة' }).click(); await expect(paid.filter({ hasText: again })).toContainText('اتأكد');
     await opened.getByRole('button', { name: 'تغيير النسبة' }).click();
     await opened.getByLabel('النسبة %').fill('12.5'); await opened.getByLabel('سبب التغيير').fill('اتفاق مصطنع');
     await opened.getByRole('button', { name: 'حفظ النسبة' }).click();
@@ -73,7 +72,7 @@ test('a shop\'s payment is recorded, confirmed by another person, and the percen
     await openScreen(page, 'كشف البضاعة', 'كشف البضاعة');
     const own = page.locator('section.report').filter({ has: page.getByRole('heading', { name: 'عمولة طيارك' }) });
     await expect(own.locator('.finance-balances').first()).toContainText('12.5%'); await expect(own.locator('.finance-balances').first()).toContainText('عليك لطيارك');
-    await expect(own.getByRole('row').filter({ hasText: receipt })).toContainText('اتأكد');
+    await expect(own.getByRole('row').filter({ hasText: again })).toContainText('اتأكد');
     await expect(own).not.toContainText('اتفاق مصطنع'); await expect(own.getByRole('button', { name: 'إلغاء القيد' })).toHaveCount(0);
     await looked(page, testInfo, 'commission-own');
     await own.getByRole('button', { name: 'بالشهر' }).click(); await expect(own.getByRole('row').filter({ hasText: 'عمولة طلب' })).toBeVisible();

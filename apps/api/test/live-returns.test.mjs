@@ -150,7 +150,7 @@ describe('Real orders after delivery: returns, reports, overdue commission', { c
     assert.ok(!job.offers.some(v => v.riderId === r.profileId && v.state === 'OFFERED'), 'no automatic offer');
     const manual = await L.api(L.admin, `/admin/dispatch/jobs/${job.id}/manual-assign`, 'POST', { riderId: r.profileId, reason: 'Synthetic manual offer', expectedVersion: job.version });
     assert.equal(manual.status, 409); assert.match(manual.body.message, /Commission overdue/);
-    // Finance records the payment: the Rider gets offers again, before the second confirmation.
+    // Finance records the payment: the Rider gets offers again at once.
     await L.ok(L.admin, `/live/riders/${r.profileId}/commission-payments`, 'POST', { amountPiasters: owed, evidenceReference: 'synthetic-receipt' });
     assert.equal((await statement()).overdue, false);
     await L.assign(next, r);

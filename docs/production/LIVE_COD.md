@@ -16,7 +16,7 @@
 
 - **Pickup is one step.** `POST /api/live/rider/vendor-orders/:id/payment` writes the same `MERCHANT_GOODS_PAYMENT` row as before and moves the goods to `PICKED_UP` in one transaction. The goods must be `READY` and the amount exact.
 - **The shop confirms nothing.** It is told, and may say «فيه مشكلة»: the payment is marked disputed and a `PAYMENT` support request opens with the shop's words. The order is not stopped by it; staff decide.
-- **If staff undo that payment** (a reversal, two people), the goods go back to `READY`, the shop is the first stop on the Rider's route again, and the Rider can pay again.
+- **If staff undo that payment** (a reversal), the goods go back to `READY`, the shop is the first stop on the Rider's route again, and the Rider can pay again.
 - **The customer's cancellation** after that tap goes to support, as after any pickup (FIN-01). Staff can still cancel; the refund and the return keep both their confirmations.
 - **A scheduled order** taken before its time is only accepted; its second tap is «جاهز للاستلام».
 - Older clients still work: each old status step is accepted, and the old handover call answers with the current state.
@@ -109,7 +109,7 @@ A notice carries only its kind and the order; no message text, amount or positio
 
 ## Overdue commission (D4)
 
-`LIVE_COD_COMMISSION_DUE_DAYS` (1–60) is how many days a Rider has to pay the commission accrued on a delivery. It has no default: while it is unset, nothing is ever overdue. When it is set, a Rider whose oldest unpaid commission is older than that gets **no new offers** (automatic or manual) until finance records a payment; orders already accepted continue, and nothing is charged, fined or deducted. Payments cover the oldest commission first; a recorded payment counts unless the second staff member disputes it. The Rider's statement says `commissionDue.overdue`, and the Rider app explains it.
+`LIVE_COD_COMMISSION_DUE_DAYS` (1–60) is how many days a Rider has to pay the commission accrued on a delivery. It has no default: while it is unset, nothing is ever overdue. When it is set, a Rider whose oldest unpaid commission is older than that gets **no new offers** (automatic or manual) until finance records a payment; orders already accepted continue, and nothing is charged, fined or deducted. Payments cover the oldest commission first; a recorded payment counts at once, unless it is reversed. The Rider's statement says `commissionDue.overdue`, and the Rider app explains it.
 
 ## Returns after delivery
 
@@ -125,7 +125,7 @@ Every step is a row in the append-only `LiveReturnEvent`; the database refuses a
 
 4. **Shop refunds the customer:** once the goods are back, the shop hands the customer the case's exact goods value in cash and records it (`POST /api/live/returns/:id/refund`, `SHOP_CUSTOMER_REFUND`). No Rider is involved and no Rider cash moves.
 5. **Customer confirms** (or says it did not arrive) on the app's return screen (`POST /api/live/ledger/:id/receiver-answer`); staff may answer for the customer only with written evidence. Nothing is confirmed automatically. The case shows `refundState`: `AFTER_GOODS_BACK`, `SHOP_TO_REFUND`, `AWAITING_CUSTOMER`, `CONFIRMED` or `DISPUTED`.
-6. **Rider at fault (optional):** support marks the return "Rider at fault" with a reason; a different finance staff member approves; the fee is charged to the Rider and paid back to the customer by the platform, who confirms it in the same screen. Details: LEDGER.md, "Refunds, Rider fault and refused purchases".
+6. **Rider at fault (optional):** support marks the return "Rider at fault" with a reason; finance approves; the fee is charged to the Rider and paid back to the customer by the platform, who confirms it in the same screen. Details: LEDGER.md, "Refunds, Rider fault and refused purchases".
 
 ## Commission (`/finance/live`)
 
@@ -135,18 +135,18 @@ Every step is a row in the append-only `LiveReturnEvent`; the database refuses a
   - Each shows that period's rows and `totals`, plus the overall position computed from every row ever recorded. Weekly answers also keep the older `week` field.
   - The finance portal (`/finance/live`) offers both.
 - **Overdue commission:** not built. When commission falls due, and what happens if it is unpaid, are part of owner decision D4. Until then the statement shows only the outstanding amount, with no due date.
-- **Payments:** finance records a Rider's commission payment with a receipt reference. A **second** staff member confirms it, and the database refuses a confirmation by the recorder.
-- **Corrections:** one staff member asks to reverse a row, and **another** approves (`CashLedgerReversalRequest`). Only then is the `REVERSAL` row written. The right row is then recorded again: by the normal step while there still is one, or by two staff members after the delivery ([LEDGER.md](LEDGER.md), «Undoing a row, and recording it again»).
+- **Payments:** finance records a Rider's commission payment with a receipt reference. Recording it confirms it; one person is enough (OWNER_DECISIONS.md, 25 December 2026).
+- **Corrections:** finance cancels a row with a reason; the request, its approval (`CashLedgerReversalRequest`) and the `REVERSAL` row are written together. The right row is then recorded again: by the normal step while there still is one, or by finance after the delivery ([LEDGER.md](LEDGER.md), «Undoing a row, and recording it again»).
 - **The same payment twice:** a second payment of the same Rider with the same receipt and amount is refused (409) while the first still counts.
 
 ## Order anything
 
-"اطلب أي حاجة" is a second kind of real cash order with its own tables and rules, open only in regions that are also in `LIVE_COD_REGIONS`: [ANYTHING_ORDERS.md](ANYTHING_ORDERS.md). It uses the same ledger, statements, commission payments and two-person reversals; the Rider buys from a shop that is not on the platform, so there is no shop confirmation and the receipt photo is the evidence.
+"اطلب أي حاجة" is a second kind of real cash order with its own tables and rules, open only in regions that are also in `LIVE_COD_REGIONS`: [ANYTHING_ORDERS.md](ANYTHING_ORDERS.md). It uses the same ledger, statements, commission payments and reversals; the Rider buys from a shop that is not on the platform, so there is no shop confirmation and the receipt photo is the evidence.
 
 ## Not decided here
 
 - **Unpaid commission (decision 5):** the statement shows it, and nothing blocks the Rider.
-- **Lost goods (decision 4):** handled as a dispute through support. If the Rider was at fault, staff can charge the Rider the delivery fee (two people) and pay it back to the customer; goods compensation is not built.
+- **Lost goods (decision 4):** handled as a dispute through support. If the Rider was at fault, staff can charge the Rider the delivery fee and pay it back to the customer; goods compensation is not built.
 - **A customer who refuses an order-anything purchase (D19):** after support review, the platform pays the Rider back and the customer's new orders are paused: ANYTHING_ORDERS.md, "Refused purchases".
 - **Customer confirmation timeout:** delivery is final when the Rider records it. The customer can still report a problem.
 

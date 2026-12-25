@@ -635,6 +635,7 @@ details > .table-card + .small-note { margin-block-start: 8px; }
 .audit-filters > * { min-inline-size: 0; }
 .audit-filters > label { flex-basis: 150px; }
 .audit-code { font-size: 12px; overflow-wrap: anywhere; }
+.audit-code bdi { white-space: normal; }
 [dir=rtl] .audit-code { text-align: right; }
 
 /* ───────────────────────── The shop's board (pictures 5 and 7) ───────────────────────── */

@@ -58,23 +58,23 @@ const returnsCard = async (role, row = disputed) => {
   return { session, screen: await open('app/live-returns.tsx', { session, props: { audience: 'STAFF', regionId: 'r1' } }) };
 };
 
-test('staff with a money role can ask to cancel a refund the customer says never came', async () => {
+test('staff with a money role can cancel a refund the customer says never came', async () => {
   // The older API has no refundEntryId; the refund itself names the row.
   for (const row of [disputed, { ...disputed, refundEntryId: undefined }]) {
     const { session, screen } = await returnsCard('ADMIN', row);
-    await screen.press('اطلب إلغاء القيد');
-    await screen.press('إرسال طلب الإلغاء'); assert.equal(session.sent('').length, 0, 'a reason is needed');
-    await screen.type('ليه قيد رجوع الفلوس ده غلط', 'the shop had not paid'); await screen.press('إرسال طلب الإلغاء');
-    assert.deepEqual(session.sent('').map(c => [c.path, c.body]), [['live/ledger/entry1/reversal-requests', { reason: 'the shop had not paid' }]]);
-    assert.match(screen.words(), /طلب الإلغاء اتسجل/); assert.equal(screen.button('اطلب إلغاء القيد'), undefined, 'asked once');
+    await screen.press('إلغاء القيد');
+    await screen.press('ألغي القيد'); assert.equal(session.sent('').length, 0, 'a reason is needed');
+    await screen.type('ليه قيد رجوع الفلوس ده غلط', 'the shop had not paid'); await screen.press('ألغي القيد');
+    assert.deepEqual(session.sent('').map(c => [c.path, c.body]), [['live/ledger/entry1/reversal-requests', { reason: 'the shop had not paid', approve: true }]]);
+    assert.equal(session.calls.at(-1).method ?? 'GET', 'GET', 'the card is read again after it');
     screen.close();
   }
 });
 
-test('support cannot ask for it, and a refund nobody disputes has no such button', async () => {
+test('support cannot cancel it, and a refund nobody disputes has no such button', async () => {
   for (const [role, row] of [['SUPPORT', disputed], ['ADMIN', { ...disputed, refundState: 'AWAITING_CUSTOMER' }], ['ADMIN', { ...disputed, refundEntryId: null, refund: null }]]) {
     const { screen } = await returnsCard(role, row);
-    assert.match(screen.words(), /Synthetic shop/); assert.equal(screen.button('اطلب إلغاء القيد'), undefined, `${role} ${row.refundState}`);
+    assert.match(screen.words(), /Synthetic shop/); assert.equal(screen.button('إلغاء القيد'), undefined, `${role} ${row.refundState}`);
     screen.close();
   }
 });

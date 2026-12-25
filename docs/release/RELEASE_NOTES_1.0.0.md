@@ -74,7 +74,7 @@
 
 **Shop and staff portal (web)**
 - Shops: orders, confirming the Rider's payment before handover, catalogue, sections, CSV import, sizes and add-ons, hours, returns, sales reports.
-- Staff: regions and boundaries, pricing and commission, dispatch desk, orders, support and chats, finance, statements and two-person approval, parcels, "order anything", home rows, per-region service switches, health, backups, audit log.
+- Staff: regions and boundaries, pricing and commission, dispatch desk, orders, support and chats, finance, statements and corrections, parcels, "order anything", home rows, per-region service switches, health, backups, audit log.
 - Arabic and English, light and dark.
 
 ### Off by default, and why

@@ -31,8 +31,8 @@
 4.1 **عمولة طيارك نسبة من رسوم التوصيل فقط**، ولا تُحسب أبدًا على قيمة البضاعة. تحددها الإدارة لكل نوع مركبة ومنطقة [النسب — قرار D4 مع المحاسب]، وتُثبَّت على كل طلب لحظة تأكيده ولا تتغير بأثر رجعي.
 4.2 الكشف أسبوعي يبدأ من **السبت** بتوقيت القاهرة، ويمكن طلب كشف شهري. يمكن للمندوب تنزيل الكشف من التطبيق.
 4.3 **تستحق العمولة بعد 3 أيام من الكشف الأسبوعي.** إذا تأخرت، **لا تصل للمندوب عروض جديدة** حتى يُسجَّل الدفع؛ تستمر الطلبات المقبولة، **ولا تُفرض غرامة أو خصم**.
-4.4 يسجّل قسم المالية دفع العمولة برقم إيصال، ويؤكده موظف ثانٍ. يُخصم الدفع من أقدم عمولة أولًا.
-4.5 لا يُعدَّل أي قيد مالي بالحذف؛ التصحيح بقيد عكسي يطلبه موظف ويوافق عليه موظف آخر.
+4.4 يسجّل قسم المالية دفع العمولة برقم إيصال. يُخصم الدفع من أقدم عمولة أولًا.
+4.5 لا يُعدَّل أي قيد مالي بالحذف؛ التصحيح بقيد عكسي يسجّله موظف مع السبب.
 4.6 [طريقة دفع العمولة ومكانه — يحددها المالك والمحاسب. لا يوجد دفع إلكتروني في التطبيق].
 
 ### 5. الحد النقدي
@@ -93,8 +93,8 @@
 4.1 **Tayarak's commission is a share of the delivery fee only**, never of the goods. Staff set it per vehicle and region [rates — decision D4 with the accountant]; it is fixed on each order when placed and never changes retroactively.
 4.2 Statements are weekly, starting **Saturday**, Cairo time; a monthly statement is also available. The Rider can download it in the app.
 4.3 **Commission falls due 3 days after the weekly statement.** When overdue, **the Rider gets no new offers** until a payment is recorded; accepted orders continue, **and nothing is fined or deducted**.
-4.4 Finance records a commission payment with a receipt reference, and a second staff member confirms it. Payments cover the oldest commission first.
-4.5 No money record is ever edited; corrections are reversals asked by one staff member and approved by another.
+4.4 Finance records a commission payment with a receipt reference. Payments cover the oldest commission first.
+4.5 No money record is ever edited; corrections are reversals that a staff member records with the reason.
 4.6 [How and where commission is paid — owner and accountant. There is no electronic payment in the app].
 
 ### 5. Cash limit

@@ -21,8 +21,9 @@ import { statementPeriod } from './statement-period';
  * - Shops: each branch has its own percentage of its goods, 0 % until staff set one. It is fixed on an order when the
  *   customer places it. When the goods are delivered, or collected at the shop, the shop owes it. The shop still gets the
  *   full price of its goods at pickup; it pays the platform separately. A refund to a customer takes its share off again.
- * - Payments, waivers and reversals are recorded by one staff member and answered by another. PostgreSQL holds the
- *   amounts and the two people (migration 20261225210000_shop_commission).
+ * - One staff member records a payment, a waiver or a reversal, and it counts at once (owner, 25 December 2026). A wrong
+ *   one is reversed, never edited. PostgreSQL holds the amounts (migrations 20261225210000_shop_commission and
+ *   20261226100000_one_person_money).
  */
 type Tx = Prisma.TransactionClient;
 const moneyRoles: UserRole[] = ['FINANCE', 'ADMIN', 'SUPER_ADMIN'], readers: UserRole[] = [...moneyRoles, 'SUPPORT'];
@@ -224,7 +225,7 @@ export class ShopCommissionService {
     };
   }
 
-  /** Money the shop paid the platform. It counts at once; a second staff member confirms it, or says it never came. */
+  /** Money the shop paid the platform. */
   async payment(user: Principal, rawBranchId: string, key: unknown, body: unknown) {
     const input = object(body, ['amountPiasters', 'evidenceReference', 'note']), amountPiasters = piasters(input.amountPiasters), evidenceReference = text(input.evidenceReference, 'evidenceReference', 120), note = optionalText(input.note, 'note', 500);
     const operation = `shop-commission:${rawBranchId}:payment`;
@@ -236,7 +237,7 @@ export class ShopCommissionService {
     });
   }
 
-  /** An amount staff take off what a shop owes, with the reason. It counts once a second staff member confirms it. */
+  /** An amount staff take off what a shop owes, with the reason. */
   async waiver(user: Principal, rawBranchId: string, key: unknown, body: unknown) {
     const input = object(body, ['amountPiasters', 'reason']), amountPiasters = piasters(input.amountPiasters), note = text(input.reason, 'reason', 500), operation = `shop-commission:${rawBranchId}:waiver`;
     return this.mutations.run(user, key, operation, body, async tx => {
@@ -246,7 +247,7 @@ export class ShopCommissionService {
     });
   }
 
-  /** Asks to cancel a payment or waiver that counts but is wrong. */
+  /** Cancels a payment or waiver that counts but is wrong. */
   async reverse(user: Principal, rawEntryId: string, key: unknown, body: unknown) {
     const id = text(rawEntryId, 'entryId', 64), input = object(body, ['reason']), note = text(input.reason, 'reason', 500), operation = `shop-commission-entry:${id}:reversal`;
     return this.mutations.run(user, key, operation, body, async tx => {
@@ -255,19 +256,25 @@ export class ShopCommissionService {
       const branch = await this.locked(tx, user, found.branchId);
       const entry = await tx.shopCommissionEntry.findUniqueOrThrow({ where: { id }, include: { answer: true, reversals: { include: { answer: true } } } });
       if (entry.kind !== 'PAYMENT' && entry.kind !== 'WAIVER') throw new ConflictException('Only a payment or a waiver is reversed');
-      // A row nobody answered yet is simply refused by the second person.
+      // A row from before one person was enough may still wait for its answer; it is simply refused.
       if (entry.answer?.answer !== 'CONFIRMED') throw new ConflictException('Only a confirmed row is reversed; answer this one instead');
       if (entry.reversals.some(r => r.answer?.answer !== 'DISPUTED')) throw new ConflictException('This row already has a reversal');
       return this.record(tx, user, branch.id, 'REVERSAL', { amountPiasters: entry.amountPiasters, note, reversalOfId: id }, entryKey(user, key, operation), 'SHOP_COMMISSION_REVERSAL_REQUESTED');
     });
   }
+  /** Writes the row and its confirmation together, by the same person. */
   private async record(tx: Tx, user: Principal, branchId: string, kind: ShopCommissionKind, data: { amountPiasters: number; evidenceReference?: string; note?: string | null; reversalOfId?: string }, idempotencyKey: string, action: string) {
     const row = await tx.shopCommissionEntry.create({ data: { branchId, kind, ...data, actorId: user.id, actorRole: user.role, occurredAt: new Date(), idempotencyKey } });
     await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action, entityKind: 'VendorBranch', entityId: branchId, detailJson: { entryId: row.id, amountPiasters: row.amountPiasters, note: row.note } } });
-    return { entryId: row.id, amountPiasters: row.amountPiasters, awaiting: 'SECOND_STAFF_CONFIRMATION' };
+    await this.settle(tx, user, row, 'CONFIRMED', null, createHash('sha256').update(`${idempotencyKey}:confirmed`).digest('hex'));
+    return { entryId: row.id, amountPiasters: row.amountPiasters, answer: 'CONFIRMED' as const };
+  }
+  private async settle(tx: Tx, user: Principal, entry: { id: string; branchId: string; kind: ShopCommissionKind; amountPiasters: number }, answer: CashLedgerAnswer, note: string | null, idempotencyKey: string) {
+    await tx.shopCommissionAnswer.create({ data: { entryId: entry.id, answer, actorId: user.id, actorRole: user.role, note, idempotencyKey } });
+    await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: `SHOP_COMMISSION_${entry.kind}_${answer === 'CONFIRMED' ? 'CONFIRMED' : 'REFUSED'}`, entityKind: 'VendorBranch', entityId: entry.branchId, detailJson: { entryId: entry.id, amountPiasters: entry.amountPiasters, note } } });
   }
 
-  /** The second staff member: the payment came, or the waiver or reversal is right; or not. */
+  /** A row that still waits, from before one person was enough: the payment came, or the waiver or reversal is right; or not. */
   async answer(user: Principal, rawEntryId: string, key: unknown, body: unknown) {
     const id = text(rawEntryId, 'entryId', 64), input = object(body, ['answer', 'note']), answer = input.answer as CashLedgerAnswer, note = optionalText(input.note, 'note', 500), operation = `shop-commission-entry:${id}:answer`;
     if (!answers.includes(answer)) throw new BadRequestException('Invalid answer');
@@ -278,11 +285,9 @@ export class ShopCommissionService {
       const branch = await this.locked(tx, user, found.branchId);
       const entry = await tx.shopCommissionEntry.findUniqueOrThrow({ where: { id }, include: { answer: true } });
       if (entry.answer) throw new ConflictException('Already answered');
-      if (entry.actorId === user.id) throw new ForbiddenException('A second staff member confirms this');
-      // The shop may have paid between the request and this answer.
+      // The shop may have paid since the request.
       if (answer === 'CONFIRMED' && entry.kind === 'WAIVER' && entry.amountPiasters > (await this.position(tx, branch.id)).outstandingPiasters) throw new ConflictException('The shop owes less than this now');
-      await tx.shopCommissionAnswer.create({ data: { entryId: id, answer, actorId: user.id, actorRole: user.role, note, idempotencyKey: entryKey(user, key, operation) } });
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: `SHOP_COMMISSION_${entry.kind}_${answer === 'CONFIRMED' ? 'CONFIRMED' : 'REFUSED'}`, entityKind: 'VendorBranch', entityId: branch.id, detailJson: { entryId: id, amountPiasters: entry.amountPiasters, note } } });
+      await this.settle(tx, user, entry, answer, note, entryKey(user, key, operation));
       return { entryId: id, answer };
     });
   }
