@@ -14,7 +14,7 @@ import { supportEmails } from '../legal-text.mjs';
  */
 export default function DeleteAccount() {
   const t = useT();
-  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle'), [error, setError] = useState(''), [unsure, setUnsure] = useState(false);
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle'), [error, setError] = useState(''), [unsure, setUnsure] = useState<string[]>([]);
   async function submit(form: HTMLFormElement) {
     const data = new FormData(form); let phone = '';
     if (data.get('confirm') !== 'on') { setError(t('أكّد إنك عايز تمسح الحساب.')); return; }
@@ -22,13 +22,14 @@ export default function DeleteAccount() {
     try { const typed = String(data.get('phone') ?? ''); phone = phoneNumber(/^[2-9][\d\s-]{7,}$/.test(typed.trim()) ? `+${typed}` : typed); } catch { setError(t('رقم الموبايل مش مظبوط. اكتبه زي 01012345678.')); return; }
     if (navigator.onLine === false) { setError(t('مفيش اتصال. جرّب تاني.')); return; } // Nothing was sent.
     setState('busy'); setError('');
-    // Without an answer the account may be gone, and the service then answers the next try like a wrong password.
-    const lost = () => { setUnsure(true); setError(t('الرد ماوصلش، وممكن يكون الحساب اتمسح. جرّب تدخل بيه من التطبيق: لو فتح يبقى لسه ما اتمسحش.')); };
+    // Without an answer this account may be gone, and the service then answers its next try like a wrong password.
+    const account = `${data.get('role')} ${phone}`, lost = () => { setUnsure(all => [...all, account]); setError(t('الرد ماوصلش، وممكن يكون الحساب اتمسح. جرّب تدخل بيه من التطبيق: لو فتح يبقى لسه ما اتمسحش.')); };
     try {
       const response = await fetch('/api/auth/account/deletion-by-password', { method: 'POST', signal: timeLimit(12000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, password: data.get('password'), role: data.get('role'), confirm: 'DELETE' }) });
       if (response.status === 204) { setState('done'); form.reset(); return; }
       if (response.status === 502 || response.status === 504) lost(); // The gateway had no answer either.
-      else setError({ 401: unsure ? t('الحساب اتمسح من المرة اللي فاتت، أو رقم الموبايل أو كلمة المرور غلط.') : t('رقم الموبايل أو كلمة المرور غلط.'), 403: t('الحساب ده بيتقفل من الإدارة. كلّم الدعم.'), 409: t('لسه عندك طلبات مفتوحة أو فلوس مع طيارك. خلّصها الأول.'), 429: t('محاولات كتير. استنى شوية.') }[response.status] ?? t('حصلت مشكلة. جرّب تاني.'));
+      else setError({ 401: unsure.includes(account) ? t('الحساب اتمسح من المرة اللي فاتت، أو رقم الموبايل أو كلمة المرور غلط.') : t('رقم الموبايل أو كلمة المرور غلط.'), 403: t('الحساب ده بيتقفل من الإدارة. كلّم الدعم.'), 409: t('لسه عندك طلبات مفتوحة أو فلوس مع طيارك. خلّصها الأول.'), 429: t('محاولات كتير. استنى شوية.') }[response.status] ?? t('حصلت مشكلة. جرّب تاني.'));
+      if (response.status === 403 || response.status === 409) setUnsure(all => all.filter(one => one !== account)); // It is still there.
     } catch { lost(); }
     setState('idle');
   }

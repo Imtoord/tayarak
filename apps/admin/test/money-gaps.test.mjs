@@ -38,18 +38,20 @@ test('two people: never decide your own request, pay back your own refusal, or c
 
 const emptyGaps = { faultsToDecide: [], feeRefundsToPay: [], refusalsToReimburse: [], unconfirmedChargePayments: [] };
 const row = (id, kind, change = {}) => ({ id, kind, amountPiasters: 2000, orderId: 'order1', reversalOfId: null, evidenceReference: null, recordedAt: '2026-12-20T10:00:00.000Z', acknowledgement: null, reversedBy: null, ...change });
-const statement = (position = {}, rows = []) => ({ riderId: 'rider1', currency: 'EGP', period: 'WEEK', periodStart: '2026-12-18T22:00:00.000Z', periodEnd: '2026-12-25T22:00:00.000Z', rows, position,
+/** A Rider's code as the database makes them. */
+const rider = 'crider1'.padEnd(25, '0');
+const statement = (position = {}, rows = []) => ({ riderId: rider, currency: 'EGP', period: 'WEEK', periodStart: '2026-12-18T22:00:00.000Z', periodEnd: '2026-12-25T22:00:00.000Z', rows, position,
   summary: { trips: 0, goodsCollectedPiasters: 0, feesCollectedPiasters: 0, cashCollectedPiasters: 0, goodsPaidToShopsPiasters: 0, goodsRefundedByShopsPiasters: 0, commissionAccruedPiasters: 0, commissionPaidPiasters: 0 } });
 /** The finance desk over a small service: what waits, one Rider's statement, and `write` for everything recorded. */
 async function desk({ queue = { reversals: [], unconfirmedCommissionPayments: [] }, gaps = emptyGaps, account = statement(), write = () => ({}), read } = {}) {
   const session = service((path, options) => options.method === 'POST' ? write(path, options) : read?.(path) ?? (path.includes('finance-queue') ? queue : path.includes('money-queue') ? gaps : account), 'FINANCE');
   const screen = await open('app/finance/live/page.tsx', { session });
-  return { session, screen, show: async () => { await screen.type('كود المندوب', 'rider1'); await screen.press('اعرض الكشف'); } };
+  return { session, screen, show: async () => { await screen.type('كود المندوب', rider); await screen.press('اعرض الكشف'); } };
 }
 
 test('the finance desk opens with every waiting row, not only the ones of the panel under it', async () => {
   const { session, screen } = await desk({ gaps: { ...emptyGaps, faultsToDecide: [{ id: 'f1', feePiasters: 1100, riderName: 'Synthetic Rider', state: 'REQUESTED', requestedById: 'a', reason: 'late' }] },
-    queue: { unconfirmedCommissionPayments: [{ id: 'p1', riderId: 'rider1', amountPiasters: 500, evidenceReference: 'cash-box-7', actorId: 'a', recordedAt: '2026-12-20T10:00:00.000Z' }],
+    queue: { unconfirmedCommissionPayments: [{ id: 'p1', riderId: rider, amountPiasters: 500, evidenceReference: 'cash-box-7', actorId: 'a', recordedAt: '2026-12-20T10:00:00.000Z' }],
       reversals: [{ id: 'q1', reason: 'wrong amount', requestedById: 'a', createdAt: '2026-12-20T10:00:00.000Z', entry: { id: 'e1', kind: 'SHOP_CUSTOMER_REFUND', amountPiasters: 1000, riderId: 'rider1', orderId: 'order1' } }] } });
   assert.deepEqual(session.calls.map(c => c.path).sort(), ['live/regions/r1/finance-queue', 'live/regions/r1/money-queue']);
   assert.match(screen.words(), /cash-box-7/); assert.match(screen.words(), /Synthetic Rider/);
@@ -85,8 +87,8 @@ test('a Rider who is out of pocket or paid too much commission has a statement w
 });
 
 for (const [kind, amount, receipt, button, path] of [
-  ['commission', 'المبلغ بالجنيه', 'رقم الإيصال أو المرجع', 'سجّل الدفعة', 'live/riders/rider1/commission-payments'],
-  ['fine', 'المبلغ بالجنيه', 'رقم الإيصال أو المرجع', 'سجّل دفعة الغرامة', 'live/riders/rider1/charge-payments'],
+  ['commission', 'المبلغ بالجنيه', 'رقم الإيصال أو المرجع', 'سجّل الدفعة', `live/riders/${rider}/commission-payments`],
+  ['fine', 'المبلغ بالجنيه', 'رقم الإيصال أو المرجع', 'سجّل دفعة الغرامة', `live/riders/${rider}/charge-payments`],
 ]) test(`a ${kind} payment pressed again after a lost answer is the same payment, and a saved one leaves the form`, async () => {
   let answer = () => { throw new ApiError(0, 'مفيش اتصال بالخدمة. حدّث البيانات قبل إعادة أي تعديل.'); };
   const { session, screen, show } = await desk({ account: statement({ net_cash_piasters: 0, commission_outstanding_piasters: 500, charges_outstanding_piasters: kind === 'fine' ? 1100 : 0 }), write: () => answer() });
@@ -203,10 +205,11 @@ test('the period report and the accountant\'s file say how long a period can be,
 
 test('the finance role writes the code of a Rider; a phone number is refused on the screen and never becomes part of an address', async () => {
   const { session, screen } = await desk();
-  const refused = ['01012345678', '+20 101 234 5678', '٠١٠١٢٣٤٥٦٧٨', '010.1234.5678', '\u202a+20 101 234 5678\u202c', '\u200e01012345678', 'Synthetic Rider: 01012345678', 'مندوب 01012345678'];
+  const refused = ['01012345678', '+20 101 234 5678', '٠١٠١٢٣٤٥٦٧٨', '010.1234.5678', '\u202a+20 101 234 5678\u202c', '\u200e01012345678', 'Synthetic Rider', 'synthetic', 'synthetic rider 01012345678', 'SyntheticRider01012345678', 'Tel 010 1234 5678', 'مندوب 01012345678', `${rider} 01012345678`];
   for (const typed of refused) { await screen.type('كود المندوب', typed); assert.match(screen.words(), /ده مش كود مندوب/, typed); await assert.rejects(screen.press('اعرض الكشف'), /disabled/); }
-  await screen.type('كود المندوب', ' \u200ecmxsynthetic1\u200f '); assert.doesNotMatch(screen.words(), /ده مش كود مندوب/); await screen.press('اعرض الكشف');
-  assert.deepEqual(session.sent('/statement', 'GET').map(call => call.path), ['live/riders/cmxsynthetic1/statement']);
+  assert.deepEqual(session.sent('/statement', 'GET'), []);
+  await screen.type('كود المندوب', ` \u200e${rider}\u200f `); assert.doesNotMatch(screen.words(), /ده مش كود مندوب/); await screen.press('اعرض الكشف');
+  assert.deepEqual(session.sent('/statement', 'GET').map(call => call.path), [`live/riders/${rider}/statement`]);
   screen.close();
 });
 

@@ -101,9 +101,10 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
     await load(); await openStatement(statement!.riderId);
   });
   const wrong = (text: string) => !!text.trim() && poundsToPiasters(text) === null && <p className="hint" role="status">{t('اكتب مبلغ موجب بالجنيه لحد رقمين قروش.')}</p>;
-  // What is written here becomes part of an address, so only a code passes (cuid: Latin letters and digits), never a phone
-  // number or a name. A pasted code may bring spaces and marks that nobody sees.
-  const code = rider.replace(/[\s\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ''), notCode = !!code && !/^(?=.*[a-z])[\w-]+$/i.test(code);
+  // What is written here becomes part of an address, so only what has the form of a code passes: one word of small letters and
+  // digits, longer than any phone number. A pasted code may bring spaces and marks at its ends that nobody sees.
+  const code = rider.replace(/^[\s\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]+|[\s\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]+$/g, '');
+  const notCode = !riders.length && !!code && !/^[a-z][a-z0-9]{19,}$/.test(code);
   const file = (() => { try { return statement ? parseRiderStatement(statement) : null; } catch { return null; } })();
   if (off) return <>{own.error && <p role="alert" className="portal-error">{t(own.error)}</p>}<Empty title={t('الطلبات الحقيقية مش مفتوحة في المنطقة دي')}>{t('المنطقة لازم تكون في LIVE_COD_REGIONS، وقواعد الفلوس كلها متحددة.')}</Empty>
     <div className="button-row"><button disabled={busy} onClick={() => void run(load)}>{t('تحديث')}</button></div></>;

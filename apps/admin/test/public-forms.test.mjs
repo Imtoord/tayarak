@@ -42,7 +42,17 @@ test('/delete-account without an answer: the account may be gone or not, and the
     assert.equal(page.button('امسح الحساب').props.disabled, false);
   }
   // The service answers a deleted account and a wrong password in the same way.
-  answers.push(() => json({}, 401)); await page.press('امسح الحساب'); assert.match(page.words(), /الحساب اتمسح من المرة اللي فاتت، أو رقم الموبايل أو كلمة المرور غلط/);
+  const press = async answer => { answers.push(answer); await page.press('امسح الحساب'); }, maybeGone = /الحساب اتمسح من المرة اللي فاتت، أو رقم الموبايل أو كلمة المرور غلط/;
+  await press(() => json({}, 401)); assert.match(page.words(), maybeGone);
+});
+
+test('/delete-account speaks of a lost answer only for the account it was about, and not after the service has seen that account', async t => {
+  const fields = { ...account }, answers = [], { page } = await form(t, 'app/delete-account/page.tsx', fields, () => answers.shift()());
+  const words = async answer => { answers.push(answer); await page.press('امسح الحساب'); return page.words(); }, maybeGone = /اتمسح من المرة اللي فاتت/, wrong = () => json({}, 401);
+  await words(lost); fields.role = 'RIDER'; assert.doesNotMatch(await words(wrong), maybeGone, 'the Rider account of the same number');
+  fields.role = 'CUSTOMER'; fields.phone = '01000000001'; assert.doesNotMatch(await words(wrong), maybeGone, 'another number');
+  fields.phone = account.phone; assert.match(await words(wrong), maybeGone);
+  for (const status of [409, 403]) { await words(lost); assert.doesNotMatch(await words(() => json({}, status)), /اتمسح/); assert.doesNotMatch(await words(wrong), maybeGone, `after ${status}`); }
 });
 
 test('/delete-account with a wrong password says so, and nothing about a deleted account', async t => {
