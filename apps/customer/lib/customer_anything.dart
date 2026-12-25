@@ -12,6 +12,7 @@ import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/tracking_screen.dart';
 import 'package:tayarak_api/ui.dart';
+import 'package:tayarak_api/vehicle_choice.dart';
 
 import 'connected_customer.dart' show ApiWork, sessionLost;
 import 'customer_design.dart';
@@ -641,17 +642,11 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
       ),
     ),
     _section(tr('المندوب يجي بإيه؟')),
-    Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      children: [
-        for (final v in service?.vehicles ?? <(String, int)>[])
-          ChoiceChip(
-            label: Text(liveVehicles[v.$1] ?? v.$1),
-            selected: vehicle == v.$1,
-            onSelected: (_) => chooseVehicle(v.$1),
-          ),
-      ],
+    VehicleChoice(
+      vehicles: [for (final v in service?.vehicles ?? const []) v.$1],
+      chosen: vehicle,
+      online: service?.online,
+      onChosen: busy ? null : chooseVehicle,
     ),
     _section(
       tr('أقصى مبلغ للمشتريات'),
@@ -1463,12 +1458,7 @@ class AnythingOrderCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      more > 0
-                          ? tr('{first} و{n} حاجات تانية', {
-                              'first': isolate(first),
-                              'n': '$more',
-                            })
-                          : first,
+                      andMore(first, more),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w800),

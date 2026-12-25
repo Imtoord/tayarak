@@ -3,11 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_rider/connected_rider.dart';
 
 import 'connected_test.dart' show response;
+import 'pages.dart';
 
 const _shop = 'مخبز وحلواني الأمانة الكبير • فرع شارع المحطة القديمة';
 Json _stop(String id, String kind) => {
@@ -142,10 +144,8 @@ void main() {
           ),
         );
         await t.pumpAndSettle();
-        final refresh = find.byTooltip('تحديث الرحلة والعروض');
-        if (refresh.evaluate().isNotEmpty) {
-          await t.ensureVisible(refresh);
-          await t.tap(refresh);
+        if (find.byType(RiderNavBar).evaluate().isNotEmpty) {
+          await readPage(t);
           await t.pumpAndSettle();
         }
         if (tab == 'الخريطة') {

@@ -53,7 +53,7 @@ describe('Personal ride: setting, tariff and fare quote', { concurrency: false }
   it('is closed by default: no quote, a closed status, and nothing stored', async () => {
     const customer = await L.user('CUSTOMER');
     assert.equal((await ask(customer)).status, 503);
-    assert.deepEqual(await L.ok(customer, `/live/rides/regions/${L.region.id}/status`), { regionId: L.region.id, personalRide: false, paused: false, vehicles: [] });
+    assert.deepEqual(await L.ok(customer, `/live/rides/regions/${L.region.id}/status`), { regionId: L.region.id, personalRide: false, paused: false, vehicles: [], onlineVehicles: [] });
     process.env.LIVE_RIDE_REGIONS = L.region.id; // a ride region whose real-order rules are missing stays closed
     assert.equal((await ask(customer)).status, 503);
     process.env.LIVE_RIDE_REGIONS = '';
@@ -89,7 +89,7 @@ describe('Personal ride: setting, tariff and fare quote', { concurrency: false }
     assert.equal((await L.api(customer, `/admin/regions/${L.region.id}/ride-tariffs`)).status, 403);
     assert.equal((await L.api(outsider, `/admin/regions/${L.region.id}/ride-tariffs`)).status, 404);
     assert.equal(await L.db.auditLog.count({ where: { action: 'RIDE_TARIFF_VERSION_CREATED' } }), 3);
-    assert.deepEqual(await L.ok(customer, `/live/rides/regions/${L.region.id}/status`), { regionId: L.region.id, personalRide: true, paused: false, vehicles: ['MOTORCYCLE'] });
+    assert.deepEqual(await L.ok(customer, `/live/rides/regions/${L.region.id}/status`), { regionId: L.region.id, personalRide: true, paused: false, vehicles: ['MOTORCYCLE'], onlineVehicles: ['MOTORCYCLE'] });
     // The delivery tariff is a different table and did not move.
     assert.equal(await L.db.pricingRule.count({ where: { regionId: L.region.id, vehicleType: 'MOTORCYCLE' } }), 1);
   });

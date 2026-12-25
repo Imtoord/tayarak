@@ -6,8 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tayarak_api/map/moving_marker.dart';
+import 'package:tayarak_api/map/moving_marker.dart' show metersBetween;
 import 'package:tayarak_api/rider_kit.dart';
+import 'package:tayarak_rider/rider_design.dart' show mapRiderBlue;
+import 'package:tayarak_rider/rider_map.dart';
 
 import 'device_position_test.dart' show FakeSource;
 import 'resilience_test.dart' show RiderService, press;
@@ -37,6 +39,12 @@ void phone(WidgetTester tester, Size size) {
   addTearDown(tester.view.reset);
 }
 
+/// The Rider on the map; the button that turns it has the same picture.
+final arrowIcon = find.descendant(
+  of: find.byType(FlutterMap),
+  matching: find.byIcon(Icons.navigation),
+);
+
 void main() {
   for (final size in const [Size(320, 640), Size(360, 640), Size(390, 844)]) {
     testWidgets(
@@ -46,7 +54,7 @@ void main() {
         final s = RiderService()..offerOpen = false;
         await s.show(tester);
         final covers = [
-          tester.getRect(find.byTooltip('تحديث الرحلة والعروض')),
+          tester.getRect(find.byTooltip('خلّي اتجاهك فوق')),
           tester.getRect(find.byTooltip('كل محطات المسار')),
           tester.getRect(
             find
@@ -132,16 +140,13 @@ void main() {
       ..first = at
       ..fixes.add(at);
     await tester.pump(const Duration(seconds: 1));
-    await tester.pump(MovingMarker.glide);
+    await tester.pump(RiderMap.pace);
     await tester.pump();
   }
 
   LatLng arrow(WidgetTester tester) => tester
       .widget<MarkerLayer>(
-        find.ancestor(
-          of: find.byIcon(Icons.navigation),
-          matching: find.byType(MarkerLayer),
-        ),
+        find.ancestor(of: arrowIcon, matching: find.byType(MarkerLayer)),
       )
       .markers
       .single
@@ -152,7 +157,7 @@ void main() {
       tester
           .widget<AnimatedRotation>(
             find.ancestor(
-              of: find.byIcon(Icons.navigation),
+              of: arrowIcon,
               matching: find.byType(AnimatedRotation),
             ),
           )
@@ -170,7 +175,6 @@ void main() {
   /// The two states of the round button.
   final closer = find.byTooltip('قرّب الخريطة على مكانك');
   final whole = find.byTooltip('كل محطات المسار');
-  final arrowIcon = find.byIcon(Icons.navigation);
   MapCamera view(WidgetTester tester) =>
       MapCamera.of(tester.element(find.byType(MarkerLayer).first));
 
@@ -199,11 +203,15 @@ void main() {
   }
 
   testWidgets(
-    'one press brings the map close to the Rider and it goes with them; the next shows the whole way',
+    'the trip opens close to the Rider and the map goes with them; one press shows the whole way, the next goes back',
     (tester) async {
       final s = RiderService()..offerOpen = false;
       final gps = await onTheWay(tester, s);
       await read(tester, gps, reading(27.560, 30.810));
+      expect(view(tester).zoom, 16);
+      expect(closer, findsNothing);
+      await tester.tap(whole);
+      await tester.pumpAndSettle();
       expectWhole(tester, const LatLng(27.560, 30.810));
       expect(whole, findsNothing);
       await tester.tap(closer);
@@ -214,7 +222,7 @@ void main() {
       final me = tester.getRect(arrowIcon).inflate(12);
       for (final cover in [
         tester.getRect(whole),
-        tester.getRect(find.byTooltip('تحديث الرحلة والعروض')),
+        tester.getRect(find.byTooltip('خلّي اتجاهك فوق')),
         tester.getRect(
           find
               .ancestor(
@@ -232,10 +240,10 @@ void main() {
         ..first = next
         ..fixes.add(next);
       await tester.pump(const Duration(seconds: 1));
-      await tester.pump(MovingMarker.glide ~/ 2);
+      await tester.pump(RiderMap.pace ~/ 2);
       expect(arrow(tester).latitude, closeTo(27.5605, 0.0001));
       expect((spot(tester) - middle).distance, lessThan(2), reason: 'halfway');
-      await tester.pump(MovingMarker.glide);
+      await tester.pump(RiderMap.pace);
       await tester.pump();
       expect(arrow(tester).latitude, closeTo(27.561, 0.00001));
       expect((spot(tester) - middle).distance, lessThan(2));
@@ -255,8 +263,6 @@ void main() {
       final s = RiderService()..offerOpen = false;
       final gps = await onTheWay(tester, s);
       await read(tester, gps, reading(27.560, 30.810));
-      await tester.tap(closer);
-      await tester.pumpAndSettle();
       final middle = spot(tester);
       final map = tester.getCenter(find.byType(FlutterMap));
       await doubleTap(tester, map + const Offset(-60, 40));
@@ -282,7 +288,7 @@ void main() {
       await two.moveBy(const Offset(9, 3));
       await two.up();
       await tester.pump(const Duration(seconds: 1));
-      await tester.pump(MovingMarker.glide);
+      await tester.pump(RiderMap.pace);
       await tester.pump(const Duration(seconds: 1));
       expect((spot(tester) - middle).distance, lessThan(2));
       expect(view(tester).zoom, closeTo(zoom, 0.05));
@@ -309,8 +315,6 @@ void main() {
       final s = RiderService()..offerOpen = false;
       final gps = await onTheWay(tester, s);
       await read(tester, gps, reading(27.560, 30.810));
-      await tester.tap(closer);
-      await tester.pumpAndSettle();
       final centre = view(tester).center;
       for (final (north, east) in const [(2, 2), (-3, 1), (1, -3), (3, 2)]) {
         await read(
@@ -334,8 +338,6 @@ void main() {
     final s = RiderService()..offerOpen = false;
     final gps = await onTheWay(tester, s);
     await read(tester, gps, reading(27.560, 30.810));
-    await tester.tap(closer);
-    await tester.pumpAndSettle();
     final middle = spot(tester);
     gps
       ..first = reading(27.561, 30.810, speed: 8)
@@ -353,6 +355,8 @@ void main() {
       final s = RiderService()..offerOpen = false;
       final gps = await onTheWay(tester, s);
       await read(tester, gps, reading(27.560, 30.810));
+      await tester.tap(whole);
+      await tester.pumpAndSettle();
       final first = view(tester).zoom;
       // Closer around the arrow itself.
       await doubleTap(tester, tester.getCenter(arrowIcon));
@@ -395,6 +399,8 @@ void main() {
       final s = RiderService()..offerOpen = false;
       final gps = await onTheWay(tester, s);
       await read(tester, gps, reading(27.560, 30.810));
+      await tester.tap(whole);
+      await tester.pumpAndSettle();
       final door = tester.getCenter(find.byIcon(Icons.home));
       await doubleTap(tester, door);
       await doubleTap(tester, door);
@@ -413,31 +419,182 @@ void main() {
     },
   );
 
-  testWidgets('a trip opened again and a finished step start with every stop', (
+  testWidgets('a trip opened again and a finished step start with the Rider', (
     tester,
   ) async {
     final s = RiderService()..offerOpen = false;
     final gps = await onTheWay(tester, s);
     await read(tester, gps, reading(27.560, 30.810));
-    await tester.tap(closer);
+    void withRider() {
+      expect(view(tester).zoom, greaterThanOrEqualTo(16));
+      expect(spot(tester).distance, lessThan(70));
+      expect(whole, findsOneWidget);
+    }
+
+    await tester.tap(whole);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('الطلبات والعروض'));
     await tester.pumpAndSettle();
     await press(tester, find.text('افتح الخريطة'));
-    expectWhole(tester, const LatLng(27.560, 30.810));
-    expect(closer, findsOneWidget);
+    withRider();
 
-    await tester.tap(closer);
+    await tester.tap(whole);
     await tester.pumpAndSettle();
     await press(tester, find.text('دفعت واستلمت الطلب'));
     await press(tester, find.text('أيوه'));
     expect(find.text('سلّم للعميل'), findsOneWidget);
-    final seen = view(tester).visibleBounds;
-    expect(seen.contains(const LatLng(27.560, 30.810)), isTrue);
-    expect(seen.contains(const LatLng(27.57, 30.82)), isTrue);
-    expect(closer, findsOneWidget);
+    withRider();
     await s.close(tester);
   });
+
+  testWidgets(
+    'one press gives the map the whole screen; the same button or the back key brings the step back',
+    (tester) async {
+      final s = RiderService()..offerOpen = false;
+      final gps = await onTheWay(tester, s);
+      await read(tester, gps, reading(27.560, 30.810));
+      final map = find.byType(FlutterMap);
+      final before = tester.getSize(map);
+      const full = Size(390, 844);
+      Future<void> enlarge() async {
+        await tester.tap(find.byTooltip('الخريطة على الشاشة كلها'));
+        await tester.pumpAndSettle();
+        expect(tester.getSize(map), full);
+        expect(find.byType(StepChips), findsNothing);
+        expect(find.byType(RiderNavBar), findsNothing);
+      }
+
+      expect(before.height, lessThan(700));
+      await enlarge();
+      // It still goes with the Rider, and says where to.
+      await read(tester, gps, reading(27.561, 30.810, speed: 8));
+      expect(spot(tester).distance, lessThan(70));
+      expect(find.text('رايح للمحل').hitTestable(), findsOneWidget);
+      await tester.tap(find.byTooltip('رجّع تفاصيل الخطوة'));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(map), before);
+      expect(find.byType(StepChips), findsOneWidget);
+      await enlarge();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.getSize(map), before, reason: 'the back key');
+      // At the shop the step's button is needed: the sheet is back by itself.
+      await enlarge();
+      await read(tester, gps, reading(27.5561, 30.8085, speed: 3));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.byType(StepChips), findsOneWidget);
+      await s.close(tester);
+    },
+  );
+
+  testWidgets(
+    'the direction button turns the map: the way ahead is up, also after a turn; again puts north up',
+    (tester) async {
+      final s = RiderService()..offerOpen = false;
+      final gps = await onTheWay(tester, s);
+      await read(tester, gps, reading(27.560, 30.810));
+      await read(tester, gps, reading(27.560, 30.811, heading: 90, speed: 8));
+      expect(view(tester).rotation, 0);
+      await tester.tap(find.byTooltip('خلّي اتجاهك فوق'));
+      await tester.pumpAndSettle();
+      // The arrow on the screen: its own turn and the map's.
+      double up() => (turned(tester) + view(tester).rotation + 180) % 360 - 180;
+      expect(view(tester).rotation, closeTo(270, 1));
+      expect(up(), closeTo(0, 1));
+      // More of the way ahead than of the way behind.
+      expect(spot(tester).dy, greaterThan(20));
+      await read(tester, gps, reading(27.561, 30.811, heading: 0, speed: 8));
+      expect(up(), closeTo(0, 1));
+      expect(view(tester).rotation % 360, closeTo(0, 1));
+      await read(tester, gps, reading(27.561, 30.810, heading: 270, speed: 8));
+      expect(up(), closeTo(0, 1));
+      await tester.tap(find.byTooltip('خلّي الشمال فوق'));
+      await tester.pumpAndSettle();
+      expect(view(tester).rotation % 360, closeTo(0, 0.01));
+      expect(turned(tester), closeTo(270, 1));
+      await s.close(tester);
+    },
+  );
+
+  testWidgets('the screen stays on while the trip\'s map is open, only then', (
+    tester,
+  ) async {
+    const channel = MethodChannel('tayarak/notices');
+    final lit = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'keepScreenOn') lit.add(call.arguments);
+      return null;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    final s = RiderService()..offerOpen = false;
+    await onTheWay(tester, s);
+    expect(lit, [true]);
+    await tester.tap(find.byTooltip('الطلبات والعروض'));
+    await tester.pumpAndSettle();
+    expect(lit, [true, false]);
+    await press(tester, find.text('افتح الخريطة'));
+    expect(lit, [true, false, true]);
+    await s.close(tester);
+    expect(lit, [true, false, true, false]);
+  });
+
+  testWidgets(
+    'without new readings the last place stays, grey, and the map says so',
+    (tester) async {
+      phone(tester, const Size(390, 844));
+      var now = DateTime.now();
+      final s = RiderService()..offerOpen = false;
+      final gps = FakeSource()..first = reading(27.560, 30.810);
+      await s.show(tester, gps: gps, clock: () => now);
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+        await tester.pumpAndSettle();
+      }
+      await read(tester, gps, reading(27.560, 30.810));
+      final weak = find.textContaining('إشارة الـ GPS ضعيفة');
+      expect(weak, findsNothing);
+      Color? around() =>
+          (tester
+                      .widget<Container>(
+                        find
+                            .ancestor(
+                              of: arrowIcon,
+                              matching: find.byType(Container),
+                            )
+                            .first,
+                      )
+                      .decoration
+                  as BoxDecoration?)
+              ?.color;
+      expect(around(), mapRiderBlue);
+      // In a tunnel: nothing new for 40 seconds, then for minutes.
+      gps.first = null;
+      for (final wait in [40, 300]) {
+        now = now.add(Duration(seconds: wait));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        expect(weak.hitTestable(), findsOneWidget);
+        expect(arrow(tester), const LatLng(27.560, 30.810));
+        expect(around(), isNot(mapRiderBlue));
+      }
+      // Out again.
+      await read(tester, gps, reading(27.561, 30.810, speed: 8));
+      expect(weak, findsNothing);
+      expect(around(), mapRiderBlue);
+      await s.close(tester);
+    },
+  );
 
   testWidgets('without a place of the Rider the button shows every stop', (
     tester,
@@ -540,13 +697,13 @@ void main() {
     expect(turned(tester), closeTo(270, 1));
     // Off the map: it follows.
     await read(tester, gps, reading(27.600, 30.860, heading: 90, speed: 12));
-    final camera = MapCamera.of(tester.element(find.byIcon(Icons.navigation)));
+    final camera = MapCamera.of(tester.element(arrowIcon));
     expect(camera.visibleBounds.contains(const LatLng(27.600, 30.860)), isTrue);
     await s.close(tester);
   });
 
   testWidgets(
-    'opened on the way, the map shows the customer and the Rider together',
+    'on the way, one press shows the customer and the Rider together',
     (tester) async {
       // Only the customer is left, and the service has no place of this phone yet: the map starts at their door.
       final s = RiderService()
@@ -554,8 +711,9 @@ void main() {
         ..paid = true;
       final gps = await onTheWay(tester, s);
       await read(tester, gps, reading(27.560, 30.810));
-      final seen = MapCamera.of(tester.element(find.byIcon(Icons.navigation)))
-          .visibleBounds;
+      await tester.tap(whole);
+      await tester.pumpAndSettle();
+      final seen = MapCamera.of(tester.element(arrowIcon)).visibleBounds;
       expect(seen.contains(const LatLng(27.560, 30.810)), isTrue);
       expect(seen.contains(const LatLng(27.57, 30.82)), isTrue);
       await s.close(tester);
@@ -576,7 +734,9 @@ void main() {
         ];
       final gps = await onTheWay(tester, s);
       await read(tester, gps, reading(27.553, 30.80852));
-      expect(line(tester).first, const LatLng(27.553, 30.80852));
+      // A couple of metres beside the road is on it: the arrow and the line are on the street, not in the houses.
+      expect(arrow(tester), const LatLng(27.553, 30.8085));
+      expect(line(tester).first, const LatLng(27.553, 30.8085));
       expect(line(tester).skip(1), const [
         LatLng(27.556, 30.8085),
         LatLng(27.57, 30.82),
@@ -836,6 +996,75 @@ void main() {
       await tester.tap(find.byTooltip('وجّهني بتطبيق الخرايط'));
       await tester.pumpAndSettle();
       expect(find.text('مفيش تطبيق خرايط على الموبايل.'), findsOneWidget);
+      await s.close(tester);
+    },
+  );
+
+  testWidgets(
+    'with the GPS lost the arrow stays on the last place of this phone, grey',
+    (tester) async {
+      final s = RiderService()..offerOpen = false;
+      final gps = await onTheWay(tester, s);
+      await read(tester, gps, reading(27.560, 30.810));
+      await read(tester, gps, reading(27.561, 30.810, speed: 8));
+      gps
+        ..enabled = false
+        ..status.add(ServiceStatus.disabled);
+      await tester.pumpAndSettle();
+      await s.refresh(tester);
+      expect(arrow(tester), const LatLng(27.561, 30.810));
+      final around = tester.widget<Container>(
+        find.ancestor(of: arrowIcon, matching: find.byType(Container)).first,
+      );
+      expect((around.decoration as BoxDecoration?)?.color, isNot(mapRiderBlue));
+      await s.close(tester);
+    },
+  );
+
+  testWidgets(
+    'the back key from the whole screen fits every stop to the smaller map again',
+    (tester) async {
+      final s = RiderService()..offerOpen = false;
+      final gps = await onTheWay(tester, s);
+      await read(tester, gps, reading(27.560, 30.810));
+      await tester.tap(whole);
+      await tester.pumpAndSettle();
+      final before = view(tester);
+      await tester.tap(find.byTooltip('الخريطة على الشاشة كلها'));
+      await tester.pumpAndSettle();
+      expect(view(tester).center, isNot(before.center));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(view(tester).zoom, closeTo(before.zoom, 0.01));
+      expect(metersBetween(view(tester).center, before.center), lessThan(5));
+      await s.close(tester);
+    },
+  );
+
+  testWidgets(
+    'the first place of the phone does not take the map from where the Rider put it',
+    (tester) async {
+      phone(tester, const Size(390, 844));
+      final s = RiderService()..offerOpen = false;
+      final gps = FakeSource();
+      await s.show(tester, gps: gps);
+      await tester.dragFrom(
+        tester.getCenter(find.byType(FlutterMap)),
+        const Offset(60, 90),
+      );
+      await tester.pumpAndSettle();
+      final put = view(tester).center;
+      gps.first = reading(27.560, 30.810);
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+        await tester.pumpAndSettle();
+      }
+      await read(tester, gps, reading(27.560, 30.810));
+      expect(gps.fixes.hasListener, isTrue);
+      expect(metersBetween(view(tester).center, put), lessThan(1));
       await s.close(tester);
     },
   );

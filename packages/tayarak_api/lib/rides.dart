@@ -38,6 +38,7 @@ class RideRegionStatus {
     required this.open,
     required this.paused,
     required this.vehicles,
+    this.online,
   });
   static const closed = RideRegionStatus(
     open: false,
@@ -51,9 +52,13 @@ class RideRegionStatus {
       for (final kind in v['vehicles'] is List ? v['vehicles'] as List : [])
         if (kind is String) kind,
     ],
+    online: vehiclesOnline(v),
   );
   final bool open, paused;
   final List<String> vehicles;
+
+  /// The kinds with a Rider online now; null when the service did not say.
+  final Set<String>? online;
 }
 
 /// A fare the service fixed for a short time. Asking for the ride with it keeps exactly this fare.

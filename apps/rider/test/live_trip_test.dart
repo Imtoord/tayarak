@@ -8,6 +8,8 @@ import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_rider/connected_rider.dart';
 
+import 'pages.dart';
+
 http.Response response(dynamic value) => http.Response(
   jsonEncode(value),
   200,
@@ -102,7 +104,7 @@ Future<void> showTrip(WidgetTester tester, String mode) async {
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+  await readPage(tester);
   await tester.pumpAndSettle();
 }
 

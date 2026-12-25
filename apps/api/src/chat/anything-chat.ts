@@ -260,6 +260,8 @@ export class AnythingChatService {
   private async noticeAccess(tx: Tx, actor: Principal, row: { anythingOrderId: string; kind: string; createdAt: Date }) {
     if (row.createdAt <= day()) throw new NotFoundException();
     if (row.kind === chatNotice) { await this.access(tx, actor, row.anythingOrderId); return; }
+    // An offer is for a Rider who holds nothing of it yet; it is gone once the request is no longer open.
+    if (row.kind === 'ANYTHING_OFFER' && await tx.anythingOrder.count({ where: { id: row.anythingOrderId, status: 'OPEN' } })) return;
     const o = await tx.anythingOrder.findUnique({ where: { id: row.anythingOrderId }, select: { customerId: true, rider: { select: { userId: true } } } });
     const mine = actor.role === 'CUSTOMER' ? o?.customerId : actor.role === 'RIDER' ? o?.rider?.userId : undefined;
     if (mine !== actor.id || !await tx.user.findFirst({ where: { id: actor.id, isActive: true, role: actor.role }, select: { id: true } })) throw new NotFoundException();

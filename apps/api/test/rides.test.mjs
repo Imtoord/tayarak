@@ -323,6 +323,10 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     assert.deepEqual((await L.ok(rider, '/rider/route')).route.stops.map(s => s.kind), ['DROPOFF'], 'the pickup point is behind them');
     const moving = await view(customer, id);
     assert.equal(moving.startCode, null); assert.equal(moving.canCancel, false); assert.ok(new Date(moving.etaAt) > new Date());
+    // The arrival follows the Rider: late by the plan, there is still one, worked out from where they are now.
+    const route = await L.db.dispatchRoute.findUniqueOrThrow({ where: { riderId: rider.profileId } });
+    await L.db.dispatchRoute.update({ where: { id: route.id }, data: { plan: { ...route.plan, arrivals: Object.fromEntries(Object.keys(route.plan.arrivals).map(k => [k, Date.now() - 60_000])) } } });
+    assert.ok(new Date((await view(customer, id)).etaAt) > new Date());
     assert.equal((await L.api(customer, `/live/rides/${id}/cancel`, 'POST', {})).status, 409, 'not once the trip started');
     assert.equal((await step(rider, id, 'release', { reason: 'Synthetic' })).status, 409);
     // The cash: exactly the fare, nothing else.

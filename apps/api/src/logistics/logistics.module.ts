@@ -8,6 +8,7 @@ import { QuoteService } from './quotes';
 import { GraphHopperProvider, ROAD_PROVIDER, RoadRouting } from './routing';
 import { DIRECTIONS_PROVIDER, DirectionsRouting, GraphHopperDirections } from './directions';
 import { OsrmDirections, OsrmProvider, SelectedDirections, SelectedRoadProvider } from './osrm';
+import { LiveArrivals } from './live-arrivals';
 import { OrderTracking, OrderTrackingController } from './order-tracking';
 import { RouteViews } from './route-views';
 import { SandboxCustomerJourney, SandboxCustomerJourneyController } from './sandbox-journey';
@@ -37,5 +38,5 @@ class LogisticsController {
   @Post('admin/dispatch/tick/:regionId') tick(@Req() r: AuthRequest,@Param('regionId') id: string) { return this.dispatch.tick(r.principal,id); }
 }
 
-@Module({ controllers: [LogisticsController,SandboxCustomerJourneyController,OrderTrackingController], providers: [LogisticsControls, OrderTracking, DispatchService, QuoteService, SandboxCustomerJourney, Mutations, RoadRouting, DirectionsRouting, RouteViews, GraphHopperProvider, GraphHopperDirections, OsrmProvider, OsrmDirections, { provide: ROAD_PROVIDER, useClass: SelectedRoadProvider }, { provide: DIRECTIONS_PROVIDER, useClass: SelectedDirections }], exports: [QuoteService,RoadRouting] })
+@Module({ controllers: [LogisticsController,SandboxCustomerJourneyController,OrderTrackingController], providers: [LogisticsControls, LiveArrivals, OrderTracking, DispatchService, QuoteService, SandboxCustomerJourney, Mutations, RoadRouting, DirectionsRouting, RouteViews, GraphHopperProvider, GraphHopperDirections, OsrmProvider, OsrmDirections, { provide: ROAD_PROVIDER, useClass: SelectedRoadProvider }, { provide: DIRECTIONS_PROVIDER, useClass: SelectedDirections }], exports: [LiveArrivals,QuoteService,RoadRouting] })
 export class LogisticsModule {}

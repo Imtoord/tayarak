@@ -3,6 +3,7 @@
  * the order-anything module from there would close an import cycle through dispatch.
  */
 export const anythingNoticeTitles: Record<string, string> = {
+  ANYTHING_OFFER: 'طلب «اطلب أي حاجة» جديد قريب منك • راجعه وقرّر',
   ANYTHING_ACCEPTED: 'مندوب قبل طلبك وهيشتريه',
   ANYTHING_ASSIGNED: 'اتعيّن عليك طلب «اطلب أي حاجة» جديد',
   ANYTHING_RELEASED: 'المندوب ساب طلبك • بندوّر على مندوب تاني',

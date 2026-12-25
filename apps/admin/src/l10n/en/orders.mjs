@@ -115,6 +115,7 @@ export default {
   'مندوب قبل': 'A rider accepted',
   'الإدارة عيّنت مندوب': 'Admin assigned a rider',
   'المندوب ساب الطلب': 'The rider dropped the order',
+  'مندوب قال مش هيقدر ياخده': 'A rider said they cannot take it',
   'المندوب طلب يزوّد حد المشتريات': 'The rider asked to raise the purchase limit',
   'العميل وافق على الزيادة': 'Customer approved the increase',
   'العميل رفض الزيادة': 'Customer refused the increase',

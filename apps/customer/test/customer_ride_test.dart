@@ -2,14 +2,18 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_map/flutter_map.dart' show FlutterMap;
+import 'package:flutter_map/flutter_map.dart' show FlutterMap, MapCamera;
 import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/live_signals.dart';
+import 'package:tayarak_api/map/moving_marker.dart';
 import 'package:tayarak_api/recently_viewed.dart' show MemoryRecentStorage;
 import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
+import 'package:tayarak_api/vehicle_choice.dart';
 import 'package:tayarak_customer/connected_customer.dart';
 import 'package:tayarak_customer/customer_ride.dart';
 import 'package:tayarak_customer/l10n_en.dart';
@@ -19,6 +23,7 @@ import 'package:tayarak_customer/saved_area.dart';
 import 'accessibility_test.dart' show rideAnswer;
 import 'connected_test.dart' show logged, response;
 import 'language_test.dart' show arabicOnScreen;
+import 'tracking_map_test.dart' show Line;
 
 // Personal ride, customer side: asking for a ride and following it. Synthetic answers only.
 
@@ -646,12 +651,334 @@ void main() {
     );
     final before = reads;
     fail = false;
-    // After a failure the next try comes at the slower default pace.
-    await t.pump(const Duration(seconds: 15));
+    await t.pump(const Duration(seconds: 5));
     await t.pumpAndSettle();
     expect(reads, greaterThan(before));
     expect(find.byType(Notice), findsNothing);
     await close(t, api);
+  });
+
+  testWidgets(
+    'the vehicle is always named, a kind with no Rider online says so, and another choice asks for its own fare',
+    (t) async {
+      t.view.physicalSize = const Size(320, 1600);
+      t.view.devicePixelRatio = 1;
+      t.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(t.view.reset);
+      addTearDown(t.platformDispatcher.clearAllTestValues);
+      final asked = <Object?>[];
+      var online = ['MOTORCYCLE', 'CAR'];
+      final api = await logged((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/customer/addresses')) return response(addresses);
+        if (path.endsWith('/live/rides/quotes')) {
+          asked.add((jsonDecode(request.body) as Map)['vehicleType']);
+          return response(quote(), 201);
+        }
+        if (path.endsWith('/live/rides/regions/r1/status')) {
+          return response({
+            'personalRide': true,
+            'vehicles': ['MOTORCYCLE', 'TUKTUK', 'CAR'],
+            'onlineVehicles': online,
+          });
+        }
+        return response({'items': []});
+      });
+      await t.pumpWidget(
+        app(
+          CustomerRideRequest(
+            api: api,
+            regionId: 'r1',
+            status: const RideRegionStatus(
+              open: true,
+              paused: false,
+              vehicles: ['MOTORCYCLE', 'TUKTUK', 'CAR'],
+              online: {'MOTORCYCLE', 'CAR'},
+            ),
+            showMap: false,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('تحب تروح بإيه؟'), findsOneWidget);
+      expect(find.byType(VehicleChoice), findsOneWidget);
+      expect(find.byType(ChoicePill), findsNWidgets(3));
+      for (final pill in find.byType(ChoicePill).evaluate()) {
+        expect(pill.size!.shortestSide, greaterThanOrEqualTo(48));
+      }
+      expect(find.textContaining('متصل دلوقتي'), findsNothing);
+      await t.tap(find.widgetWithText(ChoicePill, 'توك توك'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('مفيش توك توك متصل دلوقتي'), findsOneWidget);
+      // A tuk-tuk came online while the form is open.
+      online = ['MOTORCYCLE', 'TUKTUK', 'CAR'];
+      await t.pump(const Duration(minutes: 1));
+      await t.pumpAndSettle();
+      expect(find.textContaining('متصل دلوقتي'), findsNothing);
+      await t.tap(find.widgetWithText(ChoicePill, 'عربية'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('متصل دلوقتي'), findsNothing);
+      expect(t.takeException(), isNull);
+      t.platformDispatcher.clearAllTestValues();
+      await t.pumpAndSettle();
+      await choose(t, 'حدد نقطة الركوب', 'البيت');
+      await choose(t, 'حدد الوجهة', 'الشغل');
+      await t.tap(find.byType(Checkbox));
+      await t.pumpAndSettle();
+      expect(asked, ['CAR']);
+      await t.tap(find.widgetWithText(ChoicePill, 'توك توك'));
+      await t.pumpAndSettle();
+      expect(asked, ['CAR', 'TUKTUK']);
+      await close(t, api);
+    },
+  );
+
+  group('the map of a ride', () {
+    const pickup = LatLng(27.01, 31.01), destination = LatLng(27.03, 31.03);
+    late DateTime now;
+    late Map<String, Object?> change;
+    late int reads;
+    late bool down;
+
+    Map<String, Object?> place(double lat, double lng) => {
+      'riderPosition': {
+        'lat': lat,
+        'lng': lng,
+        'obtainedAt': now.toIso8601String(),
+      },
+    };
+    MapCamera camera(WidgetTester t) => t
+        .widget<FlutterMap>(find.byType(FlutterMap, skipOffstage: false))
+        .mapController!
+        .camera;
+    bool shows(WidgetTester t, LatLng at) =>
+        camera(t).visibleBounds.contains(at);
+
+    Future<TayarakApi> open(WidgetTester t) async {
+      phone(t);
+      reads = 0;
+      down = false;
+      now = DateTime.utc(2026, 12, 3, 13);
+      final api = await logged((request) async {
+        if (!request.url.path.endsWith('/live/rides/ride-1')) {
+          return response({'items': []});
+        }
+        reads++;
+        if (down) throw http.ClientException('offline');
+        return response(rideAnswer(change));
+      });
+      await t.pumpWidget(
+        app(
+          CustomerRideScreen(
+            api: api,
+            rideId: 'ride-1',
+            showMap: true,
+            clock: () => now,
+          ),
+        ),
+      );
+      await t.pump();
+      await t.pump();
+      await t.pump();
+      return api;
+    }
+
+    Future<void> wait(WidgetTester t, Duration time) async {
+      now = now.add(time);
+      await t.pump(time);
+      // Without a network the client itself sends a read once more after 300 ms.
+      await t.pump(const Duration(milliseconds: 300));
+      await t.pump();
+    }
+
+    testWidgets(
+      'shows the Rider and the point they go to now, comes closer with them, and starts afresh with each stage',
+      (t) async {
+        now = DateTime.utc(2026, 12, 3, 13);
+        change = {
+          ...place(27.0190, 31.0090),
+          'vehicleType': 'CAR',
+          'rider': {'name': 'مندوب تجريبي', 'vehicleType': 'CAR'},
+        };
+        final api = await open(t);
+        expect(
+          find.descendant(
+            of: find.byType(MovingMarker),
+            matching: find.byIcon(vehicleIcons['CAR']!),
+          ),
+          findsOneWidget,
+          reason: 'the vehicle of this Rider, not always a motorcycle',
+        );
+        expect(shows(t, pickup), isTrue);
+        expect(shows(t, const LatLng(27.0190, 31.0090)), isTrue);
+        expect(shows(t, destination), isFalse);
+        final far = camera(t).zoom;
+        change = {...change, ...place(27.0125, 31.0100)};
+        await wait(t, const Duration(seconds: 5));
+        change = {...change, ...place(27.0110, 31.0100)};
+        await wait(t, const Duration(seconds: 5));
+        expect(camera(t).zoom, greaterThanOrEqualTo(far + 1));
+
+        change = {...change, ...place(27.0101, 31.0101), 'stage': 'STARTED'};
+        await wait(t, const Duration(seconds: 5));
+        expect(shows(t, destination), isTrue);
+        expect(camera(t).zoom, lessThan(far + 1));
+        await close(t, api);
+      },
+    );
+
+    testWidgets(
+      'keeps the customer\'s own view at the next reading, until they bring the Rider back',
+      (t) async {
+        now = DateTime.utc(2026, 12, 3, 13);
+        change = place(27.0190, 31.0090);
+        final api = await open(t);
+        await t.drag(find.byType(FlutterMap), const Offset(-330, 0));
+        await t.pump();
+        await t.pump(const Duration(seconds: 1));
+        final view = (camera(t).center, camera(t).zoom);
+        expect(shows(t, const LatLng(27.0190, 31.0090)), isFalse);
+        change = place(27.0170, 31.0092);
+        await wait(t, const Duration(seconds: 5));
+        expect((camera(t).center, camera(t).zoom), view);
+        await t.tap(find.byTooltip('رجّع الخريطة للمندوب'));
+        await t.pump();
+        await t.pump();
+        expect(shows(t, const LatLng(27.0170, 31.0092)), isTrue);
+        expect(find.byTooltip('رجّع الخريطة للمندوب'), findsNothing);
+        await close(t, api);
+      },
+    );
+
+    testWidgets('fills the screen, and the back button ends that first', (
+      t,
+    ) async {
+      now = DateTime.utc(2026, 12, 3, 13);
+      change = place(27.0190, 31.0090);
+      final api = await open(t);
+      final map = find.byType(FlutterMap), small = t.getSize(map);
+      await t.tap(find.byTooltip('الخريطة على الشاشة كلها'));
+      await t.pump();
+      await t.pump();
+      expect(t.getSize(map), const Size(400, 2400));
+      await t.binding.handlePopRoute();
+      await t.pump();
+      expect(t.getSize(map), small);
+      expect(find.byType(CustomerRideScreen), findsOneWidget);
+      await close(t, api);
+    });
+
+    testWidgets(
+      'the whole screen stays the map when something new shows above it, and everything is in view after a turn',
+      (t) async {
+        now = DateTime.utc(2026, 12, 3, 13);
+        change = place(27.0190, 31.0090);
+        final api = await open(t);
+        final map = find.byType(FlutterMap), element = t.element(map);
+        await t.tap(find.byTooltip('الخريطة على الشاشة كلها'));
+        await t.pump();
+        await t.pump();
+        down = true;
+        await wait(t, const Duration(seconds: 5));
+        expect(t.element(map), same(element));
+        expect(t.getSize(map), const Size(400, 2400));
+        down = false;
+        await wait(t, const Duration(seconds: 5));
+        expect(t.element(map), same(element));
+        t.view.physicalSize = const Size(800, 360);
+        await t.pump();
+        await t.pump();
+        await t.pump();
+        // Its place in the page is out of sight now, and the finder leaves that out with all in it.
+        final turned = find.byType(FlutterMap, skipOffstage: false);
+        expect(t.element(turned), same(element));
+        expect(t.getRect(turned), const Rect.fromLTWH(0, 0, 800, 360));
+        final smaller = find.byTooltip('صغّر الخريطة', skipOffstage: false);
+        expect(smaller.hitTestable(), findsOneWidget);
+        expect(shows(t, pickup), isTrue);
+        expect(shows(t, const LatLng(27.0190, 31.0090)), isTrue);
+        await close(t, api);
+      },
+    );
+
+    testWidgets('says so when the place of the Rider is not known', (t) async {
+      now = DateTime.utc(2026, 12, 3, 13);
+      change = place(27.0190, 31.0090);
+      final api = await open(t);
+      final lost = find.textContaining('مكان المندوب مش متحدّث دلوقتي');
+      expect(lost, findsNothing);
+      change = {'riderPosition': null};
+      await wait(t, const Duration(minutes: 3));
+      expect(
+        find.text(
+          'مكان المندوب مش متحدّث دلوقتي. المشوار لسه معاه. آخر مرة من 3 دقايق.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(MovingMarker), findsNothing);
+      expect(shows(t, pickup) && shows(t, destination), isTrue);
+
+      // The same without a network: the last place stays for two minutes, and with it the arrival.
+      change = place(27.0190, 31.0090);
+      await wait(t, const Duration(seconds: 5));
+      expect(lost, findsNothing);
+      down = true;
+      await wait(t, const Duration(seconds: 5));
+      expect(find.byType(MovingMarker), findsOneWidget);
+      expect(find.textContaining('هيوصلك خلال'), findsOneWidget);
+      await wait(t, const Duration(seconds: 115));
+      expect(find.byType(MovingMarker), findsNothing);
+      expect(find.textContaining('هيوصلك خلال'), findsNothing);
+      expect(lost, findsOneWidget);
+      // While a Rider is looked for there is no place to miss.
+      down = false;
+      change = {'stage': 'SEARCHING', 'rider': null, 'etaAt': null};
+      await wait(t, const Duration(seconds: 5));
+      expect(lost, findsNothing);
+      await close(t, api);
+    });
+
+    testWidgets('names the arrival in minutes, also when it has just passed', (
+      t,
+    ) async {
+      change = const {'etaAt': '2026-12-03T13:07:20.000Z'};
+      final api = await open(t);
+      expect(
+        find.text('هيوصلك خلال 8 دقايق تقريبًا (تقدير، مش وعد).'),
+        findsOneWidget,
+      );
+      await wait(t, const Duration(minutes: 8));
+      expect(
+        find.text('هيوصلك خلال دقيقة تقريبًا (تقدير، مش وعد).'),
+        findsOneWidget,
+      );
+      change = const {'etaAt': '2026-12-03T13:20:00.000Z', 'stage': 'STARTED'};
+      await wait(t, const Duration(seconds: 5));
+      expect(
+        find.text('هتوصل خلال 12 دقيقة تقريبًا (تقدير، مش وعد).'),
+        findsOneWidget,
+      );
+      await close(t, api);
+    });
+
+    testWidgets('reads when the service says that something is new', (t) async {
+      final line = Line.open();
+      change = const {};
+      final api = await open(t);
+      expect(reads, 1);
+      await wait(t, const Duration(seconds: 10));
+      expect(reads, 1, reason: 'it would be told');
+      line.moved();
+      await wait(t, Duration.zero);
+      expect(reads, 2);
+      line.change();
+      await wait(t, Duration.zero);
+      expect(reads, 3);
+      await wait(t, const Duration(seconds: 30));
+      expect(reads, 4);
+      LiveSignals.current = null;
+      await close(t, api);
+    });
   });
 
   testWidgets('my rides lists them newest first and opens one', (t) async {
@@ -899,8 +1226,13 @@ void main() {
         await tapTile(t);
         expect(find.byType(CustomerRideRequest), findsOneWidget);
         expect(find.text('رايح فين؟'), findsOneWidget);
-        // One vehicle: nothing to choose.
-        expect(find.byType(ChoiceChip), findsNothing);
+        // Also one vehicle is named, already chosen.
+        expect(
+          t.widget<ChoicePill>(find.byType(ChoicePill)),
+          isA<ChoicePill>()
+              .having((pill) => pill.label, 'label', 'موتوسيكل')
+              .having((pill) => pill.selected, 'selected', isTrue),
+        );
         t.state<NavigatorState>(find.byType(Navigator).first).pop();
         await t.pumpAndSettle();
         // Paused: no new request, with the reason.

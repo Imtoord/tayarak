@@ -48,7 +48,8 @@ class AnythingRegion {
                       (text(o['vehicleType']), _money(o['maxGoodsPiasters'])),
                 )
                 .toList()
-          : const [];
+          : const [],
+      online = vehiclesOnline(v);
 
   /// Open here, with at least one priced vehicle.
   final bool available, paused, pinRequired;
@@ -56,6 +57,9 @@ class AnythingRegion {
 
   /// Each vehicle with the most a request on it may spend.
   final List<(String, int)> vehicles;
+
+  /// The kinds with a Rider online now; null when the service did not say.
+  final Set<String>? online;
   bool get usable => available && !paused && vehicles.isNotEmpty;
 }
 
@@ -322,6 +326,14 @@ extension AnythingCalls on TayarakApi {
           ),
         },
       );
+
+  /// «مش هقدر»: the request leaves this Rider's list and stays open for the others.
+  Future<void> anythingDecline(String id, String key) => _request(
+    'POST',
+    'anything/rider/orders/${Uri.encodeComponent(id)}/decline',
+    key: key,
+    body: const {},
+  );
 
   Future<void> anythingRelease(String id, String reason, String key) =>
       _request(

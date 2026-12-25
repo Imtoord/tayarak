@@ -314,6 +314,11 @@ void main() {
     expect(restaurantsText(2), 'مطعمين');
     expect(offersText(4), '4 عروض');
     expect(shopsText(12), '12 محل');
+    expect(andMore('عيش', 0), 'عيش');
+    expect(andMore('عيش', 1), '\u2068عيش\u2069 وحاجة تانية');
+    expect(andMore('عيش', 2), '\u2068عيش\u2069 وحاجتين تانيين');
+    expect(andMore('عيش', 4), '\u2068عيش\u2069 و4 حاجات تانية');
+    expect(andMore('عيش', 11), '\u2068عيش\u2069 و11 حاجة تانية');
   });
 
   testWidgets('a page title without actions takes the whole line', (

@@ -1075,7 +1075,12 @@ class TayarakApi {
   /// Push registration (push.dart) listens here: [onSignedIn] after every sign-in, sign-up or restored session,
   /// [onSigningOut] before sign-out while the session still works. A failure in either never stops signing in or out.
   Future<void> Function()? onSignedIn, onSigningOut;
+  final _sessions = StreamController<void>.broadcast();
+
+  /// Somebody signed in, or the session ended (live_signals.dart opens a line for each session).
+  Stream<void> get sessionChanges => _sessions.stream;
   void _signedIn() {
+    _sessions.add(null);
     final hook = onSignedIn;
     if (hook != null) unawaited(Future(hook).catchError((Object _) {}));
   }
@@ -1252,6 +1257,49 @@ class TayarakApi {
     }
   }
 
+  /// The lines of the open line from the service, until it ends (live_signals.dart). Cancelling closes the connection.
+  Future<Stream<String>> liveSignals({bool renewed = false}) async {
+    if (!_fresh) await _freshen();
+    http.StreamedResponse response;
+    // A line that opens too late is given up, so it does not stay open with nobody listening.
+    final over = Completer<void>();
+    try {
+      response = await _http
+          .send(
+            http.AbortableRequest(
+                'GET',
+                base.resolve('live-signals'),
+                abortTrigger: over.future,
+              )
+              ..followRedirects = false
+              ..headers.addAll({
+                'Accept': 'text/event-stream',
+                'Authorization': 'Bearer $_token',
+              }),
+          )
+          .timeout(
+            const Duration(seconds: 12),
+            onTimeout: () {
+              over.complete();
+              throw TimeoutException(null);
+            },
+          );
+    } on Exception {
+      throw ApiException(0, tr('مفيش اتصال بالخدمة. جرّب تاني.'));
+    }
+    if (response.statusCode == 200) {
+      return response.stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter());
+    }
+    unawaited(response.stream.listen(null).cancel());
+    if (response.statusCode == 401 && !renewed && _refresh != null) {
+      if (await _renew()) return liveSignals(renewed: true);
+      throw _notRenewed();
+    }
+    throw ApiException(response.statusCode, tr('الخدمة دي مش مفعّلة حاليًا.'));
+  }
+
   /// Renews an old access token before a request is sent, or says why it cannot be sent. Called only when the token
   /// is old: a request with a good one must belong to the session of the moment it was made, without a pause first.
   Future<void> _freshen() async {
@@ -1275,6 +1323,7 @@ class TayarakApi {
     identity = null;
     _waiting = false;
     _generation++;
+    _sessions.add(null);
   }
 
   /// Ends this session here and drops the stored refresh token.

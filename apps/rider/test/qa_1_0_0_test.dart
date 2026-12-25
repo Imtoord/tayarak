@@ -14,7 +14,8 @@ import 'package:tayarak_rider/rider_anything.dart';
 
 import 'anything_test.dart' show host, reply, request, rider;
 
-import 'device_position_test.dart' show FakeSource, at;
+import 'device_position_test.dart' show FakeSource, at, begun;
+import 'pages.dart';
 
 http.Response response(dynamic value) => http.Response(
   jsonEncode(value),
@@ -160,7 +161,7 @@ void main() {
         source: gps,
         clock: () => now,
       );
-      expect(await device.start(ask: false), isNull);
+      expect(await begun(device, ask: false), isNull);
       expect(sent, ['27.18'], reason: 'the first fix');
       now = now.add(const Duration(seconds: 5));
       gps.first = at(27.19, 31.18);
@@ -180,18 +181,22 @@ void main() {
       final gps = CountingSource()..first = at(27.5556, 30.8081);
       await tester.pumpWidget(riderApp(service.api, gps));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(tester);
       await tester.pumpAndSettle();
-      // As after Android stopped the app's sharing: online on the service, nothing sent from here.
+      expect(service.sent, isNotEmpty, reason: 'by itself, on opening');
+      // Android stops the app's sharing: online on the service, nothing sent from here.
+      gps.fixes.addError(Exception('stopped'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       expect(find.textContaining('موقعك مش بيتبعت'), findsOneWidget);
-      final reads = service.selfReads;
+      final reads = service.selfReads, stopped = service.sent.length;
 
       backgroundAndBack(tester);
       await tester.pumpAndSettle();
       expect(service.selfReads, greaterThan(reads), reason: 'read at once');
       expect(
-        service.sent,
-        isNotEmpty,
+        service.sent.length,
+        greaterThan(stopped),
         reason: 'a position reached the service',
       );
       expect(gps.prompts, 0, reason: 'no permission prompt on its own');
@@ -217,7 +222,7 @@ void main() {
       final gps = CountingSource(permission: LocationPermission.denied);
       await tester.pumpWidget(riderApp(service.api, gps));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(tester);
       await tester.pumpAndSettle();
       backgroundAndBack(tester);
       await tester.pumpAndSettle();
@@ -239,14 +244,12 @@ void main() {
       final gps = FakeSource()..first = at(27.5556, 30.8081, mocked: true);
       await tester.pumpWidget(riderApp(service.api, gps));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(tester);
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(Switch));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('موافق، اتصل'));
-      await tester.pumpAndSettle();
+      await switchWork(tester);
       expect(service.online, isTrue);
       expect(service.sent, isEmpty);
+      await openTab(tester, 'الطلبات');
       expect(find.textContaining('موقع وهمي'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await gps.fixes.close();
@@ -260,11 +263,14 @@ void main() {
       final semantics = tester.ensureSemantics();
       final service = Service();
       await service.signIn();
-      final gps = FakeSource()..first = at(27.5556, 30.8081);
+      final gps = FakeSource(permission: LocationPermission.denied)
+        ..first = at(27.5556, 30.8081)
+        ..answerPermission = LocationPermission.whileInUse;
       await tester.pumpWidget(riderApp(service.api, gps));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(tester);
       await tester.pumpAndSettle();
+      await openTab(tester, 'حسابي');
       expect(
         tester.getSemantics(find.text('مش متصل')).id,
         tester.getSemantics(find.byType(Switch)).id,

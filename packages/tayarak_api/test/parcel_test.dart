@@ -10,6 +10,7 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'english_check.dart';
+import 'tracking_test.dart' show Line;
 
 http.Response json(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
@@ -119,8 +120,10 @@ const policyJson = {
   ],
 };
 
+/// Nobody on a motorcycle is online.
 final availability = ParcelAvailability.fromJson({
   'regionId': 'region1',
+  'onlineVehicles': ['CAR'],
   'available': true,
   'paused': false,
   'policy': policyJson,
@@ -318,15 +321,26 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('خطوة 2 من 3 • الطرد'), findsOneWidget);
-        // Medium fits two vehicles, so the vehicle choice appears; small is the default.
+        // The size decides which vehicles there are; small is the default, and one vehicle is named too.
+        ChoicePill pill(String name) =>
+            tester.widget(find.widgetWithText(ChoicePill, name));
         expect(find.text('نوصّل بإيه؟'), findsOneWidget);
+        expect(pill('موتوسيكل').selected, isTrue);
+        expect(pill('عربية').selected, isFalse);
+        expect(
+          find.textContaining('مفيش موتوسيكل متصل دلوقتي'),
+          findsOneWidget,
+        );
         await tester.tap(find.text('كبير'));
         await tester.pumpAndSettle();
+        expect(find.text('نوصّل بإيه؟'), findsOneWidget);
         expect(
-          find.text('نوصّل بإيه؟'),
-          findsNothing,
+          find.byType(ChoicePill),
+          findsOneWidget,
           reason: 'only a car carries large here',
         );
+        expect(pill('عربية').selected, isTrue);
+        expect(find.textContaining('متصل دلوقتي'), findsNothing);
         await tester.enterText(find.byType(TextFormField).first, 'كرتونة كتب');
         await tester.tap(find.text('المستلم عند التسليم'));
         await tester.tap(find.text('التالي'));
@@ -957,6 +971,42 @@ void main() {
       await tester.tap(find.text('طرد لـ \u2068منى\u2069'));
       await tester.pumpAndSettle();
       expect(find.text('تفاصيل الطرد'), findsOneWidget);
+    });
+
+    testWidgets('the list and a parcel change when the service says so', (
+      tester,
+    ) async {
+      tall(tester);
+      final line = Line.open();
+      var stage = 'AWAITING_RIDER';
+      final api = await signedIn((r) async {
+        final parcel = parcelJson({'stage': stage});
+        return json(r.url.path.endsWith('/parcels') ? [parcel] : parcel);
+      });
+      await tester.pumpWidget(
+        app(
+          ParcelHomeScreen(
+            api: api,
+            availability: availability,
+            addAddress: (_) async => null,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(parcelStageLabels['AWAITING_RIDER']!), findsOneWidget);
+      stage = 'RIDER_ASSIGNED';
+      line.change();
+      await tester.pumpAndSettle();
+      expect(find.text(parcelStageLabels['RIDER_ASSIGNED']!), findsOneWidget);
+      stage = 'AWAITING_RIDER';
+      await tester.tap(find.text('طرد لـ \u2068منى\u2069'));
+      await tester.pumpAndSettle();
+      expect(find.text('تابع المندوب على الخريطة'), findsNothing);
+      stage = 'PICKED_UP';
+      line.change();
+      await tester.pumpAndSettle();
+      expect(find.text('تابع المندوب على الخريطة'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('the send button stays off where parcels are closed', (

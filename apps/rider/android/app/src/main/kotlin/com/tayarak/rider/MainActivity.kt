@@ -50,6 +50,12 @@ class MainActivity : FlutterActivity() {
                     )
                     result.success(null)
                 }
+                // The trip's map is on screen: a phone on the handlebar stays lit while the Rider rides by it.
+                "keepScreenOn" -> {
+                    val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }

@@ -99,8 +99,12 @@ class Host extends StatefulWidget {
     required this.placed,
     this.height,
     this.reload,
+    this.vehicles,
+    this.online,
   });
   final TayarakApi api;
+  final List<String>? vehicles;
+  final Set<String>? online;
   final List<String> placed;
 
   /// How tall the cart's lines are, for a page longer than the phone.
@@ -114,6 +118,8 @@ class Host extends StatefulWidget {
 
 class HostState extends State<Host> {
   Cart cart = cartAt(4, 1);
+  late List<String>? vehicles = widget.vehicles;
+  void offer(List<String> next) => setState(() => vehicles = next);
   bool settling = false;
 
   /// What the checkout said about confirmations that made no order.
@@ -126,6 +132,8 @@ class HostState extends State<Host> {
   Widget build(BuildContext context) => LiveCheckoutScreen(
     api: widget.api,
     cart: cart,
+    vehicles: vehicles,
+    online: widget.online,
     title: 'سلتك',
     settling: settling,
     items: SizedBox(
@@ -279,6 +287,8 @@ Future<(HostState, List<String>)> open(
   double? height,
   double textScale = 1,
   Cart Function()? reload,
+  List<String>? vehicles,
+  Set<String>? online,
 }) async {
   final api = await signedIn(service.call), placed = <String>[];
   tester.view.physicalSize = size;
@@ -289,7 +299,14 @@ Future<(HostState, List<String>)> open(
       minScaleFactor: textScale,
       maxScaleFactor: textScale,
       child: app(
-        Host(api: api, placed: placed, height: height, reload: reload),
+        Host(
+          api: api,
+          placed: placed,
+          height: height,
+          reload: reload,
+          vehicles: vehicles,
+          online: online,
+        ),
       ),
     ),
   );
@@ -298,6 +315,23 @@ Future<(HostState, List<String>)> open(
 }
 
 void main() {
+  testWidgets(
+    'a vehicle the region stopped offering gives way to one it has, with its own price',
+    (tester) async {
+      final service = Service();
+      final (host, _) = await open(
+        tester,
+        service,
+        vehicles: ['MOTORCYCLE', 'TUKTUK'],
+      );
+      expect(service.quotes.last['vehicleType'], 'MOTORCYCLE');
+      host.offer(['TUKTUK']);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(chosen(tester, liveVehicles['TUKTUK']!), isTrue);
+      expect(service.quotes.last['vehicleType'], 'TUKTUK');
+    },
+  );
+
   testWidgets(
     'one screen: the cart lines, the price for this cart, and the order',
     (tester) async {
@@ -466,6 +500,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(pays('106.00'), findsOneWidget);
       expect(enabled(tester), isTrue);
+    },
+  );
+
+  testWidgets(
+    'the vehicle is named also when there is one, and the customer reads that nobody with it is online',
+    (tester) async {
+      await open(
+        tester,
+        Service(),
+        size: const Size(320, 2400),
+        textScale: 2,
+        vehicles: const ['TUKTUK'],
+        online: const {'CAR'},
+      );
+      expect(find.text('نوصّل بإيه؟'), findsOneWidget);
+      expect(find.byType(ChoicePill), findsOneWidget);
+      expect(chosen(tester, 'توك توك'), isTrue);
+      expect(find.textContaining('مفيش توك توك متصل دلوقتي'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 

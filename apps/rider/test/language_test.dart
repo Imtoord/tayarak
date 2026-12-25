@@ -12,6 +12,7 @@ import 'package:tayarak_rider/l10n_en.dart';
 
 import 'connected_test.dart' show response;
 import 'resilience_test.dart' show RiderService, press, tallPhone, trip;
+import 'pages.dart';
 
 final arabic = RegExp(r'[\u0600-\u06FF]');
 
@@ -137,7 +138,8 @@ void main() {
         await tester.pumpWidget(
           KeyedSubtree(key: ValueKey(parcel), child: riderApp(s.api)),
         );
-        await press(tester, find.byTooltip('Refresh trip and offers'));
+        await readPage(tester);
+        await tester.pumpAndSettle();
         await press(tester, find.text('2 left'));
         expect(
           find.text(
@@ -171,7 +173,7 @@ void main() {
     final api = fakeApi();
     await api.login('+10000000000', 'test password 1', requiredRole: 'RIDER');
     await tester.pumpWidget(riderApp(api));
-    await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+    await readPage(tester);
     await tester.pumpAndSettle();
     expect(find.text('سلّم للعميل'), findsOneWidget);
 
@@ -190,17 +192,12 @@ void main() {
     expect(appLanguage.value, AppLanguage.en);
     await tester.tap(find.text('Orders'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Refresh trip and offers'));
+    await readPage(tester);
     await tester.pumpAndSettle();
     expect(direction(tester), TextDirection.ltr);
-    expect(find.textContaining('Test'), findsOneWidget);
     expect(find.text('Deliver to the customer'), findsOneWidget);
     expect(find.text('Accept order'), findsOneWidget);
-    expect(
-      find.text('New offer').evaluate().length +
-          find.text('Available offers').evaluate().length,
-      1,
-    );
+    expect(find.text('Shop order'), findsOneWidget);
     expect(appTexts(tester).where(arabic.hasMatch).toList(), isEmpty);
 
     await tester.tap(find.text('My money'));

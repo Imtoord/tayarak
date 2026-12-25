@@ -10,11 +10,11 @@ import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_rider/connected_rider.dart';
 import 'package:tayarak_rider/device_position.dart' show PositionSource;
 import 'package:tayarak_rider/l10n_en.dart';
-import 'package:tayarak_rider/rider_design.dart' show RiderHeader;
 import 'package:tayarak_rider/rider_map.dart' show RiderMap;
 import 'package:tayarak_rider/rider_ride.dart';
 
 import 'device_position_test.dart' show FakeSource, at;
+import 'pages.dart';
 
 // Personal ride, the Rider's side: offers and the four steps. Synthetic answers only.
 
@@ -271,7 +271,7 @@ Future<void> start(
     ),
   );
   await t.pumpAndSettle();
-  await t.tap(find.byTooltip(tr('تحديث الرحلة والعروض')));
+  await readPage(t);
   await t.pumpAndSettle();
 }
 
@@ -297,7 +297,6 @@ void main() {
       final service = await open(t);
       service.offers = [offer()];
       await start(t, service);
-      expect(find.text('مشاوير متاحة'), findsOneWidget);
       expect(find.text('مشوار شخصي'), findsOneWidget);
       expect(find.textContaining('29.75'), findsOneWidget, reason: 'the share');
       expect(find.textContaining('650 متر'), findsOneWidget);
@@ -318,7 +317,7 @@ void main() {
       expect(find.text('رايح لنقطة الركوب'), findsOneWidget);
       expect(find.text('روح لنقطة الركوب'), findsOneWidget);
       expect(find.text('العميل: \u2068عميل تجريبي\u2069'), findsOneWidget);
-      expect(find.text('مشاوير متاحة'), findsNothing);
+      expect(find.text('مشوار شخصي'), findsNothing);
       expect(find.text('سلّم الطلب وحصّل الفلوس'), findsNothing);
       expect(find.text('دفع تمن البضاعة للمحل'), findsNothing);
       await toList(t);
@@ -336,9 +335,8 @@ void main() {
       service.ride = inHand();
       final gps = FakeSource()..first = at(27.0, 31.0);
       await start(t, service, directions: true, gps: gps);
-      // The phone does not send its place yet; the sheet offers to start.
-      await t.tap(find.text('ابعت موقعي'));
-      await t.pumpAndSettle();
+      // The Rider is online and allowed the place: it is sent without a button.
+      expect(find.text('ابعت موقعي'), findsNothing);
       final map = find.byType(RiderMap);
       expect(map, findsOneWidget);
       expect(find.text('رايح لنقطة الركوب'), findsOneWidget);
@@ -378,7 +376,7 @@ void main() {
         reason: 'the Rider is there',
       );
       service.ride = inHand({'stage': 'STARTED', 'canRelease': false});
-      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(t);
       await t.pumpAndSettle();
       expect(find.text('رايح للوجهة'), findsOneWidget);
       expect(find.text(_destination), findsOneWidget);
@@ -386,7 +384,7 @@ void main() {
 
       // Over, whoever ended it: the list, ready for the next offer.
       service.ride = null;
-      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(t);
       await t.pumpAndSettle();
       expect(map, findsNothing);
       expect(find.text('مستني طلب'), findsOneWidget);
@@ -403,13 +401,13 @@ void main() {
       await t.tap(find.text('رفض'));
       await t.pumpAndSettle();
       expect(service.stepPath(0), '/api/live/rides/offers/offer-1/reject');
-      expect(find.text('مشاوير متاحة'), findsNothing);
+      expect(find.text('مشوار شخصي'), findsNothing);
       expect(find.text('مستني طلب'), findsOneWidget);
 
       service.offers = [
         offer({'id': 'offer-2'}),
       ];
-      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(t);
       await t.pumpAndSettle();
       service.stepStatus = 409;
       service.offers = [];
@@ -442,17 +440,15 @@ void main() {
         ..notices = ['ride-1', 'ride-2'];
       await start(t, service);
       Future<void> tapNotice(String id) async {
-        await t.tap(find.byTooltip('إشعارات الطلبات'));
-        await t.pumpAndSettle();
+        await openNotices(t);
         await t.tap(find.text('إشعار $id'));
         await t.pumpAndSettle();
       }
 
-      final header = t.getRect(find.byType(RiderHeader)).bottom;
       await tapNotice('ride-2');
       expect(find.text(here).hitTestable(), findsOneWidget);
       expect(find.text(_pickup).hitTestable(), findsNothing);
-      expect(t.getRect(find.text(here)).top, greaterThanOrEqualTo(header));
+      expect(t.getRect(find.text(here)).top, greaterThanOrEqualTo(0));
       // The ride in hand: its map, also from down the list.
       service
         ..ride = inHand()
@@ -614,7 +610,7 @@ void main() {
       service
         ..ride = null
         ..offers = [offer()];
-      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(t);
       await t.pumpAndSettle();
       service.dropAnswer = true;
       await t.tap(find.text('قبول المشوار'));
@@ -642,7 +638,7 @@ void main() {
     expect(find.text('روح لنقطة الركوب'), findsOneWidget);
     for (final (status, kept) in [(502, true), (503, true), (404, false)]) {
       service.ridesStatus = status;
-      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(t);
       await t.pumpAndSettle();
       expect(
         find.text('روح لنقطة الركوب'),
@@ -746,7 +742,7 @@ void main() {
             .toUtc()
             .toIso8601String(),
       });
-      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(t);
       await t.pumpAndSettle();
       final waiting = find.textContaining('لو العميل مجاش تقدر تقفل الساعة');
       expect(waiting, findsOneWidget);
@@ -766,7 +762,7 @@ void main() {
             .toUtc()
             .toIso8601String(),
       });
-      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(t);
       await t.pumpAndSettle();
       await t.tap(find.text('العميل مجاش'));
       await t.pumpAndSettle();
@@ -826,7 +822,7 @@ void main() {
     );
     await t.pumpWidget(app(ConnectedRider(client: api)));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+    await readPage(t);
     await t.pumpAndSettle();
     expect(find.text('مستني طلب'), findsOneWidget);
     // Only the usual position reminder may show: no error for the rides that did not answer.
@@ -916,7 +912,8 @@ void main() {
     await toList(t);
     expect(find.text('Your ride'), findsOneWidget);
     expect(find.text('Take the customer to the destination'), findsOneWidget);
-    expect(find.text('Rides available'), findsOneWidget);
+    expect(find.text('Personal ride'), findsNWidgets(2), reason: 'both cards');
+    expect(find.text('Available offers'), findsOneWidget);
     expect(find.text('Accept the ride'), findsOneWidget);
     final fromServer = {_pickup, _destination};
     final arabic = RegExp(r'[؀-ۿ]');

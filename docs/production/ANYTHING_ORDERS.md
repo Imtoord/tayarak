@@ -30,6 +30,8 @@ The real-order rules still apply: `LIVE_COD_MAX_ORDER_PIASTERS` caps spending li
 
 **Receipt answer window.** The customer may confirm or dispute the receipt for **7 days after delivery** (`receiptAnswerDays` in `src/anything/anything-config.ts`; the request carries `receiptAnswerUntil`, and `canAnswerReceipt` turns false when it passes). After that the app no longer offers the buttons, `POST …/receipt` answers 409 ("contact support"), and the receipt counts as accepted for disputes. Support can still help the customer through a support request. The window is deliberately shorter than the 90 days the receipt photo is kept, so the photo is never cleared while the customer may still dispute it.
 
+**Who is offered a request.** An open request is on «الطلبات» of the Rider's app beside shop orders, parcels and personal rides, with the same two answers. It is there only for a Rider who could take it now: online, of its region and vehicle, with nothing in the way and with cash room for its limit. The fifty nearest of them with a fresh position get a notice (`ANYTHING_OFFER`), which is over when the request is. «مش هقدر» (`POST …/decline`) takes it off that Rider's list only, and so does giving it back; both are in the request's history. When a Rider takes it, it leaves the other phones at once ([LIVE_SIGNALS.md](LIVE_SIGNALS.md)).
+
 Before buying, the Rider may give the request back (it is OPEN again), or ask the customer to raise the limit; the customer answers yes or no. The limit only rises.
 
 **On the map.** A nearby request with a pinned shop has "المكان على الخريطة", which shows the shop only. Once the request is the Rider's, a small map of the shop and the customer's place is on its page until delivery, and a tap opens it on the whole screen.

@@ -3,12 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_rider/connected_rider.dart';
 import 'package:tayarak_rider/l10n_en.dart';
 
 import 'accessibility_test.dart' show answer;
 import 'tour.dart';
+import 'pages.dart';
 
 void main() {
   addEnglish(riderEnglish);
@@ -41,10 +43,8 @@ void main() {
           tourApp(ConnectedRider(client: api), language: language),
         );
         await t.pumpAndSettle();
-        final refresh = find.byTooltip(tr('تحديث الرحلة والعروض'));
-        if (refresh.evaluate().isNotEmpty) {
-          await t.ensureVisible(refresh);
-          await t.tap(refresh);
+        if (find.byType(RiderNavBar).evaluate().isNotEmpty) {
+          await readPage(t);
           await t.pumpAndSettle();
         }
         if (name == 'map') {

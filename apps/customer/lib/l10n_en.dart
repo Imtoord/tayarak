@@ -487,7 +487,6 @@ const customerEnglish = <String, String>{
   'اطلب إلغاء من خدمة العملاء': "Ask support to cancel",
   'محتاج مساعدة؟': "Need help?",
   'كلّم خدمة العملاء': "Contact customer support",
-  '{first} و{n} حاجات تانية': "{first} and {n} more",
   'طلبات «اطلب أي حاجة»': "\"Order anything\" requests",
   'لسه مطلبتش حاجة': "You haven't ordered anything yet",
   'اكتب اللي محتاجه من الرئيسية، ومندوب يجيبهولك.':
@@ -574,14 +573,10 @@ const customerEnglish = <String, String>{
   'ثواني وهنلاقيلك مندوب. خلّي الشاشة مفتوحة.':
       "A Rider will be found in a moment. Keep this screen open.",
   'استناه عند نقطة الركوب.': "Wait at the pickup point.",
-  'هيوصلك حوالي الساعة {time} (تقدير، مش وعد).':
-      "Arriving around {time} (an estimate, not a promise).",
   'المندوب وصل ومستنيك': "The Rider has arrived and is waiting",
   'اركب وقوله كود البدء.': "Get on and tell them the start code.",
   'في الطريق للوجهة': "On the way to the destination",
   'رحلة سعيدة.': "Have a good trip.",
-  'الوصول حوالي الساعة {time} (تقدير، مش وعد).':
-      "Arrival around {time} (an estimate, not a promise).",
   'وصلت بالسلامة': "You have arrived",
   'شكراً إنك اخترت طيارك.': "Thank you for choosing Tayarak.",
   'إنت لغيت المشوار. مفيش أي رسوم.':
@@ -789,4 +784,15 @@ const customerEnglish = <String, String>{
   'حوالي {time}': 'about {time}',
   'هيوصل خلال {time} تقريبًا (تقدير، مش وعد)':
       'Arrives in about {time} (an estimate, not a promise)',
+  'تحب تروح بإيه؟': 'How do you want to go?',
+  'هيوصلك خلال {time} تقريبًا (تقدير، مش وعد).':
+      'Reaches you in about {time} (an estimate, not a promise).',
+  'هتوصل خلال {time} تقريبًا (تقدير، مش وعد).':
+      'You arrive in about {time} (an estimate, not a promise).',
+  'مكان المندوب مش متحدّث دلوقتي. المشوار لسه معاه.': "The Rider's location is not up to date right now. The ride is still with them.",
+  'آخر مرة {ago}.': 'Last seen {ago}.',
+  'مفيش اتصال بالإنترنت. آخر تحديث {ago}.':
+      'No internet connection. Last updated {ago}.',
+  'مش قادرين نحدّث الصفحة دلوقتي. آخر تحديث {ago}.':
+      'We cannot update the page right now. Last updated {ago}.',
 };

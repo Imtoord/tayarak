@@ -10,6 +10,7 @@ import 'package:tayarak_rider/connected_rider.dart';
 import 'device_position_test.dart' show FakeSource, at;
 import 'qa_1_0_0_test.dart' show Service, riderApp;
 import 'resilience_test.dart' show RiderService;
+import 'pages.dart';
 
 http.Response response(dynamic value) => http.Response(
   jsonEncode(value),
@@ -99,15 +100,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(tester);
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(Switch));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('موافق، اتصل'));
-      await tester.pumpAndSettle();
+      await switchWork(tester);
       expect(availability, [true], reason: 'online once, never switched off');
       expect(sent, hasLength(1), reason: 'the first fix reached the service');
       expect(find.text('متصل • مستني طلبات'), findsOneWidget);
+      await openTab(tester, 'الطلبات');
+      expect(find.text('مستني طلب'), findsOneWidget);
       expect(
         find.textContaining('موقعك مش بيتبعت'),
         findsNothing,
@@ -128,25 +128,25 @@ void main() {
         ..approximate = true;
       await tester.pumpWidget(riderApp(service.api, gps));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(tester);
       await tester.pumpAndSettle();
       // It is not the permission the work needs.
       expect(find.text('ابدأ الشغل واسمح بالموقع'), findsOneWidget);
-      await tester.tap(find.byType(Switch));
-      await tester.pumpAndSettle();
+      await switchWork(tester);
       await tester.tap(find.text('موافق، اتصل'));
       await tester.pumpAndSettle();
       expect(gps.asked, 1, reason: 'asked once more for the precise one');
       expect(service.availability, [true, false]);
       expect(service.sent, isEmpty);
+      await openTab(tester, 'الطلبات');
       expect(find.textContaining('«الموقع الدقيق»'), findsOneWidget);
       gps.chosen = false;
-      await tester.tap(find.byType(Switch));
-      await tester.pumpAndSettle();
+      await switchWork(tester);
       await tester.tap(find.text('موافق، اتصل'));
       await tester.pumpAndSettle();
       expect(service.online, isTrue);
       expect(service.sent, hasLength(1));
+      await openTab(tester, 'الطلبات');
       expect(find.textContaining('«الموقع الدقيق»'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await gps.fixes.close();
@@ -159,8 +159,7 @@ void main() {
     (tester) async {
       final s = RiderService();
       await s.show(tester);
-      await tester.tap(find.byType(Switch));
-      await tester.pumpAndSettle();
+      await switchWork(tester);
       expect(find.text('تقفل استقبال العروض؟'), findsOneWidget);
       expect(
         find.textContaining('مكانك مش هيبان للعميل ولا على الخريطة'),

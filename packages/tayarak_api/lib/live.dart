@@ -433,6 +433,7 @@ class LiveRegionStatus {
     this.pickup = false,
     this.promotionCodes = false,
     this.vehicles,
+    this.online,
     this.known = true,
   });
   LiveRegionStatus.fromJson(Json v)
@@ -447,7 +448,8 @@ class LiveRegionStatus {
               for (final x in v['vehicles'] as List)
                 if (liveVehicles.containsKey(x)) x as String,
             ]
-          : null;
+          : null,
+      online = vehiclesOnline(v);
   final bool live, paused, pickup;
 
   /// False when the service could not be asked. Nothing is ordered then, but a screen must not say the region is
@@ -459,6 +461,9 @@ class LiveRegionStatus {
 
   /// The vehicles a delivery can be priced for in this region; null from an older service (then all are offered).
   final List<String>? vehicles;
+
+  /// The kinds with a Rider online now; null when the service did not say.
+  final Set<String>? online;
 }
 
 class LiveCustomerOrder {
@@ -634,6 +639,14 @@ class LiveQuote {
   final DateTime expiresAt;
   int get totalPiasters => goodsPiasters + feePiasters;
 }
+
+/// The vehicle kinds of a region with a Rider online now; null from an older service.
+Set<String>? vehiclesOnline(Json region) => region['onlineVehicles'] is List
+    ? {
+        for (final v in region['onlineVehicles'] as List)
+          if (v is String) v,
+      }
+    : null;
 
 Map<String, String> get liveVehicles => {
   'MOTORCYCLE': tr('موتوسيكل'),

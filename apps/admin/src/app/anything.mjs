@@ -20,7 +20,7 @@ export const anythingStates = {
 };
 export const cancelledByLabels = { CUSTOMER: 'العميل لغاه', STAFF: 'الإدارة لغته', RESTRICTED: 'المندوب بلّغ إنه فيه حاجة ممنوعة' };
 export const eventLabels = {
-  QUOTED: 'العميل طلب سعر', CONFIRMED: 'العميل أكّد الطلب', ACCEPTED: 'مندوب قبل', ASSIGNED: 'الإدارة عيّنت مندوب', RELEASED: 'المندوب ساب الطلب',
+  QUOTED: 'العميل طلب سعر', CONFIRMED: 'العميل أكّد الطلب', ACCEPTED: 'مندوب قبل', DECLINED: 'مندوب قال مش هيقدر ياخده', ASSIGNED: 'الإدارة عيّنت مندوب', RELEASED: 'المندوب ساب الطلب',
   BUDGET_REQUESTED: 'المندوب طلب يزوّد حد المشتريات', BUDGET_APPROVED: 'العميل وافق على الزيادة', BUDGET_REFUSED: 'العميل رفض الزيادة',
   RECEIPT_PHOTO: 'المندوب صوّر الفاتورة', PURCHASED: 'المندوب سجّل الشراء', DELIVERED: 'المندوب سلّم وحصّل', CANCELLED: 'اتلغى',
   CANCELLATION_AFTER_PURCHASE_REQUESTED: 'العميل طلب إلغاء بعد الشراء (اتحوّل للدعم)', REFUSAL_CONFIRMED: 'الدعم أكد إن العميل رفض المشتريات', REPORTED_RESTRICTED: 'المندوب بلّغ عن حاجة ممنوعة',

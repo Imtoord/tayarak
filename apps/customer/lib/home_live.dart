@@ -143,7 +143,12 @@ class _HomeLiveBarState extends State<HomeLiveBar> {
   void initState() {
     super.initState();
     unawaited(load());
-    fresh = KeepFresh(this, load, every: const Duration(seconds: 30));
+    fresh = KeepFresh(
+      this,
+      load,
+      every: const Duration(seconds: 30),
+      live: true,
+    );
   }
 
   @override

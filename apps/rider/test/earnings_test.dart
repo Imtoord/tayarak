@@ -85,8 +85,8 @@ void main() {
     },
   );
 
-  testWidgets('the home counts today from the same statement as «فلوسي»: every '
-      'job, a ride too, and nothing of yesterday', (tester) async {
+  testWidgets('«فلوسي» opens on today: its jobs, a ride too, what they earned '
+      'and the commission owed, and nothing of yesterday', (tester) async {
     http.Response reply(Object? body) => http.Response(
       jsonEncode(body),
       200,
@@ -166,9 +166,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: RiderTodayFigures(
-            api: api,
-            clock: () => DateTime.utc(2026, 12, 24, 18),
+          body: SingleChildScrollView(
+            child: RiderEarningsPage(
+              api: api,
+              clock: () => DateTime.utc(2026, 12, 24, 18),
+            ),
           ),
         ),
       ),
@@ -176,7 +178,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2'), findsOneWidget);
     expect(find.text(egp(3400 + 2125)), findsOneWidget);
-    expect(find.text(egp(975)), findsOneWidget);
-    expect(paths, ['/api/live/rider/statement']);
+    final figure = find.ancestor(
+      of: find.text('عمولة عليك'),
+      matching: find.byType(DarkFigure),
+    );
+    expect(tester.widget<DarkFigure>(figure).value, egp(975));
+    expect(paths.toSet(), {'/api/live/rider/statement'});
   });
 }

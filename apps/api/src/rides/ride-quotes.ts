@@ -5,6 +5,7 @@ import { AttemptLimit, Principal } from '../identity/identity';
 import { currentCustomer } from '../commerce/access';
 import { assertInsideRegion } from '../commerce/service-area';
 import { regionAdmin, vehicle } from '../logistics/controls';
+import { routableVehicle, vehicleOrder as vehicles, vehiclesOnline } from '../logistics/region-vehicles';
 import { RoadRouting } from '../logistics/routing';
 import { tariffPrice } from '../logistics/tariff-math';
 import { Mutations } from '../management/mutations';
@@ -13,7 +14,6 @@ import { coordinate, integer, object, text } from '../validation';
 import { assertRideRegion, isRideRegion } from './ride-config';
 import { assertSwitchedOn, switchedOff } from '../management/region-services';
 
-const vehicles: VehicleType[] = ['BICYCLE', 'MOTORCYCLE', 'TUKTUK', 'CAR'];
 type Db = PrismaService | Prisma.TransactionClient;
 
 /** The fare of a trip and the platform's commission on it: the same arithmetic as a delivery fee, with one pickup. */
@@ -34,20 +34,22 @@ export class RideQuotes {
   private readonly attempts = new AttemptLimit('ride:quote', 10, 'Too many fare requests; retry in a minute');
   constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations) {}
 
-  /** For the apps: whether rides are open here, and for which vehicles a fare exists. Never an error for a closed region. */
+  /** For the apps: whether rides are open here, for which vehicles a fare exists, and which of them have a Rider online. Never an error for a closed region. */
   async status(user: Principal, rawRegionId: string) {
     const regionId = text(rawRegionId, 'regionId', 64);
-    const closed = { regionId, personalRide: false, paused: false, vehicles: [] as VehicleType[] };
+    const closed = { regionId, personalRide: false, paused: false, vehicles: [] as VehicleType[], onlineVehicles: [] as VehicleType[] };
     try { assertRideRegion(regionId); } catch { return closed; }
     if (await switchedOff(this.db, regionId, 'RIDES')) return closed;
     const region = await this.db.region.findFirst({ where: { id: regionId, isActive: true }, select: { livePausedAt: true } });
     if (!region) return closed;
-    const [tariffs, policies] = await Promise.all([
+    const [online, tariffs, policies] = await Promise.all([
+      vehiclesOnline(this.db, regionId),
       this.db.rideTariff.findMany({ where: { regionId, effectiveFrom: { lte: new Date() } }, distinct: ['vehicleType'], select: { vehicleType: true } }),
       this.db.vehiclePolicy.findMany({ where: { regionId }, select: { vehicleType: true } }),
     ]);
-    const open = vehicles.filter(v => tariffs.some(t => t.vehicleType === v) && policies.some(p => p.vehicleType === v));
-    return { regionId, personalRide: open.length > 0, paused: !!region.livePausedAt, vehicles: open };
+    const routable = routableVehicle();
+    const open = vehicles.filter(v => routable(v) && tariffs.some(t => t.vehicleType === v) && policies.some(p => p.vehicleType === v));
+    return { regionId, personalRide: open.length > 0, paused: !!region.livePausedAt, vehicles: open, onlineVehicles: online };
   }
 
   async create(user: Principal, key: unknown, body: unknown) {

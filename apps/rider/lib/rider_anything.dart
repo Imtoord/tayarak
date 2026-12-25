@@ -142,12 +142,8 @@ void _openPlaces(BuildContext context, AnythingOrder order) =>
       ),
     );
 
-String _preview(AnythingOrder o) => o.lines.length == 1
-    ? o.lines.first.text
-    : tr('{first} و{n} حاجات تانية', {
-        'first': isolate(o.lines.first.text),
-        'n': '${o.lines.length - 1}',
-      });
+String _preview(AnythingOrder o) =>
+    andMore(o.lines.first.text, o.lines.length - 1);
 
 Future<String?> _ask(
   BuildContext context,
@@ -223,241 +219,146 @@ int? piastersOf(String value) {
   return total > 0 ? total : null;
 }
 
-/// Nearby requests to take, and the one the Rider holds.
-class RiderAnythingScreen extends StatefulWidget {
-  const RiderAnythingScreen({
+/// An «اطلب أي حاجة» offer on «الطلبات», like every other offer: what the customer wants, where from, what the Rider
+/// earns and may spend, and the two answers.
+class AnythingOfferCard extends StatelessWidget {
+  const AnythingOfferCard({
     super.key,
-    required this.api,
-    this.photo = cameraPhoto,
+    required this.order,
+    required this.busy,
+    required this.onAccept,
+    required this.onReject,
   });
-  final TayarakApi api;
-  final PhotoSource photo;
-  @override
-  State<RiderAnythingScreen> createState() => _RiderAnythingScreenState();
-}
-
-class _RiderAnythingScreenState extends State<RiderAnythingScreen> with _Work {
-  AnythingBoard? board;
-
-  /// Every 20 s while on screen, and at once back in front (B10).
-  late final KeepFresh fresh;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => load());
-    fresh = KeepFresh(
-      this,
-      quiet,
-      every: const Duration(seconds: 20),
-      idle: () => !busy,
-    );
-  }
-
-  @override
-  void dispose() {
-    fresh.dispose();
-    super.dispose();
-  }
-
-  Future<void> load() => work(read);
-  Future<void> quiet() async {
-    try {
-      await read();
-    } on ApiException catch (_) {}
-  }
-
-  Future<void> read() async {
-    final value = await widget.api.anythingBoard();
-    if (mounted) setState(() => board = value);
-  }
-
-  Future<void> openOrder(AnythingOrder o) async {
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => RiderAnythingOrderScreen(
-          api: widget.api,
-          order: o,
-          photo: widget.photo,
-        ),
-      ),
-    );
-    if (mounted) await load();
-  }
-
-  Future<void> accept(AnythingOrder o) async {
-    final yes = await _sure(
-      context,
-      tr('تاخد الطلب ده؟'),
-      tr(
-        'هتشتري من فلوسك لحد {max}، وتحصّلها من العميل مع التوصيل. مكسبك {earn}.',
-        {'max': egp(o.maxGoodsPiasters), 'earn': egp(o.earningsPiasters ?? 0)},
-      ),
-    );
-    if (!yes || !mounted) return;
-    await work(() async {
-      final AnythingOrder taken;
-      try {
-        taken = await widget.api.anythingAccept(o, keyFor('accept:${o.id}'));
-      } on ApiException catch (e) {
-        // Taken by someone else or changed: show what is open now, and still say why.
-        if (e.status == 409) {
-          done('accept:${o.id}');
-          await quiet();
-        }
-        rethrow;
-      }
-      done('accept:${o.id}');
-      if (!mounted) return;
-      await read();
-      if (mounted) await openOrder(taken);
-    });
-  }
-
-  /// A nearby request (design v5 ٢١): what the customer wants, where from, and what the Rider earns and may spend.
-  Widget openCard(AnythingOrder o) => RiderPanel(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: successSoft,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Icon(
-                Icons.shopping_cart_outlined,
-                color: successInk,
-                size: 28,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _preview(o),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  Text(
-                    [
-                      o.storeName ??
-                          (o.storePinned ? tr('محل متحدد') : tr('أي محل قريب')),
-                      tr('مسافة التوصيل {distance}', {
-                        'distance': distanceText(o.routeMeters),
-                      }),
-                    ].join(' • '),
-                    style: const TextStyle(color: tayarakMuted, fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        TileRow(
-          children: [
-            StatTile(
-              value: egp(o.earningsPiasters ?? 0),
-              label: tr('هتكسب'),
-              good: true,
-            ),
-            StatTile(value: egp(o.maxGoodsPiasters), label: tr('هتصرف لحد')),
-            if (o.distanceMeters != null)
-              StatTile(
-                value: distanceText(o.distanceMeters!),
-                label: tr('بعيد عنك'),
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        bigButton(tr('اقبل الطلب'), onPressed: busy ? null : () => accept(o)),
-        if (o.storePinned)
-          quietButton(
-            tr('المكان على الخريطة'),
-            icon: Icons.map_outlined,
-            onPressed: () => _openPlaces(context, o),
-          ),
-      ],
-    ),
-  );
+  final AnythingOrder order;
+  final bool busy;
+  final VoidCallback onAccept, onReject;
 
   @override
   Widget build(BuildContext context) {
-    final b = board;
-    return Scaffold(
-      appBar: riderBar(
-        context,
-        tr('اطلب أي حاجة'),
-        actions: [
-          RoundAction(
-            icon: Icons.refresh,
-            tooltip: tr('تحديث'),
-            size: 48,
-            onPressed: busy ? null : load,
-          ),
-        ],
-      ),
-      body: KitPage(
-        onRefresh: load,
+    final o = order;
+    return RiderPanel(
+      accent: true,
+      accentColor: warningInk,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ...notices(),
-          if (b != null && b.mine.isNotEmpty) ...[
-            SectionTitle(tr('طلبك الحالي')),
-            KitList(
-              children: [
-                for (final o in b.mine)
-                  KitRow(
-                    icon: o.status == 'PURCHASED'
-                        ? Icons.delivery_dining_outlined
-                        : Icons.shopping_cart_outlined,
-                    title: _preview(o),
-                    subtitle: anythingRiderStatusLabels[o.status] ?? o.status,
-                    onTap: () => openOrder(o),
-                  ),
-              ],
-            ),
-          ],
-          if (b?.reason == 'CLOSED')
-            EmptyState(
-              icon: Icons.shopping_basket_outlined,
-              title: tr('«اطلب أي حاجة» مش مفعّلة في منطقتك'),
-            )
-          else if (b?.reason == 'OFFLINE')
-            Notice(
-              tr('اتصل الأول من «{tab}» علشان تشوف الطلبات اللي حواليك.', {
-                'tab': tr('الطلبات'),
-              }),
-              tone: Tone.info,
-            )
-          else if (b != null) ...[
-            SectionTitle(
-              tr('طلبات قريبة منك'),
-              note: tr('الصفحة بتتحدّث لوحدها.'),
-            ),
-            if (b.open.isEmpty)
-              EmptyState(
-                icon: Icons.inbox_outlined,
-                title: tr('مفيش طلبات دلوقتي'),
-                message: tr('الصفحة بتتحدّث لوحدها.'),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              SoftTag(
+                tr('اطلب أي حاجة'),
+                color: warningInk,
+                background: tayarakGoldSoft,
               ),
-            for (final o in b.open) openCard(o),
-          ],
+              StatusChip(tr('مستني ردك'), tone: Tone.info),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            _preview(o),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 10),
+          LegLine(
+            title:
+                o.storeName ??
+                (o.storePinned ? tr('محل متحدد') : tr('أي محل قريب')),
+            subtitle: o.distanceMeters == null
+                ? tr('الشراء')
+                : tr('الشراء • بعيد عنك {distance}', {
+                    'distance': distanceText(o.distanceMeters!),
+                  }),
+            line: true,
+          ),
+          LegLine(
+            drop: true,
+            title: tr('العميل'),
+            subtitle: tr('عنوان العميل بيظهر بعد القبول.'),
+          ),
+          if (o.storePinned)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: () => _openPlaces(context, o),
+                icon: const Icon(Icons.map_outlined, size: 20),
+                label: Text(tr('المكان على الخريطة')),
+              ),
+            ),
+          const SizedBox(height: 14),
+          TileRow(
+            children: [
+              StatTile(
+                value: egp(o.earningsPiasters ?? 0),
+                label: tr('هتكسب'),
+                good: true,
+              ),
+              StatTile(value: egp(o.maxGoodsPiasters), label: tr('هتصرف لحد')),
+              StatTile(
+                value: distanceText(o.routeMeters),
+                label: tr('مسافة التوصيل'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          bigButton(tr('اقبل الطلب'), onPressed: busy ? null : onAccept),
+          const SizedBox(height: 4),
+          quietButton(tr('مش هقدر'), onPressed: busy ? null : onReject),
+          Text(
+            tr('هتشتري من فلوسك، وتاخدها من العميل مع التوصيل.'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: tayarakMuted, fontSize: 13),
+          ),
         ],
       ),
     );
   }
+}
+
+/// The «اطلب أي حاجة» request in the Rider's hands, on «الطلبات» with the other work in hand.
+class AnythingInHandCard extends StatelessWidget {
+  const AnythingInHandCard({
+    super.key,
+    required this.order,
+    required this.onOpen,
+  });
+  final AnythingOrder order;
+  final VoidCallback? onOpen;
+  @override
+  Widget build(BuildContext context) => RiderPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: StatusChip(
+            anythingRiderStatusLabels[order.status] ?? order.status,
+            tone: Tone.info,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          _preview(order),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
+        ),
+        Text(
+          [?order.storeName, order.destination].join(' ← '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: tayarakMuted, fontSize: 13),
+        ),
+        const SizedBox(height: 12),
+        bigButton(tr('كمّل الطلب'), onPressed: onOpen),
+      ],
+    ),
+  );
 }
 
 /// One request the Rider holds: buy within the limit, photograph the receipt, deliver and collect.
@@ -492,7 +393,7 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
-    fresh = KeepFresh(this, quiet, idle: () => !busy);
+    fresh = KeepFresh(this, quiet, idle: () => !busy, live: true);
   }
 
   @override
@@ -851,114 +752,4 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
       ],
     ),
   );
-}
-
-/// On «الطلبات»: a way in, with what is waiting. Nothing where the service is closed.
-class RiderAnythingTile extends StatefulWidget {
-  const RiderAnythingTile({
-    super.key,
-    required this.api,
-    this.photo = cameraPhoto,
-    this.refreshToken = 0,
-    this.onBack,
-    this.title,
-  });
-  final TayarakApi api;
-  final PhotoSource photo;
-
-  /// The section's title, shown only together with the tile.
-  final String? title;
-
-  /// Changes with each read of the home page (its timer, a pull, back in front): the tile reads the board again then,
-  /// because no notice says that a new request is open.
-  final int refreshToken;
-
-  /// Called on the way back from the requests, where a job may have been finished.
-  final VoidCallback? onBack;
-  @override
-  State<RiderAnythingTile> createState() => _RiderAnythingTileState();
-}
-
-class _RiderAnythingTileState extends State<RiderAnythingTile> {
-  AnythingBoard? board;
-  bool reading = false;
-  @override
-  void initState() {
-    super.initState();
-    load();
-  }
-
-  @override
-  void didUpdateWidget(RiderAnythingTile old) {
-    super.didUpdateWidget(old);
-    // Where the service is closed there is nothing to wait for until the page is opened again.
-    if (old.refreshToken != widget.refreshToken && board?.reason != 'CLOSED') {
-      load();
-    }
-  }
-
-  /// Quiet: a failure keeps what is shown until the next read.
-  Future<void> load() async {
-    if (reading) return;
-    reading = true;
-    try {
-      final value = await widget.api.anythingBoard();
-      if (mounted) setState(() => board = value);
-    } on ApiException catch (_) {
-    } finally {
-      reading = false;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final b = board;
-    if (b == null || b.reason == 'CLOSED') return const SizedBox.shrink();
-    Future<void> show() async {
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) =>
-              RiderAnythingScreen(api: widget.api, photo: widget.photo),
-        ),
-      );
-      widget.onBack?.call();
-      await load();
-    }
-
-    final tile = RiderPanel(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: KitRow(
-        icon: Icons.shopping_basket_outlined,
-        iconColor: warningInk,
-        iconBackground: tayarakGoldSoft,
-        title: tr('اطلب أي حاجة'),
-        subtitle: b.mine.isNotEmpty
-            ? tr('عندك طلب شغال')
-            : b.open.isEmpty
-            ? tr('مفيش طلبات قريبة دلوقتي')
-            : tr('{n} طلب قريب منك', {'n': '${b.open.length}'}),
-        onTap: show,
-        trailing: OutlinedButton(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: tayarakDeepRed,
-            side: const BorderSide(color: tayarakRed, width: 1.5),
-            minimumSize: const Size(48, 48),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-          onPressed: show,
-          child: Text(tr('شوفهم')),
-        ),
-      ),
-    );
-    return widget.title == null
-        ? tile
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [SectionTitle(widget.title!), tile],
-          );
-  }
 }

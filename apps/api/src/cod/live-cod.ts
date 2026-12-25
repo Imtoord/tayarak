@@ -16,7 +16,7 @@ import { calendarDay, integer, object, text } from '../validation';
 import { assertLiveRegion, endedOrderStatuses, liveCodRules } from './live-config';
 import { regionsSwitchedOff, switchedOff } from '../management/region-services';
 import { promotionsApproved } from '../promotions/gate';
-import { osrmEndpoints, sharedGraphApproved } from '../logistics/osrm';
+import { routableVehicle, vehicleOrder, vehiclesOnline } from '../logistics/region-vehicles';
 import { canRequestCancellation, livePayable, proposalView, shopCash, shownProposal } from '../commerce/substitution-rules';
 import { cairoLocal } from '../commerce/scheduled';
 import { emitOrderNotice } from '../commerce/order-notices';
@@ -335,7 +335,7 @@ export class LiveCodService {
     const row = await this.db.region.findUnique({ where: { id: regionId }, select: { livePausedAt: true } });
     // «استلام من المحل» is offered only where staff switched it on (closed by default).
     // promotionCodes: the real checkout shows its code field (shop-funded product discounts only, promotions/gate.ts).
-    return { regionId, liveCashOnDelivery: true, paused: !!row?.livePausedAt, shopPickup: !await switchedOff(this.db, regionId, 'SHOP_PICKUP'), vehicles: await this.pricedVehicles(regionId), promotionCodes: promotionsApproved() };
+    return { regionId, liveCashOnDelivery: true, paused: !!row?.livePausedAt, shopPickup: !await switchedOff(this.db, regionId, 'SHOP_PICKUP'), vehicles: await this.pricedVehicles(regionId), onlineVehicles: await vehiclesOnline(this.db, regionId), promotionCodes: promotionsApproved() };
   }
 
   /**
@@ -349,9 +349,8 @@ export class LiveCodService {
       this.db.pricingRule.findMany({ where: { regionId, effectiveFrom: { lte: now }, OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }, distinct: ['vehicleType'], select: { vehicleType: true } }),
       this.db.vehiclePolicy.findMany({ where: { regionId }, select: { vehicleType: true } }),
     ]);
-    const roads = process.env.ROUTES_PROVIDER === 'osrm' ? osrmEndpoints() : null, shared = sharedGraphApproved();
-    const routable = (v: VehicleType) => !roads || (!!roads[v] && (roads[v]!.graph === v || shared.has(v)));
-    return (['MOTORCYCLE', 'TUKTUK', 'CAR', 'BICYCLE'] as VehicleType[]).filter(v => tariffs.some(t => t.vehicleType === v) && policies.some(p => p.vehicleType === v) && routable(v));
+    const routable = routableVehicle();
+    return vehicleOrder.filter(v => tariffs.some(t => t.vehicleType === v) && policies.some(p => p.vehicleType === v) && routable(v));
   }
 
   /** Pauses or resumes new real orders in a region (an incident). Open orders continue either way. Audited. */

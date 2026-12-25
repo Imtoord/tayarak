@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -9,6 +10,7 @@ import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/live_signals.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/tracking_screen.dart';
 import 'package:tayarak_api/ui.dart';
@@ -50,13 +52,40 @@ Json answer([Json change = const {}]) => {
   ...change,
 };
 
+/// The open line of the running app, as the screens see it.
+class Line implements LiveSignals {
+  final _said = StreamController<LiveSignal>.broadcast();
+  @override
+  bool connected = true;
+  @override
+  Stream<LiveSignal> get signals => _said.stream;
+  void change() => _said.add(const LiveSignal());
+  void moved() => _said.add(const LiveSignal(position: true));
+
+  static Line open() {
+    final line = Line();
+    LiveSignals.current = line;
+    addTearDown(() => LiveSignals.current = null);
+    return line;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// The Rider's pin on the map.
+final riderPin = find.descendant(
+  of: find.byType(FlutterMap),
+  matching: find.byIcon(Icons.two_wheeler),
+);
+
 class Server {
   Server(this.reply);
   http.Response Function() reply;
   int calls = 0;
 
   /// The Rider's photo; none by default, as for a Rider without one.
-  http.Response Function() photo = () => http.Response('', 404);
+  FutureOr<http.Response> Function() photo = () => http.Response('', 404);
   int photoCalls = 0;
 }
 
@@ -76,12 +105,13 @@ Future<TayarakApi> signedIn(Server server) async {
         return json({'id': 'me', 'role': 'CUSTOMER', 'displayName': 'تجريبي'});
       }
       if (request.url.path == '/api/orders/order-1/rider-photo') {
-        expect(request.headers['authorization'], 'Bearer ${'A' * 43}');
+        expectSync(request.headers['authorization'], 'Bearer ${'A' * 43}');
         server.photoCalls++;
         return server.photo();
       }
-      expect(request.url.path, '/api/orders/order-1/tracking');
-      expect(request.method, 'GET');
+      // Also a request that a signal sent, outside the steps of the test, is checked.
+      expectSync(request.url.path, '/api/orders/order-1/tracking');
+      expectSync(request.method, 'GET');
       server.calls++;
       return server.reply();
     }),
@@ -324,15 +354,255 @@ void main() {
     await tester.pump();
     await tester.pump();
     down = true;
-    await tester.pump(const Duration(seconds: 15));
-    await tester.pump();
+    // The client itself sends a read once more after 300 ms, so each of these is two requests.
+    Future<void> wait(int seconds) async {
+      await tester.pump(Duration(seconds: seconds));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+    }
+
+    await wait(15);
     // The last answer stays on screen while the connection is down.
     expect(find.text('المندوب في الطريق'), findsOneWidget);
-    final calls = server.calls;
-    await tester.pump(const Duration(seconds: 31));
+    expect(find.textContaining('مفيش اتصال'), findsOneWidget);
+    expect(server.calls, 3);
+    // A phone without a network asks again soon.
+    await wait(5);
+    expect(server.calls, 5);
+    down = false;
+    await wait(5);
+    expect(server.calls, 6);
+    expect(find.textContaining('مفيش اتصال'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a service that refuses is not asked again in a hurry', (
+    tester,
+  ) async {
+    final server = Server(() => json({'message': 'busy'}, 503));
+    final api = await signedIn(server);
+    await tester.pumpWidget(
+      app(OrderTrackingScreen(api: api, orderId: 'order-1', clock: () => now)),
+    );
     await tester.pump();
+    await tester.pump();
+    final calls = server.calls;
+    await tester.pump(const Duration(seconds: 14));
+    expect(server.calls, calls);
+    await tester.pump(const Duration(seconds: 1));
     expect(server.calls, greaterThan(calls));
     await close(tester);
+  });
+
+  testWidgets('without an answer for two minutes the Rider leaves the map', (
+    tester,
+  ) async {
+    var down = false, time = now;
+    final server = Server(() {
+      if (down) throw http.ClientException('offline');
+      return json(answer());
+    });
+    final api = await signedIn(server);
+    await tester.pumpWidget(
+      app(
+        OrderTrackingScreen(
+          api: api,
+          orderId: 'order-1',
+          clock: () => time,
+          showMap: true,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    down = true;
+    time = now.add(const Duration(seconds: 110));
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(riderPin, findsOneWidget);
+    time = now.add(const Duration(minutes: 2));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(riderPin, findsNothing);
+    expect(find.byIcon(Icons.home_rounded), findsOneWidget);
+    expect(find.text('مكان المندوب مش متحدّث'), findsOneWidget);
+    expect(find.text('وقت الوصول مش معروف دلوقتي.'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('a photo that does not come does not hold the next reading', (
+    tester,
+  ) async {
+    final server = Server(() => json(answer()));
+    server.photo = () => Completer<http.Response>().future;
+    final api = await signedIn(server);
+    await tester.pumpWidget(
+      app(OrderTrackingScreen(api: api, orderId: 'order-1', clock: () => now)),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(server.photoCalls, 1);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 10));
+    expect(server.calls, 2);
+    await close(tester);
+  });
+
+  testWidgets('reads at once when the customer comes back to the app', (
+    tester,
+  ) async {
+    final server = Server(() => json(answer()));
+    final api = await signedIn(server);
+    await tester.pumpWidget(
+      app(OrderTrackingScreen(api: api, orderId: 'order-1', clock: () => now)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(server.calls, 1);
+    for (final step in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(step);
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(server.calls, 2);
+    await close(tester);
+  });
+
+  group('the open line', () {
+    testWidgets('a Rider who moved is read at once, and at most every 3 s', (
+      tester,
+    ) async {
+      final line = Line.open();
+      final server = Server(() => json(answer()));
+      final api = await signedIn(server);
+      await tester.pumpWidget(
+        app(
+          OrderTrackingScreen(api: api, orderId: 'order-1', clock: () => now),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(server.calls, 1);
+      await tester.pump(const Duration(seconds: 4));
+      line.moved();
+      await tester.pump();
+      await tester.pump();
+      expect(server.calls, 2);
+      for (var i = 0; i < 10; i++) {
+        line.moved();
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(server.calls, 2, reason: 'one second later');
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(server.calls, 3, reason: 'the steps of three seconds, once');
+      // Nothing more is said: a place that became too old is told by nobody, so it still asks, but rarely.
+      // The moves have not put that off: it is 30 seconds after the first read.
+      await tester.pump(const Duration(seconds: 22));
+      expect(server.calls, 3);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(server.calls, 4);
+      // The line breaks: from the next read on it asks as often as the service wants.
+      line.connected = false;
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pump();
+      expect(server.calls, 5);
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pump();
+      expect(server.calls, 6);
+      await close(tester);
+      line.moved();
+      await tester.pump(const Duration(minutes: 1));
+      expect(server.calls, 6, reason: 'the page is closed');
+    });
+
+    testWidgets(
+      'reads never overlap: a change during a read asks for one more after it',
+      (tester) async {
+        final line = Line.open();
+        final asked = <bool>[], answers = <Completer<Duration?>>[];
+        late FollowReads reads;
+        await tester.pumpWidget(
+          app(
+            _Reader(
+              (state) => reads = FollowReads(state, (placeOnly) {
+                asked.add(placeOnly);
+                answers.add(Completer());
+                return answers.last.future;
+              }),
+            ),
+          ),
+        );
+        line.moved();
+        await tester.pump();
+        expect(asked, [true]);
+        line
+          ..change()
+          ..moved()
+          ..change();
+        await tester.pump(const Duration(seconds: 5));
+        expect(asked, [true]);
+        answers.last.complete(const Duration(seconds: 15));
+        await tester.pump();
+        expect(asked, [true, false], reason: 'a change reads everything');
+        var done = false;
+        unawaited(reads.now().then((_) => done = true));
+        await tester.pump();
+        expect(asked, hasLength(2));
+        answers.last.complete(const Duration(seconds: 15));
+        await tester.pump();
+        expect(asked, [true, false, false]);
+        expect(done, isFalse, reason: 'its own answer is still to come');
+        // Nothing more to follow: signals are about something else now.
+        answers.last.complete(null);
+        await tester.pump();
+        expect(done, isTrue);
+        line.change();
+        await tester.pump(const Duration(minutes: 5));
+        expect(asked, hasLength(3));
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets('a Rider on the move never puts off the read of everything', (
+      tester,
+    ) async {
+      final line = Line.open();
+      final asked = <bool>[];
+      await tester.pumpWidget(
+        app(
+          _Reader(
+            (state) => FollowReads(state, (placeOnly) async {
+              asked.add(placeOnly);
+              return placeOnly
+                  ? FollowReads.whileLive
+                  : const Duration(seconds: 15);
+            }),
+          ),
+        ),
+      );
+      line.change();
+      await tester.pump();
+      expect(asked, [false]);
+      for (var second = 0; second < 30; second += 5) {
+        line.moved();
+        await tester.pump(const Duration(seconds: 5));
+      }
+      await tester.pump();
+      expect(asked.where((placeOnly) => !placeOnly), hasLength(3));
+      expect(asked.where((placeOnly) => placeOnly).length, greaterThan(3));
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 
   testWidgets('marks the Rider on the map only while the position is fresh', (
@@ -358,19 +628,19 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.byType(FlutterMap), findsOneWidget);
-    expect(find.byIcon(Icons.delivery_dining), findsOneWidget);
+    expect(riderPin, findsOneWidget, reason: 'what this Rider rides');
     expect(find.byIcon(Icons.home_rounded), findsOneWidget);
     expect(find.byIcon(Icons.storefront), findsWidgets);
     stale = true;
     await tester.pump(const Duration(seconds: 15));
     await tester.pump();
-    expect(find.byIcon(Icons.delivery_dining), findsNothing);
+    expect(riderPin, findsNothing);
     expect(find.byIcon(Icons.home_rounded), findsOneWidget);
     await close(tester);
   });
 
   testWidgets(
-    'keeps one map between readings and glides the Rider to the new position',
+    'keeps one map between readings and glides the Rider for as long as the readings are apart',
     (tester) async {
       var lng = 31.2357;
       final server = Server(
@@ -400,29 +670,25 @@ void main() {
       final map = tester.element(find.byType(FlutterMap));
       double riderLng() => tester
           .widget<MarkerLayer>(
-            find.ancestor(
-              of: find.byIcon(Icons.delivery_dining),
-              matching: find.byType(MarkerLayer),
-            ),
+            find.ancestor(of: riderPin, matching: find.byType(MarkerLayer)),
           )
           .markers
           .single
           .point
           .longitude;
       expect(riderLng(), closeTo(31.2357, 1e-9));
-      lng = 31.2457;
+      lng = 31.2397;
       await tester.pump(const Duration(seconds: 15));
       await tester.pump();
       // Same map element (tiles and camera kept), and the marker is on its way, not jumped.
       expect(tester.element(find.byType(FlutterMap)), same(map));
-      await tester.pump(const Duration(milliseconds: 700));
-      expect(riderLng(), greaterThan(31.2357));
-      expect(riderLng(), lessThan(31.2457));
-      // There long before the next reading, so a Rider who stopped is not seen moving on.
-      await tester.pump(const Duration(seconds: 1));
-      expect(riderLng(), closeTo(31.2457, 1e-9));
-      await tester.pump(const Duration(seconds: 12));
-      expect(riderLng(), closeTo(31.2457, 1e-9));
+      await tester.pump(const Duration(seconds: 5));
+      expect(riderLng(), closeTo(31.2377, 1e-4), reason: 'half of ten seconds');
+      // There before the next reading, so a Rider who stopped is not seen moving on.
+      await tester.pump(const Duration(milliseconds: 5100));
+      expect(riderLng(), closeTo(31.2397, 1e-9));
+      await tester.pump(const Duration(seconds: 4));
+      expect(riderLng(), closeTo(31.2397, 1e-9));
       await close(tester);
     },
   );
@@ -541,6 +807,135 @@ void main() {
         await rides(const LatLng(30.0600, 31.2500));
         expect(camera(tester).zoom, lessThan(zoom));
         expect(camera(tester).visibleBounds.contains(rider), isTrue);
+        await close(tester);
+      },
+    );
+
+    testWidgets('comes closer with the Rider, a whole step at a time', (
+      tester,
+    ) async {
+      var rider = const LatLng(30.1100, 31.2400);
+      await open(
+        tester,
+        Server(
+          () => json(
+            answer({
+              'pickups': <Object>[],
+              'rider': {
+                'lat': rider.latitude,
+                'lng': rider.longitude,
+                'obtainedAt': now.toIso8601String(),
+              },
+            }),
+          ),
+        ),
+      );
+      Future<void> rides(LatLng to) async {
+        rider = to;
+        await tester.pump(const Duration(seconds: 15));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 11));
+      }
+
+      final far = camera(tester).zoom;
+      await rides(const LatLng(30.1000, 31.2400));
+      expect(camera(tester).zoom, far, reason: 'not with every reading');
+      await rides(const LatLng(30.0700, 31.2400));
+      expect(camera(tester).zoom, greaterThanOrEqualTo(far + 1));
+      await rides(const LatLng(30.0505, 31.2400));
+      expect(camera(tester).zoom, greaterThan(15));
+      // At the door the two pins are not one.
+      expect(
+        (tester.getCenter(riderPin) -
+                tester.getCenter(find.byIcon(Icons.home_rounded)))
+            .distance,
+        greaterThan(30),
+      );
+      await close(tester);
+    });
+
+    testWidgets('a customer who moved it brings it back with one button', (
+      tester,
+    ) async {
+      await open(tester, Server(() => json(answer())));
+      final back = find.byTooltip('رجّع الخريطة للمندوب');
+      expect(back, findsNothing);
+      await tester.drag(find.byType(FlutterMap), const Offset(-700, 0));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      const rider = LatLng(30.0444, 31.2357);
+      expect(camera(tester).visibleBounds.contains(rider), isFalse);
+      expect(tester.getSize(back).shortestSide, greaterThanOrEqualTo(48));
+      await tester.tap(back);
+      await tester.pump();
+      await tester.pump();
+      expect(camera(tester).visibleBounds.contains(rider), isTrue);
+      expect(back, findsNothing);
+      await close(tester);
+    });
+
+    testWidgets(
+      'fills the screen, goes on there, and the back button ends that first',
+      (tester) async {
+        final server = Server(() => json(answer()));
+        final api = await signedIn(server);
+        await tester.pumpWidget(app(const Text('تحت')));
+        unawaited(
+          tester
+              .state<NavigatorState>(find.byType(Navigator))
+              .push(
+                MaterialPageRoute<void>(
+                  builder: (_) => OrderTrackingScreen(
+                    api: api,
+                    orderId: 'order-1',
+                    clock: () => now,
+                    showMap: true,
+                  ),
+                ),
+              ),
+        );
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        final map = tester.element(find.byType(FlutterMap));
+        final small = tester.getSize(find.byType(FlutterMap));
+        final button = find.byTooltip('الخريطة على الشاشة كلها');
+        expect(tester.getSize(button).shortestSide, greaterThanOrEqualTo(48));
+        await tester.tap(button);
+        await tester.pump();
+        await tester.pump();
+        expect(tester.getSize(find.byType(FlutterMap)), const Size(800, 600));
+        expect(
+          find.ancestor(
+            of: find.byType(FlutterMap),
+            matching: find.byType(OwnsFoot),
+          ),
+          findsOneWidget,
+          reason: 'no bar of the app over the map',
+        );
+        expect(tester.element(find.byType(FlutterMap)), same(map));
+        final calls = server.calls;
+        await tester.pump(const Duration(seconds: 15));
+        await tester.pump();
+        expect(server.calls, greaterThan(calls), reason: 'it still follows');
+
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump();
+        expect(tester.getSize(find.byType(FlutterMap)), small);
+        expect(tester.element(find.byType(FlutterMap)), same(map));
+        expect(find.byType(OrderTrackingScreen), findsOneWidget);
+        // And with the same button.
+        await tester.tap(button);
+        await tester.pump();
+        await tester.tap(find.byTooltip('صغّر الخريطة'));
+        await tester.pump();
+        expect(tester.getSize(find.byType(FlutterMap)), small);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(OrderTrackingScreen), findsNothing);
+        expect(tester.takeException(), isNull);
         await close(tester);
       },
     );
@@ -694,4 +1089,29 @@ void main() {
       await close(tester);
     },
   );
+}
+
+class _Reader extends StatefulWidget {
+  const _Reader(this.start);
+  final FollowReads Function(State state) start;
+  @override
+  State<_Reader> createState() => _ReaderState();
+}
+
+class _ReaderState extends State<_Reader> {
+  late final FollowReads reads = widget.start(this);
+  @override
+  void initState() {
+    super.initState();
+    reads;
+  }
+
+  @override
+  void dispose() {
+    reads.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
 }

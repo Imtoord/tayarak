@@ -174,6 +174,7 @@ class ParcelAvailability {
       vehicles = objects(v['vehicles'] ?? <Object>[])
           .map(ParcelVehicle.fromJson)
           .toList(),
+      online = vehiclesOnline(v),
       policy = v['policy'] is Map
           ? ParcelPolicy.fromJson(jsonObject(v['policy']))
           : null;
@@ -181,10 +182,14 @@ class ParcelAvailability {
     : available = false,
       paused = false,
       vehicles = const [],
+      online = null,
       policy = null;
   final String regionId;
   final bool available, paused;
   final List<ParcelVehicle> vehicles;
+
+  /// The kinds with a Rider online now; null when the service did not say.
+  final Set<String>? online;
   final ParcelPolicy? policy;
 
   /// Open only with the rules to show: a parcel is never placed without them.

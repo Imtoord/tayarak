@@ -3,7 +3,8 @@ import { currentCustomer } from '../commerce/access';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { text } from '../validation';
-import { Plan, RoadRouting, Stop } from './routing';
+import { LiveArrivals } from './live-arrivals';
+import { Plan, Stop } from './routing';
 import { shopPlace } from '../commerce/shop-place';
 
 /// What the customer's app polls to follow the Rider carrying their order (TRACK-01, docs/production/TRACKING.md).
@@ -15,12 +16,10 @@ import { shopPlace } from '../commerce/shop-place';
 ///
 /// Arrival (ETA-01): while the Rider's position is fresh, the server asks the road provider (OSRM in production) for
 /// the remaining legs, from the Rider through the stops still ahead to this customer's door, waiting at a pickup until
-/// the shop's ready time. That is `basis: LIVE_ROUTE`. It is cached per route version and ~100 m of movement for a
-/// minute, and each route has a request budget, so polling customers cannot multiply road requests. Without a fresh
-/// position, or when the provider fails, the planned arrival is shown as `ROUTE_PLAN`, or none. No traffic is
+/// the shop's ready time. That is `basis: LIVE_ROUTE` (live-arrivals.ts says how often roads are asked). Without a
+/// fresh position, or when the provider fails, the planned arrival is shown as `ROUTE_PLAN`, or none. No traffic is
 /// guessed, nothing is promised and the price never changes.
 export const trackingPollSeconds = 10;
-const etaCacheMs = 60_000, etaCacheSize = 500;
 const carrying = ['CONFIRMED', 'PICKING_UP', 'OUT_FOR_DELIVERY'];
 const ended = ['DELIVERED', 'CANCELLED'];
 const anythingCarrying = ['ACCEPTED', 'PURCHASED'], anythingEnded = ['DELIVERED', 'DISPUTED', 'CANCELLED'];
@@ -31,35 +30,7 @@ export type TrackingState = 'WAITING_FOR_RIDER' | 'ON_THE_WAY' | 'LOCATION_STALE
 @Injectable()
 export class OrderTracking {
   private readonly limit = new AttemptLimit('track:order', 30, 'Too many tracking requests; retry later');
-  private readonly etaBudget = new AttemptLimit('track:eta-route', 6, 'ETA budget reached');
-  private readonly etas = new Map<string, { expires: number; arrivesAt: Promise<number | null>; computedAt: number }>();
-  constructor(private readonly db: PrismaService, private readonly routing: RoadRouting) {}
-
-  /** The arrival at stop [dropoff] from the Rider's position along the planned order, or null when unknown. */
-  private async liveArrival(routeKey: string, routeId: string, vehicle: Parameters<RoadRouting['matrix']>[1], from: { lat: number; lng: number }, stops: Stop[], now: number) {
-    const key = `${routeKey}:${from.lat.toFixed(3)}:${from.lng.toFixed(3)}`;
-    for (const [k, entry] of this.etas) if (entry.expires <= now) this.etas.delete(k);
-    let entry = this.etas.get(key);
-    if (!entry) {
-      if (this.etas.size >= etaCacheSize) return null;
-      try { await this.etaBudget.hit(this.db, routeId); } catch { return null; }
-      const arrivesAt = (async () => {
-        const points = [from, ...stops.map(s => ({ lat: s.lat, lng: s.lng }))];
-        const matrix = await this.routing.matrix(points, vehicle);
-        let at = now;
-        for (let i = 1; i < points.length; i++) {
-          at += matrix.seconds[i - 1][i] * 1000;
-          const stop = stops[i - 1];
-          if (stop.kind === 'PICKUP' && Number.isSafeInteger(stop.readyAt) && stop.readyAt > at) at = stop.readyAt;
-        }
-        return Number.isSafeInteger(at) ? at : null;
-      })().catch(() => null);
-      entry = { expires: now + etaCacheMs, arrivesAt, computedAt: now };
-      this.etas.set(key, entry);
-    }
-    const at = await entry.arrivesAt;
-    return at === null ? null : { at, computedAt: entry.computedAt };
-  }
+  constructor(private readonly db: PrismaService, private readonly arrivals: LiveArrivals) {}
 
   async read(user: Principal, orderId: string) {
     await currentCustomer(this.db, user);
@@ -106,8 +77,8 @@ export class OrderTracking {
     const pickups = plan.stops.filter(s => s.orderId === order.id && s.kind === 'PICKUP').map(s => ({ lat: s.lat, lng: s.lng, title: order.kind === 'PARCEL' ? 'مكان استلام الطرد' : titles.get(s.vendorOrderId ?? s.key) ?? null }));
     const arrival = plan.arrivals?.[plan.stops[dropoff].key];
     const planned = Number.isSafeInteger(arrival) && arrival > now && Number.isSafeInteger(plan.road?.obtainedAt) ? { arrivesAt: new Date(arrival).toISOString(), basis: 'ROUTE_PLAN' as const, plannedAt: new Date(plan.road.obtainedAt).toISOString() } : null;
-    const live = fresh ? await this.liveArrival(`${route.id}:${route.version}`, route.id, rider.vehicleType, { lat: Number(rider.latitude), lng: Number(rider.longitude) }, plan.stops.slice(0, dropoff + 1), now) : null;
-    const eta = live && live.at > now ? { arrivesAt: new Date(live.at).toISOString(), basis: 'LIVE_ROUTE' as const, computedAt: new Date(live.computedAt).toISOString() } : planned;
+    const live = fresh ? await this.arrivals.at(`${route.id}:${route.version}`, route.id, rider.vehicleType, { lat: Number(rider.latitude), lng: Number(rider.longitude) }, plan.stops, dropoff, now) : null;
+    const eta = live ? { ...live, basis: 'LIVE_ROUTE' as const } : planned;
     return {
       ...base,
       state: (fresh ? 'ON_THE_WAY' : 'LOCATION_STALE') as TrackingState,
@@ -156,8 +127,9 @@ export class OrderTracking {
     const shop = row.status === 'ACCEPTED' && row.storeLat !== null && row.storeLng !== null ? { lat: Number(row.storeLat), lng: Number(row.storeLng) } : null;
     const stop = (kind: Stop['kind'], at: { lat: number; lng: number }): Stop => ({ key: `${row.id}:${kind}`, orderId: row.id, kind, ...at, weightGrams: 0, volumeCm3: 0, readyAt: 0, deadline: 0 });
     const alone = fresh && !await this.db.dispatchAssignment.count({ where: { active: true, route: { riderId: rider.id } } });
-    const live = alone ? await this.liveArrival(`anything:${row.id}:${row.status}`, `anything:${row.id}`, rider.vehicleType, { lat: Number(rider.latitude), lng: Number(rider.longitude) }, [...(shop ? [stop('PICKUP', shop)] : []), stop('DROPOFF', base.destination)], now) : null;
-    const eta = live && live.at > now ? { arrivesAt: new Date(live.at).toISOString(), basis: 'LIVE_ROUTE' as const, computedAt: new Date(live.computedAt).toISOString() } : null;
+    const ahead = [...(shop ? [stop('PICKUP', shop)] : []), stop('DROPOFF', base.destination)];
+    const live = alone ? await this.arrivals.at(`anything:${row.id}:${row.status}`, `anything:${row.id}`, rider.vehicleType, { lat: Number(rider.latitude), lng: Number(rider.longitude) }, ahead, ahead.length - 1, now) : null;
+    const eta = live ? { ...live, basis: 'LIVE_ROUTE' as const } : null;
     return {
       ...base,
       state: (fresh ? 'ON_THE_WAY' : 'LOCATION_STALE') as TrackingState,
