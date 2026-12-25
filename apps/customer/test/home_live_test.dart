@@ -8,6 +8,8 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_customer/home_live.dart';
 import 'package:tayarak_customer/order_tracking.dart';
 
+import 'tracking_map_test.dart' show Line;
+
 http.Response response(Object? value, [int status = 200]) => http.Response(
   jsonEncode(value),
   status,
@@ -261,6 +263,27 @@ void main() {
     await leaveAndReturn(t);
     expect(bar, findsNothing, reason: 'delivered');
     await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the bar changes at the moment the service says so', (t) async {
+    final line = Line.open(), orders = <Map<String, Object?>>[];
+    final api = await signedIn(orders);
+    await t.pumpWidget(
+      app(HomeLiveBar(api: api, region: 'ديروط', onOrders: () {})),
+    );
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('home-active-order')), findsNothing);
+    orders.add(order('o1', 'مخبز الفجر'));
+    line.moved();
+    await t.pump();
+    await t.pump();
+    expect(find.byKey(const Key('home-active-order')), findsNothing);
+    line.change();
+    await t.pump();
+    await t.pump();
+    expect(find.byKey(const Key('home-active-order')), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    api.close();
   });
 
   testWidgets('no order on its way: no bar', (t) async {

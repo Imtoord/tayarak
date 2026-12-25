@@ -8,7 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
+import 'package:tayarak_rider/connected_rider.dart';
 import 'package:tayarak_rider/rider_anything.dart';
+
+import 'pages.dart';
 
 http.Response reply(dynamic value, [int status = 200]) => http.Response(
   jsonEncode(value),
@@ -54,6 +57,31 @@ Map<String, dynamic> request(
   ...extra,
 };
 
+/// The rest of «الطلبات» for an online Rider with no other work.
+http.Response? page(String path) => switch (path) {
+  '/api/rider/self' => reply({
+    'activeMasterOrderCount': 0,
+    'rider': {'status': 'ACTIVE', 'online': true, 'vehicleType': 'MOTORCYCLE'},
+    'offers': [],
+  }),
+  '/api/rider/route' => reply({'route': null, 'geometryState': 'NO_ROUTE'}),
+  '/api/live/rides/rider' || '/api/custody-capabilities' => reply({}, 404),
+  _ => null,
+};
+
+/// «الطلبات» with what [api] offers.
+Future<void> home(WidgetTester t, TayarakApi api, {double scale = 1}) async {
+  await t.pumpWidget(
+    host(
+      ConnectedRider(key: ValueKey(api), client: api),
+      scale: scale,
+    ),
+  );
+  await t.pumpAndSettle();
+  await readPage(t);
+  await t.pumpAndSettle();
+}
+
 /// A signed-in synthetic Rider whose every call goes to [handler]; [sent] keeps the writes.
 Future<TayarakApi> rider(
   Future<http.Response> Function(http.Request) handler,
@@ -78,7 +106,7 @@ Future<TayarakApi> rider(
         });
       }
       if (r.method == 'POST') sent.add(r);
-      return handler(r);
+      return page(r.url.path) ?? await handler(r);
     }),
   );
   await api.login(
@@ -111,55 +139,86 @@ void main() {
     }
   });
 
-  testWidgets('takes a nearby request after saying how much cash it needs', (
-    t,
-  ) async {
+  testWidgets(
+    'takes a request from the list, which says how much cash it needs',
+    (t) async {
+      t.view.physicalSize = const Size(420, 1400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final sent = <http.Request>[];
+      var taken = false;
+      final api = await rider((r) async {
+        final path = r.url.path;
+        if (path.endsWith('/anything/rider/board')) {
+          return reply({
+            'reason': null,
+            'mine': [if (taken) request('ACCEPTED', version: 2)],
+            'open': [if (!taken) request('OPEN')],
+          });
+        }
+        if (path.endsWith('/anything/rider/orders/any-1/accept')) {
+          taken = true;
+          return reply(request('ACCEPTED', version: 2), 201);
+        }
+        if (path.endsWith('/anything/orders/any-1')) {
+          return reply(request('ACCEPTED', version: 2));
+        }
+        return reply({});
+      }, sent);
+      await home(t, api);
+      expect(find.text(egp(880)), findsOneWidget, reason: 'earnings');
+      expect(
+        find.text(egp(20000)),
+        findsOneWidget,
+        reason: 'cash the Rider may spend',
+      );
+      expect(find.textContaining('بعيد عنك 640 متر'), findsOneWidget);
+      expect(find.textContaining('هتشتري من فلوسك'), findsOneWidget);
+      await t.tap(find.text('اقبل الطلب'));
+      await t.pumpAndSettle();
+      expect(jsonDecode(sent.single.body), {'expectedVersion': 1});
+      expect(sent.single.headers['Idempotency-Key'], isNotEmpty);
+      expect(
+        find.text('صوّر الفاتورة'),
+        findsOneWidget,
+        reason: 'the work screen opened',
+      );
+      // Back on «الطلبات»: the request in hand is there, and leads to its screen again.
+      Navigator.of(t.element(find.byType(RiderAnythingOrderScreen))).pop();
+      await t.pumpAndSettle();
+      expect(find.text('طلب «اطلب أي حاجة» اللي معاك'), findsOneWidget);
+      expect(find.text('اقبل الطلب'), findsNothing);
+      await t.tap(find.text('كمّل الطلب'));
+      await t.pumpAndSettle();
+      expect(find.byType(RiderAnythingOrderScreen), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('«مش هقدر» takes the request off this Rider\'s list', (t) async {
     t.view.physicalSize = const Size(420, 1400);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final sent = <http.Request>[];
-    var taken = false;
+    var declined = false;
     final api = await rider((r) async {
-      final path = r.url.path;
-      if (path.endsWith('/anything/rider/board')) {
+      if (r.url.path.endsWith('/anything/rider/board')) {
         return reply({
           'reason': null,
-          'mine': [if (taken) request('ACCEPTED', version: 2)],
-          'open': [if (!taken) request('OPEN')],
+          'mine': [],
+          'open': [if (!declined) request('OPEN')],
         });
       }
-      if (path.endsWith('/anything/rider/orders/any-1/accept')) {
-        taken = true;
-        return reply(request('ACCEPTED', version: 2), 201);
-      }
-      if (path.endsWith('/anything/orders/any-1')) {
-        return reply(request('ACCEPTED', version: 2));
-      }
-      return reply({});
+      declined = true;
+      return reply({'id': 'any-1', 'declined': true}, 201);
     }, sent);
-    await t.pumpWidget(
-      host(RiderAnythingScreen(api: api, photo: () async => null)),
-    );
+    await home(t, api);
+    await t.tap(find.text('مش هقدر'));
     await t.pumpAndSettle();
-    expect(find.text(egp(880)), findsOneWidget, reason: 'earnings');
-    expect(
-      find.text(egp(20000)),
-      findsOneWidget,
-      reason: 'cash the Rider may spend',
-    );
-    expect(find.text('640 متر'), findsOneWidget);
-    await t.tap(find.text('اقبل الطلب'));
-    await t.pumpAndSettle();
-    expect(find.textContaining('هتشتري من فلوسك'), findsOneWidget);
-    await t.tap(find.text('أيوه'));
-    await t.pumpAndSettle();
-    expect(jsonDecode(sent.single.body), {'expectedVersion': 1});
-    expect(sent.single.headers['Idempotency-Key'], isNotEmpty);
-    expect(
-      find.text('صوّر الفاتورة'),
-      findsOneWidget,
-      reason: 'the work screen opened',
-    );
+    expect(sent.single.url.path, '/api/anything/rider/orders/any-1/decline');
+    expect(jsonDecode(sent.single.body), isEmpty);
+    expect(find.text('اقبل الطلب'), findsNothing);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets(
@@ -352,18 +411,20 @@ void main() {
         }
         return reply(row);
       }, []);
-      await t.pumpWidget(
-        host(
-          status == 'OPEN'
-              ? RiderAnythingScreen(api: api, photo: () async => null)
-              : RiderAnythingOrderScreen(
-                  api: api,
-                  order: AnythingOrder.fromJson(row),
-                ),
-          scale: 2,
-        ),
-      );
-      await t.pumpAndSettle();
+      if (status == 'OPEN') {
+        await home(t, api, scale: 2);
+      } else {
+        await t.pumpWidget(
+          host(
+            RiderAnythingOrderScreen(
+              api: api,
+              order: AnythingOrder.fromJson(row),
+            ),
+            scale: 2,
+          ),
+        );
+        await t.pumpAndSettle();
+      }
       expect(t.takeException(), isNull);
       await expectLater(t, meetsGuideline(androidTapTargetGuideline));
       await expectLater(t, meetsGuideline(textContrastGuideline));
@@ -401,10 +462,7 @@ void main() {
       ], unorderedEquals(places));
       const shop = (30.05, 31.33), customer = (30.06, 31.34);
 
-      await t.pumpWidget(
-        host(RiderAnythingScreen(api: api, photo: () async => null)),
-      );
-      await t.pumpAndSettle();
+      await home(t, api);
       expect(find.textContaining('محل متحدد'), findsOneWidget);
       expect(find.byType(FlutterMap), findsNothing, reason: 'short cards');
       // Only the request with a pinned shop offers its place.
@@ -433,48 +491,35 @@ void main() {
     },
   );
 
-  testWidgets(
-    'the tile on «الطلبات» follows the board with each read of the page',
-    (t) async {
-      var open = 0, fail = true, reads = 0;
-      String? reason;
-      final api = await rider((r) async {
-        reads++;
-        if (fail) return reply({}, 503);
-        return reply({
-          'reason': reason,
-          'mine': [],
-          'open': [for (var i = 0; i < open; i++) request('OPEN')],
-        });
-      }, []);
-      Future<void> page(int token) async {
-        await t.pumpWidget(
-          host(
-            Scaffold(
-              body: RiderAnythingTile(api: api, refreshToken: token),
-            ),
-          ),
-        );
-        await t.pumpAndSettle();
-      }
-
-      await page(1);
-      expect(find.text('اطلب أي حاجة'), findsNothing);
-      fail = false;
-      await page(2);
-      expect(find.text('مفيش طلبات قريبة دلوقتي'), findsOneWidget);
-      open = 1;
-      await page(3);
-      expect(find.text('1 طلب قريب منك'), findsOneWidget);
-      await page(3);
-      expect(reads, 3, reason: 'only when the page was read');
-      reason = 'CLOSED';
-      await page(4);
-      await page(5);
-      expect(find.text('اطلب أي حاجة'), findsNothing);
-      expect(reads, 4, reason: 'a closed service is not asked again and again');
-    },
-  );
+  testWidgets('requests that do not answer never hide the rest of the page', (
+    t,
+  ) async {
+    var status = 200;
+    final api = await rider(
+      (r) async => status == 200
+          ? reply({
+              'reason': null,
+              'mine': [],
+              'open': [request('OPEN')],
+            })
+          : reply({}, status),
+      [],
+    );
+    t.view.physicalSize = const Size(420, 1800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await home(t, api);
+    status = 503;
+    await readPage(t);
+    await t.pumpAndSettle();
+    expect(find.text('اقبل الطلب'), findsOneWidget, reason: 'as last read');
+    status = 404;
+    await readPage(t);
+    await t.pumpAndSettle();
+    expect(find.text('اقبل الطلب'), findsNothing);
+    expect(find.text('مستني طلب'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'a request somebody else took leaves the list, and the reason stays',
@@ -494,31 +539,14 @@ void main() {
           'open': [if (!gone) request('OPEN')],
         });
       }, []);
-      await t.pumpWidget(
-        host(RiderAnythingScreen(api: api, photo: () async => null)),
-      );
-      await t.pumpAndSettle();
+      await home(t, api);
       await t.tap(find.text('اقبل الطلب'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('أيوه'));
       await t.pumpAndSettle();
       expect(find.text('اقبل الطلب'), findsNothing);
       expect(find.textContaining('مندوب تاني سبقك'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
     },
   );
-
-  testWidgets('offline: the hint names the tab that has the switch', (t) async {
-    final api = await rider(
-      (r) async => reply({'reason': 'OFFLINE', 'mine': [], 'open': []}),
-      [],
-    );
-    await t.pumpWidget(
-      host(RiderAnythingScreen(api: api, photo: () async => null)),
-    );
-    await t.pumpAndSettle();
-    expect(find.textContaining('«الطلبات»'), findsOneWidget);
-    expect(find.textContaining('رحلتي'), findsNothing);
-  });
 
   testWidgets('the Rider holding a request can message the customer', (
     t,
@@ -637,19 +665,8 @@ void main() {
         }
         return reply({});
       }, []);
-      await t.pumpWidget(
-        host(
-          RiderAnythingScreen(
-            key: ValueKey(message),
-            api: api,
-            photo: () async => null,
-          ),
-        ),
-      );
-      await t.pumpAndSettle();
+      await home(t, api);
       await t.tap(find.text('اقبل الطلب'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('أيوه'));
       await t.pumpAndSettle();
       expect(find.text(shown), findsOneWidget, reason: message);
       await t.pumpWidget(const SizedBox());

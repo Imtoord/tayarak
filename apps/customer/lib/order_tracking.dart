@@ -9,17 +9,16 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/basemap.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_screen.dart';
-import 'package:tayarak_api/map/moving_marker.dart';
 import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
-import 'package:tayarak_api/tracking_screen.dart' show OrderTrackingView;
+import 'package:tayarak_api/tracking_screen.dart'
+    show FollowMap, FollowReads, OrderTrackingView, agoText, mapPin;
 import 'package:tayarak_api/ui.dart';
 
 import 'connected_customer.dart';
@@ -117,32 +116,32 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
   bool mapKnown = false;
   final scroll = ScrollController();
 
+  /// A change of the order reads everything; a Rider who moved reads only where they are.
+  late final FollowReads reads;
+
   @override
   void initState() {
     super.initState();
+    reads = FollowReads(this, read, onTop: true);
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
-    // The service says how often to ask while the Rider is on the way.
-    keepFresh(
-      quiet,
-      every: () => tracking == null || tracking!.ended
-          ? const Duration(seconds: 15)
-          : tracking!.pollAfter,
-    );
   }
 
   @override
   void dispose() {
+    reads.dispose();
     scroll.dispose();
     super.dispose();
   }
 
-  /// How long the last map stays while its next answer does not come: a weak signal does not blink it away, and an
-  /// old place is not shown as if it were still true.
-  static const keepMapFor = Duration(minutes: 2);
-  DateTime? _trackedAt;
+  /// When the service last answered about the order, and about the Rider's place.
+  DateTime? _answeredAt, _trackedAt;
 
-  /// Only the newest reading counts: an older answer that comes late never brings back what a step has changed.
-  int _asked = 0;
+  /// Why the last read did not bring everything: [problem] when the order itself did not come, [silence] when that or
+  /// the Rider's place did not.
+  Object? problem, silence;
+
+  /// Without an answer for this long the page says how old it is.
+  static const sayOldAfter = Duration(seconds: 30);
 
   /// Whether a Rider can be on the way to the door, now or soon.
   static bool delivering(LiveCustomerOrder order) =>
@@ -154,62 +153,76 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
         'OUT_FOR_DELIVERY',
       ].contains(order.status);
 
-  Future<void> read() async {
-    final asked = ++_asked;
-    final found = await widget.api.liveCustomerOrder(widget.orderId);
+  Future<Duration?> read(bool placeOnly) async {
+    var found = order;
     OrderTrackingView? where;
-    if (found != null && delivering(found)) {
-      try {
-        where = OrderTrackingView.fromJson(
-          await widget.api.orderTracking(widget.orderId),
-        );
-        _trackedAt = widget.clock();
-      } catch (e) {
-        // The map and the estimate are a help; the order's state still shows.
-        final refused =
-            e is ApiException && const [401, 403, 404].contains(e.status);
-        final at = _trackedAt;
-        if (!refused &&
-            found.status == order?.status &&
-            at != null &&
-            widget.clock().difference(at) < keepMapFor) {
-          where = tracking;
+    Object? unanswered, unplaced;
+    try {
+      if (!placeOnly || order == null) {
+        found = await widget.api.liveCustomerOrder(widget.orderId);
+        _answeredAt = widget.clock();
+      }
+      if (found != null && delivering(found)) {
+        try {
+          where = OrderTrackingView.fromJson(
+            await widget.api.orderTracking(widget.orderId),
+          );
+          _trackedAt = widget.clock();
+        } catch (e) {
+          // The map and the estimate are a help; the order's state still shows.
+          final refused =
+              e is ApiException && const [401, 403, 404].contains(e.status);
+          if (!refused) {
+            unplaced = e;
+            if (found.status == order?.status) where = tracking;
+          }
         }
       }
+    } catch (e) {
+      unanswered = e;
+      where = tracking;
     }
-    if (mounted && asked == _asked) {
-      setState(() {
-        order = found;
-        tracking = where;
-        loaded = mapKnown = true;
-      });
+    if (!mounted) return null;
+    final failed = unanswered ?? unplaced, at = _trackedAt;
+    if (failed != null &&
+        (at == null ||
+            widget.clock().difference(at) >= OrderTrackingView.keepFor)) {
+      where = null;
     }
+    // Also after a read that failed: the minutes to the arrival go down, and the page says how old it is.
+    setState(() {
+      order = found;
+      tracking = where;
+      problem = unanswered;
+      silence = failed;
+      if (unanswered == null) loaded = mapKnown = true;
+    });
+    if (failed != null) return FollowReads.after(failed);
+    return FollowReads.pace(
+      where == null || where.ended
+          ? const Duration(seconds: 15)
+          : where.pollAfter,
+    );
   }
 
-  Future<void> load() => work(read);
-
-  Future<void> quiet() async {
-    try {
-      await read();
-    } catch (_) {
-      // A quiet refresh keeps what is shown; the next one tries again.
-    }
-  }
+  Future<void> load() => work(() async {
+    await reads.now();
+    if (problem case final problem?) throw problem;
+  });
 
   /// After a step of the customer, without moving the page under their finger. A step that changed the order's state
   /// goes back to the top, where the new state is written.
   Future<void> changed() async {
     final before = order?.status;
-    String? problem;
-    try {
-      await read();
-    } on ApiException catch (e) {
-      problem = e.message;
-    } catch (_) {
-      problem = tr('حصلت مشكلة. حدّث البيانات وجرب تاني.');
-    }
+    await reads.now();
     if (!mounted) return;
-    setState(() => error = problem);
+    setState(
+      () => error = switch (problem) {
+        null => null,
+        final ApiException e => e.message,
+        _ => tr('حصلت مشكلة. حدّث البيانات وجرب تاني.'),
+      },
+    );
     if (order?.status == before || !scroll.hasClients) return;
     if (MediaQuery.disableAnimationsOf(context)) return scroll.jumpTo(0);
     unawaited(
@@ -299,7 +312,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
       collapseMode: CollapseMode.pin,
       background: view?.destination == null
           ? const ColoredBox(color: tayarakCanvas)
-          : _TrackingMap(view: view!, shops: value.billed),
+          : trackingMap(view!, value.billed),
     ),
     bottom: PreferredSize(
       preferredSize: const Size.fromHeight(_sheetEdge),
@@ -312,6 +325,52 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
       ),
     ),
   );
+
+  /// The shops, the Rider and the door on one map. While there is no Rider yet the shops are the order's own; after
+  /// that they are what the Rider still has to visit, so a shop that is behind them is off the map and off the line.
+  Widget trackingMap(OrderTrackingView view, List<LiveShop> shops) {
+    final stops = view.pickups.isNotEmpty || view.state != 'WAITING_FOR_RIDER'
+        ? [
+            for (final p in view.pickups)
+              (at: p.latLng, name: stopTitle(p.title) ?? tr('محل')),
+          ]
+        : [
+            for (final shop in shops)
+              if (shop.place case final at?)
+                (at: LatLng(at.lat, at.lng), name: shop.name),
+          ];
+    final door = view.destination!.latLng;
+    return FollowMap(
+      rider: view.rider?.latLng,
+      vehicle: view.vehicleType,
+      ahead: [for (final stop in stops) stop.at, door],
+      dashed: true,
+      // One finger scrolls the page.
+      oneFinger: false,
+      covered: EdgeInsets.only(
+        // The back button.
+        top: MediaQuery.paddingOf(context).top + 56,
+        bottom: _sheetEdge,
+      ),
+      pins: [
+        for (final stop in stops)
+          mapPin(stop.at, Icons.storefront, tayarakInk, stop.name),
+        mapPin(door, Icons.home_rounded, successInk, tr('عنوانك')),
+      ],
+    );
+  }
+
+  /// How old the page is while the service does not answer.
+  String? get oldness {
+    final reason = silence, at = tracking == null ? _answeredAt : _trackedAt;
+    if (reason == null || at == null) return null;
+    final now = widget.clock();
+    if (now.difference(at) < sayOldAfter) return null;
+    final ago = {'ago': agoText(at, now)};
+    return reason is ApiException && reason.status != 0
+        ? tr('مش قادرين نحدّث الصفحة دلوقتي. آخر تحديث {ago}.', ago)
+        : tr('مفيش اتصال بالإنترنت. آخر تحديث {ago}.', ago);
+  }
 
   Widget sheet(LiveCustomerOrder? value, OrderTrackingView? view) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -338,7 +397,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
           onChanged: changed,
           openMap: openShopMap,
           rider: !value.isPickup && value.riderAssigned
-              ? riderCard(value)
+              ? riderCard(value, view?.vehicleType)
               : null,
           links: links(value),
         ),
@@ -375,7 +434,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
       'OUT_FOR_DELIVERY',
     ].contains(value.status);
     final arrival = moving ? view?.arrivesAt : null;
-    final lines = <String>[];
+    final lines = <String>[?oldness];
     if (moving && view?.state == 'LOCATION_STALE') {
       // Why the Rider is not on the map comes first; what is left is the hour of the plan.
       lines.add(tr('مكان المندوب مش متحدّث دلوقتي. الطلب لسه معاه.'));
@@ -459,7 +518,7 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
     );
   }
 
-  Widget riderCard(LiveCustomerOrder value) => Container(
+  Widget riderCard(LiveCustomerOrder value, String? vehicle) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(16),
@@ -467,7 +526,10 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
     ),
     child: Row(
       children: [
-        const LetterAvatar(icon: Icons.delivery_dining, size: 48),
+        LetterAvatar(
+          icon: vehicleIcons[vehicle] ?? Icons.delivery_dining,
+          size: 48,
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -514,155 +576,5 @@ class _FoldedTitle extends StatelessWidget {
     return bar != null && bar.currentExtent > bar.minExtent + 1
         ? const SizedBox.shrink()
         : Text(title);
-  }
-}
-
-/// The shops, the Rider and the door on one map; the camera fits them once and follows only if the Rider leaves the
-/// view. A customer who zoomed in on another part of the trip keeps that view until they zoom out to the Rider. The
-/// dashed line joins the points in their order; it is not the road.
-class _TrackingMap extends StatefulWidget {
-  const _TrackingMap({required this.view, required this.shops});
-  final OrderTrackingView view;
-
-  /// The order's shops: they are on the map also before a Rider has a route to them.
-  final List<LiveShop> shops;
-
-  /// Where the goods are taken from, with the name of each place.
-  List<({LatLng at, String name})> get stops => view.pickups.isNotEmpty
-      ? [
-          for (final p in view.pickups)
-            (at: p.latLng, name: stopTitle(p.title) ?? tr('محل')),
-        ]
-      : [
-          for (final shop in shops)
-            if (shop.place case final at?)
-              (at: LatLng(at.lat, at.lng), name: shop.name),
-        ];
-  @override
-  State<_TrackingMap> createState() => _TrackingMapState();
-}
-
-class _TrackingMapState extends State<_TrackingMap> {
-  final controller = MapController();
-
-  /// The customer zoomed since the camera last fitted the whole trip.
-  bool zoomed = false;
-
-  List<LatLng> get points => [
-    if (widget.view.rider != null) widget.view.rider!.latLng,
-    for (final stop in widget.stops) stop.at,
-    widget.view.destination!.latLng,
-  ];
-
-  /// Every pin stays clear of the status bar and the back button above, and of the sheet's round edge below.
-  CameraFit fit(List<LatLng> at) => CameraFit.bounds(
-    bounds: LatLngBounds.fromPoints(at),
-    padding: EdgeInsets.fromLTRB(
-      50,
-      MediaQuery.paddingOf(context).top + 84,
-      50,
-      60,
-    ),
-    maxZoom: 16,
-  );
-
-  @override
-  void didUpdateWidget(_TrackingMap old) {
-    super.didUpdateWidget(old);
-    final rider = widget.view.rider?.latLng, before = old.view.rider?.latLng;
-    if (rider == null || rider == before) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      try {
-        final camera = controller.camera;
-        if (camera.nonRotatedSize == MapCamera.kImpossibleSize) return;
-        final seen = camera.visibleBounds;
-        if (seen.contains(rider)) return;
-        // Only a Rider who was in the customer's own view is followed out of it.
-        if (zoomed && (before == null || !seen.contains(before))) return;
-        zoomed = false;
-        controller.fitCamera(fit(points));
-      } catch (_) {
-        // The map is not laid out yet; the next reading tries again.
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  Marker pin(LatLng at, IconData icon, Color color, String label) => Marker(
-    point: at,
-    width: 44,
-    height: 44,
-    child: Tooltip(
-      message: label,
-      child: Container(
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white, width: 3),
-          boxShadow: const [BoxShadow(color: Color(0x44000000), blurRadius: 8)],
-        ),
-        child: Icon(icon, size: 20, color: Colors.white, semanticLabel: label),
-      ),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final value = widget.view, start = points;
-    return FlutterMap(
-      mapController: controller,
-      options: MapOptions(
-        initialCenter: (value.rider ?? value.destination!).latLng,
-        initialZoom: 15,
-        initialCameraFit: start.toSet().length < 2 ? null : fit(start),
-        interactionOptions: const InteractionOptions(
-          flags: InteractiveFlag.pinchZoom | InteractiveFlag.doubleTapZoom,
-        ),
-        onPositionChanged: (_, byHand) => zoomed = zoomed || byHand,
-      ),
-      children: [
-        ...basemap(coveredFoot: _sheetEdge),
-        if (start.toSet().length > 1)
-          PolylineLayer(
-            polylines: [
-              Polyline(
-                points: start,
-                strokeWidth: 4,
-                color: tayarakRed,
-                pattern: StrokePattern.dashed(segments: const [10, 8]),
-              ),
-            ],
-          ),
-        MarkerLayer(
-          markers: [
-            for (final stop in widget.stops)
-              pin(stop.at, Icons.storefront, tayarakInk, stop.name),
-            pin(
-              value.destination!.latLng,
-              Icons.home_rounded,
-              successInk,
-              tr('عنوانك'),
-            ),
-          ],
-        ),
-        if (value.rider != null)
-          MovingMarker(
-            at: value.rider!.latLng,
-            size: 44,
-            child: pin(
-              value.rider!.latLng,
-              Icons.delivery_dining,
-              tayarakRed,
-              tr('المندوب'),
-            ).child,
-          ),
-      ],
-    );
   }
 }

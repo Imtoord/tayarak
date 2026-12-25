@@ -26,6 +26,20 @@ class PositionSource {
     }
   }
 
+  /// With the location switched off, Android answers a request for a place by asking the person to switch it on.
+  Future<void> askToSwitchOn() async {
+    try {
+      await current(
+        AndroidSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: const Duration(minutes: 1),
+        ),
+      );
+    } on Exception {
+      // They said no, or the place takes long: whether it is on is asked again.
+    }
+  }
+
   Stream<Position> positions(LocationSettings settings) =>
       Geolocator.getPositionStream(locationSettings: settings);
   Future<Position> current(LocationSettings settings) =>
@@ -42,10 +56,12 @@ class PositionSource {
 ///   manifest) keeps positions coming while the app is in the background, as long as Android keeps the app alive.
 /// - Back in front while online, the screen restarts sharing without a prompt if Android stopped it ([start] with
 ///   `ask: false`), and sends one position at once ([sendNow]) (QA 1.0.0 B3).
-/// - At most one position every 10 seconds is passed on, and one every 30 seconds while the Rider stands still (less
-///   than 25 metres): the customer sees a move, and a stop, soon after it happens. None goes out while another one is
-///   still on its way, so an older place never arrives after a newer one.
-/// - [here] is the phone's newest reading for the Rider's own map. It stays on the phone.
+/// - At most one position every 5 seconds is passed on while somebody waits for this Rider ([awaited]), every 15
+///   seconds otherwise, and one every 30 seconds while the Rider stands still (less than 25 metres): the customer sees a
+///   move, and a stop, soon after it happens. None goes out while another one is still on its way, so an older place
+///   never arrives after a newer one.
+/// - [here] is the phone's newest reading for the Rider's own map. It stays on the phone. [last] is the same place also
+///   after a while without readings; [age] says how old it is, so the map can say so.
 /// - A rough reading that may well be the last good place ([_vague]) is no move: that place stays, here and for the
 ///   customer, for [goodFor] at most.
 /// - The precise place is needed. A phone that allows only the approximate one is asked once more ([start]).
@@ -55,11 +71,19 @@ class DevicePosition {
   DevicePosition(
     this.send, {
     this.onLost,
+    this.onPlace,
+    this.awaited,
     this.source = const PositionSource(),
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
   final Future<void> Function(double latitude, double longitude) send;
   final void Function()? onLost;
+
+  /// A new reading is in [here].
+  final void Function()? onPlace;
+
+  /// Whether the Rider has work in hand, whose customer follows them.
+  final bool Function()? awaited;
   final PositionSource source;
   final DateTime Function() clock;
   StreamSubscription<Position>? _subscription;
@@ -85,6 +109,15 @@ class DevicePosition {
         : null;
   }
 
+  /// The last place this phone read while sharing, however old; null when there was none.
+  Position? get last => running ? _here : null;
+
+  /// How long ago [last] was read well; null without one.
+  Duration? get age => switch (_goodAt) {
+    final at? when running => clock().difference(at),
+    _ => null,
+  };
+
   /// When the last position was accepted by the service, for the "last sent" line.
   DateTime? get lastSent => _last;
 
@@ -101,24 +134,55 @@ class DevicePosition {
   /// greatest age, so both are short. The time limit ends the phone's own request too.
   static final _single = AndroidSettings(
     accuracy: LocationAccuracy.high,
-    intervalDuration: const Duration(seconds: 2),
-    maxUpdateAge: const Duration(seconds: 2),
+    intervalDuration: const Duration(seconds: 1),
+    maxUpdateAge: const Duration(seconds: 1),
     timeLimit: const Duration(seconds: 5),
   );
 
-  /// Asks Android for precise location while the app is in use. Returns a message to show when it cannot start.
+  Future<bool> _switchedOn() => source.serviceEnabled().timeout(
+    const Duration(seconds: 15),
+    onTimeout: () => false,
+  );
+
+  /// Until the location is on or the Rider said no: not until the phone found a place, which may take a minute.
+  Future<void> _askToSwitchOn() async {
+    final done = Completer<void>();
+    void end() {
+      if (!done.isCompleted) done.complete();
+    }
+
+    final look = Timer.periodic(const Duration(milliseconds: 500), (_) async {
+      if (await _switchedOn()) end();
+    });
+    unawaited(
+      source.askToSwitchOn().then((_) => end(), onError: (Object _) => end()),
+    );
+    await done.future;
+    look.cancel();
+  }
+
+  /// Whether [start] would have nothing to ask the Rider for.
+  Future<bool> ready() async {
+    try {
+      return source.supported &&
+          [
+            LocationPermission.whileInUse,
+            LocationPermission.always,
+          ].contains(await source.checkPermission()) &&
+          !await source.onlyApproximate() &&
+          await _switchedOn();
+    } on Exception {
+      return false;
+    }
+  }
+
+  /// Asks Android for precise location while the app is in use, and to switch the phone's location on. Returns a message to show when it cannot start.
   ///
   /// With [ask] false (resuming on its own), Android's permission prompt is never shown: without the permission, or
   /// with only the approximate place, it only returns the message.
   Future<String?> start({bool ask = true}) async {
     if (!source.supported) return tr('تحديد الموقع متاح على أندرويد بس.');
     final before = _turn;
-    if (!await source.serviceEnabled().timeout(
-      const Duration(seconds: 15),
-      onTimeout: () => false,
-    )) {
-      return tr('شغّل الـ GPS من إعدادات الموبايل الأول.');
-    }
     var permission = await source.checkPermission();
     if (permission == LocationPermission.denied && ask) {
       permission = await source.requestPermission();
@@ -139,6 +203,12 @@ class DevicePosition {
         );
       }
     }
+    if (!await _switchedOn()) {
+      if (ask) await _askToSwitchOn();
+      if (!ask || !await _switchedOn()) {
+        return tr('شغّل الـ GPS من إعدادات الموبايل الأول.');
+      }
+    }
     // Switched off, or started by another call, while the phone was being asked: that holds.
     if (before != _turn) return null;
     final stopped = stop(), turn = _turn;
@@ -150,7 +220,7 @@ class DevicePosition {
       // No distance filter: a Rider waiting in one place must still report, or dispatch sees a stale position
       // (older than the region's limit) and neither offers nor lets them accept. [_pass] holds back what is too much.
       distanceFilter: 0,
-      intervalDuration: const Duration(seconds: 15),
+      intervalDuration: const Duration(seconds: 5),
       foregroundNotificationConfig: ForegroundNotificationConfig(
         notificationTitle: tr('طيارك المندوب • بتستقبل عروض'),
         notificationText: tr('بنشارك موقعك لحد ما تقفل الاستقبال.'),
@@ -166,8 +236,8 @@ class DevicePosition {
     _service = source.serviceStatus().listen((status) {
       if (status == ServiceStatus.disabled) _lose();
     }, onError: (Object _) {});
-    final first = await _read(4);
-    if (first != null) await _pass(first, force: true);
+    // Sharing runs from here on. The first place may take a while indoors, and nobody waits for it.
+    unawaited(sendNow());
     return null;
   }
 
@@ -221,11 +291,18 @@ class DevicePosition {
       _here = place;
       _hereAt = now;
       if (!vague) _goodAt = now;
+      onPlace?.call();
     }
     final last = _last, sent = _sent;
     if (!force && last != null) {
       final still = sent != null && _metres(sent, place) < 25;
-      if (now.difference(last).inSeconds < (still ? 30 : 10)) return;
+      final apart = still
+          ? 30
+          : awaited?.call() ?? false
+          ? 5
+          : 15;
+      // The phone's readings are not to the second: one just before its time counts.
+      if (now.difference(last).inMilliseconds < apart * 1000 - 500) return;
     }
     if (_sending) return;
     _sending = true;
@@ -242,14 +319,14 @@ class DevicePosition {
   }
 
   /// Whether [p] says nothing against the last good place: it is rough, worse than that one and not farther away
-  /// than it may be wrong. After [goodFor] without a better one it counts, because an old place is untrue too.
+  /// than it may be wrong (Android means two out of three readings by its accuracy, so twice that). After [goodFor] without a better one it counts, because an old place is untrue too.
   bool _vague(Position p, Position good, DateTime now) {
     final at = _goodAt;
     return p.accuracy > 60 &&
         p.accuracy > good.accuracy &&
         at != null &&
         now.difference(at) < goodFor &&
-        _metres(good, p) <= p.accuracy;
+        _metres(good, p) <= p.accuracy * 2;
   }
 
   static double _metres(Position a, Position b) => Geolocator.distanceBetween(

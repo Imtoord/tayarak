@@ -4,12 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/ui.dart';
-import 'package:tayarak_rider/rider_design.dart' show RiderHeader;
 
 import 'device_position_test.dart' show FakeSource, at;
 import 'qa_1_0_0_test.dart' show backgroundAndBack;
 import 'resilience_test.dart' show RiderService, press;
 import 'trip_map_test.dart' show phone;
+import 'pages.dart';
 
 /// What a Rider has to see is on the screen of a small phone, not somewhere below or above it. The app's own font gives
 /// the heights of a real phone.
@@ -20,13 +20,13 @@ void main() {
     await cairo.load();
   });
 
-  /// [what] is on the screen whole: under the header and above the tabs.
+  /// [what] is on the screen whole: under the phone's status bar and above the tabs.
   void expectInView(WidgetTester tester, Finder what) {
     expect(what, findsOneWidget);
     final rect = tester.getRect(what);
     expect(
       rect.top,
-      greaterThanOrEqualTo(tester.getRect(find.byType(RiderHeader)).bottom),
+      greaterThanOrEqualTo(MediaQuery.paddingOf(tester.element(what)).top),
     );
     expect(
       rect.bottom,
@@ -35,14 +35,14 @@ void main() {
   }
 
   final pill = find.byIcon(Icons.notifications_active_outlined);
-  final tag = find.text('عرض جديد');
+  final tag = find.text('طلب من محل');
   final accept = find.widgetWithText(FilledButton, 'اقبل الطلب');
 
   testWidgets('the pill about a waiting offer leads to its accept button', (
     tester,
   ) async {
     phone(tester, const Size(360, 800));
-    final s = RiderService()..figures = true;
+    final s = RiderService();
     await s.show(tester, map: true);
     await tester.tap(pill);
     await tester.pumpAndSettle();
@@ -55,9 +55,7 @@ void main() {
     'a notice leads to its own offer among the others, from any tab',
     (tester) async {
       phone(tester, const Size(360, 800));
-      final s = RiderService()
-        ..figures = true
-        ..earlier = ['محل أول', 'محل تاني'];
+      final s = RiderService()..earlier = ['محل أول', 'محل تاني'];
       await s.show(tester);
       for (final from in ['الطلبات', 'حسابي']) {
         await tester.tap(
@@ -67,12 +65,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        if (from == 'حسابي') {
-          await press(tester, find.text('الإشعارات').first);
-        } else {
-          await tester.tap(find.byTooltip('إشعارات الطلبات'));
-          await tester.pumpAndSettle();
-        }
+        await openNotices(tester);
         await tester.tap(find.text('عرض توصيل جديد'));
         await tester.pumpAndSettle();
         // The order of the notice has no shop's name here; the two before it have, and are above the visible part.
@@ -91,8 +84,7 @@ void main() {
       }
       // Taken by somebody else meanwhile: the list from its top, not another shop's offer.
       s.offerOpen = false;
-      await tester.tap(find.byTooltip('إشعارات الطلبات'));
-      await tester.pumpAndSettle();
+      await openNotices(tester);
       await tester.tap(find.text('عرض توصيل جديد'));
       await tester.pumpAndSettle();
       expectInView(tester, find.text('الرحلة الشغالة'));
@@ -108,8 +100,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final s = RiderService();
       await s.show(tester);
-      await tester.tap(find.byTooltip('إشعارات الطلبات'));
-      await tester.pumpAndSettle();
+      await openNotices(tester);
       await press(tester, find.text('عرض توصيل جديد'));
       expectInView(tester, tag);
       await s.close(tester);

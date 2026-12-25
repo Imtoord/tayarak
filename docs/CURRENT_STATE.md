@@ -6,6 +6,20 @@ Updated 24 December 2026; each section keeps its own date. This is the checkpoin
 
 No real payment or SMS has happened, and no order from the public. Push is built for Android (PUSH.md); it is not recorded yet that a notice reached a real phone through Google. GitHub's checks have run on every pull request since 13 December 2026.
 
+## One list for the Rider, vehicles and the live line (25 December 2026)
+
+Asked for by the owner. The pull request that carries this section holds all of it, with one migration, `20261225120000_live_signals`.
+
+| What | Where it is described |
+|---|---|
+| The Rider's «الطلبات» is one list of all offers: shop orders, parcels, personal rides and «اطلب أي حاجة». The figures moved to «فلوسي», the notices to «حسابي»; the row with the name and the photo is gone | [PERSONAL_RIDE.md](production/PERSONAL_RIDE.md), [ANYTHING_ORDERS.md](production/ANYTHING_ORDERS.md) |
+| Opening the Rider app is going online: it asks for the location first, and the switch is on «حسابي» | same |
+| The customer chooses a motorcycle, a tuk-tuk or a car for a delivery, a parcel, a request or a ride, and only Riders with that vehicle are offered it. A region offers the vehicles that have a price and a limit | [API_CONTRACT.md](API_CONTRACT.md) |
+| The apps hear of a change at once over one open line. An offer that a Rider took leaves the other phones without waiting for a read | [LIVE_SIGNALS.md](production/LIVE_SIGNALS.md) |
+| The Rider's map follows the phone, fills the whole screen, turns to the direction of travel and keeps the screen on; the customer's map also fills the screen | [TRACKING.md](production/TRACKING.md) |
+
+The portal still refreshes as before.
+
 ## Full test, design pass and maps (23 and 24 December 2026)
 
 The owner asked for a complete test, for every screen of both apps and the portal to be improved, and for the forgotten password and both live maps to be fixed. The GitHub checks passed on every pull request before its merge.

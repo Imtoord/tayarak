@@ -10,6 +10,7 @@ import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, Principal } from '../identity/identity';
 import { errorSummary } from '../logger';
 import { regionAdmin, riderSelf } from '../logistics/controls';
+import { LiveArrivals } from '../logistics/live-arrivals';
 import { Plan, roadPlan, RoadRouting, Stop } from '../logistics/routing';
 import { oneLook, takenByAnother } from '../logistics/dispatch';
 import { growMarginMs, growthMs, metersBetween, openOfferMs, searchRadius } from '../logistics/search-radius';
@@ -103,7 +104,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
   private readonly creates = new AttemptLimit('ride:create', 6, 'Too many ride requests; retry in a minute');
   private readonly views = new AttemptLimit('ride:view', 90, 'Too many requests; retry shortly');
   private readonly codes = new AttemptLimit('ride:start-code', 5, 'Too many tries; wait a minute');
-  constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations) {}
+  constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations, private readonly arrivals: LiveArrivals) {}
 
   onModuleInit() { if (process.env.NODE_ENV !== 'test' && process.env.DISPATCH_WORKER_ENABLED === 'true') this.startWorker(); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); if (this.ring) clearInterval(this.ring); }
@@ -143,10 +144,11 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
 
   // ---- Customer ------------------------------------------------------------------------------------------------
 
-  private async customerView(db: Tx, r: RideRow) {
+  /** With [live] the arrival is worked out from where the Rider is now. It may ask for roads, so never inside a transaction. */
+  private async customerView(db: Tx, r: RideRow, live = false) {
     let rider: { name: string; vehicleType: VehicleType } | null = null, riderPosition: { lat: number; lng: number; obtainedAt: string } | null = null, etaAt: string | null = null;
     if (r.riderId && r.stage !== 'CANCELLED') {
-      const row = await db.rider.findUnique({ where: { id: r.riderId }, select: { regionId: true, vehicleType: true, latitude: true, longitude: true, locationAt: true, locationConsentAt: true, online: true, status: true, user: { select: { displayName: true, isActive: true } }, dispatchRoute: { select: { plan: true, isFrozen: true } } } });
+      const row = await db.rider.findUnique({ where: { id: r.riderId }, select: { regionId: true, vehicleType: true, latitude: true, longitude: true, locationAt: true, locationConsentAt: true, online: true, status: true, user: { select: { displayName: true, isActive: true } }, dispatchRoute: { select: { id: true, version: true, plan: true, isFrozen: true } } } });
       if (row) {
         rider = { name: row.user.displayName, vehicleType: row.vehicleType };
         if (inHand.includes(r.stage)) {
@@ -155,10 +157,14 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
           const age = row.locationAt ? now - row.locationAt.valueOf() : Infinity;
           if (policy && row.user.isActive && row.online && row.status === 'ACTIVE' && row.locationConsentAt && row.latitude !== null && row.longitude !== null && age >= 0 && age <= policy.locationMaxAgeSeconds * 1000)
             riderPosition = { lat: round(Number(row.latitude)), lng: round(Number(row.longitude)), obtainedAt: row.locationAt!.toISOString() };
-          // The planned arrival at the next point of this ride: the pickup while the Rider is coming, then the destination.
-          const plan = row.dispatchRoute?.plan as unknown as Plan | undefined;
-          const arrival = r.stage === 'ARRIVED' || row.dispatchRoute?.isFrozen ? undefined : plan?.arrivals?.[r.stage === 'STARTED' ? r.orderId : ridePickupKey(r.orderId)];
-          if (typeof arrival === 'number' && Number.isSafeInteger(arrival) && arrival > now) etaAt = new Date(arrival).toISOString();
+          // The arrival at the next point of this ride: the pickup while the Rider is coming, then the destination. From
+          // where the Rider is now, or else as the route planned it.
+          const route = row.dispatchRoute, plan = route?.plan as unknown as Plan | undefined, next = r.stage === 'STARTED' ? r.orderId : ridePickupKey(r.orderId);
+          if (route && !route.isFrozen && r.stage !== 'ARRIVED') {
+            const stops = Array.isArray(plan?.stops) ? plan.stops : [], index = stops.findIndex(s => s.key === next), arrival = plan?.arrivals?.[next];
+            etaAt = live && riderPosition && index >= 0 ? (await this.arrivals.at(`${route.id}:${route.version}`, route.id, row.vehicleType, { lat: Number(row.latitude), lng: Number(row.longitude) }, stops, index, now))?.arrivesAt ?? null : null;
+            if (!etaAt && typeof arrival === 'number' && Number.isSafeInteger(arrival) && arrival > now) etaAt = new Date(arrival).toISOString();
+          }
         }
       }
     }
@@ -212,13 +218,13 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
   async active(user: Principal) {
     await currentCustomer(this.db, user); await this.views.hit(this.db, user.id);
     const row = await this.db.ride.findFirst({ where: { customerId: user.id, stage: { in: open } }, include: rideInclude });
-    return { ride: row ? await this.customerView(this.db, row) : null, pollAfterSeconds: ridePollSeconds };
+    return { ride: row ? await this.customerView(this.db, row, true) : null, pollAfterSeconds: ridePollSeconds };
   }
   async one(user: Principal, rawId: string) {
     await currentCustomer(this.db, user); await this.views.hit(this.db, user.id);
     const row = await this.db.ride.findFirst({ where: { orderId: text(rawId, 'rideId', 64), customerId: user.id }, include: rideInclude });
     if (!row) throw new NotFoundException();
-    return this.customerView(this.db, row);
+    return this.customerView(this.db, row, true);
   }
 
   /** Free before the trip starts. Once it started the customer asks support, as with goods already picked up. */

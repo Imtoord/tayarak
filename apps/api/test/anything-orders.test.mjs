@@ -261,7 +261,7 @@ describe('Order anything', { concurrency: false }, () => {
     const assigned = await L.ok(L.admin, `/anything/orders/${order.id}/assign`, 'POST', { riderId: r.profileId, reason: 'Synthetic: nobody took it', expectedVersion: order.version });
     assert.equal(assigned.status, 'ACCEPTED');
     // The Rider reads that a job was given to them; the customer reads that a Rider took the request.
-    const told = await L.db.anythingOrderNotice.findMany({ where: { anythingOrderId: order.id }, select: { recipientId: true, kind: true } });
+    const told = await L.db.anythingOrderNotice.findMany({ where: { anythingOrderId: order.id, kind: { not: 'ANYTHING_OFFER' } }, select: { recipientId: true, kind: true } });
     assert.deepEqual(told.map(n => [n.recipientId === r.id ? 'RIDER' : 'CUSTOMER', n.kind]).sort(), [['CUSTOMER', 'ANYTHING_ACCEPTED'], ['RIDER', 'ANYTHING_ASSIGNED']]);
     assert.equal((await L.ok(r, '/notifications?anything=1')).items[0].title, 'اتعيّن عليك طلب «اطلب أي حاجة» جديد');
     // Accepting a request one already holds (the first answer was lost) answers with it and changes nothing.
@@ -289,6 +289,46 @@ describe('Order anything', { concurrency: false }, () => {
     const asked = await L.ok(finance, `/live/ledger/${first.id}/reversal-requests`, 'POST', { reason: 'Synthetic: recorded by hand in a test' });
     await L.ok(L.admin, `/live/reversal-requests/${asked.requestId}/decision`, 'POST', { approve: true });
     assert.equal((await position(r)).goods_paid_to_shops_piasters, 0);
+  });
+
+  it('offers a request to the free Riders of its vehicle, and only while they could take it', async () => {
+    open();
+    const offers = async (id, rider) => (await L.db.anythingOrderNotice.findMany({ where: { anythingOrderId: id, recipientId: rider.id, kind: 'ANYTHING_OFFER' }, orderBy: { createdAt: 'asc' } })).map(n => n.readAt === null);
+    const list = async rider => (await L.ok(rider, '/anything/rider/board')).open.map(o => o.id);
+    const near = await L.rider(), other = await L.rider(), driver = await L.rider('TUKTUK'), poor = await L.rider(), away = await L.rider();
+    await L.db.rider.update({ where: { id: poor.profileId }, data: { cashLimitPiasters: 10000 } });
+    await L.ok(away, '/rider/availability', 'POST', { online: false, locationConsent: true });
+    const { order } = await placed();
+    assert.deepEqual([await offers(order.id, near), await offers(order.id, other), await offers(order.id, driver), await offers(order.id, away), await offers(order.id, poor)], [[true], [true], [], [], []]);
+    assert.equal((await L.ok(near, '/notifications?anything=1')).items[0].title, 'طلب «اطلب أي حاجة» جديد قريب منك • راجعه وقرّر');
+    assert.deepEqual([(await list(near)).includes(order.id), (await list(driver)).includes(order.id), (await list(poor)).includes(order.id)], [true, false, false], 'another vehicle, or no room for the goods, never sees it');
+    // However many wait that are above their cash room, one that fits is on their list, and they are told of it.
+    const { id: _id, createdAt: _c, updatedAt: _u, ...like } = await row(order.id);
+    await L.db.anythingOrder.createMany({ data: Array.from({ length: 31 }, () => ({ ...like, unavailableItems: [], notes: 'waits longer', confirmedAt: new Date(Date.now() - 3_600_000) })) });
+    const { order: small } = await placed({ maxGoodsPiasters: 9000 });
+    assert.deepEqual([await list(poor), await offers(small.id, poor)], [[small.id], [true]]);
+    await L.db.anythingOrder.deleteMany({ where: { notes: 'waits longer' } });
+    // A tuk-tuk request goes to the tuk-tuk only.
+    const { order: big } = await placed({ vehicleType: 'TUKTUK' });
+    assert.deepEqual([await offers(big.id, driver), await offers(big.id, near)], [[true], []]);
+    assert.deepEqual([(await list(driver)).includes(big.id), (await list(near)).includes(big.id)], [true, false]);
+    assert.equal((await L.api(near, `/anything/rider/orders/${big.id}/accept`, 'POST', { expectedVersion: big.version })).status, 409);
+    assert.equal((await L.api(near, `/anything/rider/orders/${big.id}/decline`, 'POST', {})).status, 404);
+    // «مش هقدر» takes it off this Rider's list only, however often it is said.
+    for (let i = 0; i < 2; i++) assert.deepEqual(await L.ok(near, `/anything/rider/orders/${order.id}/decline`, 'POST', {}), { id: order.id, declined: true });
+    assert.equal(await L.db.anythingOrderEvent.count({ where: { anythingOrderId: order.id, kind: 'DECLINED' } }), 1);
+    assert.deepEqual([(await list(near)).includes(order.id), (await list(other)).includes(order.id), (await row(order.id)).status, await offers(order.id, near)], [false, true, 'OPEN', [false]]);
+    // Taken: nobody is still told of it, and the Rider who holds it is offered nothing more.
+    const { order: later } = await placed();
+    await L.ok(other, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: order.version });
+    assert.equal(await L.db.anythingOrderNotice.count({ where: { anythingOrderId: order.id, kind: 'ANYTHING_OFFER', readAt: null } }), 0);
+    assert.deepEqual([await list(other), (await list(near)).includes(later.id)], [[], true]);
+    assert.equal((await L.api(other, `/anything/rider/orders/${order.id}/decline`, 'POST', {})).status, 409, 'giving it back is another step');
+    // Given back: offered again to whoever is free now, not to the two who let it go.
+    const fresh = await L.rider();
+    await L.ok(other, `/anything/rider/orders/${order.id}/release`, 'POST', { reason: 'Synthetic: a flat tyre' });
+    assert.deepEqual([await offers(order.id, fresh), await offers(order.id, near), await offers(order.id, other)], [[true], [false], [false]]);
+    assert.deepEqual([(await list(fresh)).includes(order.id), (await list(near)).includes(order.id), (await list(other)).includes(order.id)], [true, false, false]);
   });
 
   it('closes the customer\'s receipt answer 7 days after delivery; support can still help', async () => {

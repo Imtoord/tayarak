@@ -14,6 +14,7 @@ import 'support_screen.dart';
 import 'tayarak_api.dart';
 import 'tracking_screen.dart';
 import 'ui.dart';
+import 'vehicle_choice.dart';
 
 /// Opens the customer's form for a new saved address; returns its id, or null when nothing was saved.
 typedef AddAddress = Future<String?> Function(BuildContext context);
@@ -299,10 +300,30 @@ class ParcelHomeScreen extends StatefulWidget {
 
 class _ParcelHomeScreenState extends State<ParcelHomeScreen> with _ParcelWork {
   List<Parcel>? rows;
+  late final KeepFresh fresh;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
+    fresh = KeepFresh(
+      this,
+      quiet,
+      every: const Duration(seconds: 30),
+      idle: () => !busy && rows != null,
+      live: true,
+    );
+  }
+
+  @override
+  void dispose() {
+    fresh.dispose();
+    super.dispose();
+  }
+
+  /// The same read without the spinner; a failure keeps what is shown.
+  Future<void> quiet() async {
+    final next = await widget.api.parcels();
+    if (mounted && !busy) setState(() => rows = next);
   }
 
   Future<void> load() => work(() async {
@@ -613,11 +634,24 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
     // Start on the smallest size this region can carry, on its first vehicle.
     size = sizes.firstOrNull ?? size;
     vehicle = vehiclesFor(size).firstOrNull;
+    fresh = KeepFresh(this, readOnline, every: const Duration(minutes: 1));
     WidgetsBinding.instance.addPostFrameCallback((_) => loadPlaces());
+    readOnline().ignore();
+  }
+
+  /// The vehicles with a Rider online now; the page before this one may have read them long ago.
+  late Set<String>? online = widget.availability.online;
+  late final KeepFresh fresh;
+  Future<void> readOnline() async {
+    final now = await widget.api.parcelAvailability(
+      widget.availability.regionId,
+    );
+    if (mounted && now.available) setState(() => online = now.online);
   }
 
   @override
   void dispose() {
+    fresh.dispose();
     for (final c in [name, phone, what, note]) {
       c.dispose();
     }
@@ -1043,25 +1077,18 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
           style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
         ),
       ),
-      if (options.length > 1) ...[
-        _sectionTitle(tr('نوصّل بإيه؟')),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final v in options)
-              ChoicePill(
-                label: liveVehicles[v] ?? v,
-                selected: v == vehicle,
-                onTap: busy
-                    ? null
-                    : () => setState(() {
-                        vehicle = v;
-                        quote = null;
-                      }),
-              ),
-          ],
-        ),
-      ],
+      _sectionTitle(tr('نوصّل بإيه؟')),
+      VehicleChoice(
+        vehicles: options,
+        chosen: vehicle,
+        online: online,
+        onChosen: busy
+            ? null
+            : (v) => setState(() {
+                vehicle = v;
+                quote = null;
+              }),
+      ),
       Form(
         key: whatForm,
         child: Column(
@@ -1310,6 +1337,7 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
       quiet,
       every: widget.refreshEvery,
       idle: () => !busy && !(parcel?.finished ?? false),
+      live: true,
     );
   }
 

@@ -9,6 +9,8 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_rider/connected_rider.dart';
 import 'package:tayarak_rider/rider_design.dart';
 
+import 'pages.dart';
+
 http.Response response(dynamic value) => http.Response(
   jsonEncode(value),
   200,
@@ -85,7 +87,7 @@ void main() {
         requiredRole: 'RIDER',
       );
       await tester.pumpWidget(app(ConnectedRider(client: api)));
-      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(tester);
       await tester.pumpAndSettle();
       // Design v4: «أرباحي» shows earnings only; the money links moved to «حسابي».
       // Design v5: the Rider's money screens are under «حساباتك» on «فلوسي».
@@ -172,7 +174,7 @@ void main() {
           requiredRole: 'RIDER',
         );
         await tester.pumpWidget(app(ConnectedRider(client: api)));
-        await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+        await readPage(tester);
         await tester.pumpAndSettle();
         final shown = on ? findsOneWidget : findsNothing;
         await tester.tap(find.text('فلوسي'));
@@ -301,7 +303,7 @@ void main() {
       );
       await tester.pumpWidget(app(ConnectedRider(client: api)));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(tester);
       await tester.pumpAndSettle();
       // Design v5: offers on «الطلبات»; accepting one opens the trip's map there.
       await tester.scrollUntilVisible(find.text('اقبل الطلب'), 200);
@@ -332,7 +334,7 @@ void main() {
       revoked = true;
       await tester.tap(find.text('الطلبات'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(tester);
       await tester.pumpAndSettle();
       expect(find.textContaining('الخريطة من غير شوارع'), findsNothing);
       expect(find.text('استلام البضاعة من المحل'), findsNothing);
@@ -401,10 +403,11 @@ void main() {
       );
       await tester.pumpWidget(app(ConnectedRider(client: api)));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byTooltip('تحديث الرحلة والعروض'));
-      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(tester);
       await tester.pumpAndSettle();
+      await openTab(tester, 'حسابي');
       expect(find.textContaining('طلبات معاك: 2'), findsOneWidget);
+      await openTab(tester, 'الطلبات');
       await api.logout();
       await api.login(
         '+19950000000001',

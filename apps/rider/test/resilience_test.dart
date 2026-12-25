@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tayarak_api/live_screen.dart';
@@ -17,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import 'connected_test.dart' show app, response;
 import 'device_position_test.dart' show FakeSource, at;
 import 'qa_1_0_0_test.dart' show backgroundAndBack;
+import 'pages.dart';
 
 Json trip() => {
   'geometryState': 'DISABLED',
@@ -57,7 +59,7 @@ class RiderService {
   /// The first order's status when it is not the one its payment gives.
   String? orderStatus;
 
-  /// Today's figures on top of the list.
+  /// The Rider's statement, for «فلوسي».
   bool figures = false;
 
   /// The page's next read waits for this, then fails.
@@ -335,7 +337,7 @@ class RiderService {
   }
 
   Future<void> refresh(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+    await readPage(tester);
     await tester.pumpAndSettle();
   }
 
@@ -492,12 +494,12 @@ void main() {
     );
     await api.login('+10000000000', 'test password 1', requiredRole: 'RIDER');
     await tester.pumpWidget(app(ConnectedRider(client: api)));
-    await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+    await readPage(tester);
     await tester.pumpAndSettle();
     expect(find.text('سلّم للعميل'), findsOneWidget);
 
     routeStatus = 429;
-    await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+    await readPage(tester);
     await tester.pumpAndSettle();
     expect(find.text('سلّم للعميل'), findsOneWidget);
     expect(find.textContaining('المسار ماتحدثش'), findsOneWidget);
@@ -579,6 +581,25 @@ void main() {
           return http.Response('{}', 404);
         }),
       );
+      if (!simulated) {
+        // The phone's location service is off, and the permission not given yet.
+        for (final name in [
+          'flutter.baseflow.com/geolocator',
+          'flutter.baseflow.com/geolocator_android',
+        ]) {
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            MethodChannel(name),
+            (call) async => switch (call.method) {
+              'checkPermission' => LocationPermission.denied.index,
+              'requestPermission' => LocationPermission.whileInUse.index,
+              'getLocationAccuracy' => LocationAccuracyStatus.precise.index,
+              'isLocationServiceEnabled' => false,
+              // The Rider leaves it off when the phone asks.
+              _ => throw PlatformException(code: 'LOCATION_SERVICES_DISABLED'),
+            },
+          );
+        }
+      }
       await api.login('+10000000000', 'test password 1', requiredRole: 'RIDER');
       await tester.pumpWidget(
         app(
@@ -589,26 +610,14 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(tester);
       await tester.pumpAndSettle();
       expect(sent, isEmpty);
-      await tester.tap(find.byType(Switch));
-      await tester.pumpAndSettle();
+      await switchWork(tester);
       if (!simulated) {
         // A real build explains location sharing first; nothing is sent until the Rider agrees.
         expect(find.text('نشارك موقعك وانت بتستقبل عروض؟'), findsOneWidget);
         expect(sent, isEmpty);
-        // The phone's location service is off.
-        for (final name in [
-          'flutter.baseflow.com/geolocator',
-          'flutter.baseflow.com/geolocator_android',
-        ]) {
-          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-            MethodChannel(name),
-            (call) async =>
-                call.method == 'isLocationServiceEnabled' ? false : null,
-          );
-        }
         await tester.tap(find.text('موافق، اتصل'));
         await tester.pumpAndSettle();
         // No GPS in a widget test: the app turns receiving straight off rather than stay online without a position.
@@ -616,27 +625,23 @@ void main() {
           'rider/availability {"online":true,"locationConsent":true}',
           'rider/availability {"online":false,"locationConsent":false}',
         ]);
+        await openTab(tester, 'الطلبات');
         expect(find.textContaining('GPS'), findsOneWidget);
       } else {
-        await tester.tap(find.text('رجوع'));
-        await tester.pumpAndSettle();
-        expect(sent, isEmpty);
-        await tester.tap(find.byType(Switch));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('موافق، اتصل'));
-        await tester.pumpAndSettle();
+        // The demo has a place of its own and takes none from the phone, so there is nothing to agree to.
+        expect(find.byType(AlertDialog), findsNothing);
         expect(sent, [
           'rider/availability {"online":true,"locationConsent":true}',
           'rider/location {"latitude":27.0,"longitude":31.0}',
         ]);
+        await openTab(tester, 'الطلبات');
         expect(find.text('طلب من محلين'), findsOneWidget);
         expect(find.textContaining('24.00'), findsOneWidget);
         expect(find.textContaining('150.50'), findsOneWidget);
         expect(find.text('2.5 كم'), findsOneWidget);
         expect(find.text('مخبز البركة'), findsOneWidget);
         expect(find.text('خضار الحاج علي'), findsOneWidget);
-        await tester.tap(find.byType(Switch));
-        await tester.pumpAndSettle();
+        await switchWork(tester);
         await tester.tap(find.text('قفل الاستقبال'));
         await tester.pumpAndSettle();
         expect(
@@ -705,7 +710,7 @@ void main() {
       );
       await api.login('+10000000000', 'test password 1', requiredRole: 'RIDER');
       await tester.pumpWidget(app(ConnectedRider(client: api)));
-      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(tester);
       await tester.pumpAndSettle();
       expect(find.text('اقبل الطلب'), findsOneWidget);
 
@@ -944,46 +949,52 @@ void main() {
       // The work in hand is above the offer that waits.
       expect(
         tester.getTopLeft(find.text('الرحلة الشغالة')).dy,
-        lessThan(tester.getTopLeft(find.text('عرض جديد')).dy),
+        lessThan(tester.getTopLeft(find.text('طلب من محل')).dy),
       );
       await s.close(tester);
     },
   );
 
-  testWidgets('a finished delivery is read into today\'s figures', (
+  testWidgets('a finished delivery is read into «فلوسي» while it is open', (
     tester,
   ) async {
     tallPhone(tester);
-    final s = RiderService()..offerOpen = false;
-    await s.show(tester);
-    await press(tester, find.byTooltip('الطلبات والعروض'));
+    var now = DateTime.now();
+    final s = RiderService()
+      ..offerOpen = false
+      ..figures = true;
+    await s.show(tester, clock: () => now);
+    expect(s.figuresReads, 0, reason: 'the page of orders asks for no money');
+    await openTab(tester, 'فلوسي');
     final before = s.figuresReads;
+    expect(before, greaterThan(0));
+    Future<void> nextRead() async {
+      final reads = s.routeReads;
+      now = now.add(const Duration(seconds: 16));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(s.routeReads, reads + 1);
+    }
+
     // Finished on another screen (a parcel, the orders' screen): the next read of the page notices.
     s.delivered = true;
-    await s.refresh(tester);
-    expect(s.figuresReads, before + 1);
-    await s.refresh(tester);
-    expect(s.figuresReads, before + 1, reason: 'only when a job ended');
+    await nextRead();
+    final after = s.figuresReads;
+    expect(after, greaterThan(before));
+    await nextRead();
+    expect(s.figuresReads, after, reason: 'only when a job ended');
     await s.close(tester);
   });
 
-  testWidgets(
-    'nearby requests are read with the page, and the figures on the way back from them',
-    (tester) async {
-      tallPhone(tester);
-      final s = RiderService()..anything = true;
-      await s.show(tester);
-      final reads = s.boardReads;
-      await s.refresh(tester);
-      expect(s.boardReads, reads + 1);
-      final figures = s.figuresReads;
-      await press(tester, find.text('شوفهم'));
-      Navigator.of(tester.element(find.text('مفيش طلبات دلوقتي'))).pop();
-      await tester.pumpAndSettle();
-      expect(s.figuresReads, figures + 1);
-      await s.close(tester);
-    },
-  );
+  testWidgets('nearby requests are read with the page', (tester) async {
+    tallPhone(tester);
+    final s = RiderService()..anything = true;
+    await s.show(tester);
+    final reads = s.boardReads;
+    await s.refresh(tester);
+    expect(s.boardReads, reads + 1);
+    await s.close(tester);
+  });
 
   testWidgets(
     'an offer notice opens the offers and a notice about the trip opens its map, from any tab',

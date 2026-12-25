@@ -57,7 +57,8 @@ export function configureHttp(app: NestExpressApplication, config: Pick<ApiConfi
     res.setHeader('X-Request-Id', req.requestId);
     const started = process.hrtime.bigint();
     res.on('finish', () => {
-      const entry = { event: 'request', requestId: req.requestId, method: req.method, route: routeOf(req), status: res.statusCode, durationMs: Number((process.hrtime.bigint() - started) / 1_000_000n) };
+      // An open line (live/live-signals.ts) lasts minutes by design: not a slow request.
+      const entry = { event: res.getHeader('Content-Type')?.toString().startsWith('text/event-stream') ? 'line.ended' : 'request', requestId: req.requestId, method: req.method, route: routeOf(req), status: res.statusCode, durationMs: Number((process.hrtime.bigint() - started) / 1_000_000n) };
       if (entry.route === '/api/health') logger.debug?.(entry, 'Http'); else logger.log(entry, 'Http');
     });
     // The audit log reads the caller's network prefix and user agent from here (request-context.ts).

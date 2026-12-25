@@ -84,6 +84,8 @@ const enD = <String, String>{
   'انتهت مدة عرض تجريبي': 'A test offer ran out of time',
   'عرض تجريبي اتقفل أو اتسحب': 'A test offer was closed or withdrawn',
   'مندوب قبل طلبك وهيشتريه': 'A Rider accepted your request and will buy it',
+  'طلب «اطلب أي حاجة» جديد قريب منك • راجعه وقرّر':
+      'New "Order anything" request near you • look at it and decide',
   'اتعيّن عليك طلب «اطلب أي حاجة» جديد':
       'You were assigned a new "Order anything" request',
   'المندوب ساب طلبك • بندوّر على مندوب تاني':

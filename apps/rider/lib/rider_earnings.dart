@@ -197,6 +197,8 @@ class _RiderEarningsPageState extends State<RiderEarningsPage> {
                       label: tr('متوسط التوصيلة'),
                     ),
                   ],
+                  const SizedBox(width: 8),
+                  DarkFigure(value: egp(owed), label: tr('عمولة عليك')),
                 ],
               ),
             ),

@@ -167,6 +167,12 @@ if node:
     print('PASS: every test and script file parses')
 else:
     print('SKIP: node not found, script syntax not checked')
+# The service's test run is a list of files, so one that is not on it never runs.
+listed = (root / 'apps/api/package.json').read_text(encoding='utf-8')
+unlisted = [f.name for f in sorted((root / 'apps/api/test').glob('*.test.mjs')) if f'test/{f.name}' not in listed]
+if unlisted:
+    print('API TESTS THAT NO COMMAND RUNS (add them to test:integration):', ', '.join(unlisted)); sys.exit(1)
+print('PASS: every API test file is on the list that runs')
 # Next resolves '../x' to x.mjs before x.tsx, so a helper with a component's name hides the component: the
 # returns pages once imported live-returns.mjs (no default export) and rendered nothing.
 clashes = [str(f.relative_to(root)) for f in sorted((root / 'apps/admin/src').rglob('*.mjs'))

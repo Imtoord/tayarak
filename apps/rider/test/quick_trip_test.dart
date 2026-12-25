@@ -12,6 +12,7 @@ import 'package:tayarak_rider/connected_rider.dart';
 
 import 'device_position_test.dart' show FakeSource, at;
 import 'qa_1_0_0_test.dart' show backgroundAndBack;
+import 'pages.dart';
 
 http.Response response(dynamic value) => http.Response(
   jsonEncode(value),
@@ -169,7 +170,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+    await readPage(tester);
     await tester.pumpAndSettle();
     // The phone shares its place, as on any working day.
     backgroundAndBack(tester);
@@ -312,7 +313,7 @@ void main() {
         home: ConnectedRider(client: api),
       ),
     );
-    await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+    await readPage(tester);
     await tester.pumpAndSettle();
     // A trip open when the app starts goes to its map too.
     expect(find.byType(FlutterMap), findsOneWidget);

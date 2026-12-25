@@ -8,7 +8,9 @@ import { assertOrderingOpen, currentCustomer } from '../commerce/access';
 import { assertInsideRegion } from '../commerce/service-area';
 import { cleanJpeg, maxImageBytes } from '../commerce/jpeg';
 import { riderSelf, vehicle } from '../logistics/controls';
+import { routableVehicle, vehicleOrder, vehiclesOnline } from '../logistics/region-vehicles';
 import { RoadRouting } from '../logistics/routing';
+import { metersBetween } from '../logistics/search-radius';
 import { LogisticsModule } from '../logistics/logistics.module';
 import { tariffPrice } from '../logistics/tariff-math';
 import { riderReservedCash } from '../finance/rider-cash';
@@ -48,6 +50,9 @@ const staffRoles: UserRole[] = ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'];
 const adminRoles: UserRole[] = ['ADMIN', 'SUPER_ADMIN'];
 const answers: CashLedgerAnswer[] = ['CONFIRMED', 'DISPUTED'];
 const holding: AnythingOrderStatus[] = ['ACCEPTED', 'PURCHASED'];
+const rideInHand = { stage: { in: ['ASSIGNED', 'ARRIVED', 'STARTED'] } } satisfies Prisma.RideWhereInput;
+/** Told about one new request at a time: the nearest ones. The others find it on their list. */
+const toldRiders = 50;
 const include = { rider: { include: { user: { select: { displayName: true } } } }, customer: { select: { displayName: true } }, receiptImage: { select: { bytesDeletedAt: true } }, refusal: { select: { id: true, createdAt: true, note: true } } } as const;
 const ledgerKey = (user: Principal, key: unknown, operation: string) => createHash('sha256').update(`${user.id}:${String(key)}:${operation}`).digest('hex');
 const optionalText = (value: unknown, name: string, max: number) => value === undefined || value === null || value === '' ? null : text(value, name, max);
@@ -68,11 +73,11 @@ function money(value: unknown, name: string, min = 1, max = 100_000_000) {
   if (n < min || n > max) throw new BadRequestException(`Invalid ${name}`);
   return n;
 }
-/** Straight-line meters, for the Rider's list only (never for money). */
-function crowMeters(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
-  const r = 6_371_000, rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
-  return Math.round(2 * r * Math.asin(Math.sqrt(h)));
+/** Straight-line meters from a Rider to where the request starts, for lists and notices only (never for money). */
+function crowMeters(rider: { latitude: Prisma.Decimal | null; longitude: Prisma.Decimal | null }, o: Pick<Row, 'storeLat' | 'storeLng' | 'destinationLat' | 'destinationLng'>) {
+  if (rider.latitude === null || rider.longitude === null) return null;
+  const start = o.storeLat === null ? { lat: Number(o.destinationLat), lng: Number(o.destinationLng) } : { lat: Number(o.storeLat), lng: Number(o.storeLng!) };
+  return Math.round(metersBetween({ lat: Number(rider.latitude), lng: Number(rider.longitude) }, start));
 }
 async function readPicture(request: AsyncIterable<Buffer> & { headers: Record<string, string | string[] | undefined> }): Promise<Buffer> {
   if (request.headers['content-type'] !== 'image/jpeg') throw new UnsupportedMediaTypeException('Send one JPEG picture');
@@ -179,14 +184,45 @@ export class AnythingOrdersService {
     if (rider.regionId !== row.regionId || rider.vehicleType !== row.vehicleType) throw new ConflictException('This request needs another region or vehicle');
     if (await tx.anythingOrder.count({ where: { riderId: rider.id, status: { in: holding } } })) throw new ConflictException('Finish your current order-anything request first');
     // The other way round is in rides.ts: a ride is offered only to a Rider who carries nothing.
-    if (await tx.ride.count({ where: { riderId: rider.id, stage: { in: ['ASSIGNED', 'ARRIVED', 'STARTED'] } } })) throw new ConflictException('Finish the ride you are on first');
+    if (await tx.ride.count({ where: { riderId: rider.id, ...rideInHand } })) throw new ConflictException('Finish the ride you are on first');
     if ((await commissionDue(tx, rider.id)).overdue) throw new ConflictException('Commission overdue');
     const policy = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: row.regionId, vehicleType: row.vehicleType } } });
     if (!policy) throw new ServiceUnavailableException('Vehicle policy required');
+    if (row.maxGoodsPiasters > await this.cashRoom(tx, rider, policy)) throw new ConflictException('Cash exposure limit');
+  }
+  /** How much more of their own cash a Rider may put into goods: the lower of the two limits, less what their orders hold. */
+  private async cashRoom(tx: Tx, rider: { id: string; cashLimitPiasters: number | null }, policy: { maxCashPiasters: number }) {
     const route = await tx.dispatchRoute.findUnique({ where: { riderId: rider.id }, select: { assignments: { where: { active: true }, select: { order: { select: { id: true, productsTotalPiasters: true, vendorOrders: { select: { status: true, itemTotalPiasters: true } } } } } } } });
     const reserved = await riderReservedCash(tx, rider.id, route?.assignments.map(a => a.order) ?? []);
-    const limit = Math.min(policy.maxCashPiasters, rider.cashLimitPiasters ?? policy.maxCashPiasters);
-    if (reserved + row.maxGoodsPiasters > limit) throw new ConflictException('Cash exposure limit');
+    return Math.min(policy.maxCashPiasters, rider.cashLimitPiasters ?? policy.maxCashPiasters) - reserved;
+  }
+  /** Tells the Riders who could take a request that opened, nearest first: like any other offer. The same rules as {@link eligible}. */
+  private async offer(tx: Tx, row: Row) {
+    const policy = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: row.regionId, vehicleType: row.vehicleType } }, select: { locationMaxAgeSeconds: true, maxCashPiasters: true } });
+    if (!policy) return;
+    const riders = await tx.rider.findMany({ where: { regionId: row.regionId, vehicleType: row.vehicleType, status: 'ACTIVE', online: true, locationConsentAt: { not: null }, latitude: { not: null }, longitude: { not: null }, locationAt: { gte: new Date(Date.now() - policy.locationMaxAgeSeconds * 1000) },
+      id: { notIn: await this.refusers(tx, row.id) }, user: { isActive: true, role: 'RIDER' }, anythingOrders: { none: { status: { in: holding } } }, rides: { none: rideInHand } }, select: { id: true, userId: true, cashLimitPiasters: true, latitude: true, longitude: true } });
+    const near: typeof riders = [];
+    for (const r of riders.map(r => ({ r, meters: crowMeters(r, row) ?? 0 })).sort((a, b) => a.meters - b.meters).map(x => x.r)) {
+      if (near.length === toldRiders) break;
+      if (row.maxGoodsPiasters > Math.min(policy.maxCashPiasters, r.cashLimitPiasters ?? policy.maxCashPiasters)) continue;
+      if (await this.canPay(tx, r, policy, row.maxGoodsPiasters)) near.push(r);
+    }
+    if (near.length) await tx.anythingOrderNotice.createMany({ data: near.map(r => ({ anythingOrderId: row.id, recipientId: r.userId, kind: 'ANYTHING_OFFER', messageId: `offer:${row.id}:${row.version}:${r.userId}` })), skipDuplicates: true });
+  }
+  /** Nothing overdue and cash room for the goods. A Rider whose money needs a review first cannot take it either, and that is not the customer's problem. */
+  private async canPay(tx: Tx, rider: { id: string; cashLimitPiasters: number | null }, policy: { maxCashPiasters: number }, goodsPiasters: number) {
+    try { return !(await commissionDue(tx, rider.id)).overdue && goodsPiasters <= await this.cashRoom(tx, rider, policy); }
+    catch (error) { if (error instanceof ConflictException) return false; throw error; }
+  }
+  /** The request is no longer open: a notice about it that did not ring yet stays quiet. */
+  private closeOffer(tx: Tx, id: string) {
+    return tx.anythingOrderNotice.updateMany({ where: { anythingOrderId: id, kind: 'ANYTHING_OFFER', readAt: null }, data: { readAt: new Date() } });
+  }
+  /** The Riders who said no to a request or gave it back: it is not offered to them again. */
+  private async refusers(tx: Tx, id: string) {
+    const actors = await tx.anythingOrderEvent.findMany({ where: { anythingOrderId: id, kind: { in: ['DECLINED', 'RELEASED'] } }, distinct: ['actorId'], select: { actorId: true } });
+    return (await tx.rider.findMany({ where: { userId: { in: actors.map(a => a.actorId) } }, select: { id: true } })).map(r => r.id);
   }
 
   // ---- Customer ----------------------------------------------------------------------------------------------------
@@ -195,7 +231,7 @@ export class AnythingOrdersService {
   async regionStatus(rawRegionId: string) {
     const regionId = text(rawRegionId, 'regionId', 64);
     let rules: AnythingRules;
-    const closed = { regionId, available: false, paused: false, maxGoodsPiasters: null, pinRequired: true, vehicles: [] };
+    const closed = { regionId, available: false, paused: false, maxGoodsPiasters: null, pinRequired: true, vehicles: [], onlineVehicles: [] };
     try { rules = assertAnythingRegion(regionId); } catch { return closed; }
     if (await switchedOff(this.db, regionId, 'ANYTHING_ORDERS')) return closed;
     const region = await this.db.region.findUnique({ where: { id: regionId }, select: { livePausedAt: true, isActive: true } });
@@ -203,9 +239,9 @@ export class AnythingOrdersService {
     const policies = await this.db.vehiclePolicy.findMany({ where: { regionId }, select: { vehicleType: true, maxCashPiasters: true } });
     const tariffs = await this.db.pricingRule.findMany({ where: { regionId, effectiveFrom: { lte: now }, OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }, select: { vehicleType: true } });
     const priced = new Set(tariffs.map(t => t.vehicleType));
-    const order: string[] = ['MOTORCYCLE', 'BICYCLE', 'TUKTUK', 'CAR'];
-    const vehicles = policies.filter(p => priced.has(p.vehicleType)).sort((a, b) => order.indexOf(a.vehicleType) - order.indexOf(b.vehicleType)).map(p => ({ vehicleType: p.vehicleType, maxGoodsPiasters: Math.min(p.maxCashPiasters, rules.maxGoodsPiasters) }));
-    return { regionId, available: !!region?.isActive && vehicles.length > 0, paused: !!region?.livePausedAt, maxGoodsPiasters: rules.maxGoodsPiasters, pinRequired: rules.unpinnedMeters === null, vehicles };
+    const routable = routableVehicle();
+    const vehicles = policies.filter(p => priced.has(p.vehicleType) && routable(p.vehicleType)).sort((a, b) => vehicleOrder.indexOf(a.vehicleType) - vehicleOrder.indexOf(b.vehicleType)).map(p => ({ vehicleType: p.vehicleType, maxGoodsPiasters: Math.min(p.maxCashPiasters, rules.maxGoodsPiasters) }));
+    return { regionId, available: !!region?.isActive && vehicles.length > 0, paused: !!region?.livePausedAt, maxGoodsPiasters: rules.maxGoodsPiasters, pinRequired: rules.unpinnedMeters === null, vehicles, onlineVehicles: await vehiclesOnline(this.db, regionId) };
   }
 
   async quote(user: Principal, key: unknown, body: unknown) {
@@ -274,6 +310,7 @@ export class AnythingOrdersService {
       const updated = await tx.anythingOrder.update({ where: { id }, data: { status: 'OPEN', confirmedAt: now, restrictedConsentAt: now, version: { increment: 1 } }, include });
       await this.event(tx, user, id, 'CONFIRMED');
       await this.audit(tx, user, 'ANYTHING_ORDER_CONFIRMED', id, { feePiasters: row.feePiasters, maxGoodsPiasters: row.maxGoodsPiasters });
+      await this.offer(tx, updated);
       return this.seen(tx, updated, 'customer');
     });
   }
@@ -332,6 +369,7 @@ export class AnythingOrdersService {
       }
       const updated = await tx.anythingOrder.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason, cancelledBy: user.role === 'CUSTOMER' ? 'CUSTOMER' : 'STAFF', requestedGoodsPiasters: null, requestedNote: null, version: { increment: 1 } }, include });
       await this.event(tx, user, id, 'CANCELLED', { reason, from: row.status });
+      await this.closeOffer(tx, id);
       // After a purchase the Rider holds the goods: support reviews and confirms a refusal (D19, money-gaps.ts), which pays
       // the Rider back and pauses the customer's new orders. Cancelling alone moves no money.
       await this.audit(tx, user, 'ANYTHING_ORDER_CANCELLED', id, { reason, from: row.status, riderHoldsBoughtGoods: row.status === 'PURCHASED' });
@@ -387,7 +425,11 @@ export class AnythingOrdersService {
 
   // ---- Rider -------------------------------------------------------------------------------------------------------
 
-  /** Open requests the Rider may take now, nearest first, and the Rider's own. */
+  /**
+   * The requests offered to the Rider now, nearest first, and the Rider's own. Only what they could accept: nothing
+   * while they hold a request or a ride or are behind on commission, none above the cash they may still carry, and none
+   * they said no to or gave back.
+   */
   async riderBoard(user: Principal) {
     const rider = await riderSelf(this.db, user);
     const mine = await this.db.anythingOrder.findMany({ where: { riderId: rider.id, status: { in: holding } }, orderBy: { acceptedAt: 'asc' }, include });
@@ -396,15 +438,37 @@ export class AnythingOrdersService {
     try { assertAnythingRegion(rider.regionId); } catch { closed = true; }
     if (closed) reason = 'CLOSED';
     else if (rider.status !== 'ACTIVE' || !rider.online) reason = 'OFFLINE';
-    else open = await this.db.anythingOrder.findMany({ where: { regionId: rider.regionId, vehicleType: rider.vehicleType, status: 'OPEN' }, orderBy: { confirmedAt: 'asc' }, take: 30, include });
-    const here = rider.latitude === null || rider.longitude === null ? null : { lat: Number(rider.latitude), lng: Number(rider.longitude) };
-    const distance = (o: Row) => here ? crowMeters(here, o.storeLat === null ? { lat: Number(o.destinationLat), lng: Number(o.destinationLng) } : { lat: Number(o.storeLat), lng: Number(o.storeLng!) }) : null;
+    else if (!mine.length) open = await this.offered(rider);
     const chatOff = await regionsSwitchedOff(this.db, 'CHAT');
     return {
       reason,
       mine: mine.map(o => view(o, 'rider', !chatOff.has(o.regionId))),
-      open: open.map(o => ({ ...view(o, 'rider'), distanceMeters: distance(o) })).sort((a, b) => (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0)),
+      open: open.map(o => ({ ...view(o, 'rider'), distanceMeters: crowMeters(rider, o) })).sort((a, b) => (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0)),
     };
+  }
+
+  private async offered(rider: { id: string; userId: string; regionId: string; vehicleType: Row['vehicleType']; cashLimitPiasters: number | null }) {
+    const where = { regionId: rider.regionId, vehicleType: rider.vehicleType, status: 'OPEN', events: { none: { actorId: rider.userId, kind: { in: ['DECLINED', 'RELEASED'] } } } } satisfies Prisma.AnythingOrderWhereInput;
+    if (!await this.db.anythingOrder.count({ where }) || await this.db.ride.count({ where: { riderId: rider.id, ...rideInHand } })) return [];
+    const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: rider.regionId, vehicleType: rider.vehicleType } } });
+    if (!policy || (await commissionDue(this.db, rider.id)).overdue) return [];
+    const room = await this.cashRoom(this.db, rider, policy);
+    // What is above their cash room takes no place among the thirty.
+    return this.db.anythingOrder.findMany({ where: { ...where, maxGoodsPiasters: { lte: room } }, orderBy: { confirmedAt: 'asc' }, take: 30, include });
+  }
+
+  /** «مش هقدر»: the request leaves this Rider's list and stays open for the others. Saying it again changes nothing. */
+  async decline(user: Principal, id: string, key: unknown, body: unknown) {
+    object(body, []);
+    return this.mutations.run(user, key, `anything:${id}:decline`, body, async tx => {
+      const rider = await riderSelf(tx, user), row = await this.locked(tx, id);
+      if (row.regionId !== rider.regionId || row.vehicleType !== rider.vehicleType || row.status === 'QUOTED') throw new NotFoundException();
+      if (row.riderId === rider.id && holding.includes(row.status)) throw new ConflictException('This request is already yours; give it back instead');
+      // Someone else has it or it ended: gone from the list either way.
+      if (row.status === 'OPEN' && !await tx.anythingOrderEvent.count({ where: { anythingOrderId: id, actorId: user.id, kind: 'DECLINED' } })) await this.event(tx, user, id, 'DECLINED', { riderId: rider.id });
+      await tx.anythingOrderNotice.updateMany({ where: { anythingOrderId: id, recipientId: user.id, kind: 'ANYTHING_OFFER', readAt: null }, data: { readAt: new Date() } });
+      return { id, declined: true };
+    });
   }
 
   async accept(user: Principal, id: string, key: unknown, body: unknown) {
@@ -420,6 +484,7 @@ export class AnythingOrdersService {
       await this.eligible(tx, rider, row);
       const updated = await tx.anythingOrder.update({ where: { id }, data: { status: 'ACCEPTED', riderId: rider.id, acceptedAt: new Date(), version: { increment: 1 } }, include });
       await this.event(tx, user, id, 'ACCEPTED', { riderId: rider.id });
+      await this.closeOffer(tx, id);
       await this.notify(tx, updated, 'ANYTHING_ACCEPTED', `accept:${id}:${updated.version}`, ['customer']);
       return this.seen(tx, updated, 'rider');
     });
@@ -432,6 +497,7 @@ export class AnythingOrdersService {
       const { row } = await this.riderOrder(tx, user, id, ['ACCEPTED']);
       const updated = await tx.anythingOrder.update({ where: { id }, data: { status: 'OPEN', riderId: null, acceptedAt: null, requestedGoodsPiasters: null, requestedNote: null, version: { increment: 1 } }, include });
       await this.event(tx, user, id, 'RELEASED', { reason });
+      await this.offer(tx, updated);
       await this.notify(tx, row, 'ANYTHING_RELEASED', `release:${id}:${row.version}`, ['customer']);
       return this.seen(tx, updated, 'rider');
     });
@@ -551,6 +617,7 @@ export class AnythingOrdersService {
       await this.eligible(tx, rider, row);
       const updated = await tx.anythingOrder.update({ where: { id }, data: { status: 'ACCEPTED', riderId, acceptedAt: new Date(), version: { increment: 1 } }, include });
       await this.event(tx, user, id, 'ASSIGNED', { riderId, reason });
+      await this.closeOffer(tx, id);
       await this.audit(tx, user, 'ANYTHING_ORDER_ASSIGNED', id, { riderId, reason });
       await this.notify(tx, updated, 'ANYTHING_ACCEPTED', `accept:${id}:${updated.version}`, ['customer']);
       await this.notify(tx, updated, 'ANYTHING_ASSIGNED', `assign:${id}:${updated.version}`, ['rider']);
@@ -577,6 +644,7 @@ class AnythingOrdersController {
 
   @Get('rider/board') @Header('Cache-Control', 'no-store') board(@Req() r: AuthRequest) { return this.s.riderBoard(r.principal); }
   @Post('rider/orders/:id/accept') @Header('Cache-Control', 'no-store') accept(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.s.accept(r.principal, id, key(r), b); }
+  @Post('rider/orders/:id/decline') @Header('Cache-Control', 'no-store') decline(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.s.decline(r.principal, id, key(r), b); }
   @Post('rider/orders/:id/release') @Header('Cache-Control', 'no-store') release(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.s.release(r.principal, id, key(r), b); }
   @Post('rider/orders/:id/budget-request') @Header('Cache-Control', 'no-store') ask(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.s.requestBudget(r.principal, id, key(r), b); }
   @Post('rider/orders/:id/receipt-image') @Header('Cache-Control', 'no-store') upload(@Req() r: AuthRequest & AsyncIterable<Buffer>, @Param('id') id: string) { return this.s.uploadReceipt(r.principal, id, key(r), r); }

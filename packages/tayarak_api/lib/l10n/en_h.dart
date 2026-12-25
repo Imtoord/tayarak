@@ -73,4 +73,11 @@ const enH = <String, String>{
   'كود جديد بعد {time}': 'New code in {time}',
   'باقي {time} على العرض': '{time} left on the offer',
   'عليك عمولة عدّى عليها أكتر من {time}. مش هتوصلك عروض جديدة لحد ما تسدد للمالية. الطلبات اللي معاك كمّلها عادي.': 'Some of your commission is more than {time} old. You will get no new offers until you pay finance. Finish the orders you have as usual.',
+  'مفيش {vehicle} متصل دلوقتي. ممكن تستنى أكتر، أو اختار وسيلة تانية.': 'No {vehicle} is online right now. You may wait longer, or choose another vehicle.',
+  'مفيش {vehicle} متصل دلوقتي. ممكن تستنى أكتر.':
+      'No {vehicle} is online right now. You may wait longer.',
+  'الخريطة على الشاشة كلها': 'Map on the whole screen',
+  'صغّر الخريطة': 'Make the map small again',
+  'رجّع الخريطة للمندوب': 'Bring the map back to the Rider',
+  'رجّع الخريطة للمشوار كله': 'Bring the map back to the whole trip',
 };

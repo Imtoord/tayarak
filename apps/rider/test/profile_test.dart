@@ -6,12 +6,14 @@ import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_rider/connected_rider.dart';
 import 'package:tayarak_rider/rider_anything.dart';
 
 import 'anything_test.dart' show request;
 import 'connected_test.dart' show response;
+import 'pages.dart';
 
 /// «حسابي» in each state the owner's design shows: the right chip and the one notice.
 void main() {
@@ -97,7 +99,7 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+    await readPage(t);
     await t.pumpAndSettle();
     await t.tap(find.text('حسابي'));
     await t.pumpAndSettle();
@@ -235,7 +237,7 @@ void main() {
 
       expectDone();
       away = true;
-      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(t);
       await t.pumpAndSettle();
       expectDone();
       await t.pumpWidget(const SizedBox());
@@ -357,7 +359,9 @@ void main() {
       await t.tap(notice);
       await t.pumpAndSettle();
       expect(find.byType(RiderAnythingOrderScreen), findsNothing);
-      expect(find.byType(RiderAnythingScreen), findsOneWidget);
+      // Not this Rider's (yet): the list of offers, with the tabs.
+      expect(find.byType(RiderNavBar), findsOneWidget);
+      expect(notice, findsNothing);
       await t.pumpWidget(const SizedBox());
     },
   );

@@ -7,6 +7,7 @@ import 'package:tayarak_api/account_screens.dart'
 import 'package:tayarak_api/crash_reports.dart';
 import 'package:tayarak_api/cuisines.dart';
 import 'package:tayarak_api/keep_fresh.dart';
+import 'package:tayarak_api/live_signals.dart';
 import 'package:tayarak_api/parcel_screens.dart';
 import 'package:tayarak_api/pharmacy_screen.dart';
 import 'package:flutter/services.dart';
@@ -117,17 +118,24 @@ class _CustomerHomeState extends State<CustomerHome> {
       );
   late final AppLifecycleListener lifecycle;
 
+  /// The open line from the service: the screens read again when it says that something changed. None in tests, which
+  /// set [LiveSignals.current].
+  LiveSignals? line;
+
   /// The ride's bar follows its ride: every few seconds while there is one, and on the way back from any page.
   late final KeepFresh rideFresh;
   @override
   void initState() {
     super.initState();
+    // Before the first screen that listens to it.
+    if (widget.client == null) line = LiveSignals.current = LiveSignals(api);
     // An area that could not be read is read again when the customer comes back to the app.
     lifecycle = AppLifecycleListener(onResume: () => unawaited(loadRegion()));
     rideFresh = KeepFresh(
       this,
       loadRide,
       next: () => Duration(seconds: activeRide == null ? 300 : 20),
+      live: true,
     );
     if (widget.client == null) {
       // Off unless the build carries the Firebase settings (docs/production/PUSH.md).
@@ -162,6 +170,7 @@ class _CustomerHomeState extends State<CustomerHome> {
   void dispose() {
     lifecycle.dispose();
     rideFresh.dispose();
+    line?.dispose();
     if (widget.client == null) api.close();
     super.dispose();
   }

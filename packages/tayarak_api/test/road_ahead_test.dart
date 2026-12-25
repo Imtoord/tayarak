@@ -27,7 +27,9 @@ void main() {
     final ahead = roadAhead(road, place(300, 8), until: shop);
     expect(ahead.metersAway, closeTo(8, 0.5));
     expect(ahead.left, isFalse);
-    expect(ahead.points.first, place(300, 8));
+    // A few metres off is the reading, not the Rider: they are on the road.
+    expect(metersBetween(ahead.points.first, place(300, 0)), lessThan(0.5));
+    expect(ahead.at, ahead.points.first);
     expect(ahead.points.skip(1), road.skip(1));
     expect(length(ahead.points), closeTo(700 + 1000 + 800, 5));
   });
@@ -40,11 +42,22 @@ void main() {
     expect(length(back.points), closeTo(700 + 800, 5));
   });
 
+  test(
+    'too far for a reading to be wrong, the place read is where they are',
+    () {
+      final off = roadAhead(road, place(300, 45), until: shop);
+      expect(off.left, isFalse);
+      expect(off.at, place(300, 45));
+      expect(off.points.first, place(300, 45));
+    },
+  );
+
   test('on another street the whole road shows and is known to be left', () {
     final off = roadAhead(road, place(300, 90), until: shop);
     expect(off.metersAway, closeTo(90, 1));
     expect(off.left, isTrue);
     expect(off.points, road);
+    expect(off.at, place(300, 90));
   });
 
   test('a road without a length, and no road, are not a crash', () {
@@ -52,7 +65,7 @@ void main() {
     expect(roadAhead([place(0, 0)], place(0, 0)).points, hasLength(1));
     final still = roadAhead([place(0, 0), place(0, 0)], place(0, 5));
     expect(still.metersAway, closeTo(5, 0.5));
-    expect(still.points.first, place(0, 5));
+    expect(metersBetween(still.points.first, place(0, 0)), lessThan(0.5));
   });
 
   test('an arrow turns by the shorter side', () {

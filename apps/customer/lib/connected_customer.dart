@@ -222,12 +222,11 @@ mixin ApiWork<T extends StatefulWidget> on State<T> {
   String? error;
   KeepFresh? _fresh;
 
-  /// Reads [refresh] again every 15 seconds, or as often as [every] says, and whenever the customer comes back to this
-  /// page, so an order's progress shows without pulling to refresh. [refresh] must be quiet (no spinner).
-  void keepFresh(
-    Future<void> Function() refresh, {
-    Duration Function()? every,
-  }) => _fresh = KeepFresh(this, refresh, next: every, idle: () => !busy);
+  /// Reads [refresh] again at the moment the service says that something changed, every 15 seconds while it cannot say
+  /// so, and whenever the customer comes back to this page, so an order's progress shows without pulling to refresh.
+  /// [refresh] must be quiet (no spinner).
+  void keepFresh(Future<void> Function() refresh) =>
+      _fresh = KeepFresh(this, refresh, idle: () => !busy, live: true);
 
   @override
   void dispose() {
@@ -2770,6 +2769,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
             pickupAvailable: pickup,
             promotionCodes: promotionCodes,
             vehicles: vehicles,
+            online: region?.online,
             addAddress: (context) => Navigator.push<String>(
               context,
               MaterialPageRoute(
@@ -2987,6 +2987,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       pickupAvailable: pickup,
       promotionCodes: promotionCodes,
       vehicles: vehicles,
+      online: region?.online,
       items: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

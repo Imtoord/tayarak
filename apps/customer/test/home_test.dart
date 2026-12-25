@@ -1,8 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tayarak_api/live_signals.dart';
 import 'package:tayarak_customer/main.dart';
 
 void main() {
+  testWidgets('the running app has one open line, and closes it with itself', (
+    tester,
+  ) async {
+    expect(LiveSignals.current, isNull);
+    await tester.pumpWidget(const TayarakCustomer());
+    await tester.pumpAndSettle();
+    expect(LiveSignals.current, isNotNull);
+    expect(LiveSignals.current!.connected, isFalse, reason: 'signed out');
+    await tester.pumpWidget(const SizedBox());
+    expect(LiveSignals.current, isNull);
+  });
   testWidgets(
     'RTL home fits small Android; signed out, search asks to sign in',
     (tester) async {

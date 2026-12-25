@@ -46,7 +46,7 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
     // A parcel cancelled or changed shows without pulling down, also after the app was in the background.
-    fresh = KeepFresh(this, reload, idle: () => !busy);
+    fresh = KeepFresh(this, reload, idle: () => !busy, live: true);
   }
 
   @override

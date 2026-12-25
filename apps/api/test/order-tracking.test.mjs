@@ -68,6 +68,22 @@ describe('Order tracking for the customer', { concurrency: false }, () => {
     } finally { routing.provider = real; }
   });
 
+  it('ETA-01: the customers of one route share one road request, and each reads the arrival at their own door', async () => {
+    const { RoadRouting } = await import('../dist/logistics/routing.js'), routing = L.app.get(RoadRouting), real = routing.provider;
+    let calls = 0;
+    routing.provider = { matrix: async (points, vehicle) => { calls++; return real.matrix(points, vehicle); } };
+    try {
+      const r = await L.rider(), orders = [await L.order(1), await L.order(1, { from: 2 })];
+      for (const o of orders) { await L.advance(o); await L.assign(o, r); }
+      await L.ok(r, '/rider/location', 'POST', { latitude: 26.95, longitude: 30.95 });
+      const plan = (await L.db.dispatchRoute.findUniqueOrThrow({ where: { riderId: r.profileId } })).plan, from = calls, seen = [];
+      for (const o of orders) { const { eta } = await read(o.customer, o); seen.push({ legs: plan.stops.findIndex(s => s.orderId === o.id && s.kind === 'DROPOFF') + 1, at: Date.parse(eta.arrivesAt), basis: eta.basis }); }
+      assert.equal(calls, from + 1, 'the second customer reads the same answer');
+      assert.deepEqual(seen.map(s => s.basis), ['LIVE_ROUTE', 'LIVE_ROUTE']); assert.notEqual(seen[0].legs, seen[1].legs);
+      assert.equal(seen[1].at - seen[0].at, (seen[1].legs - seen[0].legs) * 60_000, 'each their own stop');
+    } finally { routing.provider = real; }
+  });
+
   it('hides an old position and says when it was last seen', async () => {
     const r = await L.rider(), o = await L.order(1, { from: 3 }); await L.advance(o); await L.assign(o, r);
     await ageRider(r, 301);

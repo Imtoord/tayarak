@@ -1,21 +1,28 @@
 /// The customer follows the Rider carrying their order (TRACK-01, docs/production/TRACKING.md).
 ///
-/// The screen asks the API every `pollAfterSeconds` while it is open and stops when the order ends, the session
-/// changes or the screen closes. It shows only what the API returns for this customer's own order: the Rider's newest
+/// The screen reads again when the service says that something changed or that the Rider moved ([FollowReads]), and by
+/// itself every `pollAfterSeconds` without that line. It stops when the order ends, the session changes or the screen
+/// closes. It shows only what the API returns for this customer's own order: the Rider's newest
 /// position while it is fresh, this order's own pickups and door, and how many other stops come first. An old
 /// position is never drawn as if it were current, and a missing estimate is shown as unknown.
+///
+/// [FollowMap] and [FollowReads] are the map and the reading of every page where a customer follows a Rider.
 library;
 
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'basemap.dart';
 import 'l10n.dart';
+import 'live_signals.dart';
 import 'map/moving_marker.dart';
+import 'rider_kit.dart' show RoundAction;
 import 'tayarak_api.dart';
 import 'ui.dart';
 
@@ -42,6 +49,9 @@ class OrderTrackingView {
   OrderTrackingView.fromJson(Json json)
     : state = json['state'] is String ? json['state'] as String : 'PAUSED',
       sandbox = json['mode'] == 'SANDBOX',
+      vehicleType = json['vehicleType'] is String
+          ? json['vehicleType'] as String
+          : null,
       rider = TrackingPoint.from(json['rider']),
       riderAt = _time((json['rider'] as Map?)?['obtainedAt']),
       lastLocationAt = _time(json['lastLocationAt']),
@@ -65,12 +75,34 @@ class OrderTrackingView {
                 .clamp(10, 60),
       );
 
+  /// [last] once no answer has come for [keepFor]: where the Rider was and when they would arrive is not known any more.
+  OrderTrackingView.old(OrderTrackingView last)
+    : state = last.state == 'ON_THE_WAY' ? 'LOCATION_STALE' : last.state,
+      sandbox = last.sandbox,
+      vehicleType = last.vehicleType,
+      rider = null,
+      riderAt = null,
+      lastLocationAt = last.riderAt ?? last.lastLocationAt,
+      destination = last.destination,
+      pickups = last.pickups,
+      stopsBeforeYou = last.stopsBeforeYou,
+      arrivesAt = null,
+      liveEta = false,
+      pollAfter = last.pollAfter;
+
+  /// How long the last answer stays while the next one does not come: a weak signal does not blink the map away, and
+  /// an old place is not shown as if it were still true.
+  static const keepFor = Duration(minutes: 2);
+
   static DateTime? _time(Object? value) =>
       value is String ? DateTime.tryParse(value) : null;
 
   /// WAITING_FOR_RIDER, ON_THE_WAY, LOCATION_STALE, PAUSED or ENDED.
   final String state;
   final bool sandbox;
+
+  /// What the Rider rides; null before there is one.
+  final String? vehicleType;
   final TrackingPoint? rider, destination;
   final DateTime? riderAt, lastLocationAt, arrivesAt;
   final List<TrackingPoint> pickups;
@@ -91,7 +123,8 @@ String _clock(DateTime instant) {
   });
 }
 
-String _ago(DateTime instant, DateTime now) {
+/// How long ago, as people say it («من 5 دقايق»), and the hour once it is an hour or more.
+String agoText(DateTime instant, DateTime now) {
   final minutes = now.difference(instant).inMinutes;
   if (minutes < 1) return tr('من أقل من دقيقة');
   if (minutes < 60) return tr('من {time}', {'time': minutesText(minutes)});
@@ -131,8 +164,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   Uint8List? photo;
   bool photoAsked = false;
   bool loading = false;
-  Timer? next;
-  int epoch = 0;
+  DateTime? readAt;
+  late final FollowReads reads;
   late final String? actor = widget.api.identity?.id;
   late final int revision = widget.api.sessionRevision;
 
@@ -145,70 +178,85 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   @override
   void initState() {
     super.initState();
+    reads = FollowReads(this, read);
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
   }
 
   @override
   void dispose() {
-    next?.cancel();
-    epoch++;
+    reads.dispose();
     super.dispose();
   }
 
-  Future<void> load() async {
-    next?.cancel();
-    if (!mounted) return;
+  Future<void> load() => reads.now();
+
+  static bool carried(OrderTrackingView? value) =>
+      value?.state == 'ON_THE_WAY' || value?.state == 'LOCATION_STALE';
+
+  Future<Duration?> read(bool _) async {
+    if (!mounted) return null;
     if (!sameSession) {
       setState(() {
         view = null;
         error = tr('الجلسة اتغيّرت. افتح الطلب تاني.');
       });
-      return;
+      return null;
     }
-    final mine = ++epoch;
     setState(() => loading = true);
-    Duration wait = const Duration(seconds: 30);
     try {
       final result = OrderTrackingView.fromJson(
         widget.anything
             ? await widget.api.anythingTracking(widget.orderId)
             : await widget.api.orderTracking(widget.orderId),
       );
-      if (!mounted || mine != epoch) return;
-      wait = result.pollAfter;
-      final carried =
-          result.state == 'ON_THE_WAY' || result.state == 'LOCATION_STALE';
+      if (!mounted) return null;
+      readAt = widget.clock();
       setState(() {
         view = result;
         error = null;
-        if (!carried) {
+        if (!carried(result)) {
           photo = null;
           photoAsked = false;
         }
       });
-      if (carried && !photoAsked && !widget.anything) {
+      if (carried(result) && !photoAsked && !widget.anything) {
         photoAsked = true;
-        final face = await widget.api.riderPhoto(widget.orderId);
-        if (mounted && mine == epoch && face != null) {
-          setState(() => photo = face);
-        }
+        unawaited(readPhoto());
       }
-    } on ApiException catch (e) {
-      if (!mounted || mine != epoch) return;
+      return result.ended ? null : FollowReads.pace(result.pollAfter);
+    } catch (e) {
+      if (!mounted) return null;
+      final refused =
+          e is ApiException && const [401, 403, 404].contains(e.status);
       setState(() {
+        final last = view, at = readAt;
         // An old position must not stay on screen as if it were still true.
-        if (e.status == 401 || e.status == 403 || e.status == 404) view = null;
-        error = e.message;
+        if (refused) {
+          view = null;
+        } else if (last != null &&
+            at != null &&
+            widget.clock().difference(at) >= OrderTrackingView.keepFor) {
+          view = OrderTrackingView.old(last);
+        }
+        error = e is ApiException
+            ? e.message
+            : tr('مفيش اتصال. هنحاول تاني لوحدنا.');
       });
-      if (e.status == 401 || e.status == 403 || e.status == 404) return;
-    } catch (_) {
-      if (!mounted || mine != epoch) return;
-      setState(() => error = tr('مفيش اتصال. هنحاول تاني لوحدنا.'));
+      return refused || view?.ended == true ? null : FollowReads.after(e);
     } finally {
-      if (mounted && mine == epoch) setState(() => loading = false);
+      if (mounted) setState(() => loading = false);
     }
-    if (mounted && mine == epoch && view?.ended != true && sameSession) {
-      next = Timer(wait, load);
+  }
+
+  /// The photo comes when it comes: the next reading does not wait for it.
+  Future<void> readPhoto() async {
+    try {
+      final face = await widget.api.riderPhoto(widget.orderId);
+      if (mounted && face != null && carried(view)) {
+        setState(() => photo = face);
+      }
+    } catch (_) {
+      // The page is complete without it.
     }
   }
 
@@ -241,7 +289,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
               if (map) _map(value),
               // The white sheet rides up over the map's lower edge.
               Transform.translate(
-                offset: Offset(0, map ? -22 : 0),
+                offset: Offset(0, map ? -_sheetEdge : 0),
                 child: _sheet(value, map),
               ),
             ],
@@ -256,9 +304,6 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         MediaQuery.sizeOf(context).width -
         MediaQuery.paddingOf(context).horizontal;
     final side = 16 + ((width - 720) / 2).clamp(0.0, double.infinity);
-    final carried =
-        value != null &&
-        (value.state == 'ON_THE_WAY' || value.state == 'LOCATION_STALE');
     return Container(
       decoration: BoxDecoration(
         color: tayarakSurface,
@@ -291,7 +336,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
               ),
             ],
             const SizedBox(height: 8),
-            if (photo != null && carried)
+            if (photo != null && carried(value))
               Panel(
                 child: Row(
                   children: [
@@ -350,7 +395,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         tr('المندوب في الطريق'),
         value.riderAt == null
             ? null
-            : tr('آخر مكان {ago}', {'ago': _ago(value.riderAt!, now)}),
+            : tr('آخر مكان {ago}', {'ago': agoText(value.riderAt!, now)}),
         Tone.success,
       ),
       'LOCATION_STALE' =>
@@ -363,7 +408,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             : (
                 tr('مكان المندوب مش متحدّث'),
                 tr('آخر مرة {ago}. مش هنعرض مكان قديم كأنه الحالي.', {
-                  'ago': _ago(value.lastLocationAt!, now),
+                  'ago': agoText(value.lastLocationAt!, now),
                 }),
                 Tone.warning,
               ),
@@ -417,7 +462,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           ExcludeSemantics(
             child: PicBox(
               icon: switch (value.state) {
-                'ON_THE_WAY' => Icons.moped_outlined,
+                'ON_THE_WAY' =>
+                  vehicleIcons[value.vehicleType] ?? Icons.moped_outlined,
                 'WAITING_FOR_RIDER' => Icons.person_search_outlined,
                 'ENDED' => Icons.flag_outlined,
                 _ => Icons.location_off_outlined,
@@ -433,7 +479,33 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     );
   }
 
-  Widget _map(OrderTrackingView value) => _LiveTrackingMap(view: value);
+  Widget _map(OrderTrackingView value) => SizedBox(
+    height: 320,
+    child: FollowMap(
+      rider: value.rider?.latLng,
+      vehicle: value.vehicleType,
+      ahead: [
+        for (final p in value.pickups) p.latLng,
+        value.destination!.latLng,
+      ],
+      pins: [
+        for (final p in value.pickups)
+          mapPin(
+            p.latLng,
+            Icons.storefront,
+            tayarakInk,
+            stopTitle(p.title) ?? tr('محل'),
+          ),
+        mapPin(
+          value.destination!.latLng,
+          Icons.home_rounded,
+          successInk,
+          tr('عنوانك'),
+        ),
+      ],
+      covered: const EdgeInsets.only(bottom: _sheetEdge),
+    ),
+  );
 
   /// The same facts without a map, for phones without a basemap and for screen readers.
   Widget _timeline(OrderTrackingView value) {
@@ -499,54 +571,309 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   }
 }
 
-/// One map for the whole visit: the camera fits the points once and follows only if the Rider leaves the view, so
-/// the tiles are not loaded again on every reading. A customer who moved or zoomed the map away from the Rider keeps
-/// their view until the Rider is in it again. North is always up.
-class _LiveTrackingMap extends StatefulWidget {
-  const _LiveTrackingMap({required this.view});
-  final OrderTrackingView view;
-  @override
-  State<_LiveTrackingMap> createState() => _LiveTrackingMapState();
+/// How much of the map's foot the page lies over.
+const _sheetEdge = 22.0;
+
+/// Reads a Rider who is followed again and again, one read at a time.
+///
+/// With the open line ([LiveSignals]) it reads the moment the service says that something changed or that the Rider
+/// moved, and by itself only every [whileLive]: a place that became too old is told by nobody. Without the line it asks
+/// as often as the service wants. A signal that comes during a read asks for one more after it. The Rider's steps alone
+/// are read at most every [apart], under the service's limit of 30 a minute.
+class FollowReads {
+  FollowReads(this.state, this.read, {this.onTop = false}) {
+    _signals = LiveSignals.current?.signals.listen((signal) {
+      signal.position ? _moved = true : _changed = true;
+      unawaited(_go());
+    });
+    _lifecycle = AppLifecycleListener(onResume: _again);
+    if (!onTop) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_over || !state.mounted) return;
+      _covered = ModalRoute.of(state.context)?.secondaryAnimation
+        ?..addStatusListener(_uncovered);
+    });
+  }
+
+  final State state;
+
+  /// Reads and never throws. It answers how long to wait before the next read, or null when there is nothing more to
+  /// follow. When it is told true, only the Rider's place can be new.
+  final Future<Duration?> Function(bool placeOnly) read;
+
+  /// Reads only while no other page lies over this one, and at once when that page closes.
+  final bool onTop;
+
+  static const apart = Duration(seconds: 3), whileLive = Duration(seconds: 30);
+
+  /// The wait after an answer that came: [polled] is how often the service wants to be asked.
+  static Duration pace(Duration polled) =>
+      (LiveSignals.current?.connected ?? false) && polled < whileLive
+      ? whileLive
+      : polled;
+
+  /// The wait after one that did not: short for a phone without a network, longer for a service that refused.
+  static Duration after(Object error) =>
+      error is ApiException && error.status != 0
+      ? const Duration(seconds: 15)
+      : const Duration(seconds: 5);
+
+  StreamSubscription<LiveSignal>? _signals;
+  late final AppLifecycleListener _lifecycle;
+
+  /// Runs forward while another page slides over this one, and back when it closes.
+  Animation<double>? _covered;
+  Timer? _next, _soon;
+
+  /// When [_next] reads everything.
+  DateTime? _nextAt;
+  Future<void>? _running;
+  DateTime? _read;
+  bool _changed = false, _moved = false, _finished = false, _over = false;
+
+  /// The person asks: reads everything, also what was finished, and is done with an answer that was asked for from
+  /// now on.
+  Future<void> now() {
+    _finished = false;
+    _changed = true;
+    return _go(asked: true);
+  }
+
+  void _again() {
+    _changed = true;
+    unawaited(_go());
+  }
+
+  void _uncovered(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed) _again();
+  }
+
+  Future<void> _go({bool asked = false}) async {
+    if (_over || (_finished && !asked)) return;
+    if (_running != null) return _running;
+    if (!asked && _covered?.isDismissed == false) {
+      _changed = _moved = false;
+      return;
+    }
+    final running = _running = _drain();
+    try {
+      await running;
+    } finally {
+      _running = null;
+    }
+    // What was said while the last read ended.
+    if (_changed || _moved) unawaited(_go());
+  }
+
+  Future<void> _drain() async {
+    while (!_over && (_changed || _moved)) {
+      final at = clock.now(), last = _read;
+      final left = last == null ? Duration.zero : apart - at.difference(last);
+      if (!_changed && left > Duration.zero) {
+        _moved = false;
+        _soon ??= Timer(left, () {
+          _soon = null;
+          _moved = true;
+          unawaited(_go());
+        });
+        return;
+      }
+      final placeOnly = !_changed;
+      _changed = _moved = false;
+      _soon?.cancel();
+      _soon = null;
+      _read = at;
+      final wait = await read(placeOnly);
+      if (_over) return;
+      if (wait == null) {
+        _next?.cancel();
+        _moved = false;
+        if (_changed) continue;
+        _finished = true;
+        return;
+      }
+      final due = clock.now().add(wait);
+      // A read of the place alone never puts off the next read of everything.
+      if (placeOnly && (_next?.isActive ?? false) && !due.isBefore(_nextAt!)) {
+        continue;
+      }
+      _next?.cancel();
+      _nextAt = due;
+      _next = Timer(wait, _again);
+    }
+  }
+
+  void dispose() {
+    _over = true;
+    _next?.cancel();
+    _soon?.cancel();
+    unawaited(_signals?.cancel());
+    _lifecycle.dispose();
+    _covered?.removeStatusListener(_uncovered);
+  }
 }
 
-class _LiveTrackingMapState extends State<_LiveTrackingMap> {
-  final controller = MapController();
+/// A round pin with a white edge: the icon says what it is, the colour only helps.
+Marker mapPin(LatLng at, IconData icon, Color color, String label) => Marker(
+  point: at,
+  width: 44,
+  height: 44,
+  child: Tooltip(
+    message: label,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(color: tayarakSurface, width: 3),
+        boxShadow: [
+          BoxShadow(
+            color: tayarakInk.withValues(alpha: 0.25),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Icon(icon, size: 21, color: tayarakSurface, semanticLabel: label),
+    ),
+  ),
+);
 
-  /// The customer's own fingers left the Rider outside the view.
+/// The map on which a customer follows a Rider: an order, a ride, a parcel, «اطلب أي حاجة».
+///
+/// - One map for the whole visit, north always up. The view holds the Rider and what is still [ahead], nothing else.
+///   It moves only when one of them is outside it, or when everything fits at least one zoom level closer: so it comes
+///   closer with the Rider, and not with every reading.
+/// - A customer who moved the map keeps their own view. It follows again when a Rider who was in that view leaves it,
+///   when [stage] changes, or with the round button that brings the map back.
+/// - The other round button makes the map fill the screen; the same button and the phone's back button end that.
+class FollowMap extends StatefulWidget {
+  const FollowMap({
+    super.key,
+    required this.ahead,
+    required this.pins,
+    this.rider,
+    this.vehicle,
+    this.stage,
+    this.dashed = false,
+    this.oneFinger = true,
+    this.controls = true,
+    this.covered = EdgeInsets.zero,
+  });
+
+  /// The places still to come, in their order; the last one is where it ends.
+  final List<LatLng> ahead;
+  final List<Marker> pins;
+  final LatLng? rider;
+
+  /// What the Rider rides, for the picture of their pin.
+  final String? vehicle;
+
+  /// Another value starts with a fresh view, whatever the customer did to the last one.
+  final Object? stage;
+
+  /// Joins the Rider and what is ahead with a dashed line. It is not the road.
+  final bool dashed;
+
+  /// Whether one finger moves the map. Not where the page itself scrolls under the finger; on the whole screen it
+  /// always does.
+  final bool oneFinger;
+
+  /// The two round buttons.
+  final bool controls;
+
+  /// How much of the map's edges the page lies over.
+  final EdgeInsets covered;
+  @override
+  State<FollowMap> createState() => _FollowMapState();
+}
+
+class _FollowMapState extends State<FollowMap>
+    with AutomaticKeepAliveClientMixin {
+  final controller = MapController();
+  final screen = OverlayPortalController();
+
+  /// The same map in the page and on the whole screen, with its streets and its view.
+  final map = GlobalKey();
+  bool full = false;
+
+  /// On the whole screen it stays, also where the list it stands in has moved on: the phone was turned, or more came
+  /// above it.
+  @override
+  bool get wantKeepAlive => full;
+
+  /// The customer moved the map since it last showed everything.
   bool held = false;
 
-  List<LatLng> get points => [
-    widget.view.destination!.latLng,
-    ...widget.view.pickups.map((p) => p.latLng),
-    if (widget.view.rider != null) widget.view.rider!.latLng,
-  ];
+  EdgeInsets get covered => !full
+      ? widget.covered
+      // Not from the page: it has already taken the room of its own bar away.
+      : MediaQueryData.fromView(View.of(context)).padding;
+
+  CameraFit fit([LatLng? also]) => _RoomyFit(
+    [?widget.rider, ...widget.ahead, ?also],
+    covered,
+    // The buttons are at the end of the foot.
+    widget.controls ? Directionality.of(context) : null,
+  );
 
   @override
-  void didUpdateWidget(_LiveTrackingMap old) {
+  void didUpdateWidget(FollowMap old) {
     super.didUpdateWidget(old);
-    final rider = widget.view.rider?.latLng;
-    if (rider == null || rider == old.view.rider?.latLng) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      try {
-        if (controller.camera.nonRotatedSize == MapCamera.kImpossibleSize) {
+    if (old.stage != widget.stage) {
+      held = false;
+      return showAll();
+    }
+    final rider = widget.rider, before = old.rider;
+    if (rider == before && listEquals(old.ahead, widget.ahead)) return;
+    afterLayout((camera) {
+      bool seen(LatLng at) => camera.visibleBounds.contains(at);
+      if (held) {
+        // Only a Rider who was in the customer's own view is followed out of it.
+        if (rider == null || seen(rider)) return;
+        if (before == null || !seen(before)) return;
+      }
+      // The pin is still on its way from the last place, so the view holds that one too.
+      final view = fit(
+        rider != null &&
+                before != null &&
+                metersBetween(before, rider) <= MovingMarker.jumpOver
+            ? before
+            : null,
+      ).fit(camera);
+      if ([?rider, ...widget.ahead].every(seen) &&
+          view.zoom < camera.zoom + 1) {
+        return;
+      }
+      controller.move(view.center, view.zoom);
+      if (held) setState(() => held = false);
+    });
+  }
+
+  void afterLayout(void Function(MapCamera camera) then) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final MapCamera camera;
+        try {
+          camera = controller.camera;
+        } catch (_) {
+          // The map is not there yet; it opens with everything in view.
           return;
         }
-        if (controller.camera.visibleBounds.contains(rider)) {
-          held = false;
-        } else if (!held) {
-          controller.fitCamera(
-            CameraFit.bounds(
-              bounds: LatLngBounds.fromPoints(points),
-              padding: pinRoom(45),
-              maxZoom: 17,
-            ),
-          );
-        }
-      } catch (_) {
-        // The map is not laid out yet; the next reading tries again.
-      }
-    });
+        if (camera.nonRotatedSize != MapCamera.kImpossibleSize) then(camera);
+      });
+
+  void showAll() => afterLayout((_) => controller.fitCamera(fit()));
+
+  void follow() {
+    setState(() => held = false);
+    showAll();
+  }
+
+  void toggle() {
+    setState(() => full = !full);
+    updateKeepAlive();
+    full ? screen.show() : screen.hide();
+    if (!held) showAll();
   }
 
   @override
@@ -555,94 +882,177 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
     super.dispose();
   }
 
-  /// A round pin with a white edge: the icon says what it is, the colour only helps.
-  Marker pin(LatLng at, IconData icon, Color color, String label) => Marker(
-    point: at,
-    width: 42,
-    height: 42,
-    child: Tooltip(
-      message: label,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          border: Border.all(color: tayarakSurface, width: 3),
-          boxShadow: [
-            BoxShadow(
-              color: tayarakInk.withValues(alpha: 0.25),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Icon(
-          icon,
-          size: 21,
-          color: tayarakSurface,
-          semanticLabel: label,
-        ),
-      ),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
-    final value = widget.view, start = points;
-    final rider = value.rider?.latLng;
-    return SizedBox(
-      height: 320,
-      child: FlutterMap(
-        mapController: controller,
-        options: MapOptions(
-          initialCenter: (value.rider ?? value.destination!).latLng,
-          initialZoom: 15,
-          initialCameraFit: start.toSet().length < 2
-              ? null
-              : CameraFit.bounds(
-                  bounds: LatLngBounds.fromPoints(start),
-                  padding: pinRoom(45),
-                  maxZoom: 17,
-                ),
-          interactionOptions: const InteractionOptions(
-            flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+    super.build(context);
+    return PopScope(
+      canPop: !full,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && full) toggle();
+      },
+      child: OverlayPortal(
+        controller: screen,
+        overlayChildBuilder: (_) => Positioned.fill(
+          child: BlockSemantics(
+            // The app's own bar stays off the whole screen.
+            child: OwnsFoot(
+              child: Material(color: tayarakCanvas, child: whole()),
+            ),
           ),
-          onPositionChanged: (camera, hasGesture) {
-            if (!hasGesture) return;
-            final rider = widget.view.rider?.latLng;
-            held = rider == null || !camera.visibleBounds.contains(rider);
-          },
         ),
-        children: [
-          ...basemap(),
-          MarkerLayer(
-            markers: [
-              for (final p in value.pickups)
-                pin(
-                  p.latLng,
-                  Icons.storefront,
-                  tayarakInk,
-                  stopTitle(p.title) ?? tr('محل'),
+        child: full ? const ColoredBox(color: tayarakCanvas) : whole(),
+      ),
+    );
+  }
+
+  Widget whole() => Stack(
+    fit: StackFit.expand,
+    children: [
+      streets(),
+      if (widget.controls)
+        PositionedDirectional(
+          end: 8,
+          bottom: 8 + covered.bottom,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (held) ...[
+                RoundAction(
+                  icon: Icons.center_focus_strong,
+                  tooltip: widget.rider == null
+                      ? tr('رجّع الخريطة للمشوار كله')
+                      : tr('رجّع الخريطة للمندوب'),
+                  background: tayarakSurface,
+                  color: tayarakRed,
+                  size: 48,
+                  shadow: true,
+                  onPressed: follow,
                 ),
-              pin(
-                value.destination!.latLng,
-                Icons.home_rounded,
-                successInk,
-                tr('عنوانك'),
+                const SizedBox(height: 8),
+              ],
+              RoundAction(
+                icon: full ? Icons.fullscreen_exit : Icons.fullscreen,
+                tooltip: full
+                    ? tr('صغّر الخريطة')
+                    : tr('الخريطة على الشاشة كلها'),
+                background: tayarakSurface,
+                size: 48,
+                shadow: true,
+                onPressed: toggle,
               ),
             ],
           ),
-          if (rider != null)
-            MovingMarker(
-              at: rider,
-              child: pin(
-                rider,
-                Icons.delivery_dining,
-                tayarakRed,
-                tr('المندوب'),
-              ).child,
-            ),
+        ),
+    ],
+  );
+
+  Widget streets() {
+    final rider = widget.rider, pins = MarkerLayer(markers: widget.pins);
+    Widget way(LatLng? from) {
+      final points = [?from, ...widget.ahead];
+      if (!widget.dashed || points.toSet().length < 2) return pins;
+      return Stack(
+        children: [
+          PolylineLayer(
+            polylines: [
+              Polyline(
+                points: points,
+                strokeWidth: 4,
+                color: tayarakRed,
+                pattern: StrokePattern.dashed(segments: const [10, 8]),
+              ),
+            ],
+          ),
+          pins,
         ],
+      );
+    }
+
+    return FlutterMap(
+      key: map,
+      mapController: controller,
+      options: MapOptions(
+        initialCameraFit: fit(),
+        interactionOptions: InteractionOptions(
+          // Two fingers keep the place between them, and nothing turns the map: north stays up.
+          flags: widget.oneFinger || full
+              ? InteractiveFlag.all & ~InteractiveFlag.rotate
+              : InteractiveFlag.pinchZoom |
+                    InteractiveFlag.pinchMove |
+                    InteractiveFlag.doubleTapZoom,
+        ),
+        onPositionChanged: (_, byHand) {
+          if (byHand && !held) setState(() => held = true);
+        },
+        // The phone was turned, or the page gave the map another room: everything in view again.
+        onMapEvent: (event) {
+          if (event is MapEventNonRotatedSizeChange &&
+              event.oldCamera.nonRotatedSize != MapCamera.kImpossibleSize &&
+              !held) {
+            showAll();
+          }
+        },
       ),
+      children: [
+        ...basemap(coveredFoot: covered.bottom),
+        if (rider == null)
+          way(null)
+        else
+          MovingMarker(
+            at: rider,
+            size: 44,
+            untilNext: true,
+            under: way,
+            child: mapPin(
+              rider,
+              vehicleIcons[widget.vehicle] ?? Icons.delivery_dining,
+              tayarakRed,
+              tr('المندوب'),
+            ).child,
+          ),
+      ],
     );
+  }
+}
+
+/// Everything in view, with its pins clear of what lies over the map, of the credit line and of the buttons.
+class _RoomyFit extends CameraFit {
+  const _RoomyFit(this.places, this.covered, this.buttons);
+  final List<LatLng> places;
+  final EdgeInsets covered;
+
+  /// The direction of the page when the map has its buttons, which stand at the end.
+  final TextDirection? buttons;
+
+  /// Closer than this a street is all that shows.
+  static const closest = 17.0;
+
+  @override
+  MapCamera fit(MapCamera camera) {
+    var room =
+        covered +
+        EdgeInsets.fromLTRB(
+          buttons == TextDirection.rtl ? 80 : 44,
+          30,
+          buttons == TextDirection.ltr ? 80 : 44,
+          48,
+        );
+    // A map only a strip high still shows the way: the pins may then touch the edges.
+    final size = camera.nonRotatedSize;
+    double least(double all, double taken) =>
+        taken <= all * .8 ? 1 : all * .8 / taken;
+    final across = least(size.width, room.horizontal),
+        down = least(size.height, room.vertical);
+    room = EdgeInsets.fromLTRB(
+      room.left * across,
+      room.top * down,
+      room.right * across,
+      room.bottom * down,
+    );
+    return CameraFit.bounds(
+      bounds: LatLngBounds.fromPoints(places),
+      padding: room,
+      maxZoom: closest,
+    ).fit(camera);
   }
 }

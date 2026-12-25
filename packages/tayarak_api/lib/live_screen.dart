@@ -18,6 +18,7 @@ import 'substitutions_screen.dart';
 import 'slot_picker.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
+import 'vehicle_choice.dart';
 import 'l10n.dart';
 
 mixin _LiveWork<T extends StatefulWidget> on State<T> {
@@ -132,7 +133,7 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
     super.initState();
     load();
     // A cancelled or changed order shows without pulling down, also after the app was in the background (B10).
-    fresh = KeepFresh(this, quiet, idle: () => !busy);
+    fresh = KeepFresh(this, quiet, idle: () => !busy, live: true);
   }
 
   @override
@@ -1148,6 +1149,7 @@ class LiveCheckoutScreen extends StatefulWidget {
     this.pickupAvailable = false,
     this.promotionCodes = false,
     this.vehicles,
+    this.online,
     this.items,
     this.title,
     this.actions,
@@ -1191,6 +1193,9 @@ class LiveCheckoutScreen extends StatefulWidget {
 
   /// The vehicles the region can price (LiveRegionStatus.vehicles); null offers every vehicle.
   final List<String>? vehicles;
+
+  /// The vehicles with a Rider online now (LiveRegionStatus.online); null when it is not known.
+  final Set<String>? online;
 
   /// «استلام من المحل» is switched on in the cart's region (LiveRegionStatus.pickup). Off by default.
   final bool pickupAvailable;
@@ -1256,7 +1261,10 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   @override
   void didUpdateWidget(LiveCheckoutScreen old) {
     super.didUpdateWidget(old);
-    if (old.cart.version != widget.cart.version) {
+    // The region stopped offering the chosen vehicle.
+    final gone = offered.isNotEmpty && !offered.containsKey(vehicle);
+    if (gone) vehicle = offered.keys.first;
+    if (gone || old.cart.version != widget.cart.version) {
       setState(() {
         quote = null;
         promotion = null;
@@ -1470,26 +1478,19 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             GroupTitle(tr('نوصّل بإيه؟'), small: true),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final v in offered.entries)
-                  ChoicePill(
-                    label: v.value,
-                    icon: vehicleIcons[v.key],
-                    selected: vehicle == v.key,
-                    onTap: busy
-                        ? null
-                        : () {
-                            if (vehicle == v.key) return;
-                            setState(() {
-                              vehicle = v.key;
-                              quote = null;
-                            });
-                            price();
-                          },
-                  ),
-              ],
+            VehicleChoice(
+              vehicles: [...offered.keys],
+              chosen: vehicle,
+              online: widget.online,
+              onChosen: busy
+                  ? null
+                  : (chosen) {
+                      setState(() {
+                        vehicle = chosen;
+                        quote = null;
+                      });
+                      price();
+                    },
             ),
           ],
         );

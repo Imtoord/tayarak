@@ -13,6 +13,7 @@ import 'package:tayarak_customer/connected_customer.dart';
 import 'package:tayarak_customer/main.dart';
 
 import 'connected_test.dart' show logged, response;
+import 'tracking_map_test.dart' show Line;
 
 /// A synthetic order-anything request as the service sends it.
 Map<String, dynamic> anythingJson({
@@ -1022,6 +1023,51 @@ void main() {
       expect(sent?['vehicleType'], 'BICYCLE');
       api.close();
     }
+  });
+
+  testWidgets(
+    'the vehicle is named also when there is one, and nobody online with it is said',
+    (t) async {
+      _phone(t);
+      final api = await logged(
+        (r) => common(
+          r,
+          status: {
+            ..._status,
+            'vehicles': [
+              {'vehicleType': 'TUKTUK', 'maxGoodsPiasters': 200000},
+            ],
+            'onlineVehicles': ['CAR'],
+          },
+        ),
+      );
+      await t.pumpWidget(host(AnythingRequestScreen(api: api)));
+      await _toStepTwo(t);
+      expect(find.text('المندوب يجي بإيه؟'), findsOneWidget);
+      final pill = t.widget<ChoicePill>(find.byType(ChoicePill));
+      expect((pill.label, pill.selected), ('توك توك', true));
+      expect(find.textContaining('مفيش توك توك متصل دلوقتي'), findsOneWidget);
+      api.close();
+    },
+  );
+
+  testWidgets('a request changes at the moment the service says so', (t) async {
+    final line = Line.open();
+    var status = 'OPEN';
+    final api = await logged(
+      (r) async => r.url.path.endsWith('/anything/orders/any-1')
+          ? response(anythingJson(status: status))
+          : response({'items': []}),
+    );
+    await t.pumpWidget(host(AnythingOrderScreen(api: api, id: 'any-1')));
+    await t.pumpAndSettle();
+    expect(find.text('تابع المندوب'), findsNothing);
+    status = 'ACCEPTED';
+    line.change();
+    await t.pumpAndSettle();
+    expect(find.text('تابع المندوب'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    api.close();
   });
 
   testWidgets('a first read that failed can be tried again', (t) async {

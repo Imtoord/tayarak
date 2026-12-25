@@ -17,12 +17,15 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
+import 'package:tayarak_api/keep_fresh.dart';
 import 'package:tayarak_api/l10n.dart';
-import 'package:tayarak_api/map/moving_marker.dart';
 import 'package:tayarak_api/map/place_pin.dart';
 import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/tracking_screen.dart'
+    show FollowMap, FollowReads, OrderTrackingView, agoText;
 import 'package:tayarak_api/ui.dart';
+import 'package:tayarak_api/vehicle_choice.dart';
 
 import 'connected_customer.dart' show ApiWork, sessionLost;
 import 'customer_design.dart' show hourText;
@@ -194,123 +197,62 @@ class RideRouteCard extends StatelessWidget {
   );
 }
 
-/// A small map of the trip's points, and the Rider when the service sends a fresh position.
-class RideMap extends StatefulWidget {
+/// A small map of the trip. With a [stage] it follows the ride: the Rider and the pickup while they are coming, the
+/// Rider and the destination once it started, and both points while there is no Rider to show. Without one it only shows
+/// the two points.
+class RideMap extends StatelessWidget {
   const RideMap({
     super.key,
     required this.pickup,
     required this.destination,
     this.rider,
+    this.vehicle,
+    this.stage,
     this.height = 220,
   });
   final RidePoint pickup, destination;
   final Coordinate? rider;
+  final String? vehicle, stage;
   final double height;
-  @override
-  State<RideMap> createState() => _RideMapState();
-}
-
-class _RideMapState extends State<RideMap> {
-  final controller = MapController();
-  LatLng get from => LatLng(widget.pickup.latitude, widget.pickup.longitude);
-  LatLng get to =>
-      LatLng(widget.destination.latitude, widget.destination.longitude);
-  LatLng? get rider => widget.rider == null
-      ? null
-      : LatLng(widget.rider!.latitude, widget.rider!.longitude);
-  List<LatLng> get points => [from, to, ?rider];
-
-  @override
-  void didUpdateWidget(RideMap old) {
-    super.didUpdateWidget(old);
-    final now = rider;
-    final moved =
-        old.pickup.latitude != widget.pickup.latitude ||
-        old.pickup.longitude != widget.pickup.longitude ||
-        old.destination.latitude != widget.destination.latitude ||
-        old.destination.longitude != widget.destination.longitude;
-    if (!moved &&
-        (now == null ||
-            old.rider?.latitude == now.latitude &&
-                old.rider?.longitude == now.longitude)) {
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      try {
-        if (controller.camera.nonRotatedSize == MapCamera.kImpossibleSize) {
-          return;
-        }
-        // The customer's own view is kept; the camera moves only when a point would be off the map.
-        if (moved ||
-            (now != null && !controller.camera.visibleBounds.contains(now))) {
-          controller.fitCamera(_fit(points));
-        }
-      } catch (_) {
-        // The map is not laid out yet; the next reading tries again.
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  static CameraFit _fit(List<LatLng> points) => CameraFit.bounds(
-    bounds: LatLngBounds.fromPoints(points),
-    padding: pinRoom(45),
-    maxZoom: 16,
-  );
-
-  Marker _pin(LatLng at, IconData icon, Color color, String label) => Marker(
-    point: at,
-    width: 40,
-    height: 40,
-    child: Tooltip(
-      message: label,
-      child: Icon(icon, size: 34, color: color, semanticLabel: label),
-    ),
-  );
 
   @override
   Widget build(BuildContext context) {
-    final start = points, now = rider;
+    final from = LatLng(pickup.latitude, pickup.longitude),
+        to = LatLng(destination.latitude, destination.longitude);
+    final now = rider == null
+        ? null
+        : LatLng(rider!.latitude, rider!.longitude);
     return SizedBox(
-      height: widget.height,
+      height: height,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
-        child: FlutterMap(
-          mapController: controller,
-          options: MapOptions(
-            initialCenter: from,
-            initialZoom: 15,
-            initialCameraFit: start.toSet().length < 2 ? null : _fit(start),
-            // North stays up: nothing on the page turns the map back.
-            interactionOptions: const InteractionOptions(
-              flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-            ),
-          ),
-          children: [
-            ...basemap(),
-            MarkerLayer(
-              markers: [
-                _pin(from, Icons.trip_origin, _pickupGreen, tr('نقطة الركوب')),
-                placePin(to, label: tr('الوجهة'), color: _destinationRed),
-              ],
-            ),
-            if (now != null)
-              MovingMarker(
-                at: now,
-                size: 40,
-                child: _pin(
-                  now,
-                  Icons.two_wheeler,
-                  tayarakInk,
-                  tr('المندوب'),
-                ).child,
+        child: FollowMap(
+          rider: now,
+          vehicle: vehicle,
+          // Another stage or another trip is another view.
+          stage: (stage, from, to),
+          controls: stage != null,
+          ahead: now == null || stage == null
+              ? [from, to]
+              : [stage == 'STARTED' ? to : from],
+          // The destination's pin stands on its tip.
+          covered: const EdgeInsets.only(top: 14),
+          pins: [
+            Marker(
+              point: from,
+              width: 40,
+              height: 40,
+              child: Tooltip(
+                message: tr('نقطة الركوب'),
+                child: Icon(
+                  Icons.trip_origin,
+                  size: 34,
+                  color: _pickupGreen,
+                  semanticLabel: tr('نقطة الركوب'),
+                ),
               ),
+            ),
+            placePin(to, label: tr('الوجهة'), color: _destinationRed),
           ],
         ),
       ),
@@ -360,8 +302,24 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
   bool get maps => widget.showMap ?? basemapEnabled;
   bool get ready => pickup != null && destination != null && consent;
 
+  /// The vehicles with a Rider online now; the page before this one may have read them long ago.
+  late Set<String>? online = widget.status.online;
+  late final KeepFresh fresh;
+  Future<void> readOnline() async {
+    final now = await widget.api.rideRegion(widget.regionId);
+    if (mounted && now.open) setState(() => online = now.online);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    fresh = KeepFresh(this, readOnline, every: const Duration(minutes: 1));
+    readOnline().ignore();
+  }
+
   @override
   void dispose() {
+    fresh.dispose();
     expiry?.cancel();
     super.dispose();
   }
@@ -520,27 +478,19 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                           price();
                         },
                 ),
-                if (widget.status.vehicles.length > 1) ...[
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      for (final kind in widget.status.vehicles)
-                        ChoiceChip(
-                          avatar: Icon(rideVehicleIcon(kind), size: 18),
-                          label: Text(rideVehicleLabel(kind)),
-                          selected: vehicle == kind,
-                          onSelected: busy
-                              ? null
-                              : (_) {
-                                  setState(() => vehicle = kind);
-                                  price();
-                                },
-                        ),
-                    ],
-                  ),
-                ],
+                const SizedBox(height: 6),
+                GroupTitle(tr('تحب تروح بإيه؟')),
+                VehicleChoice(
+                  vehicles: widget.status.vehicles,
+                  chosen: vehicle,
+                  online: online,
+                  onChosen: busy
+                      ? null
+                      : (kind) {
+                          setState(() => vehicle = kind);
+                          price();
+                        },
+                ),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
@@ -1003,6 +953,7 @@ class CustomerRideScreen extends StatefulWidget {
     required this.rideId,
     this.showMap,
     this.onAgain,
+    this.clock = serviceNow,
   });
   final TayarakApi api;
   final String rideId;
@@ -1010,6 +961,9 @@ class CustomerRideScreen extends StatefulWidget {
 
   /// Opens a new request after this ride ended; without it the button is not shown.
   final VoidCallback? onAgain;
+
+  /// The service's clock: the times in its answers are its own, and the phone's clock may be wrong.
+  final DateTime Function() clock;
   @override
   State<CustomerRideScreen> createState() => _CustomerRideScreenState();
 }
@@ -1018,12 +972,18 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
   CustomerRide? ride;
   String? error;
   bool loading = false, working = false;
-  Timer? next;
-  int epoch = 0;
+  late final FollowReads reads;
   String? cancelKey;
   late final String? actor = widget.api.identity?.id;
   late final int revision = widget.api.sessionRevision;
-  AppLifecycleListener? lifecycle;
+
+  /// When the service last answered, and when the Rider was last where the map showed them.
+  DateTime? readAt, placeAt;
+
+  /// The last answer is too old to say where the Rider is or when they arrive.
+  bool get old =>
+      readAt != null &&
+      widget.clock().difference(readAt!) >= OrderTrackingView.keepFor;
 
   bool get sameSession =>
       widget.api.authenticated &&
@@ -1033,61 +993,59 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
   @override
   void initState() {
     super.initState();
-    lifecycle = AppLifecycleListener(onResume: load);
+    reads = FollowReads(this, read);
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
   }
 
   @override
   void dispose() {
-    next?.cancel();
-    lifecycle?.dispose();
-    epoch++;
+    reads.dispose();
     super.dispose();
   }
 
-  Future<void> load() async {
-    next?.cancel();
-    if (!mounted) return;
+  Future<void> load() => reads.now();
+
+  Future<Duration?> read(bool _) async {
+    if (!mounted) return null;
     if (!sameSession) {
       setState(() {
         ride = null;
         error = tr('الجلسة اتغيّرت. افتح المشوار تاني.');
       });
-      return;
+      return null;
     }
-    final mine = ++epoch;
     setState(() => loading = true);
-    var wait = const Duration(seconds: 15);
     try {
       final result = await widget.api.ride(widget.rideId);
-      if (!mounted || mine != epoch) return;
-      final was = ride?.stage;
-      wait = result.pollAfter;
+      if (!mounted) return null;
+      final was = ride;
+      readAt = widget.clock();
+      placeAt =
+          result.riderPositionAt ??
+          (was?.riderName == result.riderName ? placeAt : null);
       setState(() {
         ride = result;
         error = null;
       });
-      if (was != null && was != result.stage) {
+      if (was != null && was.stage != result.stage) {
         // A new stage is said aloud once and felt, so the customer need not stare at the screen.
         HapticFeedback.mediumImpact();
       }
-    } on ApiException catch (e) {
-      if (!mounted || mine != epoch) return;
-      final gone = e.status == 401 || e.status == 403 || e.status == 404;
+      return result.open ? FollowReads.pace(result.pollAfter) : null;
+    } catch (e) {
+      if (!mounted) return null;
+      final gone =
+          e is ApiException && const [401, 403, 404].contains(e.status);
       setState(() {
         // An old position or code must not stay on screen as if it were still true.
         if (gone) ride = null;
-        error = e.message;
+        error = e is ApiException
+            ? e.message
+            : tr('مفيش اتصال. هنحاول تاني لوحدنا.');
       });
-      if (gone) return;
-    } catch (_) {
-      if (!mounted || mine != epoch) return;
-      setState(() => error = tr('مفيش اتصال. هنحاول تاني لوحدنا.'));
+      return gone || ride?.open == false ? null : FollowReads.after(e);
     } finally {
-      if (mounted && mine == epoch) setState(() => loading = false);
-    }
-    if (mounted && mine == epoch && ride?.open != false && sameSession) {
-      next = Timer(wait, load);
+      if (mounted) setState(() => loading = false);
     }
   }
 
@@ -1168,15 +1126,34 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
             if (value.open) RideSteps(stage: value.stage),
             if (value.startCode != null) _code(value.startCode!, value.stage),
             if (value.riderName != null) _rider(value),
-            if ((widget.showMap ?? basemapEnabled) && value.open)
+            if ((widget.showMap ?? basemapEnabled) && value.open) ...[
               Padding(
+                // What comes above it later must not build the map anew: it may be on the whole screen.
+                key: const ValueKey('ride-map'),
                 padding: _apart,
                 child: RideMap(
                   pickup: value.pickup,
                   destination: value.destination,
-                  rider: value.riderPosition,
+                  rider: old ? null : value.riderPosition,
+                  vehicle: value.riderVehicle ?? value.vehicleType,
+                  stage: value.stage,
+                  height: 280,
                 ),
               ),
+              if (value.stage != 'SEARCHING' &&
+                  (old || value.riderPosition == null))
+                Hint(
+                  [
+                    tr('مكان المندوب مش متحدّث دلوقتي. المشوار لسه معاه.'),
+                    if (placeAt case final at?)
+                      tr('آخر مرة {ago}.', {
+                        'ago': agoText(at, widget.clock()),
+                      }),
+                  ].join(' '),
+                  icon: Icons.location_off_outlined,
+                  tone: Tone.warning,
+                ),
+            ],
             RideRouteCard(pickup: value.pickup, destination: value.destination),
             _money(value),
             if (value.canCancel) ...[
@@ -1225,6 +1202,17 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
 
   /// What is happening now, in one line a person can read at a glance and a screen reader announces on change.
   Widget _hero(CustomerRide value) {
+    final vehicle = rideVehicleIcon(value.riderVehicle ?? value.vehicleType);
+    // A Rider who is a little late is still about to arrive.
+    final arrival = old ? null : value.etaAt;
+    final minutes = arrival == null
+        ? null
+        : minutesText(
+            (arrival.difference(widget.clock()).inSeconds / 60).ceil().clamp(
+              1,
+              9999,
+            ),
+          );
     final (icon, detail) = switch (value.stage) {
       'SEARCHING' => (
         Icons.radar,
@@ -1235,20 +1223,20 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
             : tr('ثواني وهنلاقيلك مندوب. خلّي الشاشة مفتوحة.'),
       ),
       'ASSIGNED' => (
-        Icons.two_wheeler,
-        value.etaAt == null
+        vehicle,
+        minutes == null
             ? tr('استناه عند نقطة الركوب.')
-            : tr('هيوصلك حوالي الساعة {time} (تقدير، مش وعد).', {
-                'time': hourText(value.etaAt!),
+            : tr('هيوصلك خلال {time} تقريبًا (تقدير، مش وعد).', {
+                'time': minutes,
               }),
       ),
       'ARRIVED' => (Icons.emoji_people, tr('اركب وقوله كود البدء.')),
       'STARTED' => (
         Icons.navigation_outlined,
-        value.etaAt == null
+        minutes == null
             ? tr('رحلة سعيدة.')
-            : tr('الوصول حوالي الساعة {time} (تقدير، مش وعد).', {
-                'time': hourText(value.etaAt!),
+            : tr('هتوصل خلال {time} تقريبًا (تقدير، مش وعد).', {
+                'time': minutes,
               }),
       ),
       'COMPLETED' => (Icons.check_circle_outline, tr('شكراً إنك اخترت طيارك.')),

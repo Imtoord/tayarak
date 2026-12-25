@@ -17,6 +17,9 @@ class FakeSource extends PositionSource {
   bool approximate = false;
   bool? chosen;
 
+  /// What the Rider answers when the phone asks for the permission; null leaves it as it is.
+  LocationPermission? answerPermission;
+
   /// How often the phone asked the Rider for the permission.
   int asked = 0;
   final fixes = StreamController<Position>.broadcast();
@@ -39,11 +42,24 @@ class FakeSource extends PositionSource {
   Future<LocationPermission> requestPermission() async {
     asked++;
     approximate = chosen ?? approximate;
+    permission = answerPermission ?? permission;
     return permission;
   }
 
   @override
   Future<bool> onlyApproximate() async => approximate;
+
+  /// How often the phone asked for its location to be switched on, and whether the Rider then does it.
+  int switchedOn = 0;
+  bool answer = false;
+  Completer<void>? looking;
+  @override
+  Future<void> askToSwitchOn() async {
+    switchedOn++;
+    // The Rider switches it on, and the phone then looks for a place.
+    enabled = answer;
+    await looking?.future;
+  }
 
   /// What the stream was asked for, and every single reading.
   LocationSettings? settings;
@@ -87,6 +103,13 @@ Position at(
   isMocked: mocked,
 );
 
+/// Starts sharing and waits for the first place too, which [DevicePosition.start] itself does not.
+Future<String?> begun(DevicePosition device, {bool ask = true}) async {
+  final problem = await device.start(ask: ask);
+  await pumpEventQueue();
+  return problem;
+}
+
 void main() {
   late FakeSource source;
   late List<String> sent;
@@ -115,26 +138,26 @@ void main() {
         ..enabled = true
         ..permission = LocationPermission.deniedForever;
       final device = make();
-      expect(await device.start(), isNotNull);
+      expect(await begun(device), isNotNull);
       expect(device.running, isFalse);
       expect(sent, isEmpty);
     },
   );
 
-  test('a Rider standing still keeps reporting: no distance filter, a fix every 15 seconds', () async {
+  test('a Rider standing still keeps reporting: no distance filter, a fix every 5 seconds', () async {
     final device = make();
-    expect(await device.start(), isNull);
+    expect(await begun(device), isNull);
     expect(source.settings?.distanceFilter, 0);
     expect(
       (source.settings as AndroidSettings).intervalDuration,
-      const Duration(seconds: 15),
+      const Duration(seconds: 5),
     );
     await device.stop();
   });
   test('sends the first fix, then at most one every 30 seconds, and never a faked one', () async {
     source.first = at(30.0444, 31.2357);
     final device = make();
-    expect(await device.start(), isNull);
+    expect(await begun(device), isNull);
     expect(sent, ['30.0444,31.2357']);
     source.fixes.add(at(30.045, 31.236));
     await pumpEventQueue();
@@ -150,29 +173,110 @@ void main() {
     await device.stop();
   });
 
+  test('on the move a position goes out every 5 seconds with work in hand, every 15 without, standing still every 30', () async {
+    source.first = at(30.0444, 31.2357);
+    var working = false;
+    final device = DevicePosition(
+      (lat, lng) async => sent.add('$lat,$lng'),
+      awaited: () => working,
+      source: source,
+      clock: () => now,
+    );
+    await begun(device);
+    Future<void> fix(int seconds, double lat) async {
+      now = now.add(Duration(seconds: seconds));
+      source.fixes.add(at(lat, 31.2357));
+      await pumpEventQueue();
+    }
+
+    await fix(5, 30.0454);
+    await fix(5, 30.0455);
+    expect(sent, hasLength(1), reason: '110 metres on, but too soon');
+    await fix(5, 30.0456);
+    expect(sent.last, '30.0456,31.2357');
+    // A customer follows this Rider now.
+    working = true;
+    await fix(3, 30.0460);
+    expect(sent, hasLength(2), reason: 'too soon');
+    await fix(2, 30.0464);
+    expect(sent.last, '30.0464,31.2357');
+    // Stopped: the last place the customer sees is where the Rider stands, and it is only repeated to stay fresh.
+    await fix(10, 30.0465);
+    await fix(10, 30.0464);
+    expect(sent, hasLength(3));
+    await fix(10, 30.0465);
+    expect(sent, hasLength(4), reason: '30 seconds since the last one');
+    await device.stop();
+  });
+
+  test('a slow send holds the next one back: an older place never arrives after a newer one', () async {
+    source.first = at(30.0444, 31.2357);
+    final gate = Completer<void>();
+    final device = DevicePosition(
+      (lat, lng) async {
+        sent.add('$lat');
+        if (sent.length == 2) await gate.future;
+      },
+      awaited: () => true,
+      source: source,
+      clock: () => now,
+    );
+    await begun(device);
+    for (final lat in [30.045, 30.046]) {
+      now = now.add(const Duration(seconds: 6));
+      source.fixes.add(at(lat, 31.2357));
+      await pumpEventQueue();
+    }
+    expect(sent, ['30.0444', '30.045'], reason: 'that one is on its way');
+    gate.complete();
+    await pumpEventQueue();
+    now = now.add(const Duration(seconds: 6));
+    source.fixes.add(at(30.047, 31.2357));
+    await pumpEventQueue();
+    expect(sent.last, '30.047');
+    await device.stop();
+  });
+
   test(
-    'on the move a position goes out every 10 seconds, standing still every 30',
+    'sharing starts once the location is on, not once a place is found',
+    () async {
+      final source = FakeSource(enabled: false)
+        ..answer = true
+        ..looking = Completer();
+      final device = DevicePosition((_, _) async {}, source: source);
+      expect(await device.start(), isNull);
+      expect([device.running, source.switchedOn], [true, 1]);
+      source.looking!.complete();
+      await device.stop();
+    },
+  );
+
+  test('the location switched off: the phone asks for it, only when the app may ask', () async {
+    source.enabled = false;
+    expect(await make().start(ask: false), contains('GPS'));
+    expect(source.switchedOn, 0);
+    expect(await make().ready(), isFalse);
+    source.answer = true;
+    final device = make();
+    expect(await begun(device), isNull);
+    expect([source.switchedOn, device.running], [1, true]);
+    expect(await device.ready(), isTrue);
+    await device.stop();
+  });
+
+  test(
+    'the last place stays known with its age after the readings stop',
     () async {
       source.first = at(30.0444, 31.2357);
       final device = make();
-      await device.start();
-      Future<void> fix(int seconds, double lat) async {
-        now = now.add(Duration(seconds: seconds));
-        source.fixes.add(at(lat, 31.2357));
-        await pumpEventQueue();
-      }
-
-      await fix(5, 30.0454);
-      expect(sent, hasLength(1), reason: '110 metres on, but too soon');
-      await fix(5, 30.0464);
-      expect(sent.last, '30.0464,31.2357');
-      // Stopped: the last place the customer sees is where the Rider stands, and it is only repeated to stay fresh.
-      await fix(10, 30.0465);
-      await fix(10, 30.0464);
-      expect(sent, hasLength(2));
-      await fix(10, 30.0465);
-      expect(sent, hasLength(3), reason: '30 seconds since the last one');
+      expect([device.last, device.age], [null, null]);
+      await begun(device);
+      now = now.add(const Duration(seconds: 75));
+      expect(device.here, isNull);
+      expect(device.last?.latitude, 30.0444);
+      expect(device.age, const Duration(seconds: 75));
       await device.stop();
+      expect([device.last, device.age], [null, null]);
     },
   );
 
@@ -180,7 +284,7 @@ void main() {
     source.first = at(30.0444, 31.2357);
     final device = make();
     expect(device.here, isNull);
-    await device.start();
+    await begun(device);
     now = now.add(const Duration(seconds: 3));
     source.fixes.add(at(30.0447, 31.2357));
     await pumpEventQueue();
@@ -202,7 +306,7 @@ void main() {
     'stops and says so when the GPS is switched off while sharing',
     () async {
       final device = make();
-      await device.start();
+      await begun(device);
       expect(device.running, isTrue);
       source.status.add(ServiceStatus.disabled);
       await pumpEventQueue();
@@ -216,11 +320,11 @@ void main() {
 
   test('stops and says so when the position stream fails or ends', () async {
     final device = make();
-    await device.start();
+    await begun(device);
     source.fixes.addError(Exception('provider gone'));
     await pumpEventQueue();
     expect([device.running, lost], [false, 1]);
-    await device.start();
+    await begun(device);
     await source.fixes.close();
     await pumpEventQueue();
     expect([device.running, lost], [false, 2]);
@@ -228,7 +332,7 @@ void main() {
 
   test('a stop by the Rider is not reported as a loss', () async {
     final device = make();
-    await device.start();
+    await begun(device);
     await device.stop();
     source.status.add(ServiceStatus.disabled);
     await pumpEventQueue();
@@ -241,7 +345,7 @@ void main() {
       source.first = at(30.0444, 31.2357, mocked: true);
       final device = make();
       expect(device.since, isNull);
-      await device.start();
+      await begun(device);
       expect(device.since, now);
       expect([device.faked, sent.isEmpty], [true, true]);
       source.fixes.add(at(30.045, 31.236));
@@ -255,7 +359,7 @@ void main() {
   test('a single reading is a new one and ends by itself; the stream keeps its pace', () async {
     source.first = at(30.0444, 31.2357);
     final device = make();
-    await device.start();
+    await begun(device);
     await device.refresh();
     await device.sendNow();
     expect(source.singles, hasLength(3));
@@ -269,7 +373,7 @@ void main() {
       expect(one.timeLimit, lessThanOrEqualTo(soon));
     }
     final stream = source.settings as AndroidSettings;
-    expect(stream.intervalDuration, const Duration(seconds: 15));
+    expect(stream.intervalDuration, const Duration(seconds: 5));
     expect(stream.timeLimit, isNull, reason: 'it would end the stream');
     await device.stop();
   });
@@ -288,13 +392,13 @@ void main() {
       expect(source.singles, hasLength(1), reason: 'no other one begins');
       // Switched on again: a reading asked for before that says nothing about now.
       source.slow = null;
-      await device.start();
+      await begun(device);
       final old = source.slow = Completer<Position>();
       final asked = device.sendNow();
       await pumpEventQueue();
       await device.stop();
       source.slow = null;
-      await device.start();
+      await begun(device);
       old.complete(at(30.0444, 31.2357));
       await asked;
       expect([device.here, sent.length], [null, 0]);
@@ -329,7 +433,7 @@ void main() {
   test('a rough reading that may be the last good place is no move', () async {
     source.first = at(30.0444, 31.2357);
     final device = make();
-    await device.start();
+    await begun(device);
     Future<void> fix(int seconds, double lat, double accuracy) async {
       now = now.add(Duration(seconds: seconds));
       source.fixes.add(at(lat, 31.2357, accuracy: accuracy));
@@ -359,7 +463,7 @@ void main() {
     () async {
       source.first = at(30.0444, 31.2357);
       final device = make();
-      await device.start();
+      await begun(device);
       for (var seconds = 15; seconds < 120; seconds += 15) {
         now = now.add(const Duration(seconds: 15));
         source.fixes.add(at(30.048, 31.2357, accuracy: 500));
@@ -391,7 +495,7 @@ void main() {
   test('a rough reading farther away than its own error is a move', () async {
     source.first = at(30.0444, 31.2357);
     final device = make();
-    await device.start();
+    await begun(device);
     now = now.add(const Duration(seconds: 15));
     source.fixes.add(at(30.048, 31.2357, accuracy: 100));
     await pumpEventQueue();
@@ -402,7 +506,7 @@ void main() {
   test('nothing better than a rough first reading: it is taken', () async {
     source.first = at(30.0444, 31.2357, accuracy: 900);
     final device = make();
-    await device.start();
+    await begun(device);
     expect(
       [device.here?.latitude, sent],
       [
@@ -418,11 +522,11 @@ void main() {
       ..approximate = true
       ..first = at(30.0444, 31.2357);
     final device = make();
-    expect(await device.start(), contains('الموقع الدقيق'));
+    expect(await begun(device), contains('الموقع الدقيق'));
     expect([device.running, source.asked, sent.length], [false, 1, 0]);
     // This time the Rider allows it.
     source.chosen = false;
-    expect(await device.start(), isNull);
+    expect(await begun(device), isNull);
     expect([device.running, source.asked, sent.length], [true, 2, 1]);
     await device.stop();
   });
@@ -432,7 +536,7 @@ void main() {
     () async {
       source.approximate = true;
       final device = make();
-      expect(await device.start(ask: false), contains('الموقع الدقيق'));
+      expect(await begun(device, ask: false), contains('الموقع الدقيق'));
       expect([device.running, source.asked], [false, 0]);
     },
   );
@@ -447,7 +551,7 @@ void main() {
       source: source,
       clock: () => now,
     );
-    await device.start();
+    await begun(device);
     Future<void> fix(double lat) async {
       now = now.add(const Duration(seconds: 12));
       source.first = at(lat, 31.2357);
@@ -477,7 +581,7 @@ void main() {
       source: source,
       clock: () => now,
     );
-    await device.start();
+    await begun(device);
     now = now.add(const Duration(seconds: 12));
     source.first = at(30.0464, 31.2357);
     unawaited(device.refresh());

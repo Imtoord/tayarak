@@ -15,6 +15,7 @@ import { assertSwitchedOn, regionsSwitchedOff, switchedOff, withRegionChat } fro
 import { liveChatEnabled } from '../chat/chat';
 import { riderSelf, vehicle } from '../logistics/controls';
 import { LogisticsModule } from '../logistics/logistics.module';
+import { routableVehicle, vehicleOrder, vehiclesOnline } from '../logistics/region-vehicles';
 import { RoadRouting, roadPlan, Stop } from '../logistics/routing';
 import { tariffPrice } from '../logistics/tariff-math';
 import { coordinate, integer, object, phone, text } from '../validation';
@@ -146,7 +147,8 @@ export class ParcelService {
       const tariff = await this.db.pricingRule.findFirst({ where: { regionId, vehicleType: p.vehicleType, effectiveFrom: { lte: now }, OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }, orderBy: { version: 'desc' }, select: { id: true } });
       if (tariff) out.push({ vehicleType: p.vehicleType, sizes: (Object.keys(parcelSizes) as ParcelSize[]).filter(s => parcelSizes[s].weightGrams <= Math.min(p.maxWeightGrams, parcelWeightCap(p.vehicleType)) && parcelSizes[s].volumeCm3 <= p.maxVolumeCm3) });
     }
-    return out.filter(v => v.sizes.length);
+    const routable = routableVehicle();
+    return out.filter(v => v.sizes.length && routable(v.vehicleType)).sort((a, b) => vehicleOrder.indexOf(a.vehicleType) - vehicleOrder.indexOf(b.vehicleType));
   }
 
   // ---- Customer (sender) -------------------------------------------------------------------------------------------
@@ -155,14 +157,14 @@ export class ParcelService {
   async availability(user: Principal, query: unknown) {
     await currentCustomer(this.db, user);
     const regionId = text(object(query ?? {}, ['regionId']).regionId, 'regionId', 64);
-    const closed = { regionId, available: false, paused: false, vehicles: [], sizes: parcelSizes, policy: publicPolicy };
+    const closed = { regionId, available: false, paused: false, vehicles: [], onlineVehicles: [], sizes: parcelSizes, policy: publicPolicy };
     if (!isParcelRegion(regionId)) return closed;
     try { assertParcelRegion(regionId); } catch { return closed; }
     if (await switchedOff(this.db, regionId, 'PARCELS')) return closed;
     const region = await this.db.region.findUnique({ where: { id: regionId }, select: { isActive: true, livePausedAt: true } });
     if (!region?.isActive) return closed;
     const vehicles = await this.vehicles(regionId);
-    return { regionId, available: vehicles.length > 0 && !region.livePausedAt, paused: !!region.livePausedAt, vehicles, sizes: parcelSizes, policy: publicPolicy };
+    return { regionId, available: vehicles.length > 0 && !region.livePausedAt, paused: !!region.livePausedAt, vehicles, onlineVehicles: await vehiclesOnline(this.db, regionId), sizes: parcelSizes, policy: publicPolicy };
   }
 
   async quote(user: Principal, key: unknown, body: unknown) {

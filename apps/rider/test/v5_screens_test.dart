@@ -14,6 +14,7 @@ import 'package:tayarak_rider/rider_home.dart';
 import 'package:tayarak_rider/rider_profile.dart' show ProfileFacts;
 
 import 'connected_test.dart' show response;
+import 'pages.dart';
 
 Widget host(Widget child) => MaterialApp(
   theme: tayarakTheme(),
@@ -267,9 +268,10 @@ void main() {
       addTearDown(t.view.reset);
       await t.pumpWidget(host(ConnectedRider(client: api)));
       await t.pumpAndSettle();
-      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(t);
       await t.pumpAndSettle();
-      expect(find.text('أهلاً يا \u2068طارق\u2069'), findsOneWidget);
+      // The page is for the work: no name, no greeting.
+      expect(find.textContaining('طارق'), findsNothing);
       expect(find.text('انت مش متصل دلوقتي'), findsOneWidget);
       expect(find.textContaining('ابدأ الشغل'), findsOneWidget);
       expect(find.text('حساب شغّال'), findsOneWidget);
@@ -433,7 +435,7 @@ void main() {
       addTearDown(t.view.reset);
       await t.pumpWidget(host(ConnectedRider(client: api)));
       await t.pumpAndSettle();
-      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
+      await readPage(t);
       await t.pumpAndSettle();
       expect(find.text('العروض المتاحة'), findsOneWidget);
       expect(find.byType(OfferCountdown), findsOneWidget);

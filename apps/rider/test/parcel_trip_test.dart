@@ -1,3 +1,4 @@
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,7 @@ import 'package:tayarak_rider/connected_rider.dart';
 
 import 'live_trip_test.dart' show response;
 import 'resilience_test.dart' show RiderService, press, tallPhone;
+import 'pages.dart';
 
 /// A Rider with one parcel on the route, or one parcel offer waiting.
 Future<void> show(WidgetTester tester, {bool offer = false}) async {
@@ -121,7 +123,7 @@ Future<void> show(WidgetTester tester, {bool offer = false}) async {
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
+  await readPage(tester);
   await tester.pumpAndSettle();
 }
 
@@ -208,8 +210,11 @@ void main() {
       ..returning = true;
     await s.show(tester, map: true);
     expect(tester.takeException(), isNull);
+    // None of the map's round buttons covers the way back to the list.
+    expect(find.byTooltip('الطلبات والعروض').hitTestable(), findsOneWidget);
     await press(tester, find.byTooltip('الطلبات والعروض'));
     expect(tester.takeException(), isNull);
+    expect(find.byType(FlutterMap), findsNothing);
     await s.close(tester);
   });
 
