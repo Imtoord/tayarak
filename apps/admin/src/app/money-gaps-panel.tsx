@@ -5,20 +5,19 @@ import type { WebSession } from './web-session.mjs';
 import { riderFaultState } from './live-return-rules.mjs';
 import { evidenceLimit, evidenceMissing } from './ask-rules.mjs';
 import { AskForm, useAsk } from './inline-ask';
-import { canConfirmCharge, canDecideFault, canReimburse, parseMoneyQueue, type MoneyQueue } from './money-gaps.mjs';
+import { parseMoneyQueue, type MoneyQueue } from './money-gaps.mjs';
 
 /**
  * Money after delivery for finance (docs/production/LEDGER.md; owner decisions D4 and D19). Every button records one
- * row of the append-only ledger, by a different person from the one who asked, and nothing is confirmed for anyone:
+ * row of the append-only ledger. One staff member is enough, and nothing is confirmed for a customer or a Rider:
  * - a Rider fault support asked about: approve (the fee is charged to the Rider) or refuse;
  * - the fee then paid back to the customer, with the receipt or reference;
  * - a refused order-anything purchase support confirmed: pay the Rider back the receipt amount;
- * - a Rider's payment of fault charges recorded by someone else: confirm or dispute.
+ * - a Rider's payment of fault charges that still waits from before one person was enough: confirm or dispute.
  * Only what waits is on the page; `onWaiting` tells the page how many rows that is. It is read again when `reads` rises.
  */
 export default function MoneyGapsPanel({ session, run, busy, regionId, reads = 0, onWaiting, nameOf = id => id }: { session: WebSession; run: (task: () => Promise<void>) => Promise<void>; busy: boolean; regionId: string; reads?: number; onWaiting?: (count: number) => void; nameOf?: (riderId: string) => string }) {
   const { t, money } = useI18n();
-  const me = session.actor?.id;
   const [queue, setQueue] = useState<MoneyQueue | null>(null);
   const told = useRef(onWaiting); told.current = onWaiting;
   const load = useCallback(async () => {
@@ -49,8 +48,7 @@ export default function MoneyGapsPanel({ session, run, busy, regionId, reads = 0
     {queue.faultsToDecide.map(f => <article key={f.id} className="finance-journal">
       <p>{f.riderName} • <bdi>{money(f.feePiasters)}</bdi> • {t('السبب: {reason}', { reason: f.reason })}</p>
       <p className="hint">{t(riderFaultState(f.state))}</p>
-      {canDecideFault(f, me) ? <div className="actions"><button className="primary" disabled={busy} onClick={() => decide(f.id, true)}>{t('المندوب غلطان فعلًا')}</button><button disabled={busy} onClick={() => decide(f.id, false)}>{t('رفض')}</button></div>
-        : <p className="hint">{t('شخص تاني غير اللي طلب هو اللي يقرر.')}</p>}
+      <div className="actions"><button className="primary" disabled={busy} onClick={() => decide(f.id, true)}>{t('المندوب غلطان فعلًا')}</button><button disabled={busy} onClick={() => decide(f.id, false)}>{t('رفض')}</button></div>
       <AskForm asking={asking} id={`fault-${f.id}`} busy={busy} />
     </article>)}
 
@@ -66,17 +64,15 @@ export default function MoneyGapsPanel({ session, run, busy, regionId, reads = 0
     {queue.refusalsToReimburse.map(r => <article key={r.id} className="finance-journal">
       <p>{t('فاتورة')} <bdi>{money(r.receiptPiasters)}</bdi> • {r.customerName}{r.customerPaused ? ` • ${t('حساب العميل موقوف')}` : ''}</p>
       <p className="hint">{t('قرار الدعم: {note}', { note: r.note })}</p>
-      {canReimburse(r, me) ? <div className="actions"><button className="primary" disabled={busy} onClick={() => evidence(`refusal-${r.id}`, t('سلّمت المندوب قيمة الفاتورة؟ اكتب رقم الإيصال أو المرجع.'), t('سجّل إن المنصة رجّعت فلوس المندوب'), `anything/orders/${encodeURIComponent(r.anythingOrderId)}/reimbursement`)}>{t('سجّل إن المنصة رجّعت فلوس المندوب')}</button></div>
-        : <p className="hint">{t('اللي أكد الرفض مينفعش يصرف الفلوس.')}</p>}
+      <div className="actions"><button className="primary" disabled={busy} onClick={() => evidence(`refusal-${r.id}`, t('سلّمت المندوب قيمة الفاتورة؟ اكتب رقم الإيصال أو المرجع.'), t('سجّل إن المنصة رجّعت فلوس المندوب'), `anything/orders/${encodeURIComponent(r.anythingOrderId)}/reimbursement`)}>{t('سجّل إن المنصة رجّعت فلوس المندوب')}</button></div>
       <AskForm asking={asking} id={`refusal-${r.id}`} busy={busy} />
     </article>)}
 
-    {queue.unconfirmedChargePayments.length > 0 && <h3>{t('دفعات غرامات من المندوب مستنية تأكيد تاني')}</h3>}
+    {queue.unconfirmedChargePayments.length > 0 && <h3>{t('دفعات غرامات من المندوب مستنية تأكيد')}</h3>}
     {queue.unconfirmedChargePayments.map(p => <article key={p.id} className="finance-journal">
       <p>{t('مندوب')} <bdi>{nameOf(p.riderId)}</bdi> • <bdi>{money(p.amountPiasters)}</bdi> • {p.evidenceReference}</p>
-      {canConfirmCharge(p, me) ? <div className="actions"><button className="primary" disabled={busy} onClick={() => void post(`live/ledger/${encodeURIComponent(p.id)}/answer`, { answer: 'CONFIRMED' })}>{t('الفلوس وصلت فعلًا')}</button>
+      <div className="actions"><button className="primary" disabled={busy} onClick={() => void post(`live/ledger/${encodeURIComponent(p.id)}/answer`, { answer: 'CONFIRMED' })}>{t('الفلوس وصلت فعلًا')}</button>
         <button disabled={busy} onClick={() => dispute(p.id)}>{t('مش مظبوط')}</button></div>
-        : <p className="hint">{t('اللي سجّل الدفعة مينفعش يأكدها.')}</p>}
       <AskForm asking={asking} id={`charge-${p.id}`} busy={busy} />
     </article>)}
     <p className="hint">{t('الغرامة على المندوب منفصلة عن العمولة، ورسوم التوصيل اللي بترجع للعميل منفصلة عن فلوس البضاعة.')}</p>

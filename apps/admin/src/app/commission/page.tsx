@@ -32,14 +32,14 @@ function ShopDetail({ session, expired, shop, page, desk, load, reads }: { sessi
   const path = `commission/shops/${encodeURIComponent(shop.branchId)}`, owed = shop.outstandingPiasters;
   // A refusal reads the page again and leaves the form with what was typed in it.
   const next = { done: () => setMode(''), reload: load };
-  const reversal = (row: AccountRow) => page.canPay && mayReverse(row) && <><button disabled={locked} onClick={() => asking.open({ id: row.id, field: 'note', label: t('ليه القيد ده غلط؟'), submit: t('اطلب إلغاؤه'), send: reason => desk.send(`commission/entries/${encodeURIComponent(row.id)}/reversal`, { reason }, t('طلب الإلغاء اتسجل. موظف تاني لازم يأكده.'), next) })}>{t('إلغاء القيد')}</button><AskForm asking={asking} id={row.id} busy={locked} /></>;
+  const reversal = (row: AccountRow) => page.canPay && mayReverse(row) && <><button disabled={locked} onClick={() => asking.open({ id: row.id, field: 'note', label: t('ليه القيد ده غلط؟'), submit: t('ألغي القيد'), send: reason => desk.send(`commission/entries/${encodeURIComponent(row.id)}/reversal`, { reason }, t('القيد اتلغى.'), next) })}>{t('إلغاء القيد')}</button><AskForm asking={asking} id={row.id} busy={locked} /></>;
   return <><dl className="finance-balances"><div><dt>{t('نسبة المحل')}</dt><dd>{percentText(shop.commissionBps)}</dd></div><div className="grand"><dt>{t(balanceWords(owed))}</dt><dd><bdi>{money(Math.abs(owed))}</bdi></dd></div></dl>
     {mode === '' && <div className="button-row">{page.canSet && <button className="primary" disabled={locked} onClick={() => setMode('rate')}>{t('تغيير النسبة')}</button>}
       {page.canPay && <button disabled={locked || owed <= 0} onClick={() => setMode('payment')}>{t('المحل دفع')}</button>}{page.canPay && <button disabled={locked || owed <= 0} onClick={() => setMode('waiver')}>{t('إعفاء من مبلغ')}</button>}</div>}
     {mode === 'rate' && <PercentForm current={shop} busy={locked} hint={t('من تمن البضاعة بعد خصم المحل. على الطلبات الجديدة بس.')} onCancel={() => setMode('')} onSave={body => desk.send(path, body, t('نسبة المحل اتغيّرت. الطلبات الجديدة هتمشي عليها.'), next, 'PUT')} />}
-    {mode === 'payment' && <EditForm submit={t('سجّل الدفعة')} busy={locked} reason="" onCancel={() => setMode('')} onSave={values => desk.send(`${path}/payments`, paymentFrom(values, owed), t('الدفعة اتسجلت واتخصمت من اللي على المحل. موظف تاني يأكدها.'), next)}>
+    {mode === 'payment' && <EditForm submit={t('سجّل الدفعة')} busy={locked} reason="" onCancel={() => setMode('')} onSave={values => desk.send(`${path}/payments`, paymentFrom(values, owed), t('الدفعة اتسجلت واتخصمت من اللي على المحل.'), next)}>
       <Field name="amount" label={t('المبلغ بالجنيه')} value={unscaled(owed, 100)} /><Field name="reference" decimal={false} label={t('رقم الإيصال أو التحويل')} /><Field name="note" decimal={false} required={false} label={t('ملاحظة (اختياري)')} /></EditForm>}
-    {mode === 'waiver' && <EditForm submit={t('اطلب الإعفاء')} busy={locked} onCancel={() => setMode('')} onSave={(values, reason) => desk.send(`${path}/waivers`, waiverFrom(values, owed, reason), t('طلب الإعفاء اتسجل. هيتحسب لما موظف تاني يأكده.'), next)}><Field name="amount" label={t('المبلغ بالجنيه')} /></EditForm>}
+    {mode === 'waiver' && <EditForm submit={t('سجّل الإعفاء')} busy={locked} onCancel={() => setMode('')} onSave={(values, reason) => desk.send(`${path}/waivers`, waiverFrom(values, owed, reason), t('الإعفاء اتسجل واتخصم من اللي على المحل.'), next)}><Field name="amount" label={t('المبلغ بالجنيه')} /></EditForm>}
     <ShopAccountView session={session} expired={expired} branchId={shop.branchId} refreshed={reads} onRead={setAccount} rowActions={reversal} />
     {!!account?.rates.length && <details><summary>{t('تغييرات النسبة ({count})', { count: account.rates.length })}</summary><ul className="line-items">{account.rates.map(row => <li key={row.version}><span>{t(rateLine(row))}<small className="muted"> {row.since && date(row.since, 'dateTime')} • <bdi>{row.setBy}</bdi></small></span><span>{row.reason}</span></li>)}</ul></details>}</>;
 }
@@ -70,14 +70,14 @@ function Vehicles({ region, service, rows, canSet, desk, load }: { region: strin
         : canSet && (row ? <button disabled={locked} onClick={() => setEditing(kind)}>{t('تغيير النسبة')}</button> : <Link className="button" href={service === 'delivery' ? '/pricing' : '/rides'}>{t('حط السعر الأول')}</Link>)}</article>; })}</div></>;
 }
 
+/** Rows from before one person was enough. Nothing new waits. */
 function Waiting({ rows, canPay, desk, load }: { rows: WaitingEntry[]; canPay: boolean; desk: Desk; load: () => Promise<void> }) {
   const { t, money, date } = useI18n(), asking = useAsk(), locked = desk.busy || desk.uncertain;
-  if (!rows.length) return <Empty icon="check" title={t('مفيش حاجة مستنية تأكيد')}>{t('أي دفعة أو إعفاء بيسجله موظف بيظهر هنا لحد ما موظف تاني يأكده.')}</Empty>;
   const answer = (row: WaitingEntry, body: Record<string, unknown>, text: string) => desk.send(`commission/entries/${encodeURIComponent(row.id)}/answer`, body, text, load);
   return <>{rows.map(row => <article className="case-card" key={row.id}><header><div><h3>{t(waitingKinds[row.kind])} • <bdi>{money(row.amountPiasters)}</bdi></h3><p>{row.shop} • {row.label}</p></div><Badge tone="warning">{row.kind === 'PAYMENT' ? t('محسوب • مستني تأكيد') : t('مستني تأكيد')}</Badge></header>
     <p>{t('سجّله {name} • {at}', { name: `\u2068${row.recordedBy}\u2069`, at: date(row.recordedAt, 'dateTime') })}</p>{row.evidenceReference && <p>{t('إيصال {reference}', { reference: row.evidenceReference })}</p>}{row.note && <p>{row.note}</p>}
-    {canPay && (row.mine ? <p className="info-note" role="note">{t('إنت اللي سجلته، فموظف تاني لازم يأكده.')}</p> : <div className="button-row"><button className="primary" disabled={locked} onClick={() => answer(row, { answer: 'CONFIRMED' }, t('اتأكد واتسجل.'))}>{row.kind === 'PAYMENT' ? t('الفلوس وصلت') : t('موافق')}</button>
-      <button disabled={locked} onClick={() => asking.open({ id: row.id, field: 'note', label: t('إيه المشكلة؟'), submit: t('ارفض'), send: note => answer(row, { answer: 'DISPUTED', note }, t(refusedWords[row.kind])) })}>{row.kind === 'PAYMENT' ? t('الفلوس ماوصلتش') : t('رفض')}</button></div>)}
+    {canPay && <div className="button-row"><button className="primary" disabled={locked} onClick={() => answer(row, { answer: 'CONFIRMED' }, t('اتأكد واتسجل.'))}>{row.kind === 'PAYMENT' ? t('الفلوس وصلت') : t('موافق')}</button>
+      <button disabled={locked} onClick={() => asking.open({ id: row.id, field: 'note', label: t('إيه المشكلة؟'), submit: t('ارفض'), send: note => answer(row, { answer: 'DISPUTED', note }, t(refusedWords[row.kind])) })}>{row.kind === 'PAYMENT' ? t('الفلوس ماوصلتش') : t('رفض')}</button></div>}
     <AskForm asking={asking} id={row.id} busy={locked} /></article>)}</>;
 }
 
@@ -88,10 +88,10 @@ function Commission({ session, expired, region }: { session: WebSession; expired
   const load = useCallback(async () => { setPage(parseCommission(await session.request(`commission/regions/${encodeURIComponent(region)}`))); setReads(n => n + 1); }, [session, region]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
-  const mineToAnswer = page?.canPay ? page.waiting.filter(row => !row.mine).length : 0, totals = page && monthTotals(page.month);
-  useNavCount('/commission', page ? mineToAnswer : null);
+  const totals = page && monthTotals(page.month), tab: View = view === 'WAITING' && !page?.waiting.length ? 'SHOPS' : view;
+  useNavCount('/commission', page ? page.canPay ? page.waiting.length : 0 : null);
   return <><Refresh busy={desk.busy} onClick={() => read(load)} />
-    <PageHead title={t('العمولة')} more={<><p>{t('كل محل ليه نسبة لوحده، وبتبدأ من 0% لحد ما تغيّرها. النسبة الجديدة على الطلبات اللي بتتعمل بعدها بس.')}</p><p>{t('المحل بياخد تمن بضاعته كامل من المندوب، والعمولة بتتكتب عليه لما الطلب يتسلم، وبيدفعها لطيارك لوحدها.')}</p><p>{t('المرتجع اللي المحل رجّع فلوسه للعميل بتتشال عمولته لوحدها.')}</p><p>{t('الدفعة بيسجلها موظف وبيأكدها موظف تاني. الإعفاء والإلغاء مش بيتحسبوا غير بعد التأكيد.')}</p></>} />
+    <PageHead title={t('العمولة')} more={<><p>{t('كل محل ليه نسبة لوحده، وبتبدأ من 0% لحد ما تغيّرها. النسبة الجديدة على الطلبات اللي بتتعمل بعدها بس.')}</p><p>{t('المحل بياخد تمن بضاعته كامل من المندوب، والعمولة بتتكتب عليه لما الطلب يتسلم، وبيدفعها لطيارك لوحدها.')}</p><p>{t('المرتجع اللي المحل رجّع فلوسه للعميل بتتشال عمولته لوحدها.')}</p><p>{t('الدفعة والإعفاء بيتحسبوا أول ما تسجّلهم. لو واحد فيهم غلط، ألغيه من حساب المحل.')}</p></>} />
     <RecoveryStatus {...desk} />{!page && desk.busy && <Skeleton />}
     {page && totals && <><section className="kpis" aria-label={t('عمولة الشهر ده')}>
       <article className="kpi"><span>{t('عمولة الشهر ده')}</span><strong className="good"><bdi>{signedMoney(totals.total)}</bdi></strong></article>
@@ -100,11 +100,11 @@ function Commission({ session, expired, region }: { session: WebSession; expired
       <article className="kpi"><span>{t('من المحلات')}</span><strong><bdi>{signedMoney(page.month.shopsPiasters)}</bdi></strong></article>
       <article className="kpi"><span>{t('لسه على المندوبين')}</span><strong><bdi>{signedMoney(page.outstanding.ridersPiasters)}</bdi></strong></article>
       <article className="kpi"><span>{t('لسه على المحلات')}</span><strong><bdi>{signedMoney(page.outstanding.shopsPiasters)}</bdi></strong></article></section>
-      <div className="filter-row"><Segments<View> label={t('العمولة')} value={view} disabled={desk.busy || desk.uncertain} onChange={setView} options={[{ value: 'SHOPS', label: t('المحلات') }, { value: 'DELIVERY', label: t('التوصيل') }, { value: 'RIDES', label: t('المشاوير') }, { value: 'WAITING', label: page.waiting.length ? t('مستني تأكيد ({count})', { count: page.waiting.length }) : t('مستني تأكيد') }]} /></div>
-      {view === 'SHOPS' && <Shops session={session} expired={expired} page={page} desk={desk} load={load} reads={reads} />}
-      {view === 'DELIVERY' && <Vehicles key="delivery" region={region} service="delivery" rows={page.delivery} canSet={page.canSet} desk={desk} load={load} />}
-      {view === 'RIDES' && <Vehicles key="rides" region={region} service="rides" rows={page.rides} canSet={page.canSet} desk={desk} load={load} />}
-      {view === 'WAITING' && <Waiting rows={page.waiting} canPay={page.canPay} desk={desk} load={load} />}</>}</>;
+      <div className="filter-row"><Segments<View> label={t('العمولة')} value={tab} disabled={desk.busy || desk.uncertain} onChange={setView} options={[{ value: 'SHOPS', label: t('المحلات') }, { value: 'DELIVERY', label: t('التوصيل') }, { value: 'RIDES', label: t('المشاوير') }, ...(page.waiting.length ? [{ value: 'WAITING' as const, label: t('مستني تأكيد ({count})', { count: page.waiting.length }) }] : [])]} /></div>
+      {tab === 'SHOPS' && <Shops session={session} expired={expired} page={page} desk={desk} load={load} reads={reads} />}
+      {tab === 'DELIVERY' && <Vehicles key="delivery" region={region} service="delivery" rows={page.delivery} canSet={page.canSet} desk={desk} load={load} />}
+      {tab === 'RIDES' && <Vehicles key="rides" region={region} service="rides" rows={page.rides} canSet={page.canSet} desk={desk} load={load} />}
+      {tab === 'WAITING' && <Waiting rows={page.waiting} canPay={page.canPay} desk={desk} load={load} />}</>}</>;
 }
 export default function Page() {
   const t = useT(); return <SessionGate title={t('العمولة')} roles={['ADMIN', 'SUPER_ADMIN', 'FINANCE']}>{(session, expired) => <RegionScope session={session} expired={expired}>{region => <Commission session={session} expired={expired} region={region} />}</RegionScope>}</SessionGate>; }

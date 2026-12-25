@@ -9,6 +9,3 @@ export type MoneyQueue = { faultsToDecide: RiderFault[]; feeRefundsToPay: RiderF
 export function parseMoneyQueue(raw: unknown): MoneyQueue;
 export function poundsToPiasters(text: string): number | null;
 export function beforeReversal(kind: string): string | null;
-export function canDecideFault(fault: RiderFault, actorId: string | undefined): boolean;
-export function canReimburse(refusal: Refusal, actorId: string | undefined): boolean;
-export function canConfirmCharge(payment: ChargePayment, actorId: string | undefined): boolean;

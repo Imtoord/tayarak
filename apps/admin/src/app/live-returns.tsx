@@ -24,8 +24,6 @@ export default function LiveReturns({ session, expired, audience, regionId, roun
   const [form, setForm] = useState<{ id: string; kind: ReturnFormKind; value: string; problem: string | null } | null>(null);
   // 1.0.0 re-test: "goods received" is asked on the page too (it replaced the browser's confirm()).
   const asking = useAsk();
-  // The rows this person already asked to cancel; the refund itself stays disputed until a second one approves.
-  const [asked, setAsked] = useState<string[]>([]);
   const moneyRole = ['FINANCE', 'ADMIN', 'SUPER_ADMIN'].includes(session.actor?.role ?? '');
   const path = audience === 'STAFF' ? `live/regions/${encodeURIComponent(regionId ?? '')}/returns` : 'live/merchant/returns';
   const load = useCallback(async () => setRows(await session.request<LiveReturn[]>(path)), [session, path]);
@@ -64,7 +62,7 @@ export default function LiveReturns({ session, expired, audience, regionId, roun
   const cancelRefund = (row: LiveReturn, entryId: string) => {
     setForm(null);
     asking.open({ id: row.id, field: 'note', label: t(refundReversal.question), submit: t(refundReversal.submit), danger: true,
-      send: reason => void run(async () => { await session.request(`live/ledger/${encodeURIComponent(entryId)}/reversal-requests`, { method: 'POST', key: crypto.randomUUID(), body: { reason } }); setAsked(old => [...old, entryId]); await load(); }) });
+      send: reason => void run(async () => { await session.request(`live/ledger/${encodeURIComponent(entryId)}/reversal-requests`, { method: 'POST', key: crypto.randomUUID(), body: { reason, approve: true } }); await load(); }) });
   };
   return <section className="stops-card" aria-labelledby="live-returns-title"><h2 id="live-returns-title">{t('مرتجعات الطلبات الحقيقية')}</h2>
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
@@ -86,11 +84,10 @@ export default function LiveReturns({ session, expired, audience, regionId, roun
         {audience === 'STAFF' && row.state === 'REQUESTED' && session.actor?.role !== 'FINANCE' && <><button className="primary" disabled={busy} onClick={() => open(row, 'approve')}>{t('موافقة على الرجوع')}</button><button disabled={busy} onClick={() => open(row, 'refuse')}>{t('رفض')}</button></>}
         {audience === 'MERCHANT' && row.refundState === 'SHOP_TO_REFUND' && <button className="primary" disabled={busy} onClick={() => open(row, 'refund')}>{t('سجّل إني رجّعت الفلوس للعميل')}</button>}
         {audience === 'STAFF' && row.refundState === 'AWAITING_CUSTOMER' && session.actor?.role !== 'MERCHANT' && <button disabled={busy} onClick={() => open(row, 'onBehalf')}>{t('العميل أكد بالتليفون')}</button>}
-        {audience === 'STAFF' && moneyRole && row.refundState === 'DISPUTED' && refundEntry && !asked.includes(refundEntry) && <button disabled={busy} onClick={() => cancelRefund(row, refundEntry)}>{t('اطلب إلغاء القيد')}</button>}
+        {audience === 'STAFF' && moneyRole && row.refundState === 'DISPUTED' && refundEntry && <button disabled={busy} onClick={() => cancelRefund(row, refundEntry)}>{t('إلغاء القيد')}</button>}
         {audience === 'STAFF' && ['APPROVED', 'RECEIVED'].includes(row.state) && !row.riderFault && <button disabled={busy} onClick={() => open(row, 'fault')}>{t('المندوب هو الغلطان')}</button>}
         {audience === 'MERCHANT' && row.state === 'APPROVED' && <><button className="primary" disabled={busy} onClick={() => receive(row, true)}>{t('استلمت البضاعة • ترجع للبيع')}</button><button disabled={busy} onClick={() => receive(row, false)}>{t('استلمت • مش هترجع للبيع')}</button></>}
       </div>
-      {row.refundState === 'DISPUTED' && refundEntry && asked.includes(refundEntry) && <p role="status" className="hint">{t('طلب الإلغاء اتسجل. موظف تاني يوافق عليه من صفحة «عمولات الطلبات الحقيقية».')}</p>}
       {formOf(row)}
       <AskForm asking={asking} id={row.id} busy={busy} />
     </article>; })}

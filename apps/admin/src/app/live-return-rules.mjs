@@ -30,7 +30,7 @@ const forms = {
   refuse: { label: 'ليه الرفض؟ (العميل هيشوف إن الطلب اترفض)', submit: 'تأكيد الرفض', required: true, maxLength: 500 },
   refund: { label: 'رقم إيصال أو مرجع (اختياري)', submit: 'تسجيل إن الفلوس رجعت', required: false, maxLength: 120 },
   onBehalf: { label: 'العميل أكد إزاي إن فلوسه رجعت؟ (مثلًا: مكالمة الساعة كام) • هيتسجل كدليل', submit: 'تسجيل تأكيد العميل', required: true, maxLength: 500 },
-  fault: { label: 'ليه المندوب هو الغلطان؟ موظف مالية تاني هيقرر، ولو وافق رسوم التوصيل ترجع للعميل وتتحسب على المندوب.', submit: 'إرسال للمالية', required: true, maxLength: 500 },
+  fault: { label: 'ليه المندوب هو الغلطان؟ المالية هتقرر، ولو وافقت رسوم التوصيل ترجع للعميل وتتحسب على المندوب.', submit: 'إرسال للمالية', required: true, maxLength: 500 },
 };
 /**
  * 1.0.0 re-test: the shop's "goods received" answer, asked on the page (it replaced the browser's confirm()).
@@ -39,8 +39,8 @@ const forms = {
 export const receiveQuestion = restock => restock
   ? { question: 'البضاعة رجعت سليمة وهترجع للبيع؟ المخزون هيزيد بالكمية دي مرة واحدة.', submit: 'أيوه، استلمتها وهترجع للبيع' }
   : { question: 'البضاعة رجعت بس مش هترجع للبيع (تالفة أو منتهية)؟', submit: 'أيوه، استلمتها ومش هترجع للبيع' };
-/** A refund the customer says never came: money staff ask to cancel its row, and once a second one approves the shop records it again (LEDGER.md). */
-export const refundReversal = { question: 'ليه قيد رجوع الفلوس ده غلط؟ موظف تاني لازم يوافق على إلغائه، وبعدها يتسجّل من جديد لما الفلوس توصل للعميل.', submit: 'إرسال طلب الإلغاء' };
+/** A refund the customer says never came: money staff cancel its row, and the shop records it again (LEDGER.md). */
+export const refundReversal = { question: 'ليه قيد رجوع الفلوس ده غلط؟ هيتلغي دلوقتي، ويتسجّل من جديد لما الفلوس توصل للعميل.', submit: 'ألغي القيد' };
 /** @param {string} kind */
 export function returnForm(kind) { const form = forms[kind]; if (!form) throw new Error(`Unknown return form ${kind}`); return form; }
 /** The problem with what was typed, or null when it may be sent. @param {string} kind @param {string} value */

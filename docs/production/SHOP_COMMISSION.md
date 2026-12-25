@@ -25,12 +25,16 @@ The first two existed already. The page changes only their percentage: it writes
 
 ## Staff steps
 
+One person is enough for every step (owner, 25 December 2026; OWNER_DECISIONS.md). Who did it stays on the row and in the audit log.
+
 | Step | Who | When it counts |
 |---|---|---|
 | Change a percentage (with a reason) | administrator of the region | at once, for new orders |
-| «المحل دفع»: amount and receipt | finance or administrator | at once; a second person answers «الفلوس وصلت» or «الفلوس ماوصلتش», and a refused payment stops counting |
-| «إعفاء من مبلغ» with a reason | finance or administrator | after a second person approves |
-| «إلغاء القيد» of a confirmed payment or waiver | finance or administrator | after a second person approves |
+| «المحل دفع»: amount and receipt | finance or administrator | at once |
+| «إعفاء من مبلغ» with a reason | finance or administrator | at once |
+| «إلغاء القيد» of a payment or waiver, with a reason | finance or administrator | at once |
+
+A row recorded before that day may still wait. While one does, the page has the tab «مستني تأكيد», and anyone who may record payments answers it there, also the person who recorded it.
 
 A payment or a waiver is never more than the shop owes, and the same receipt with the same amount is refused. A refund after a payment can leave the shop with credit; its next commissions use it up. Support reads the figures through the API and changes nothing.
 
@@ -38,9 +42,9 @@ The shop sees its percentage, what it owes and every movement on «كشف الب
 
 ## Kept apart from the Riders' cash
 
-Shop commission has its own tables, because the cash ledger is about cash in Riders' hands (LEDGER.md). `ShopCommissionRate`, `ShopCommissionEntry` and `ShopCommissionAnswer` are only added to: triggers refuse a change, and the service's login has no right to update or delete them (`deploy/db/grants.sql`). PostgreSQL also checks each row: the commission of an order must be its own percentage of its own goods, only once and only after delivery; return credits stay between nothing and that commission; the second person is another person.
+Shop commission has its own tables, because the cash ledger is about cash in Riders' hands (LEDGER.md). `ShopCommissionRate`, `ShopCommissionEntry` and `ShopCommissionAnswer` are only added to: triggers refuse a change, and the service's login has no right to update or delete them (`deploy/db/grants.sql`). PostgreSQL also checks each row: the commission of an order must be its own percentage of its own goods, only once and only after delivery; return credits stay between nothing and that commission.
 
-`tayarak_shop_commission_rows(branch)` returns the rows that count, with their sign. Every balance and statement adds up those rows. A statement covers a week (from the accounting week's first day, Saturday when none is set) or a month in Cairo time. Because a refused payment stops counting, the balance of the week it was recorded in changes when it is refused.
+`tayarak_shop_commission_rows(branch)` returns the rows that count, with their sign. Every balance and statement adds up those rows. A statement covers a week (from the accounting week's first day, Saturday when none is set) or a month in Cairo time. A cancelled payment is a new row, so the week it was recorded in keeps its balance.
 
 The «النظرة العامة» figures «عمولة مستحقة» and «عمولة اتحصّلت» are still the Riders' commission only (METRICS.md); the month's shop commission is on this page.
 
@@ -54,7 +58,7 @@ The «النظرة العامة» figures «عمولة مستحقة» and «عم
 | `GET shops/:branchId/statement?weekOf=YYYY-MM-DD` or `?monthOf=YYYY-MM` | the readers above, and the shop itself |
 | `POST shops/:branchId/payments` `{ amountPiasters, evidenceReference, note? }` | finance, administrators |
 | `POST shops/:branchId/waivers` `{ amountPiasters, reason }` | finance, administrators |
-| `POST entries/:id/reversal` `{ reason }`, `POST entries/:id/answer` `{ answer, note? }` | finance, administrators |
+| `POST entries/:id/reversal` `{ reason }`; `POST entries/:id/answer` `{ answer, note? }` for a row that still waits | finance, administrators |
 | `GET own` | the shop |
 
 `commissionBps` is in hundredths of a percent: 1000 is 10 %. Every write needs an `Idempotency-Key`.

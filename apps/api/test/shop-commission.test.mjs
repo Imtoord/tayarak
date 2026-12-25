@@ -150,62 +150,68 @@ describe('Shop commission', { concurrency: false }, () => {
     assert.deepEqual((await entries({ vendorOrderId: v.id })).map(r => r.kind), ['ACCRUAL', 'RETURN_CREDIT', 'RETURN_CREDIT_UNDONE', 'RETURN_CREDIT']);
   });
 
-  it('records what a shop pays: never more than it owes, never the same receipt twice, and a second person answers', async () => {
+  /** A row as it was recorded while a second person still had to confirm it. */
+  const waits = async (branchId, kind, amountPiasters, more = {}) => (await L.db.shopCommissionEntry.create({ data: { branchId, kind, amountPiasters, actorId: finance.id, actorRole: 'FINANCE', occurredAt: new Date(), idempotencyKey: randomUUID(), ...more } })).id;
+
+  it('records what a shop pays: never more than it owes, never the same receipt twice, and one person is enough', async () => {
     const a = branchOf(0); await setRate(a, 1000); await deliver(await placed(1));
     const start = await owed(a), path = `/commission/shops/${a}/payments`, body = { amountPiasters: 100, evidenceReference: `synthetic-${randomUUID().slice(0, 8)}` };
     for (const who of [L.support, L.merchantOf(a), await L.user('CUSTOMER')]) assert.equal((await L.api(who, path, 'POST', body)).status, 403);
     assert.equal((await L.api(finance, path, 'POST', { ...body, amountPiasters: start + 1 })).status, 409, 'more than it owes');
     for (const bad of [{ ...body, amountPiasters: 0 }, { amountPiasters: 100 }]) assert.equal((await L.api(finance, path, 'POST', bad)).status, 400);
-    const paid = await L.ok(finance, path, 'POST', body);
-    assert.equal(await owed(a), start - 100, 'it counts at once');
+    const key = randomUUID(), paid = await L.ok(finance, path, 'POST', body, key);
+    assert.deepEqual(await L.ok(finance, path, 'POST', body, key), paid, 'a retry replays it');
+    assert.deepEqual([paid.answer, await owed(a)], ['CONFIRMED', start - 100]);
     assert.equal((await L.api(finance2, path, 'POST', body)).status, 409, 'the same receipt and amount');
-    const waiting = (await page(finance)).waiting.find(w => w.id === paid.entryId);
-    assert.deepEqual([waiting.kind, waiting.mine, waiting.amountPiasters], ['PAYMENT', true, 100]);
-    const answer = `/commission/entries/${paid.entryId}/answer`;
-    assert.equal((await L.api(finance, answer, 'POST', { answer: 'CONFIRMED' })).status, 403, 'not by the person who recorded it');
-    assert.equal((await L.api(L.support, answer, 'POST', { answer: 'CONFIRMED' })).status, 403);
-    assert.equal((await L.api(finance2, answer, 'POST', { answer: 'DISPUTED' })).status, 400, 'a refusal says why');
-    await L.ok(finance2, answer, 'POST', { answer: 'DISPUTED', note: 'Synthetic: no money came' });
-    assert.equal(await owed(a), start, 'a payment that never came does not count');
-    assert.equal((await L.api(finance2, answer, 'POST', { answer: 'CONFIRMED' })).status, 409, 'answered once');
-    const again = await L.ok(finance, path, 'POST', body); await L.ok(finance2, `/commission/entries/${again.entryId}/answer`, 'POST', { answer: 'CONFIRMED' });
-    assert.equal(await owed(a), start - 100);
-    assert.ok(!(await page(finance)).waiting.some(w => w.id === again.entryId)); assert.ok((await shop(a)).lastPaidAt);
+    assert.deepEqual(await L.db.shopCommissionAnswer.findMany({ where: { entryId: paid.entryId }, select: { answer: true, actorId: true } }), [{ answer: 'CONFIRMED', actorId: finance.id }]);
+    assert.ok(!(await page(finance)).waiting.some(w => w.id === paid.entryId), 'nothing waits for anyone'); assert.ok((await shop(a)).lastPaidAt);
+    assert.equal((await L.api(finance2, `/commission/entries/${paid.entryId}/answer`, 'POST', { answer: 'DISPUTED', note: 'x' })).status, 409, 'answered once; a wrong one is reversed');
   });
 
   it('two payments at the same moment cannot take off more than the shop owes', async () => {
     const b = branchOf(1); await setRate(b, 1500); await deliver(await placed(2));
     const all = await owed(b), sent = await Promise.all([1, 2, 3].map(n => L.api(finance, `/commission/shops/${b}/payments`, 'POST', { amountPiasters: all, evidenceReference: `synthetic-race-${n}-${randomUUID().slice(0, 6)}` })));
     assert.deepEqual(sent.map(r => r.status).sort(), [201, 409, 409]); assert.equal(await owed(b), 0);
-    await L.ok(finance2, `/commission/entries/${sent.find(r => r.status === 201).body.entryId}/answer`, 'POST', { answer: 'DISPUTED', note: 'Synthetic race' });
+    await L.ok(finance, `/commission/entries/${sent.find(r => r.status === 201).body.entryId}/reversal`, 'POST', { reason: 'Synthetic race' });
     assert.equal(await owed(b), all);
   });
 
-  it('a waiver and a reversal count only once a second person confirmed them', async () => {
+  it('a waiver and a reversal count at once, by one person, and a cancelled row is cancelled once', async () => {
     const a = branchOf(0); await setRate(a, 1000); await deliver(await placed(1));
-    const start = await owed(a), waive = await L.ok(finance, `/commission/shops/${a}/waivers`, 'POST', { amountPiasters: 50, reason: 'Synthetic goodwill' });
-    assert.equal(await owed(a), start); assert.equal((await L.api(finance, `/commission/entries/${waive.entryId}/reversal`, 'POST', { reason: 'x' })).status, 409, 'nothing to undo yet');
-    assert.equal((await L.api(finance, `/commission/entries/${waive.entryId}/answer`, 'POST', { answer: 'CONFIRMED' })).status, 403);
-    await L.ok(finance2, `/commission/entries/${waive.entryId}/answer`, 'POST', { answer: 'CONFIRMED' }); assert.equal(await owed(a), start - 50);
-    const undo = await L.ok(finance2, `/commission/entries/${waive.entryId}/reversal`, 'POST', { reason: 'Synthetic: wrong shop' });
-    assert.equal(await owed(a), start - 50, 'not before the answer'); assert.equal((await L.api(finance, `/commission/entries/${waive.entryId}/reversal`, 'POST', { reason: 'again' })).status, 409);
-    await L.ok(finance, `/commission/entries/${undo.entryId}/answer`, 'POST', { answer: 'DISPUTED', note: 'Synthetic: it was right' }); assert.equal(await owed(a), start - 50);
-    const second = await L.ok(finance2, `/commission/entries/${waive.entryId}/reversal`, 'POST', { reason: 'Synthetic: really wrong' });
-    await L.ok(finance, `/commission/entries/${second.entryId}/answer`, 'POST', { answer: 'CONFIRMED' }); assert.equal(await owed(a), start);
-    const row = (await statement(finance, a)).rows.find(r => r.id === waive.entryId); assert.deepEqual([row.reversed, row.reversalOpen, row.note], [true, false, 'Synthetic goodwill']);
+    const start = await owed(a); assert.equal((await L.api(finance, `/commission/shops/${a}/waivers`, 'POST', { amountPiasters: start + 1, reason: 'x' })).status, 409);
+    const waive = await L.ok(finance, `/commission/shops/${a}/waivers`, 'POST', { amountPiasters: 50, reason: 'Synthetic goodwill' }); assert.equal(await owed(a), start - 50);
+    const undo = `/commission/entries/${waive.entryId}/reversal`, both = await Promise.all([L.api(finance, undo, 'POST', { reason: 'Synthetic: wrong shop' }), L.api(finance2, undo, 'POST', { reason: 'Synthetic: wrong shop' })]);
+    assert.deepEqual(both.map(r => r.status).sort(), [201, 409], 'cancelled once'); assert.equal(await owed(a), start);
+    const row = (await statement(finance, a)).rows.find(r => r.id === waive.entryId); assert.deepEqual([row.answer, row.reversed, row.reversalOpen, row.note], ['CONFIRMED', true, false, 'Synthetic goodwill']);
     assert.equal((await statement(finance, a)).position.waivedPiasters, 0, 'a cancelled waiver is not among the waived');
     const [accrual] = await entries({ branchId: a, kind: 'ACCRUAL' });
     assert.equal((await L.api(finance, `/commission/entries/${accrual.id}/reversal`, 'POST', { reason: 'x' })).status, 409, 'an order\'s commission is waived, not reversed');
     assert.equal((await L.api(finance2, `/commission/entries/${accrual.id}/answer`, 'POST', { answer: 'CONFIRMED' })).status, 404);
   });
 
+  it('a row that still waits from before is answered by anyone who handles money, also by whoever recorded it', async () => {
+    const a = branchOf(0); await setRate(a, 1000); await deliver(await placed(1));
+    const start = await owed(a), answer = (id, body, who = finance) => L.api(who, `/commission/entries/${id}/answer`, 'POST', body);
+    const paid = await waits(a, 'PAYMENT', 100, { evidenceReference: 'synthetic-old-1' }); assert.equal(await owed(a), start - 100, 'a payment counts while it waits');
+    const seen = (await page(finance)).waiting.find(w => w.id === paid); assert.deepEqual([seen.kind, seen.mine, seen.amountPiasters], ['PAYMENT', true, 100]);
+    assert.equal((await L.api(finance, `/commission/entries/${paid}/reversal`, 'POST', { reason: 'x' })).status, 409, 'it is answered, not reversed');
+    assert.equal((await answer(paid, { answer: 'CONFIRMED' }, L.support)).status, 403); assert.equal((await answer(paid, { answer: 'DISPUTED' })).status, 400, 'a refusal says why');
+    assert.equal((await answer(paid, { answer: 'DISPUTED', note: 'Synthetic: no money came' })).status, 201); assert.equal(await owed(a), start, 'a payment that never came does not count');
+    assert.equal((await answer(paid, { answer: 'CONFIRMED' }, finance2)).status, 409, 'answered once');
+    const waive = await waits(a, 'WAIVER', 40, { note: 'Synthetic old waiver' }); assert.equal(await owed(a), start, 'a waiver waits');
+    assert.equal((await answer(waive, { answer: 'CONFIRMED' })).status, 201); assert.equal(await owed(a), start - 40);
+    const undo = await waits(a, 'REVERSAL', 40, { note: 'Synthetic old reversal', reversalOfId: waive }); assert.equal(await owed(a), start - 40, 'and so does a reversal');
+    assert.equal((await L.api(finance, `/commission/entries/${waive}/reversal`, 'POST', { reason: 'again' })).status, 409);
+    assert.equal((await answer(undo, { answer: 'DISPUTED', note: 'Synthetic: it was right' }, finance2)).status, 201); assert.equal(await owed(a), start - 40);
+    assert.ok(!(await page(finance)).waiting.some(w => [paid, waive, undo].includes(w.id)));
+  });
+
   it('a cancelled payment is not the shop\'s last payment, nor among what it paid', async () => {
     const b = branchOf(1); await setRate(b, 1500); await deliver(await placed(2));
     const [start, before] = [(await statement(finance, b)).position, (await shop(b)).lastPaidAt];
     const paid = await L.ok(finance, `/commission/shops/${b}/payments`, 'POST', { amountPiasters: 10, evidenceReference: `synthetic-undone-${randomUUID().slice(0, 6)}` });
-    await L.ok(finance2, `/commission/entries/${paid.entryId}/answer`, 'POST', { answer: 'CONFIRMED' });
     assert.ok((await shop(b)).lastPaidAt); assert.equal((await statement(finance, b)).position.paidPiasters, start.paidPiasters + 10);
-    const undo = await L.ok(finance, `/commission/entries/${paid.entryId}/reversal`, 'POST', { reason: 'Synthetic: another shop paid it' }); await L.ok(finance2, `/commission/entries/${undo.entryId}/answer`, 'POST', { answer: 'CONFIRMED' });
+    await L.ok(finance, `/commission/entries/${paid.entryId}/reversal`, 'POST', { reason: 'Synthetic: another shop paid it' });
     assert.deepEqual([(await statement(finance, b)).position, (await shop(b)).lastPaidAt], [start, before]);
   });
 

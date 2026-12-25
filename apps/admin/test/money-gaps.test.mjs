@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { beforeReversal, canConfirmCharge, canDecideFault, canReimburse, parseMoneyQueue, poundsToPiasters } from '../src/app/money-gaps.mjs';
+import { beforeReversal, parseMoneyQueue, poundsToPiasters } from '../src/app/money-gaps.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 import { open, service } from './screen.mjs';
 
@@ -22,16 +22,6 @@ test('turns pounds into whole piasters, never a float', () => {
   assert.equal(poundsToPiasters('١٢٫٥'), 1250);
   assert.equal(poundsToPiasters(' ۱۲٫۵۰ '), 1250);
   assert.equal(poundsToPiasters('١٢٫٣٤٥'), null);
-});
-
-test('two people: never decide your own request, pay back your own refusal, or confirm your own payment', () => {
-  assert.equal(canDecideFault({ state: 'REQUESTED', requestedById: 'a' }, 'a'), false);
-  assert.equal(canDecideFault({ state: 'REQUESTED', requestedById: 'a' }, 'b'), true);
-  assert.equal(canDecideFault({ state: 'APPROVED', requestedById: 'a' }, 'b'), false);
-  assert.equal(canReimburse({ reimbursement: null, decidedById: 'a' }, 'a'), false);
-  assert.equal(canReimburse({ reimbursement: null, decidedById: 'a' }, 'b'), true);
-  assert.equal(canReimburse({ reimbursement: { entryId: 'e' }, decidedById: 'a' }, 'b'), false);
-  assert.equal(canConfirmCharge({ actorId: 'a' }, 'a'), false);
 });
 
 // ---- /finance/live, the screen itself -----------------------------------------------------------------------------
@@ -60,12 +50,12 @@ test('the finance desk opens with every waiting row, not only the ones of the pa
   screen.close();
 });
 
-test('finance finds a refund the customer says never came, and asks to cancel it', async () => {
+test('finance finds a refund the customer says never came, and cancels its row', async () => {
   const queue = { reversals: [], unconfirmedCommissionPayments: [], disputedRefunds: [{ refundEntryId: 'e9', kind: 'SHOP_CUSTOMER_REFUND', amountPiasters: 1500, orderId: 'cxyzabc123456', liveReturnCaseId: 'case1', recordedAt: '2026-12-20T10:00:00.000Z' }] };
   const { session, screen } = await desk({ queue });
   assert.match(screen.words(), /فلوس العميل بيقول إنها مرجعتلوش/); assert.match(screen.words(), /المحل رجّع فلوس بضاعة مرتجعة للعميل • 15\.00 ج\.م • طلب 123456/, 'finance has to find out about this order');
-  await screen.press('اطلب إلغاء القيد'); await screen.type('ليه قيد رجوع الفلوس ده غلط', 'the shop had not paid'); await screen.press('إرسال طلب الإلغاء');
-  assert.deepEqual(session.sent('').map(c => [c.path, c.body]), [['live/ledger/e9/reversal-requests', { reason: 'the shop had not paid' }]]);
+  await screen.press('إلغاء القيد'); await screen.type('ليه قيد رجوع الفلوس ده غلط', 'the shop had not paid'); await screen.press('ألغي القيد');
+  assert.deepEqual(session.sent('').map(c => [c.path, c.body]), [['live/ledger/e9/reversal-requests', { reason: 'the shop had not paid', approve: true }]]);
   screen.close();
 });
 
@@ -75,6 +65,16 @@ test('a request to record a cancelled row again is not offered as another cancel
   await screen.press('موافق على التسجيل من جديد');
   assert.deepEqual(session.sent('').map(c => [c.path, c.body]), [['live/reversal-requests/q1/decision', { approve: true }]]);
   screen.close();
+});
+
+test('one finance member decides, pays back and confirms, whoever asked or recorded', async () => {
+  const me = 'staff1', gaps = { faultsToDecide: [{ id: 'f1', feePiasters: 1100, riderName: 'Synthetic Rider', state: 'REQUESTED', requestedById: me, reason: 'late' }], feeRefundsToPay: [],
+    refusalsToReimburse: [{ id: 'x1', anythingOrderId: 'any1', receiptPiasters: 2500, note: 'refused', decidedById: me, customerName: 'Synthetic', customerPaused: false, reimbursement: null }],
+    unconfirmedChargePayments: [{ id: 'p9', riderId: rider, amountPiasters: 300, evidenceReference: 'cash-box-9', actorId: me, recordedAt: '2026-12-20T10:00:00.000Z' }] };
+  const { session, screen } = await desk({ gaps }); session.actor.id = me;
+  for (const button of ['المندوب غلطان فعلًا', 'سجّل إن المنصة رجّعت فلوس المندوب', 'الفلوس وصلت فعلًا']) assert.ok(screen.button(button), button);
+  await screen.press('الفلوس وصلت فعلًا'); assert.deepEqual(session.sent('p9/answer').map(c => c.body), [{ answer: 'CONFIRMED' }]);
+  assert.doesNotMatch(screen.words(), /تاني غير|مينفعش/); screen.close();
 });
 
 test('a Rider who is out of pocket or paid too much commission has a statement with minus amounts', async () => {
@@ -122,30 +122,30 @@ test('an amount that is not pounds and piasters says why it cannot be saved', as
 test('a cancelled row says so and offers no second cancellation', async () => {
   const { screen, show } = await desk({ account: statement({}, [row('e1', 'RIDER_COMMISSION_ACCRUAL', { reversedBy: { id: 'e2' } }), row('e2', 'REVERSAL', { reversalOfId: 'e1' })]) });
   await show();
-  assert.match(screen.words(), /عمولة مستحقة قيد ملغي/); assert.equal(screen.button('اطلب إلغاء'), undefined);
+  assert.match(screen.words(), /عمولة مستحقة قيد ملغي/); assert.equal(screen.button('إلغاء القيد'), undefined);
   screen.close();
 });
 
-test('asking to cancel a row of an order says it is not recorded again by itself after delivery', async () => {
-  assert.match(beforeReversal('MERCHANT_GOODS_PAYMENT'), /اطلب تسجيله من جديد/); assert.match(beforeReversal('RIDER_COMMISSION_ACCRUAL'), /اطلب تسجيله من جديد/); assert.match(beforeReversal('RIDER_FAULT_CHARGE'), /الغرامة دي مش هتتسجل تاني/);
+test('cancelling a row of an order says it is not recorded again by itself after delivery', async () => {
+  assert.match(beforeReversal('MERCHANT_GOODS_PAYMENT'), /سجّله من جديد/); assert.match(beforeReversal('RIDER_COMMISSION_ACCRUAL'), /سجّله من جديد/); assert.match(beforeReversal('RIDER_FAULT_CHARGE'), /الغرامة دي مش هتتسجل تاني/);
   // These have a form or a queue that records them again.
   for (const kind of ['RIDER_COMMISSION_PAYMENT', 'RIDER_CHARGE_PAYMENT', 'SHOP_CUSTOMER_REFUND', 'CUSTOMER_FEE_REFUND', 'ANYTHING_REFUSAL_REIMBURSEMENT']) assert.equal(beforeReversal(kind), null, kind);
   const { session, screen, show } = await desk({ account: statement({}, [row('e1', 'MERCHANT_GOODS_PAYMENT')]) }); await show();
   assert.doesNotMatch(screen.words(), /مش هيتسجل تاني/);
-  await screen.press('اطلب إلغاء'); assert.match(screen.words(), /لو الطلب خلص، القيد ده مش هيتسجل تاني لوحده/);
+  await screen.press('إلغاء القيد'); assert.match(screen.words(), /لو الطلب خلص، القيد ده مش هيتسجل تاني لوحده/);
   await screen.type('ليه القيد ده غلط', 'wrong amount'); const form = screen.all().find(n => n.type === 'form'); form.props.onSubmit({ preventDefault() {} }); await screen.settle();
-  assert.deepEqual(session.sent('reversal-requests')[0].body, { reason: 'wrong amount' });
+  assert.deepEqual(session.sent('reversal-requests')[0].body, { reason: 'wrong amount', approve: true });
   screen.close();
 });
 
-test('a row cancelled by mistake is asked to be recorded again, only where the service allows it', async () => {
+test('a row cancelled by mistake is recorded again in one step, only where the service allows it', async () => {
   const cancelled = (id, canRecordAgain) => row(id, 'MERCHANT_GOODS_PAYMENT', { reversedBy: { id: `${id}-r` }, canRecordAgain });
   const closed = await desk({ account: statement({}, [cancelled('e1', false)]) }); await closed.show();
   assert.equal(closed.screen.button('سجّله من جديد'), undefined); closed.screen.close();
   const { session, screen, show } = await desk({ account: statement({}, [cancelled('e1', true)]) }); await show();
   await screen.press('سجّله من جديد'); await screen.type('ليه القيد ده لازم يرجع', 'the shop was paid after all');
   const form = screen.all().find(n => n.type === 'form'); form.props.onSubmit({ preventDefault() {} }); await screen.settle();
-  assert.deepEqual(session.sent('record-again').map(c => [c.path, c.body]), [['live/ledger/e1/record-again', { reason: 'the shop was paid after all' }]]);
+  assert.deepEqual(session.sent('record-again').map(c => [c.path, c.body]), [['live/ledger/e1/record-again', { reason: 'the shop was paid after all', approve: true }]]);
   assert.ok(session.sent('record-again')[0].key, 'every write carries a key');
   screen.close();
 });
@@ -169,7 +169,7 @@ test('the finance desk comes back after the service was closed for a moment', as
 test('the money desk is one calm line when nothing waits, and an empty list never shows its heading', async () => {
   const { screen } = await desk();
   assert.match(screen.words(), /مفيش فلوس مستنية تأكيد أو قرار/);
-  for (const heading of ['دفعات عمولة مستنية تأكيد تاني', 'طلبات إلغاء قيود', 'خطأ المندوب • مستني قرار', 'رسوم توصيل لازم ترجع للعميل']) assert.doesNotMatch(screen.words(), new RegExp(heading));
+  for (const heading of ['دفعات عمولة مستنية تأكيد', 'طلبات إلغاء قيود', 'خطأ المندوب • مستني قرار', 'رسوم توصيل لازم ترجع للعميل']) assert.doesNotMatch(screen.words(), new RegExp(heading));
   screen.close();
 });
 

@@ -120,7 +120,7 @@ describe('Money after delivery: return refunds, Rider fault, refused purchases',
     await assert.rejects(L.db.cashLedgerEntry.update({ where: { id: row.id }, data: { amountPiasters: 1 } }));
   });
 
-  it('D4: a Rider at fault pays the fee back through the platform, with two people deciding', async () => {
+  it('D4: a Rider at fault pays the fee back through the platform, once finance decides', async () => {
     const r = await L.rider(), o = await delivered(r);
     const before = await position(r);
     assert.equal((await L.api(L.merchantOf(o.parts[0].branchId), '/live/rider-faults', 'POST', { orderId: o.id, reason: 'x' })).status, 403, 'a shop is not staff');
@@ -151,24 +151,28 @@ describe('Money after delivery: return refunds, Rider fault, refused purchases',
     await L.ok(L.support, `/live/ledger/${paid.feeRefund.entryId}/receiver-answer`, 'POST', { answer: 'CONFIRMED', note: 'Synthetic: customer confirmed by phone' });
     assert.equal((await L.ok(L.admin, `/live/regions/${L.region.id}/rider-faults`)).find(f => f.id === asked.id).feeRefund.answer, 'CONFIRMED');
 
-    // The Rider pays the charge: never more than owed; a second staff member confirms.
+    // The Rider pays the charge: never more than owed; recording it confirms it.
     assert.equal((await L.api(finance, `/live/riders/${r.profileId}/charge-payments`, 'POST', { amountPiasters: o.fee + 1, evidenceReference: 'x' })).status, 409);
     const charge = await L.ok(finance, `/live/riders/${r.profileId}/charge-payments`, 'POST', { amountPiasters: o.fee, evidenceReference: 'cash-box-3' });
-    assert.ok((await L.ok(finance2, `/live/regions/${L.region.id}/money-queue`)).unconfirmedChargePayments.some(x => x.id === charge.entryId));
-    assert.equal((await L.api(finance, `/live/ledger/${charge.entryId}/answer`, 'POST', { answer: 'CONFIRMED' })).status, 403);
-    await L.ok(finance2, `/live/ledger/${charge.entryId}/answer`, 'POST', { answer: 'CONFIRMED' });
+    assert.equal(charge.answer, 'CONFIRMED'); assert.equal(await audits('RIDER_CHARGE_PAYMENT_CONFIRMED', charge.entryId), 1);
+    assert.ok(!(await L.ok(finance, `/live/regions/${L.region.id}/money-queue`)).unconfirmedChargePayments.some(x => x.id === charge.entryId));
+    assert.equal((await L.api(finance2, `/live/ledger/${charge.entryId}/answer`, 'POST', { answer: 'DISPUTED', note: 'x' })).status, 409, 'answered once');
     p = await position(r);
     assert.deepEqual([p.charges_outstanding_piasters, p.net_cash_piasters, p.commission_outstanding_piasters], [0, before.net_cash_piasters - o.fee, before.commission_outstanding_piasters], 'paid from the Rider\'s cash; never counted as commission');
     const statement = await L.ok(r, '/live/rider/statement');
     assert.deepEqual([statement.summary.faultChargesPiasters, statement.summary.chargesPaidPiasters], [o.fee, o.fee]);
     assert.ok(!statement.rows.some(x => x.kind === 'CUSTOMER_FEE_REFUND'));
 
+    // The same finance member may ask and decide.
+    const own = await delivered(r), mine = await L.ok(finance, '/live/rider-faults', 'POST', { orderId: own.id, reason: 'Synthetic: the Rider says so' });
+    const decided = await L.ok(finance, `/live/rider-faults/${mine.id}/decision`, 'POST', { approve: true, note: 'Synthetic: alone in the office' });
+    assert.deepEqual([decided.state, (await L.db.cashLedgerEntry.findUniqueOrThrow({ where: { id: decided.chargeEntryId } })).amountPiasters], ['APPROVED', own.fee]);
+
     // A refused fault changes nothing; a second fault on the same delivery is refused while the charge stands.
     assert.equal((await L.api(L.support, '/live/rider-faults', 'POST', { orderId: o.id, reason: 'again' })).status, 409);
     const other = await delivered(r), mark = await position(r);
     const second = await L.ok(finance, '/live/rider-faults', 'POST', { orderId: other.id, reason: 'Synthetic: customer says late' });
-    assert.equal((await L.api(finance, `/live/rider-faults/${second.id}/decision`, 'POST', { approve: true, note: 'x' })).status, 403, 'never the asker');
-    const refused = await L.ok(L.admin, `/live/rider-faults/${second.id}/decision`, 'POST', { approve: false, note: 'Synthetic: on time per records' });
+    const refused = await L.ok(finance, `/live/rider-faults/${second.id}/decision`, 'POST', { approve: false, note: 'Synthetic: on time per records' });
     assert.equal(refused.state, 'REFUSED');
     assert.deepEqual(await position(r), mark);
     assert.equal(await L.db.cashLedgerEntry.count({ where: { orderId: other.id, kind: { in: ['RIDER_FAULT_CHARGE', 'CUSTOMER_FEE_REFUND'] } } }), 0);
@@ -180,14 +184,14 @@ describe('Money after delivery: return refunds, Rider fault, refused purchases',
     await assert.rejects(L.db.cashLedgerEntry.create({ data: { ...base, kind: 'RIDER_FAULT_CHARGE', idempotencyKey: randomUUID() } }), /open fault case/);
     await assert.rejects(L.db.cashLedgerEntry.create({ data: { ...base, kind: 'CUSTOMER_FEE_REFUND', customerId: third.customer.id, idempotencyKey: randomUUID() } }), /follows the fault charge/);
     const open = await L.ok(L.admin, '/live/rider-faults', 'POST', { orderId: third.id, reason: 'Synthetic' });
-    await assert.rejects(L.db.cashLedgerEntry.create({ data: { ...base, kind: 'RIDER_FAULT_CHARGE', idempotencyKey: randomUUID() } }), /open fault case/, 'the asker cannot charge');
-    await assert.rejects(L.db.riderFaultCase.update({ where: { id: open.id }, data: { decidedById: L.admin.id, decidedAt: new Date(), approved: false } }), /RiderFaultCase_valid/);
+    await assert.rejects(L.db.cashLedgerEntry.create({ data: { ...base, amountPiasters: third.fee + 1, kind: 'RIDER_FAULT_CHARGE', idempotencyKey: randomUUID() } }), /open fault case/, 'only the fee of the case');
+    await assert.rejects(L.db.riderFaultCase.update({ where: { id: open.id }, data: { decidedById: L.admin.id, decidedAt: new Date(), approved: true } }), /RiderFaultCase_valid/, 'an approval names its charge');
     await assert.rejects(L.db.riderFaultCase.delete({ where: { id: open.id } }), /kept/);
   });
 
   // ---- Corrections --------------------------------------------------------------------------------------------------------
 
-  /** One finance member asks to undo a row, the other approves. */
+  /** Finance undoes a row, asking first and deciding after. */
   const undo = async (entryId, reason = 'Synthetic: this did not happen') => {
     const asked = await L.ok(finance, `/live/ledger/${entryId}/reversal-requests`, 'POST', { reason });
     return L.ok(finance2, `/live/reversal-requests/${asked.requestId}/decision`, 'POST', { approve: true });
@@ -202,7 +206,7 @@ describe('Money after delivery: return refunds, Rider fault, refused purchases',
     const refund = () => L.api(shop, `/live/returns/${asked.id}/refund`, 'POST', { amountPiasters: asked.goodsPiasters });
     const first = (await refund()).body.refund.entryId;
     await L.ok(o.customer, `/live/ledger/${first}/receiver-answer`, 'POST', { answer: 'DISPUTED' });
-    assert.equal((await refund()).status, 409, 'recorded until two people undo it');
+    assert.equal((await refund()).status, 409, 'recorded until it is undone');
     // Staff find the row to undo on the case and in the list the finance page reads.
     const staffCase = async () => (await L.ok(L.support, `/live/regions/${L.region.id}/returns`)).find(c => c.id === asked.id);
     assert.deepEqual([(await staffCase()).refundState, (await staffCase()).refundEntryId], ['DISPUTED', first]);
@@ -247,7 +251,7 @@ describe('Money after delivery: return refunds, Rider fault, refused purchases',
     assert.equal((await send('commission-payments', 101, 'receipt-501')).status, 201);
     const other = await L.rider();
     assert.equal((await L.api(finance, `/live/riders/${other.profileId}/commission-payments`, 'POST', { amountPiasters: 100, evidenceReference: 'receipt-501' })).status, 201, 'another Rider');
-    // Undone by two people, the receipt can be recorded again.
+    // Once undone, the receipt can be recorded again.
     await undo(first.body.entryId);
     assert.equal((await send('commission-payments', 100, 'receipt-501')).status, 201);
 
@@ -258,14 +262,14 @@ describe('Money after delivery: return refunds, Rider fault, refused purchases',
     assert.equal(await count('RIDER_CHARGE_PAYMENT'), 2);
   });
 
-  it('records a reversed row again after delivery, with two people, exactly as it was', async () => {
+  it('records a reversed row again after delivery, exactly as it was', async () => {
     const o = await delivered(null, { answered: false }), [a] = o.parts, shop = L.merchantOf(a.branchId), day = today();
     const tile = async () => (await L.ok(shop, `/live/merchant/statement?from=${day}&to=${day}`)).branches.find(b => b.branchId === a.branchId);
     const again = (entryId, who = finance) => L.api(who, `/live/ledger/${entryId}/record-again`, 'POST', { reason: 'Synthetic: the Rider paid after all' });
     const decide = (requestId, approve, who = finance2) => L.api(who, `/live/reversal-requests/${requestId}/decision`, 'POST', { approve });
     const [paid] = await rows({ vendorOrderId: a.id, kind: 'MERCHANT_GOODS_PAYMENT' }), before = await position(o.rider), shown = await tile();
 
-    // The shop says the Rider took the goods and did not pay; two people agree.
+    // The shop says the Rider took the goods and did not pay; finance agrees.
     await L.ok(shop, `/live/vendor-orders/${a.id}/answer`, 'POST', { entryId: paid.id, answer: 'DISPUTED', note: 'Synthetic: not paid' });
     assert.equal((await tile()).disputed, shown.disputed + 1);
     assert.equal((await again(paid.id)).status, 409, 'the row still stands');
@@ -284,7 +288,7 @@ describe('Money after delivery: return refunds, Rider fault, refused purchases',
     const queued = (await L.ok(finance2, `/live/regions/${L.region.id}/finance-queue`)).reversals.find(r => r.id === asked.body.requestId);
     assert.deepEqual([queued.action, queued.entry.id, queued.entry.amountPiasters], ['RECORD_AGAIN', paid.id, paid.amountPiasters]);
     assert.equal(await L.db.cashLedgerEntry.count({ where: { vendorOrderId: a.id, kind: 'MERCHANT_GOODS_PAYMENT' } }), 1, 'asking writes no money');
-    assert.equal((await decide(asked.body.requestId, true, finance)).status, 403, 'never the asker');
+    assert.equal((await decide(asked.body.requestId, true, L.support)).status, 403, 'support does not decide about money');
     const key = randomUUID(), path = `/live/reversal-requests/${asked.body.requestId}/decision`;
     const done = await L.ok(finance2, path, 'POST', { approve: true, note: 'Synthetic: shop confirmed by phone' }, key);
     assert.deepEqual(await L.ok(finance2, path, 'POST', { approve: true, note: 'Synthetic: shop confirmed by phone' }, key), done, 'replayed');
@@ -352,7 +356,7 @@ describe('Money after delivery: return refunds, Rider fault, refused purchases',
     return { customer, r, id: order.id };
   }
 
-  it('D19: support confirms a refused purchase, the customer is paused, a second staff member pays the Rider back', async () => {
+  it('D19: support confirms a refused purchase, the customer is paused, finance pays the Rider back', async () => {
     const { customer, r, id } = await bought();
     assert.equal((await position(r)).net_cash_piasters, -15000, 'the Rider\'s own cash went out');
     const asked = await L.ok(customer, `/anything/orders/${id}/cancel`, 'POST', { reason: 'Synthetic: I do not want it any more' });
@@ -383,7 +387,7 @@ describe('Money after delivery: return refunds, Rider fault, refused purchases',
     assert.equal(refusedNew.status, 409); assert.match(refusedNew.body.message, /paused/);
     assert.ok((await L.ok(L.support, `/live/regions/${L.region.id}/paused-customers`)).some(x => x.id === customer.id));
 
-    // The support member who confirmed it cannot pay it; finance pays the receipt amount once, the Rider confirms.
+    // Support does not pay; finance pays the receipt amount once, the Rider confirms.
     assert.ok((await L.ok(finance, `/live/regions/${L.region.id}/money-queue`)).refusalsToReimburse.some(x => x.anythingOrderId === id));
     assert.equal((await L.api(L.support, `/anything/orders/${id}/reimbursement`, 'POST', { evidenceReference: 'x' })).status, 403);
     const payKey = randomUUID();
@@ -421,7 +425,7 @@ describe('Money after delivery: return refunds, Rider fault, refused purchases',
     await L.ok(r, `/anything/rider/orders/${id}/delivery`, 'POST', { goodsPiasters: 15000, feePiasters: (await L.db.anythingOrder.findUniqueOrThrow({ where: { id } })).feePiasters });
     assert.equal((await L.api(L.support, `/anything/orders/${id}/refusal`, 'POST', { note: 'x' })).status, 409, 'delivered and paid');
     const data = { kind: 'ANYTHING_REFUSAL_REIMBURSEMENT', amountPiasters: 15000, riderId: r.profileId, anythingOrderId: id, actorId: finance.id, actorRole: 'FINANCE', occurredAt: new Date() };
-    await assert.rejects(L.db.cashLedgerEntry.create({ data: { ...data, idempotencyKey: randomUUID() } }), /refusal confirmed/);
+    await assert.rejects(L.db.cashLedgerEntry.create({ data: { ...data, idempotencyKey: randomUUID() } }), /confirmed refusal/);
     await assert.rejects(L.db.anythingRefusal.create({ data: { anythingOrderId: id, receiptPiasters: 14999, note: 'x', decidedById: L.support.id, decidedRole: 'SUPPORT' } }), /receipt amount/);
   });
 });

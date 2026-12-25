@@ -170,7 +170,7 @@ test('super admin: overview, English and back, regions, orders, support chats, f
     await chooseRegion(page, world.region.id);
     // A fresh synthetic region has no commission entries: one line says that nothing waits, and no empty list is shown.
     await expect(page.getByRole('heading', { name: 'مفيش فلوس مستنية تأكيد أو قرار' })).toBeVisible();
-    for (const heading of ['دفعات عمولة مستنية تأكيد تاني', 'طلبات إلغاء قيود']) await expect(page.getByRole('heading', { level: 2, name: heading })).toHaveCount(0);
+    for (const heading of ['دفعات عمولة مستنية تأكيد', 'طلبات إلغاء قيود']) await expect(page.getByRole('heading', { level: 2, name: heading })).toHaveCount(0);
     for (const heading of ['تقرير الفترة وملف المحاسب', 'كشف حساب مندوب'])
       await expect(page.getByRole('heading', { level: 2, name: heading })).toBeVisible();
     await expect(page.getByRole('button', { name: 'اعرض الكشف' })).toBeDisabled();

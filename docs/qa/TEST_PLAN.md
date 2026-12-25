@@ -99,7 +99,7 @@ Each must finish from start to end, in Arabic, before a release.
 | Rider | Sign up, get approved, go online, accept, pay each shop, deliver, collect the exact amount, see the statement, pay the commission |
 | Shop | Receive the alert, accept with a time, prepare, hand over, see the day's statement, refund a return |
 | Support | Find an order by phone, read its state to the caller, answer a request, cancel after pickup with a reason |
-| Finance | Rider statement, commission payment confirmed by a second person, a wrong row reversed by two people |
+| Finance | Rider statement, commission payment, a wrong row reversed |
 | Admin | Approve a Rider and a shop, approve pictures, pause a region and open it again, send an order to one Rider |
 
 ## Checklist for real phones

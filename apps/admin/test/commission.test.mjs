@@ -102,13 +102,19 @@ test('the percentage of a vehicle keeps the version it was read with; one withou
   await view.press('تغيير النسبة'); await send(view, { commission: '15', reason: 'تجربة' });
   assert.deepEqual(session.sent('delivery', 'PUT').map(call => [call.path, call.body]), [['commission/regions/r1/delivery/CAR', { commissionBps: 1500, expectedVersion: 1, reason: 'تجربة' }]]); view.close();
 });
-test('a second person answers a waiting row; the one who recorded it cannot, and a refusal says why', async () => {
+test('a row that still waits is answered by anyone, also by whoever recorded it, and a refusal says why', async () => {
   const session = desk({ waiting: [waiting(), waiting({ id: 'w2', kind: 'WAIVER', mine: true, evidenceReference: null, note: 'مجاملة' })] }), view = await screen(session);
   await view.press('مستني تأكيد (2)');
-  assert.match(view.words(), /إنت اللي سجلته، فموظف تاني لازم يأكده/); assert.equal(view.all().filter(node => node.type === 'button' && node.children[0] === 'موافق').length, 0);
-  await view.press('الفلوس ماوصلتش'); await view.press('ارفض'); assert.equal(session.sent('answer').length, 0, 'not without a reason');
+  await view.press('موافق'); assert.deepEqual(session.sent('w2/answer').map(call => call.body), [{ answer: 'CONFIRMED' }], 'the row this person recorded');
+  await view.press('الفلوس ماوصلتش'); await view.press('ارفض'); assert.equal(session.sent('w1/answer').length, 0, 'not without a reason');
   await view.type('إيه المشكلة؟', 'التحويل ما جاش'); await view.press('ارفض');
-  assert.deepEqual(session.sent('answer').map(call => [call.path, call.body]), [['commission/entries/w1/answer', { answer: 'DISPUTED', note: 'التحويل ما جاش' }]]); view.close();
+  assert.deepEqual(session.sent('w1/answer').map(call => [call.path, call.body]), [['commission/entries/w1/answer', { answer: 'DISPUTED', note: 'التحويل ما جاش' }]]); view.close();
+});
+test('nothing waits for a second person: there is no such tab, and a wrong payment is cancelled from the account', async () => {
+  const paid = account({ openingPiasters: 250, rows: [row({ id: 'p1', kind: 'PAYMENT', answer: 'CONFIRMED', signedPiasters: -100, evidenceReference: 'r-1', goodsPiasters: null, commissionBps: null, orderId: null })] }), session = service((path, { method }) => method !== 'GET' ? { ok: true } : path.includes('/statement') ? paid : page({ shops: [shop({ commissionBps: 1000, version: 2, since: at, outstandingPiasters: 150 })] })), view = await screen(session);
+  assert.doesNotMatch(view.words(), /مستني تأكيد|موظف تاني/);
+  await view.press('عمولة مخبز الرئيسي'); await view.press('إلغاء القيد'); await view.type('ليه القيد ده غلط؟', 'محل تاني'); await view.press('ألغي القيد');
+  assert.deepEqual(session.sent('reversal').map(call => [call.path, call.body]), [['commission/entries/p1/reversal', { reason: 'محل تاني' }]]); assert.match(view.words(), /القيد اتلغى\./); view.close();
 });
 test('an accountant sees the percentages and changes none', async () => {
   const view = await screen(desk({ canSet: false })); await view.press('عمولة مخبز الرئيسي');

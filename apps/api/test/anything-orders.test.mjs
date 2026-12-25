@@ -389,11 +389,10 @@ describe('Order anything', { concurrency: false }, () => {
 
   it('a Rider leaves with the fees they earned, and not while goods money, commission or a fault charge is open', async () => {
     open();
-    const finance = await L.user('FINANCE'), second = await L.user('FINANCE');
-    for (const f of [finance, second]) await L.db.regionMembership.create({ data: { userId: f.id, regionId: L.region.id } });
+    const finance = await L.user('FINANCE'); await L.db.regionMembership.create({ data: { userId: finance.id, regionId: L.region.id } });
     const pay = async (r, kind, amountPiasters) => {
       const paid = await L.ok(finance, `/live/riders/${r.profileId}/${kind}`, 'POST', { amountPiasters, evidenceReference: `synthetic-slip-${randomUUID()}` });
-      await L.ok(second, `/live/ledger/${paid.entryId}/answer`, 'POST', { answer: 'CONFIRMED' });
+      assert.equal(paid.answer, 'CONFIRMED', 'one finance member is enough');
     };
     const r = await L.rider(), { order } = await placed(), { feePiasters } = await bought(r, order);
     await L.ok(r, `/anything/rider/orders/${order.id}/delivery`, 'POST', { goodsPiasters: 15000, feePiasters });

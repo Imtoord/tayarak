@@ -52,10 +52,10 @@ The owner signs the decision. "Built" in the repository is not the same as "veri
   - Evidence: OSRM graphs built on staging for the box 30.55,26.70,31.65,27.75 (Dairut, Assiut) (#159, ROUTING.md); real quotes answered in the closed test (#161, B-25 fixed). Not done: the measured-trip check, which needs real trips in the launch region (D3). A full Egypt graph needs more memory (blocked with the instance size).
 - [ ] Tariffs and commission set in `/pricing` for the region's vehicles.
   - **Status: owner + accountant (D4 amounts).** `/pricing` and the tariff preview are built (#156).
-- [ ] `LIVE_COD_*` set; staging run with one internal order end to end (cart → shop → dispatch → pay shop → handover → deliver → statement → commission payment confirmed by a second person).
+- [ ] `LIVE_COD_*` set; staging run with one internal order end to end (cart → shop → dispatch → pay shop → handover → deliver → statement → commission payment recorded).
   - **Status: partly.**
   - Evidence: on 10 December a real cash order ran on staging in the Dairut test region with the signed release builds on the emulator: order → shop accepts and prepares → offer → Rider accepts → Rider pays the shop → shop confirms and hands over in the portal → customer follows the Rider → delivery and cash collection; defects B-27 to B-31 fixed (#161, [../qa/BUG_REPORT.md](../qa/BUG_REPORT.md)).
-  - Not yet evidenced on staging: the statement and a commission payment confirmed by a second person (built and tested locally: `live-cod.test.mjs`, the Rider statement download #192).
+  - Not yet evidenced on staging: the statement and a Rider's commission payment (built and tested locally: `live-cod.test.mjs`, the Rider statement download #192).
 - [ ] Cancellation rehearsed at each stage (before payment, after payment, after pickup), with the restock checked.
   - **Status: partly.** Locally verified: `live-cod.test.mjs` (FIN-01 stages, restock once) and `cross-feature.test.mjs` (EXECUTION_STATUS, 7 December). Not rehearsed on staging.
 - [ ] Rider app on at least three real Android phones (old, new, low-memory): sign-in survives an app restart; position is shared only while online, with the notification; offers arrive.
@@ -64,8 +64,8 @@ The owner signs the decision. "Built" in the repository is not the same as "veri
   - **Status: partly.** On the emulator against staging (#161: B-27 fixed the GPS address map; real quote; order; delivery). Not on a real phone.
 - [ ] Shops trained on confirming the Rider's payment and handing over; Riders trained on paying exact amounts.
   - **Status: owner.** Material: four scenario videos from the emulator and browser run (#160).
-- [ ] Staff accounts with two-step sign-in; `/finance/live` used by two different people.
-  - **Status: partly; owner (people).** Built and locally verified: staff MFA (F5.4), the two-person commission confirmation and reversal (database refuses the recorder confirming). Portal browser tests sign in and open finance (#195, 8/8 Playwright with axe).
+- [ ] Staff accounts with two-step sign-in; `/finance/live` used once by the person who will run it.
+  - **Status: partly; owner (people).** Built and locally verified: staff MFA (F5.4), commission payments and reversals (one staff member is enough since 25 December 2026, owner; money paid to a customer, a shop or a Rider is still never confirmed by whoever recorded it). Portal browser tests sign in and open finance (#195, 8/8 Playwright with axe).
 - [ ] Privacy policy and terms reviewed and published; Play data-safety answers match PRIVACY.md.
   - **Status: counsel.** Drafts: [../release/legal/](../release/legal/README.md), [../release/DATA_SAFETY.md](../release/DATA_SAFETY.md), [../release/PLAY_LISTING.md](../release/PLAY_LISTING.md). The web deletion form now accepts 8-character customer passwords (this branch).
 - [ ] Support: who answers, hours, and the escalation for disputes and lost goods.

@@ -8,7 +8,7 @@ import { Mutations } from '../management/mutations';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { integer, object, text } from '../validation';
 import { requestOrigin } from '../request-context';
-import { refuseRepeatedPayment } from './live-cod';
+import { confirmPayment, refuseRepeatedPayment } from './live-cod';
 
 /**
  * Money after delivery that the first ledger writers left open (docs/production/LEDGER.md, "Refunds, Rider fault and
@@ -16,17 +16,16 @@ import { refuseRepeatedPayment } from './live-cod';
  * (migration 20261212900200_money_gaps); the API gives the clear answer first.
  *
  * 1. Rider at fault (D4: the delivery fee is kept unless the Rider was at fault). Support or finance asks, with a reason;
- *    a different finance staff member decides. Only an approval writes RIDER_FAULT_CHARGE: the fee the Rider collected
+ *    finance decides, and may be the same person. Only an approval writes RIDER_FAULT_CHARGE: the fee the Rider collected
  *    is now owed to the platform (no cash moves). Finance then pays the customer back the fee and records it
  *    (CUSTOMER_FEE_REFUND, with evidence); the customer confirms. The Rider pays charges with RIDER_CHARGE_PAYMENT,
- *    confirmed by a second staff member like a commission payment. Commission is untouched: correcting it is the usual
- *    two-person reversal.
+ *    confirmed as it is recorded, like a commission payment. Commission is untouched: correcting it is the usual reversal.
  * 2. A refused order-anything purchase (D19): support confirms the refusal after reviewing it (AnythingRefusal); the
- *    request is cancelled and the customer's new orders are paused, audited; staff lift the pause with a reason. A
- *    different finance staff member then pays the Rider back the receipt amount (ANYTHING_REFUSAL_REIMBURSEMENT); the
+ *    request is cancelled and the customer's new orders are paused, audited; staff lift the pause with a reason.
+ *    Finance then pays the Rider back the receipt amount (ANYTHING_REFUSAL_REIMBURSEMENT); the
  *    Rider confirms.
  * 3. The person who received money (customer or Rider) confirms or disputes it; staff may answer for them only with
- *    written evidence. Nothing is ever confirmed automatically, and no payment provider is involved.
+ *    written evidence. Nothing is ever confirmed for them, and no payment provider is involved.
  */
 type Tx = Prisma.TransactionClient;
 const askers: UserRole[] = ['SUPPORT', 'FINANCE', 'ADMIN', 'SUPER_ADMIN'];
@@ -110,7 +109,7 @@ export class MoneyGapService {
     });
   }
 
-  /** A second staff member (finance) decides. An approval charges the Rider the fee; a refusal changes no money. */
+  /** Finance decides. An approval charges the Rider the fee; a refusal changes no money. */
   async decideFault(user: Principal, rawId: string, key: unknown, body: unknown) {
     const id = id64(rawId, 'faultId'), input = object(body, ['approve', 'note']);
     if (typeof input.approve !== 'boolean') throw new BadRequestException('approve must be true or false');
@@ -121,7 +120,6 @@ export class MoneyGapService {
       if (!row) throw new NotFoundException();
       await staffRegion(tx, user, row.regionId, moneyRoles);
       if (row.decidedAt) throw new ConflictException('Already decided');
-      if (row.requestedById === user.id) throw new ForbiddenException('A second staff member decides');
       let chargeEntryId: string | null = null;
       if (input.approve) {
         const fee = await this.feeOf(tx, row);
@@ -173,7 +171,7 @@ export class MoneyGapService {
     return rows.map(({ acknowledgement, ...r }) => ({ ...r, answer: acknowledgement?.answer ?? null, answeredAt: acknowledgement?.recordedAt ?? null }));
   }
 
-  /** Finance records cash a Rider paid towards fault charges; a second staff member confirms it (`/live/ledger/:id/answer`). */
+  /** Finance records cash a Rider paid towards fault charges. Recording it confirms it. */
   async chargePayment(user: Principal, rawRiderId: string, key: unknown, body: unknown) {
     const riderId = id64(rawRiderId, 'riderId'), input = object(body, ['amountPiasters', 'evidenceReference', 'note']);
     const amount = integer(input.amountPiasters, 'amountPiasters', 1), evidence = text(input.evidenceReference, 'evidenceReference', 120), note = optionalText(input.note, 'note', 500);
@@ -189,7 +187,8 @@ export class MoneyGapService {
       if (amount > Number(position?.owed ?? 0)) throw new ConflictException('More than the Rider owes in fault charges');
       const row = await tx.cashLedgerEntry.create({ data: { kind: 'RIDER_CHARGE_PAYMENT', amountPiasters: amount, riderId, actorId: user.id, actorRole: user.role, evidenceReference: evidence, note, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } });
       await audit(tx, user, 'RIDER_CHARGE_PAYMENT_RECORDED', 'Rider', riderId, { entryId: row.id, amountPiasters: amount });
-      return { entryId: row.id, amountPiasters: amount, awaiting: 'SECOND_STAFF_CONFIRMATION' };
+      await confirmPayment(tx, user, row, ledgerKey(user, key, `${operation}:confirmed`));
+      return { entryId: row.id, amountPiasters: amount, answer: 'CONFIRMED' as const };
     });
   }
 
@@ -257,7 +256,7 @@ export class MoneyGapService {
     });
   }
 
-  /** Finance pays the Rider back the receipt amount of a confirmed refusal; never the staff member who confirmed it. */
+  /** Finance pays the Rider back the receipt amount of a confirmed refusal. */
   async reimburse(user: Principal, rawId: string, key: unknown, body: unknown) {
     const id = id64(rawId, 'anythingOrderId'), input = object(body, ['evidenceReference', 'note']);
     const evidence = text(input.evidenceReference, 'evidenceReference', 120), note = optionalText(input.note, 'note', 500), operation = `anything:${id}:reimbursement`;
@@ -267,7 +266,6 @@ export class MoneyGapService {
       if (!row) throw new NotFoundException();
       await staffRegion(tx, user, row.regionId, moneyRoles);
       if (!row.refusal) throw new ConflictException('Support has not confirmed a refusal for this request');
-      if (row.refusal.decidedById === user.id) throw new ForbiddenException('A second staff member pays the Rider back');
       const subject = { orderId: null, anythingOrderId: id };
       const entry = await tx.cashLedgerEntry.create({ data: { kind: 'ANYTHING_REFUSAL_REIMBURSEMENT', revision: await this.revision(tx, 'ANYTHING_REFUSAL_REIMBURSEMENT', subject), amountPiasters: row.refusal.receiptPiasters, riderId: row.riderId!, anythingOrderId: id,
         actorId: user.id, actorRole: user.role, evidenceReference: evidence, note: note ?? `refusal:${row.refusal.id}`, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } });

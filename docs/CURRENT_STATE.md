@@ -12,7 +12,8 @@ Asked for by the owner. One migration, `20261225210000_shop_commission`.
 
 - «العمولة» in the portal holds every percentage: deliveries and rides for each vehicle, and each shop's own percentage of its goods, 0 % until staff change it. A shop's account, its payments and its waivers are on the same page, and the shop reads its account on «كشف البضاعة»: [SHOP_COMMISSION.md](production/SHOP_COMMISSION.md).
 - On staging, in the pilot area, a super admin's switches opened shop pickup, pharmacy chat and shop chat before the order, and three demo shops were added: a pharmacy with no products, a bakery and a supermarket. Shop discounts, scheduled orders and referral rewards stay closed.
-- Pharmacy orders stay off; the chat sells nothing.
+- Pharmacy orders stay off; the chat sells nothing. The owner decided the same day that it stays so: the pharmacy and the customer agree in the chat, the pharmacy phones the administration, and the administration sends a Rider outside the app.
+- One staff member is enough for money since then (migration `20261226100000_one_person_money`): a payment or a waiver counts and is confirmed as it is recorded, and a wrong row is cancelled in one step ([OWNER_DECISIONS.md](production/OWNER_DECISIONS.md)).
 
 ## One list for the Rider, vehicles and the live line (25 December 2026)
 

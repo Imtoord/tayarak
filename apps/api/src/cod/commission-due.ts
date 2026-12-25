@@ -6,8 +6,8 @@ import { Prisma } from '@prisma/client';
  * blocked. When it is set, a Rider whose oldest unpaid commission is older than that gets no new offers until finance
  * records a payment; deliveries already accepted continue. Nothing is charged, fined or deducted.
  *
- * Payments cover the oldest accruals first. A payment counts once recorded by finance, unless the second staff member
- * disputed it; reversed rows never count.
+ * Payments cover the oldest accruals first. A payment counts once recorded by finance, unless it was disputed; reversed
+ * rows never count.
  */
 export function commissionDueDays(env: Record<string, string | undefined> = process.env): number | null {
   const raw = env.LIVE_COD_COMMISSION_DUE_DAYS?.trim();

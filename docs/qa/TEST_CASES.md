@@ -35,7 +35,7 @@ The table counts the cases of the plan. The cases after number 35 (portal, and Â
 | 9 | P0 | end to end | Shop with real orders open: accept with a ready time, prepare, ready, Rider pays, and the board shows each step without a reload | `apps/admin/test/board.test.mjs` (one page at a time, no browser) |
 | 10 | P0 | end to end | Support cancels a real order with a reason, and the shop sees the cancelled order without preparation buttons and closes an old stuck one | `apps/admin/e2e/portal.spec.ts` |
 | 11 | P0 | portal | Commission payment: the answer is lost and the person presses again, so exactly one ledger entry exists; after success the form is empty | `apps/admin/test/money-gaps.test.mjs`, `apps/api/test/money-gaps.test.mjs` |
-| 12 | P0 | API | Two people for money: the recorder cannot confirm his own commission payment, reversal, fault decision or reimbursement | `apps/api/test/live-cod.test.mjs`, `apps/api/test/money-gaps.test.mjs`, `apps/admin/test/money-gaps.test.mjs` |
+| 12 | P0 | API | One finance member is enough for a commission payment, reversal, fault decision or reimbursement; money paid to a customer, shop or Rider is never confirmed by whoever recorded it | `apps/api/test/live-cod.test.mjs`, `apps/api/test/money-gaps.test.mjs`, `apps/admin/test/money-gaps.test.mjs` |
 | 13 | P0 | portal | An unknown result on a money or order step keeps the same body and key, blocks a second step and offers retry | `apps/admin/test/recovery.test.mjs` |
 | 14 | P1 | portal | Chat: pressing send, photo, block, report or hold while the background refresh is in flight still performs the action once | `apps/admin/test/chat.test.mjs` |
 | 15 | P1 | portal | Chat and support inbox: older pages stay on screen after the next automatic refresh, without repeated messages | `apps/admin/test/chat.test.mjs` |
@@ -115,7 +115,7 @@ The table counts the cases of the plan. The cases after number 35 (portal, and Â
 | # | Priority | Level | Case | Test |
 |---|---|---|---|---|
 | 1 | P0 | API | Real cash orders stay closed by default, and closed when a region is listed but the money rules are not set | `apps/api/test/live-cod.test.mjs` |
-| 2 | P0 | API | Two-shop order from cart to commission: every amount is one ledger row, and commission payment and reversal each need a second person | `apps/api/test/live-cod.test.mjs` |
+| 2 | P0 | API | Two-shop order from cart to commission: every amount is one ledger row, and a commission payment is confirmed as it is recorded and can be reversed | `apps/api/test/live-cod.test.mjs` |
 | 3 | P1 | API | Order above the cash limit or above the open-order count is refused | `apps/api/test/live-cod.test.mjs` |
 | 4 | P0 | API | Cancel at each stage: before a Rider, after assignment, after the shop was paid, after pickup | `apps/api/test/live-cancellation.test.mjs` |
 | 5 | P0 | API | Cancellation races: many taps, against acceptance, payment, handover and offer acceptance | `apps/api/test/live-cancellation.test.mjs` |
@@ -126,11 +126,11 @@ The table counts the cases of the plan. The cases after number 35 (portal, and Â
 | 10 | P0 | API | Partial return: closed without a window, open within it, closed after the set hours, no skipped step in the database | `apps/api/test/live-returns.test.mjs` |
 | 11 | P0 | API | Shop refunds the goods of a return once, and the customer confirms it | `apps/api/test/money-gaps.test.mjs` |
 | 12 | P1 | both apps | Customer app offers the refund answer only after the shop recorded it, and sends it to the right row | `packages/tayarak_api/test/live_return_test.dart` |
-| 13 | P0 | API | Disputed shop refund: two staff reverse it and the shop records it again | `apps/api/test/money-gaps.test.mjs`, `apps/admin/test/live-return-rules.test.mjs`, `apps/admin/test/money-gaps.test.mjs` |
+| 13 | P0 | API | Disputed shop refund: staff reverse it and the shop records it again | `apps/api/test/money-gaps.test.mjs`, `apps/admin/test/live-return-rules.test.mjs`, `apps/admin/test/money-gaps.test.mjs` |
 | 14 | P1 | API | Goods payment or commission row reversed after delivery can be recorded again with the right amount | `apps/api/test/money-gaps.test.mjs`, `apps/admin/test/money-gaps.test.mjs` |
 | 15 | P0 | portal | Commission payment pressed twice or retried after a lost answer is recorded once, and the form is cleared | `apps/admin/test/money-gaps.test.mjs`, `apps/api/test/money-gaps.test.mjs` |
-| 16 | P1 | API | Rider at fault pays the fee back through the platform, with two people deciding | `apps/api/test/money-gaps.test.mjs` |
-| 17 | P1 | API | Refused order-anything purchase is paid back to the Rider by a second staff member, never for goods not bought | `apps/api/test/money-gaps.test.mjs` |
+| 16 | P1 | API | Rider at fault pays the fee back through the platform after finance decides | `apps/api/test/money-gaps.test.mjs` |
+| 17 | P1 | API | Refused order-anything purchase is paid back to the Rider by finance, never for goods not bought | `apps/api/test/money-gaps.test.mjs` |
 | 18 | P1 | API | Overdue commission stops new offers only when the owner set the due days | `apps/api/test/live-returns.test.mjs` |
 | 19 | P0 | db | Refund rules hold in the database whatever the API does (right parties, right amount, one live row) | `apps/api/test/money-gaps.test.mjs`, `apps/api/test/cash-ledger.test.mjs` |
 | 20 | P0 | API | Customer removes an item: stock back once, fee and commission stay, double tap with two keys removes once | `apps/api/test/order-item-removal.test.mjs` |
@@ -246,7 +246,7 @@ The table counts the cases of the plan. The cases after number 35 (portal, and Â
 | 10 | P1 | customer app | Order anything: own spending limit typed in Arabic digits is accepted; switching to a vehicle with a lower limit chooses a valid limit | `apps/customer/test/anything_test.dart` |
 | 11 | P0 | Rider app | Order anything: the Rider records a purchase only with a photo and an amount within the limit, also with Arabic digits | `apps/rider/test/anything_test.dart` |
 | 12 | P1 | Rider app | Order anything: the home tile shows a new nearby request, and drops a cancelled one, without leaving the screen | `apps/rider/test/anything_test.dart` |
-| 13 | P0 | API | Refused purchase (D19): support confirms, the customer is paused, a second staff member pays the Rider back once | `apps/api/test/money-gaps.test.mjs` |
+| 13 | P0 | API | Refused purchase (D19): support confirms, the customer is paused, finance pays the Rider back once | `apps/api/test/money-gaps.test.mjs` |
 | 14 | P1 | customer app | A paused customer reads 'contact support' on a request, a parcel and a ride, and support's private note never reaches the customer or the Rider | `apps/customer/test/customer_ride_test.dart`, `apps/customer/test/anything_test.dart`, `apps/api/test/money-gaps.test.mjs` |
 | 15 | P0 | API | Request chat opens on acceptance for the customer and that Rider only, and closes for writing at the end | `apps/api/test/anything-chat.test.mjs` |
 | 16 | P1 | API | Request chat works for the next Rider after the first one blocked it and gave the request back; canChat is false while the region's chat switch is off | `apps/api/test/anything-chat.test.mjs`, `apps/api/test/region-rollout.test.mjs` |

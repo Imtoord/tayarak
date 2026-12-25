@@ -45,7 +45,7 @@ Before buying, the Rider may give the request back (it is OPEN again), or ask th
 | Delivery | `CUSTOMER_FEE_COLLECTION` | The quoted fee |
 | Delivery | `RIDER_COMMISSION_ACCRUAL` | Commission on the fee only, at the tariff's basis points |
 
-Goods principal, fee and commission stay separate. The Rider's position (`tayarak_cash_ledger_rider_position`) counts the purchase as paid out and the collection as goods collected, so a delivered request leaves the Rider holding the fee, with the commission owed. Corrections are reversals with the usual two-person rule. No payment provider is involved and nothing is confirmed on anyone's behalf.
+Goods principal, fee and commission stay separate. The Rider's position (`tayarak_cash_ledger_rider_position`) counts the purchase as paid out and the collection as goods collected, so a delivered request leaves the Rider holding the fee, with the commission owed. Corrections are reversals (LEDGER.md). No payment provider is involved and nothing is confirmed on anyone's behalf.
 
 ## Cancelling
 
@@ -60,10 +60,10 @@ Goods a customer refuses after the Rider bought them are paid back to the Rider 
 
 1. **Support reviews** (the customer's "cancel after purchase" opens a support request; the Rider can also call support). A support or admin staff member of the region confirms the refusal with the decision written down, optionally naming the support request: `POST /api/anything/orders/:id/refusal`, portal `/anything` "العميل رفض المشتريات". Only for a request whose goods were bought and not paid for by the customer (PURCHASED, or cancelled after purchase). It writes one append-only `AnythingRefusal` row (the receipt amount, the note, who decided), cancels the request if it was still open (customer and Rider are told), and pauses the customer. Both sides read only that the customer refused the bought goods; the note is for staff.
 2. **Customer paused:** `User.orderingPausedAt` with a reason and region, audited (`CUSTOMER_ORDERING_PAUSED`). The customer can sign in, follow and answer, but places no new request, real order, parcel or ride ("New orders are paused on this account; contact support"). Support of that region lifts it with a reason (`POST /api/live/customers/:id/unpause`, audited `CUSTOMER_ORDERING_UNPAUSED`; listed on `/anything`).
-3. **Platform pays the Rider back:** a finance or admin staff member **other than the one who confirmed the refusal** records handing the Rider the receipt amount with a reference: `POST /api/anything/orders/:id/reimbursement` → `ANYTHING_REFUSAL_REIMBURSEMENT` (portal `/finance/live`). It counts as cash in for the Rider, so the purchase and the reimbursement cancel out (`refusals_reimbursed_piasters` in the position, a line in the Rider's statement).
+3. **Platform pays the Rider back:** a finance or admin staff member, also the one who confirmed the refusal, records handing the Rider the receipt amount with a reference: `POST /api/anything/orders/:id/reimbursement` → `ANYTHING_REFUSAL_REIMBURSEMENT` (portal `/finance/live`). It counts as cash in for the Rider, so the purchase and the reimbursement cancel out (`refusals_reimbursed_piasters` in the position, a line in the Rider's statement).
 4. **Rider confirms** it arrived (or not) from the statement screen; staff may answer for the Rider only with written evidence.
 
-The database refuses a reimbursement without a confirmed refusal, at another amount, by the confirmer, without the Rider's standing purchase, or when the customer paid for the goods. What happens to the refused goods themselves (kept by the Rider, given away, returned to the shop) is not recorded here. Tests: `apps/api/test/money-gaps.test.mjs`.
+The database refuses a reimbursement without a confirmed refusal, at another amount, without the Rider's standing purchase, or when the customer paid for the goods. What happens to the refused goods themselves (kept by the Rider, given away, returned to the shop) is not recorded here. Tests: `apps/api/test/money-gaps.test.mjs`.
 
 ## Chat with the Rider
 
