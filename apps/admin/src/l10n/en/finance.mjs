@@ -527,7 +527,7 @@ export default {
   'كشف شهري': 'Monthly statement',
   'توقيت القاهرة': 'Cairo time',
   'كود المندوب': 'Rider ID',
-  'ده رقم موبايل. اكتب كود المندوب اللي جنب الدفعة.': 'This is a mobile number. Write the Rider ID shown beside the payment.',
+  'ده مش كود مندوب. اكتب الكود اللي جنب الدفعة، مش رقم الموبايل.': 'This is not a Rider ID. Write the ID shown beside the payment, not the mobile number.',
   'رقم الإيصال أو المرجع': 'Receipt number or reference',
   'استلمت المبلغ ده في حساب طيارك.': 'I received this amount in Tayarak\'s account.',
   'استلمت المبلغ ده في المحل.': 'I received this amount at the shop.',

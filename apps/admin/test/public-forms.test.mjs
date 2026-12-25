@@ -12,8 +12,8 @@ async function form(t, file, fields, answer) {
   const sent = [], before = globalThis.FormData;
   t.mock.method(globalThis, 'fetch', async (path, options = {}) => { sent.push({ path, ...options }); return answer(path); });
   globalThis.FormData = class { get(name) { return fields[name] ?? null; } };
-  const page = await open(file, { stubs: { 'l10n/preferences': { default: () => null } } });
-  t.after(() => { page.close(); globalThis.FormData = before; });
+  let page; t.after(() => { page?.close(); globalThis.FormData = before; });
+  page = await open(file, { stubs: { 'l10n/preferences': { default: () => null } } });
   return { page, posts: () => sent.filter(one => one.method === 'POST'), sent };
 }
 const shop = { regionId: 'r1', name: 'Synthetic shop', phone: '01000000000', detail: 'Bakery', note: '' };
@@ -34,11 +34,27 @@ test('/join after a late answer: the person reads that sending again counts once
   assert.equal(posts().length, 2); assert.equal(posts()[0].body, posts()[1].body);
 });
 
-test('/delete-account after a late answer: the account may be gone or not, and the page says how to find out', async t => {
-  const { page, posts } = await form(t, 'app/delete-account/page.tsx', account, late);
-  await page.press('امسح الحساب'); assert.equal(posts().length, 1);
-  assert.match(page.words(), /الرد اتأخر، وممكن يكون الحساب اتمسح\. .*لو فتح يبقى لسه ما اتمسحش/); assert.doesNotMatch(page.words(), /اتمسح حسابك/);
-  assert.equal(page.button('امسح الحساب').props.disabled, false);
+test('/delete-account without an answer: the account may be gone or not, and the page says how to find out', async t => {
+  const answers = [late, lost, () => json({}, 502), () => json({}, 504)], { page, posts } = await form(t, 'app/delete-account/page.tsx', account, () => answers.shift()());
+  for (let sent = 1; answers.length; sent++) {
+    await page.press('امسح الحساب'); assert.equal(posts().length, sent);
+    assert.match(page.words(), /الرد ماوصلش، وممكن يكون الحساب اتمسح\. .*لو فتح يبقى لسه ما اتمسحش/); assert.doesNotMatch(page.words(), /اتمسح حسابك|مفيش اتصال/);
+    assert.equal(page.button('امسح الحساب').props.disabled, false);
+  }
+  // The service answers a deleted account and a wrong password in the same way.
+  answers.push(() => json({}, 401)); await page.press('امسح الحساب'); assert.match(page.words(), /الحساب اتمسح من المرة اللي فاتت، أو رقم الموبايل أو كلمة المرور غلط/);
+});
+
+test('/delete-account with a wrong password says so, and nothing about a deleted account', async t => {
+  const { page } = await form(t, 'app/delete-account/page.tsx', account, () => json({}, 401));
+  await page.press('امسح الحساب'); assert.match(page.words(), /رقم الموبايل أو كلمة المرور غلط/); assert.doesNotMatch(page.words(), /اتمسح من المرة/);
+});
+
+test('/delete-account on a phone without a connection sends nothing and says so', async t => {
+  const known = Object.getOwnPropertyDescriptor(globalThis, 'navigator'); Object.defineProperty(globalThis, 'navigator', { value: { onLine: false }, configurable: true });
+  t.after(() => known ? Object.defineProperty(globalThis, 'navigator', known) : delete globalThis.navigator);
+  const { page, posts } = await form(t, 'app/delete-account/page.tsx', account, lost);
+  await page.press('امسح الحساب'); assert.equal(posts().length, 0); assert.match(page.words(), /مفيش اتصال\. جرّب تاني/); assert.doesNotMatch(page.words(), /اتمسح/);
 });
 
 test('a phone without AbortSignal.timeout (iOS 15) signs in and sends both forms, and still stops waiting in time', async t => {
@@ -48,7 +64,7 @@ test('a phone without AbortSignal.timeout (iOS 15) signs in and sends both forms
   const session = new WebSession(async (path, { signal }) => { assert.ok(signal instanceof AbortSignal); return json({ path }); });
   assert.deepEqual(await session.request('auth/activate', { method: 'POST', body: {}, public: true }), { path: '/api/auth/activate' });
   for (const [file, fields, send, done] of [['app/join/page.tsx', shop, 'ابعت', /وصلنا طلبك/], ['app/delete-account/page.tsx', account, 'امسح الحساب', /اتمسح حسابك/]]) await t.test(file, async t => {
-    const { page, posts } = await form(t, file, fields, path => path === '/api/join/regions' ? json(regions) : path === '/api/join' ? json({ received: true }, 201) : new Response(null, { status: 204 }));
-    await page.press(send); assert.match(page.words(), done); assert.ok(posts()[0].signal instanceof AbortSignal);
+    const { page, sent } = await form(t, file, fields, path => path === '/api/join/regions' ? json(regions) : path === '/api/join' ? json({ received: true }, 201) : new Response(null, { status: 204 }));
+    await page.press(send); assert.match(page.words(), done); assert.ok(sent.every(one => one.signal instanceof AbortSignal), 'every request of the page has its limit');
   });
 });

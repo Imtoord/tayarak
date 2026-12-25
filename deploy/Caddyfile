@@ -22,7 +22,7 @@
 		format filter {
 			wrap json
 			fields {
-				request>uri regexp "\?.*|(/api/map/tiles/).*" "$1"
+				request>uri regexp "\?.*|(/api/map/tiles/|/styles/).*" "$1"
 				request>remote_ip ip_mask 24 48
 				request>client_ip ip_mask 24 48
 				request>headers delete

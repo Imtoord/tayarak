@@ -56,6 +56,15 @@ describe('Per-region rollout', { concurrency: false }, () => {
     assert.deepEqual((await rollout(foreign)).regions.map(r => r.id), [other.id]);
   });
 
+  it('leaves no region out of the lists that people choose from, however many there are', async () => {
+    const run = randomUUID().slice(0, 8), many = Array.from({ length: 220 }, (_, i) => ({ id: `zz-${run}-${i}`, slug: `many-${run}-${i}`, name: `يي ${run} ${i}` })), ids = many.map(r => r.id);
+    await L.db.region.createMany({ data: many });
+    try {
+      const lists = { staff: await L.ok(superAdmin, '/regions'), customers: await L.ok(await L.user('CUSTOMER'), '/regions'), switches: (await rollout()).regions };
+      for (const [name, rows] of Object.entries(lists)) { const shown = new Set(rows.map(r => r.id)); assert.deepEqual(ids.filter(id => !shown.has(id)), [], name); }
+    } finally { await L.db.region.deleteMany({ where: { id: { in: ids } } }); }
+  });
+
   it('lets only a super admin switch, with a reason and the version last seen', async () => {
     const path = `/admin/regions/${L.region.id}/services/SHOP_ORDERS`, body = { enabled: false, reason: 'Synthetic', expectedVersion: 0 };
     for (const actor of [L.admin, L.support, foreign, await L.user('CUSTOMER')]) assert.equal((await L.api(actor, path, 'PUT', body)).status, 403);

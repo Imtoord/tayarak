@@ -42,16 +42,17 @@ export class ManagementService {
   private branchWhere(user: Principal): Prisma.VendorBranchWhereInput {
     return branchScope(user);
   }
+  /** Every region of this person, because screens choose from this list: one left out could not be opened or chosen anywhere. */
   async regions(user: Principal) {
     if (user.role === UserRole.CUSTOMER) {
       // The middle of the region's boundary box, so the address map opens over the customer's own town.
-      const rows = await this.db.region.findMany({ where: { isActive: true }, select: { id: true, name: true, slug: true, boundaryMinLat: true, boundaryMinLng: true, boundaryMaxLat: true, boundaryMaxLng: true }, take: 100, orderBy: { id: 'asc' } });
+      const rows = await this.db.region.findMany({ where: { isActive: true }, select: { id: true, name: true, slug: true, boundaryMinLat: true, boundaryMinLng: true, boundaryMaxLat: true, boundaryMaxLng: true }, take: 1000, orderBy: { id: 'asc' } });
       return rows.map(({ boundaryMinLat: s, boundaryMinLng: w, boundaryMaxLat: n, boundaryMaxLng: e, ...region }) => ({
         ...region, center: s === null || w === null || n === null || e === null ? null : { lat: Math.round((s + n) * 5e5) / 1e6, lng: Math.round((w + e) * 5e5) / 1e6 },
       }));
     }
     const where: Prisma.RegionWhereInput = user.role === UserRole.SUPER_ADMIN ? {} : user.role === UserRole.MERCHANT ? { branches: { some: { members: { some: { userId: user.id } } } } } : { members: { some: { userId: user.id } } };
-    return this.db.region.findMany({ where, select: { id: true, name: true, slug: true, isActive: true }, take: 100, orderBy: { id: 'asc' } });
+    return this.db.region.findMany({ where, select: { id: true, name: true, slug: true, isActive: true }, take: 1000, orderBy: { id: 'asc' } });
   }
   async createRegion(user: Principal, key: unknown, body: unknown) {
     if (user.role !== UserRole.SUPER_ADMIN) throw new ForbiddenException();

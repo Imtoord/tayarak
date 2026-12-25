@@ -203,8 +203,9 @@ test('the period report and the accountant\'s file say how long a period can be,
 
 test('the finance role writes the code of a Rider; a phone number is refused on the screen and never becomes part of an address', async () => {
   const { session, screen } = await desk();
-  for (const phone of ['01012345678', '+20 101 234 5678', '٠١٠١٢٣٤٥٦٧٨']) { await screen.type('كود المندوب', phone); assert.match(screen.words(), /ده رقم موبايل/); await assert.rejects(screen.press('اعرض الكشف'), /disabled/); }
-  await screen.type('كود المندوب', 'cmxsynthetic1'); assert.doesNotMatch(screen.words(), /ده رقم موبايل/); await screen.press('اعرض الكشف');
+  const refused = ['01012345678', '+20 101 234 5678', '٠١٠١٢٣٤٥٦٧٨', '010.1234.5678', '\u202a+20 101 234 5678\u202c', '\u200e01012345678', 'Synthetic Rider: 01012345678', 'مندوب 01012345678'];
+  for (const typed of refused) { await screen.type('كود المندوب', typed); assert.match(screen.words(), /ده مش كود مندوب/, typed); await assert.rejects(screen.press('اعرض الكشف'), /disabled/); }
+  await screen.type('كود المندوب', ' \u200ecmxsynthetic1\u200f '); assert.doesNotMatch(screen.words(), /ده مش كود مندوب/); await screen.press('اعرض الكشف');
   assert.deepEqual(session.sent('/statement', 'GET').map(call => call.path), ['live/riders/cmxsynthetic1/statement']);
   screen.close();
 });
