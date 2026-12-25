@@ -1467,7 +1467,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       ),
       if (rider?.status == 'ACTIVE')
         Padding(
-          padding: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.symmetric(vertical: 12),
           child: workSwitch(),
         ),
       const KitBand(),

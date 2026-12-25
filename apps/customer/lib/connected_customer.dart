@@ -36,7 +36,6 @@ import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/recently_viewed.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tayarak_api/counts.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/pickup_card.dart';
