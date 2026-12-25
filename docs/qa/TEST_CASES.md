@@ -30,7 +30,7 @@ The table counts the cases of the plan. The cases after number 35 (portal, and �
 | 4 | P0 | portal | Accept or decline a join request: it leaves the list, a second press cannot happen, and SUPPORT does not get the activate button for a Rider account | `apps/admin/test/join-requests.test.mjs` (who may activate is not tested) |
 | 5 | P0 | end to end | Wrong password keeps the person on the sign-in form with an Arabic message and no menu | `apps/admin/e2e/portal.spec.ts` |
 | 6 | P0 | portal | The token lives in memory only, a wrong role is signed out, a 401 clears the identity, and answers that arrive after sign-out are ignored | `apps/admin/test/web-session.test.mjs` |
-| 7 | P0 | portal | Every page carries the nonce CSP and fixed headers, forwarded addresses are dropped on /api, and the browser itself never sends a form: the ones that open without signing in wait until the page is ready | `apps/admin/test/security-headers.test.mjs`, `apps/admin/e2e/portal.spec.ts` |
+| 7 | P0 | portal | Every page carries the nonce CSP and fixed headers, forwarded addresses are dropped on /api, and the browser itself never sends a form: the ones that open without signing in wait until the page is ready. What staff type in the search stays in memory, out of every page address | `apps/admin/test/security-headers.test.mjs`, `apps/admin/test/search.test.mjs`, `apps/admin/e2e/portal.spec.ts` |
 | 8 | P0 | end to end | SUPPORT-only and FINANCE-only accounts: each opens every page in its menu without 403, and a typed address of another role's page shows no data | `apps/admin/e2e/roles.spec.ts` |
 | 9 | P0 | end to end | Shop with real orders open: accept with a ready time, prepare, ready, Rider pays, and the board shows each step without a reload | `apps/admin/test/board.test.mjs` (one page at a time, no browser) |
 | 10 | P0 | end to end | Support cancels a real order with a reason, and the shop sees the cancelled order without preparation buttons and closes an old stuck one | `apps/admin/e2e/portal.spec.ts` |
@@ -64,10 +64,11 @@ The table counts the cases of the plan. The cases after number 35 (portal, and �
 | 38 | P1 | end to end | A new shop adds its first product from a picture, then three at once; an incomplete row is pointed out and nothing is saved twice | `apps/admin/e2e/shops.spec.ts`, `apps/admin/test/quick-save.test.mjs` |
 | 39 | P1 | portal | The region is chosen once: the next screen opens on it, another account on the same tab starts again, and a region taken away from the account is not opened | `apps/admin/test/work-region.test.mjs` |
 | 40 | P1 | portal | A shop with one branch is named once, never «محل - محل - الفرع الرئيسي», in orders, support, returns, statements and reports | `apps/admin/test/names.test.mjs` |
-| 41 | P1 | portal | Real money page: nothing waiting is one calm line; each waiting kind has its own part; the Rider is chosen by name; week and month open with their dates | `apps/admin/test/money-gaps.test.mjs` |
+| 41 | P1 | portal | Real money page: nothing waiting is one calm line; each waiting kind has its own part; the Rider is chosen by name, or by code for the finance role, whose field takes neither a phone number nor a name; week and month open with their dates | `apps/admin/test/money-gaps.test.mjs` |
 | 42 | P1 | portal | On a server without the demo money, the demo pages lead to the real money page instead of an error, and any other failure is still shown as one | `apps/admin/test/settlements.test.mjs` |
 | 43 | P1 | portal | Opening hours: one day is repeated on the whole week, and a temporary closure starts filled in with now and tomorrow in Cairo time | `apps/admin/test/branch-hours.test.mjs` |
 | 44 | P2 | portal | Operating limits are read in minutes and kilometres when the saved number is a whole one, and never rounded | `apps/admin/test/management.test.mjs` |
+| 45 | P1 | portal | The two forms that anyone may open, `/join` and `/delete-account`, on a weak line: a list or an answer that does not arrive is said in words that are true whether or not the service did the work, and an old phone has the same time limits | `apps/admin/test/public-forms.test.mjs` |
 
 ## Operations and staff tools
 
@@ -98,7 +99,7 @@ The table counts the cases of the plan. The cases after number 35 (portal, and �
 | 23 | P1 | API | Banners: order, start and end, at most ten, hidden while the linked shop is off, edited and taken down with an audit row | `apps/api/test/banners.test.mjs` |
 | 24 | P1 | API | Map tiles: key stays on the server, one outside request for many callers, Egypt only, daily limit stops calls | `apps/api/test/map-tiles.test.mjs` |
 | 25 | P0 | API | Region boundary: stale version refused, history kept, a quote and an order outside the area refused | `apps/api/test/region-boundary.test.mjs` |
-| 26 | P0 | API | Service switch: stops new real orders at once, open ones go on, other instances follow within 5 seconds, and it never opens what the settings close | `apps/api/test/region-rollout.test.mjs` |
+| 26 | P0 | API | Service switch: stops new real orders at once, open ones go on, other instances follow within 5 seconds, and it never opens what the settings close. The lists of regions that people choose from leave none out | `apps/api/test/region-rollout.test.mjs` |
 | 27 | P2 | API | Services that depend on another (pickup on shop orders, shop and pharmacy chat on chat) show closed when that one is switched off | `apps/api/test/region-rollout.test.mjs`, `apps/admin/test/rollout.test.mjs` |
 | 28 | P1 | portal | Emergency pause can be started, seen and lifted from the regions page whichever single service is switched off, and the services list updates | `apps/admin/test/rollout.test.mjs`, `apps/api/test/region-rollout.test.mjs` |
 | 29 | P0 | API | Metrics: exact sums per Cairo day for real orders only, previous period, region scope | `apps/api/test/metrics.test.mjs` |
@@ -293,7 +294,7 @@ The table counts the cases of the plan. The cases after number 35 (portal, and �
 | 15 | P0 | API | Password-guess limits per phone and per IP hold and reset as designed | `apps/api/test/accounts.test.mjs`, `apps/api/test/attempt-limits.test.mjs` |
 | 16 | P0 | API | Staff second step: enrolment only before it is on, guesses stopped, recovery by phone refused | `apps/api/test/accounts.test.mjs` |
 | 17 | P0 | API | An admin manages people only in their own regions and below their level; disabling an account ends its sessions | `apps/api/test/accounts.test.mjs` |
-| 18 | P1 | API | Join requests: public form accepted, only the region's staff decide, accepting makes one account | `apps/api/test/join-requests.test.mjs` |
+| 18 | P1 | API | Join requests: public form accepted, the same form sent twice is one request and no answer tells who applied, only the region's staff decide, and a closed request stays closed | `apps/api/test/join-requests.test.mjs` |
 | 19 | P1 | API | Deleting the customer account leaves the shop/Rider's setup and recovery codes on the same number working | `apps/api/test/phone-per-side.test.mjs` |
 | 20 | P1 | API | Ending sessions, a password reset or a phone change removes the other devices' push tokens | `apps/api/test/push.test.mjs`, `apps/api/test/customer-sign-up.test.mjs` |
 | 21 | P1 | API | A code typed in Arabic-Indic digits is accepted by recovery, sign-up, activation and second step | `apps/api/test/accounts.test.mjs` |

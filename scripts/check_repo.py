@@ -104,7 +104,10 @@ for name, text in runbooks.items():
         named = set(rest.split()) & set(services)
         if 'api' in named and 'worker' not in named: wrong.append(f'{name}: "{command}" leaves the worker as it was')
         # The previous version's `migrate` stops on a migration it has no file for, and the API would wait for it.
-        if name == 'rollback.md' and verb == 'up' and ('--no-deps' not in rest or not released <= named): wrong.append(f'{name}: "{command}" must use --no-deps and name {", ".join(sorted(released))}')
+        # The services that run the release's images go back together; the database and the road servers have a command of their own.
+        words = {word for word in rest.split() if not word.startswith('-')}
+        if name == 'rollback.md' and verb == 'up' and ('--no-deps' not in rest.split() or words != released and not (words and words <= {'postgres', 'osrm-car', 'osrm-bicycle'})):
+            wrong.append(f'{name}: "{command}" must use --no-deps and name {", ".join(sorted(released))}, or only the database and the road servers')
     # A restart keeps the settings a container was made with: only `up -d` gives it a new secret.
     if name == 'rotate-secret.md' and re.search(r'restart `', text): wrong.append(f'{name}: a restart does not read deploy/.env.prod again; use $compose up -d')
 # These two run from a file of the checkout: `up -d` sees no change in their settings and leaves them on the old file.
@@ -121,6 +124,17 @@ wrong += [f'rotate-secret.md: no steps for {p}' for p in sorted(passwords) if f'
 if wrong:
     print('RUNBOOKS THAT DO NOT COVER THE WHOLE STACK:\n  ' + '\n  '.join(wrong)); sys.exit(1)
 print(f'PASS: the runbooks cover the routing file, the worker and every released service ({", ".join(sorted(released))})')
+
+# No server log names a person or a place (docs/production/PRIVACY.md): the database leaves out the values of a row it refuses, the
+# road servers write no request lines (a request is a list of exact places), the optional tile server none for a tile it serves, and
+# Caddy drops the query, a map tile's numbers and the end of the caller's address from its error lines.
+quiet = {'deploy/compose.prod.yml': ['"-c", "log_error_verbosity=terse"'], 'deploy/routing/compose.routing.yml': ['DISABLE_ACCESS_LOGGING: "1"'], 'deploy/maps/compose.maps.yml': ['"--silent"'],
+         'deploy/Caddyfile': ['request>uri regexp "\\?.*|(/api/map/tiles/|/styles/).*" "$1"', 'request>remote_ip ip_mask 24 48', 'request>client_ip ip_mask 24 48', 'request>headers delete']}
+loud = [f'{path}: {part} is missing' for path, parts in quiet.items() for part in parts if part not in (root / path).read_text(encoding='utf-8')]
+loud += [f'deploy/routing/compose.routing.yml: a road server without --verbosity ERROR: {line.strip()}' for line in (root / 'deploy/routing/compose.routing.yml').read_text(encoding='utf-8').splitlines() if 'command: ["osrm-routed"' in line and '"--verbosity", "ERROR"' not in line]
+if loud:
+    print('SERVER LOGS THAT WOULD NAME PEOPLE OR PLACES:\n  ' + '\n  '.join(loud)); sys.exit(1)
+print('PASS: the database, the road and tile servers and Caddy keep people and places out of their logs')
 
 # A merge conflict left in a tracked text file (seen once in a test file that then failed to load).
 import subprocess

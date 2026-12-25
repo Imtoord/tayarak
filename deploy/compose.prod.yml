@@ -115,7 +115,8 @@ services:
     environment: *database
     # Only the backup login may replicate (deploy/db/pg_hba.conf). If the backup service stops, the server keeps at
     # most 4 GB of unsent WAL for it, so a dead backup cannot fill the disk.
-    command: ["postgres", "-c", "hba_file=/etc/tayarak/pg_hba.conf", "-c", "max_slot_wal_keep_size=4GB"]
+    # Its log names the rule that refused a row, without the row's values: they may be a person's phone number.
+    command: ["postgres", "-c", "hba_file=/etc/tayarak/pg_hba.conf", "-c", "max_slot_wal_keep_size=4GB", "-c", "log_error_verbosity=terse"]
     volumes:
       - pgdata:/var/lib/postgresql
       - ./db/pg_hba.conf:/etc/tayarak/pg_hba.conf:ro

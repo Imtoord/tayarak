@@ -17,7 +17,7 @@ Paginated discovery is implemented as `GET /api/orders` (owning customers / regi
 - `POST /api/auth/password`, `/api/auth/phone/code` and `/api/auth/account/deletion` take `googleToken` instead of the current password from an account that Google opens.
 - `GET /api/auth/me` -> `{ id, phone, displayName, role }`; current authenticated identity only.
 - `POST /api/auth/logout` -> 204; revokes current session.
-- `GET /api/regions` -> array of region summaries, up to 100. Customers see active service regions; staff see explicit region grants, merchants see regions of their granted branches; SUPER_ADMIN sees all. No phone/GPS/customer data.
+- `GET /api/regions` -> array of region summaries, up to 1000. Customers see active service regions; staff see explicit region grants, merchants see regions of their granted branches; SUPER_ADMIN sees all. No phone/GPS/customer data.
 - `POST /api/regions` -> 201; SUPER_ADMIN only; body `{ name, slug, reason }`; slug is lowercase letters/digits separated by hyphens.
 - `GET /api/vendors?regionId=...&cursor=...` -> array of vendors and authorized branches; ADMIN sees granted regions, MERCHANT sees assigned branches, SUPER_ADMIN sees all. Each branch carries `openNow` (its switch, its hours and its closures together) and `nextOpensAt`. Other roles receive 403. Sorted by ascending ID; up to 50 vendors; use the final ID as the next cursor. A filter never widens authorization.
 - `POST /api/vendors` -> 201; ADMIN for a granted region or SUPER_ADMIN; body example below. Creates a vendor plus its initial branch transactionally. Region admins do not modify a shared vendor's global name/category/active state.

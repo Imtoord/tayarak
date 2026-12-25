@@ -133,12 +133,19 @@ function usePharmacyMenu(session: WebSession, actor: Actor | null) {
   return !!key && shows;
 }
 
+/** The staff's search in the top bar. What they type lives in this box alone: it goes when they sign out, and a letter draws nothing else again. */
+function TopbarSearch() {
+  const t = useT(), router = useRouter(), { ask } = useSharedSession(), [found, setFound] = useState('');
+  return <form className="topbar-search" role="search" onSubmit={event => { event.preventDefault(); const q = found.trim(); if (q.length >= 2) { ask(q); router.push('/search'); } }}>
+    <label><Icon name="search" /><span className="visually-hidden">{t('بحث برقم طلب، محل، مندوب أو موبايل')}</span><input type="search" value={found} onChange={event => setFound(event.target.value)} maxLength={60} placeholder={t('رقم طلب، محل، مندوب أو موبايل…')} /></label></form>;
+}
+
 export default function SessionGate({ title, roles, children }: { title: string; roles: string[]; children: (session: WebSession, expired: () => void) => ReactNode }) {
   const t = useT();
-  const { session, actor, setActor } = useSharedSession();
+  const { session, actor, setActor } = useSharedSession(), expired = useCallback(() => setActor(null), [setActor]); // the same function every time: a screen reads its data again when it changes
   const pathname = usePathname(), router = useRouter();
   const sheet = useRef<HTMLDialogElement>(null), [slot, setSlot] = useState<HTMLDivElement | null>(null);
-  const [counts, setCounts] = useState<Record<string, number>>({}), [found, setFound] = useState(''), [sheetOpen, setSheetOpen] = useState(false);
+  const [counts, setCounts] = useState<Record<string, number>>({}), [sheetOpen, setSheetOpen] = useState(false);
   const setCount = useCallback((href: string, count: number) => setCounts(old => old[href] === count ? old : { ...old, [href]: count }), []);
   useEffect(() => { document.title = t('{title} | طيارك', { title }); }, [title, t]);
   const tabs = useRef<HTMLElement>(null), menuBox = useRef<HTMLElement>(null);
@@ -159,7 +166,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
       <ol><li>{t('سجّل بيانات محلك')}</li><li>{t('الإدارة بتراجع وتكلمك')}</li><li>{t('ارفع المنيو وابدأ استقبل طلبات')}</li></ol>
       <Link className="button join-button" href="/join">{t('انضم كمحل')}</Link></aside></main>;
   // The service refuses everything else until this is done.
-  if (actor.mustEnroll) return <main className="enrol"><Brand /><h1>{t('حساب الإدارة محتاج خطوة تانية للدخول')}</h1><SecondStep session={session} expired={() => setActor(null)} mfa={{ available: true, required: true, enabled: false, recoveryCodesLeft: 0 }} onChange={() => setActor(session.enrolled())} /><button onClick={() => { setActor(null); void session.logout(browserToken); }}>{t('تسجيل الخروج')}</button></main>;
+  if (actor.mustEnroll) return <main className="enrol"><Brand /><h1>{t('حساب الإدارة محتاج خطوة تانية للدخول')}</h1><SecondStep session={session} expired={expired} mfa={{ available: true, required: true, enabled: false, recoveryCodesLeft: 0 }} onChange={() => setActor(session.enrolled())} /><button onClick={() => { setActor(null); void session.logout(browserToken); }}>{t('تسجيل الخروج')}</button></main>;
   const shop = actor.role === 'MERCHANT', isStaff = staff.includes(actor.role);
   const mine = screens.filter(screen => screen.roles.includes(actor.role) && (!('pharmacy' in screen) || pharmacy)), allowed = roles.includes(actor.role);
   const help = shop ? mine.find(screen => screen.href === helpPage) : undefined;
@@ -189,12 +196,11 @@ export default function SessionGate({ title, roles, children }: { title: string;
       <nav id="portal-menu" ref={menuBox} aria-label={t('أقسام البوابة')}>{menu('side')}</nav>{footer('side')}
     </aside>
     <div className="frame"><header className="topbar"><h1>{t(title)}</h1><div className="topbar-tools" ref={setSlot} />
-      {searching && pathname !== '/search' && <form className="topbar-search" role="search" onSubmit={event => { event.preventDefault(); const q = found.trim(); if (q.length >= 2) router.push(`/search?q=${encodeURIComponent(q)}`); }}>
-        <label><Icon name="search" /><span className="visually-hidden">{t('بحث برقم طلب، محل، مندوب أو موبايل')}</span><input type="search" value={found} onChange={event => setFound(event.target.value)} maxLength={60} placeholder={t('رقم طلب، محل، مندوب أو موبايل…')} /></label></form>}
+      {searching && pathname !== '/search' && <TopbarSearch />}
       <MoneyBadge mode={mode} />{isStaff && <InboxBell key={`${actor.id}:${session.revision}`} session={session} onCounts={setCount} />}</header>
       <main id="content" className="content">
         {allowed && family.length > 1 && <nav className="sub-nav" ref={tabs} aria-label={t('أقسام {name}', { name: name(family[0]) })}>{family.map(screen => <Link key={screen.href} href={screen.href} aria-current={pathname === screen.href ? 'page' : undefined}>{name(screen, false, true)}</Link>)}</nav>}
-        {allowed ? <TopbarSlot.Provider value={slot}><ScreenTitle.Provider value={title}><div className="screen" key={`${actor.id}:${session.revision}`}>{children(session, () => setActor(null))}</div></ScreenTitle.Provider></TopbarSlot.Provider> : <Empty title={t('القسم ده مش متاح لحسابك')}>{t('اختار قسم من القائمة، أو سجّل الدخول بحساب عليه الصلاحية.')}</Empty>}
+        {allowed ? <TopbarSlot.Provider value={slot}><ScreenTitle.Provider value={title}><div className="screen" key={`${actor.id}:${session.revision}`}>{children(session, expired)}</div></ScreenTitle.Provider></TopbarSlot.Provider> : <Empty title={t('القسم ده مش متاح لحسابك')}>{t('اختار قسم من القائمة، أو سجّل الدخول بحساب عليه الصلاحية.')}</Empty>}
       </main></div>
     <nav className="quick-nav" aria-label={t('وصول سريع')}>{quickLinks.map(screen => link(screen, 'quick', true))}
       <button type="button" className="nav-link menu-toggle" aria-haspopup="dialog" aria-expanded={sheetOpen} onClick={() => { sheet.current?.showModal(); setSheetOpen(true); }}><Icon name="more" /><span className="nav-label">{t('المزيد')}</span></button></nav>

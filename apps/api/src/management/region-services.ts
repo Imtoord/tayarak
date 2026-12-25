@@ -101,7 +101,7 @@ export class RegionRolloutService {
   /** Every region the actor may see (super admin: all; admin: their own) with each service and why it is closed. */
   async list(user: Principal) {
     if (!['ADMIN', 'SUPER_ADMIN'].includes(user.role)) throw new ForbiddenException();
-    const regions = await this.db.region.findMany({ where: user.role === 'SUPER_ADMIN' ? {} : { members: { some: { userId: user.id } } }, orderBy: { name: 'asc' }, take: 200,
+    const regions = await this.db.region.findMany({ where: user.role === 'SUPER_ADMIN' ? {} : { members: { some: { userId: user.id } } }, orderBy: { name: 'asc' }, take: 1000,
       select: { id: true, name: true, slug: true, isActive: true, livePausedAt: true, serviceSwitches: { select: { service: true, enabled: true, reason: true, version: true, updatedById: true, updatedAt: true } } } });
     const people = new Map((await this.db.user.findMany({ where: { id: { in: [...new Set(regions.flatMap(r => r.serviceSwitches.map(s => s.updatedById)))] } }, select: { id: true, displayName: true } })).map(u => [u.id, u.displayName]));
     return {
