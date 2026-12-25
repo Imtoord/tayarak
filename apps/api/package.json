@@ -33,6 +33,6 @@
     "@types/nodemailer": "8.0.2",
     "@types/pg": "8.23.1",
     "prisma": "6.19.3",
-    "typescript": "^5.7.0"
+    "typescript": "^7.1.2"
   }
 }
