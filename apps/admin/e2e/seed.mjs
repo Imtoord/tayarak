@@ -94,9 +94,25 @@ try {
     const owner = await user('MERCHANT', `صاحب مطعم ${viewport}`, { branches: { create: { branchId: place.id } } });
     shops[viewport] = { phone: owner.phone, name: owner.displayName, vendor: shop.name, branch: place.label };
   }
+  // «العمولة»: a region with a price for the motorcycle, its accountant, and for each browser a shop at 10 % whose one
+  // delivered order (500 pounds of goods) left it owing 50 pounds.
+  const commissionRegion = await db.region.create({ data: { name: `منطقة عمولة تجريبية ${run}`, slug: `${run}-commission` } });
+  await db.pricingRule.create({ data: { regionId: commissionRegion.id, vehicleType: 'MOTORCYCLE', version: 1, effectiveFrom: new Date(), basePiasters: 1000, perStartedKmPiasters: 200, extraPickupPiasters: 300, minPiasters: 1500, commissionBps: 2000 } });
+  const accountant = await user('FINANCE', 'محاسب العمولة', { regions: { create: { regionId: commissionRegion.id } } }), commission = { regionId: commissionRegion.id, accountant: { phone: accountant.phone, name: accountant.displayName } };
+  for (const viewport of ['desktop', 'mobile']) {
+    const shop = await db.vendor.create({ data: { name: `مخبز العمولة ${run}-${viewport}`, category: 'BAKERY' } });
+    const place = await db.vendorBranch.create({ data: { vendorId: shop.id, regionId: commissionRegion.id, label: 'الفرع الرئيسي', addressText: 'عنوان مصطنع للاختبار', latitude: 28.1, longitude: 30.75 } });
+    const owner = await user('MERCHANT', `صاحب مخبز ${viewport}`, { branches: { create: { branchId: place.id } } });
+    await db.shopCommissionRate.create({ data: { branchId: place.id, version: 1, commissionBps: 1000, reason: 'Synthetic', setById: superAdmin.id } });
+    const sold = await db.order.create({ include: { vendorOrders: true }, data: { customerId: customer.id, regionId: commissionRegion.id, idempotencyKey: `${run}-commission-${viewport}`, status: 'OUT_FOR_DELIVERY', isSandbox: false, deliveryFeePiasters: 1500, destinationText: 'عنوان عميل مصطنع', destinationLat: 28.11, destinationLng: 30.76, productsTotalPiasters: 50000,
+      vendorOrders: { create: { branchId: place.id, status: 'READY', itemTotalPiasters: 50000, commissionBpsSnapshot: 1000 } } } });
+    await db.vendorOrder.update({ where: { id: sold.vendorOrders[0].id }, data: { status: 'DELIVERED' } }); await db.order.update({ where: { id: sold.id }, data: { status: 'DELIVERED' } });
+    await db.shopCommissionEntry.create({ data: { branchId: place.id, kind: 'ACCRUAL', amountPiasters: 5000, goodsPiasters: 50000, commissionBps: 1000, vendorOrderId: sold.vendorOrders[0].id, actorId: superAdmin.id, actorRole: 'SUPER_ADMIN', occurredAt: new Date(), idempotencyKey: `${run}-commission-${viewport}` } });
+    commission[viewport] = { vendor: shop.name, merchant: { phone: owner.phone, name: owner.displayName } };
+  }
   process.stdout.write(JSON.stringify({
     run, password, region: { id: region.id, name: region.name }, vendor: vendor.name, branch: branch.label, product: product.name,
     superAdmin: { phone: superAdmin.phone, name: superAdmin.displayName }, merchant: { phone: merchant.phone, name: merchant.displayName },
-    staff, orders, live, shops, reports,
+    staff, orders, live, shops, reports, commission,
   }));
 } finally { await db.$disconnect(); }

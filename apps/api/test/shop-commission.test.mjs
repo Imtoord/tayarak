@@ -193,9 +193,27 @@ describe('Shop commission', { concurrency: false }, () => {
     const second = await L.ok(finance2, `/commission/entries/${waive.entryId}/reversal`, 'POST', { reason: 'Synthetic: really wrong' });
     await L.ok(finance, `/commission/entries/${second.entryId}/answer`, 'POST', { answer: 'CONFIRMED' }); assert.equal(await owed(a), start);
     const row = (await statement(finance, a)).rows.find(r => r.id === waive.entryId); assert.deepEqual([row.reversed, row.reversalOpen, row.note], [true, false, 'Synthetic goodwill']);
+    assert.equal((await statement(finance, a)).position.waivedPiasters, 0, 'a cancelled waiver is not among the waived');
     const [accrual] = await entries({ branchId: a, kind: 'ACCRUAL' });
     assert.equal((await L.api(finance, `/commission/entries/${accrual.id}/reversal`, 'POST', { reason: 'x' })).status, 409, 'an order\'s commission is waived, not reversed');
     assert.equal((await L.api(finance2, `/commission/entries/${accrual.id}/answer`, 'POST', { answer: 'CONFIRMED' })).status, 404);
+  });
+
+  it('a cancelled payment is not the shop\'s last payment, nor among what it paid', async () => {
+    const b = branchOf(1); await setRate(b, 1500); await deliver(await placed(2));
+    const [start, before] = [(await statement(finance, b)).position, (await shop(b)).lastPaidAt];
+    const paid = await L.ok(finance, `/commission/shops/${b}/payments`, 'POST', { amountPiasters: 10, evidenceReference: `synthetic-undone-${randomUUID().slice(0, 6)}` });
+    await L.ok(finance2, `/commission/entries/${paid.entryId}/answer`, 'POST', { answer: 'CONFIRMED' });
+    assert.ok((await shop(b)).lastPaidAt); assert.equal((await statement(finance, b)).position.paidPiasters, start.paidPiasters + 10);
+    const undo = await L.ok(finance, `/commission/entries/${paid.entryId}/reversal`, 'POST', { reason: 'Synthetic: another shop paid it' }); await L.ok(finance2, `/commission/entries/${undo.entryId}/answer`, 'POST', { answer: 'CONFIRMED' });
+    assert.deepEqual([(await statement(finance, b)).position, (await shop(b)).lastPaidAt], [start, before]);
+  });
+
+  it('every step is in the audit log of the region, and the change of a percentage says why', async () => {
+    const seen = async action => (await L.ok(L.admin, `/admin/audit?regionId=${L.region.id}&action=${action}`)).items;
+    assert.ok((await seen('SHOP_COMMISSION_SET')).some(row => row.reason === 'Synthetic agreement'));
+    for (const action of ['PAYMENT_RECORDED', 'PAYMENT_CONFIRMED', 'PAYMENT_REFUSED', 'WAIVER_REQUESTED', 'WAIVER_CONFIRMED', 'REVERSAL_REQUESTED', 'REVERSAL_CONFIRMED', 'REVERSAL_REFUSED']) assert.ok((await seen(`SHOP_COMMISSION_${action}`)).length, action);
+    assert.ok((await L.ok(L.admin, `/admin/regions/${L.region.id}/activity`)).items.some(row => row.action === 'SHOP_COMMISSION_SET'));
   });
 
   it('shows a shop its own account and nobody else\'s, without staff notes or names', async () => {
@@ -224,6 +242,7 @@ describe('Shop commission', { concurrency: false }, () => {
     assert.equal((await L.api(L.admin, `/commission/regions/${L.region.id}/rides/CAR`, 'PUT', { commissionBps: 1000, expectedVersion: 1, reason: 'x' })).status, 409, 'no ride price yet');
     await L.ok(L.admin, `/admin/regions/${L.region.id}/vehicles/CAR/ride-tariffs`, 'POST', { basePiasters: 3000, perStartedKmPiasters: 800, minPiasters: 5000, commissionBps: 1500, reason: 'Synthetic fare' });
     await L.ok(L.admin, `/commission/regions/${L.region.id}/rides/CAR`, 'PUT', { commissionBps: 1200, expectedVersion: 1, reason: 'Synthetic change' });
+    assert.ok((await L.ok(L.admin, `/admin/audit?regionId=${L.region.id}&action=RIDE_TARIFF_VERSION_CREATED&entity=RideTariff`)).items.length >= 2);
     const ride = await L.db.rideTariff.findFirstOrThrow({ where: { regionId: L.region.id, vehicleType: 'CAR' }, orderBy: { version: 'desc' } }); assert.deepEqual([ride.version, ride.commissionBps, ride.basePiasters, ride.perStartedKmPiasters, ride.minPiasters], [2, 1200, 3000, 800, 5000]);
     assert.equal((await L.api(L.admin, `/commission/regions/${L.region.id}/parcels/CAR`, 'PUT', body)).status, 404);
   });

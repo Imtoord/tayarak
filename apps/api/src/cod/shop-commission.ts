@@ -70,6 +70,9 @@ const money = (row: Position | undefined) => ({ accruedPiasters: Number(row?.acc
 const rateView = { version: true, commissionBps: true, reason: true, createdAt: true, setBy: { select: { displayName: true } } } as const;
 const shownRate = (row: { version: number; commissionBps: number; createdAt: Date } | undefined) => ({ commissionBps: row?.commissionBps ?? 0, version: row?.version ?? 0, since: row?.createdAt ?? null });
 
+/** Of the counted rows `r`: a payment or a waiver that was not cancelled afterwards. The balance needs no such check, because the cancelling row counts too. */
+const stands = Prisma.sql`NOT EXISTS (SELECT 1 FROM "ShopCommissionEntry" x JOIN "ShopCommissionAnswer" a ON a."entryId" = x.id WHERE x."reversalOfId" = r.id AND a.answer = 'CONFIRMED')`;
+
 @Injectable()
 export class ShopCommissionService {
   constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
@@ -93,8 +96,8 @@ export class ShopCommissionService {
   private async position(tx: Tx, branchId: string) {
     const [row] = await tx.$queryRaw<Position[]>`
       SELECT coalesce(sum(signed) FILTER (WHERE kind = 'ACCRUAL'), 0)::bigint AS accrued, coalesce(-sum(signed) FILTER (WHERE kind IN ('RETURN_CREDIT', 'RETURN_CREDIT_UNDONE')), 0)::bigint AS credits,
-        coalesce(-sum(signed) FILTER (WHERE kind = 'PAYMENT'), 0)::bigint AS paid, coalesce(-sum(signed) FILTER (WHERE kind = 'WAIVER'), 0)::bigint AS waived, coalesce(sum(signed), 0)::bigint AS outstanding
-      FROM tayarak_shop_commission_rows(${branchId})`;
+        coalesce(-sum(signed) FILTER (WHERE kind = 'PAYMENT' AND ${stands}), 0)::bigint AS paid, coalesce(-sum(signed) FILTER (WHERE kind = 'WAIVER' AND ${stands}), 0)::bigint AS waived, coalesce(sum(signed), 0)::bigint AS outstanding
+      FROM tayarak_shop_commission_rows(${branchId}) r`;
     return money(row);
   }
 
@@ -108,7 +111,7 @@ export class ShopCommissionService {
       this.db.vendorBranch.findMany({ where: { regionId }, orderBy: [{ vendor: { name: 'asc' } }, { label: 'asc' }, { id: 'asc' }], take: 2000,
         select: { id: true, label: true, isActive: true, vendor: { select: { name: true, category: true, isActive: true } }, commissionRates: { orderBy: { version: 'desc' }, take: 1, select: { version: true, commissionBps: true, createdAt: true } } } }),
       this.db.$queryRaw<{ branchId: string; outstanding: bigint; month: bigint; lastPaidAt: Date | null }[]>`
-        SELECT b.id AS "branchId", coalesce(sum(r.signed), 0)::bigint AS outstanding, max(r.at) FILTER (WHERE r.kind = 'PAYMENT') AS "lastPaidAt",
+        SELECT b.id AS "branchId", coalesce(sum(r.signed), 0)::bigint AS outstanding, max(r.at) FILTER (WHERE r.kind = 'PAYMENT' AND ${stands}) AS "lastPaidAt",
           coalesce(sum(r.signed) FILTER (WHERE r.kind IN ('ACCRUAL', 'RETURN_CREDIT', 'RETURN_CREDIT_UNDONE') AND r.at >= ${month.start} AND r.at < ${month.end}), 0)::bigint AS month
         FROM "VendorBranch" b CROSS JOIN LATERAL tayarak_shop_commission_rows(b.id) r WHERE b."regionId" = ${regionId} GROUP BY b.id`,
       this.db.pricingRule.findMany({ where: { regionId, effectiveFrom: { lte: now } }, orderBy: [{ vehicleType: 'asc' }, { version: 'desc' }], distinct: ['vehicleType'], select: { vehicleType: true, version: true, commissionBps: true, effectiveFrom: true } }),

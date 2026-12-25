@@ -18,6 +18,8 @@ export function parseOwnCommission(rows: unknown): OwnCommission[];
 export function percentText(bps: number): string;
 export function monthTotals(month: Month): { delivery: number; total: number };
 export function balanceWords(piasters: number): string;
+export function ownBalanceWords(piasters: number): string;
+export const refusedWords: Record<'PAYMENT' | 'WAIVER' | 'REVERSAL', string>;
 export function rowState(row: Pick<AccountRow, 'kind' | 'answer' | 'reversed' | 'reversalOpen'>): { label: string; tone: Tone } | null;
 export function mayReverse(row: Pick<AccountRow, 'kind' | 'answer' | 'reversed' | 'reversalOpen'>): boolean;
 export function percentFrom(form: FormValues, expectedVersion: number, reason: string): { commissionBps: number; expectedVersion: number; reason: string };

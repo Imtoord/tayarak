@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { balanceWords, besidePeriod, foundShops, mayReverse, monthTotals, parseCommission, parseOwnCommission, parseShopAccount, paymentFrom, percentFrom, percentText, rowState, waiverFrom } from '../src/app/commission.mjs';
+import { balanceWords, besidePeriod, foundShops, mayReverse, monthTotals, parseCommission, parseOwnCommission, parseShopAccount, paymentFrom, percentFrom, percentText, refusedWords, rowState, waiverFrom } from '../src/app/commission.mjs';
+import { ApiError } from '../src/app/web-session.mjs';
 import { open, service } from './screen.mjs';
 
 const at = '2026-12-25T10:00:00.000Z';
@@ -121,4 +122,32 @@ test('the shop reads its own percentage and what it owes, and has no button that
   assert.deepEqual(view.all().filter(node => node.type === 'button').map(node => node.children.join('')).sort(), ['اللي بعده', 'اللي قبله', 'بالأسبوع', 'بالشهر'].sort()); view.close();
   const free = service(path => path === 'commission/own' ? [{ ...own, commissionBps: 0, version: 0, since: null, outstandingPiasters: 0 }] : assert.fail(path), 'MERCHANT'), quiet = await open('app/own-commission.tsx', { session: free });
   assert.match(quiet.words(), /0%.*مفيش حاجة عليك/); quiet.close();
+});
+
+test('a month whose returns are more than its commission opens like any other', async () => {
+  const month = { ...page().month, shopDeliveryPiasters: 0, parcelsPiasters: 0, anythingPiasters: 0, ridesPiasters: 0, shopsPiasters: -1000 };
+  const view = await screen(desk({ month, shops: [shop({ monthPiasters: -1000, outstandingPiasters: -1000 })], outstanding: { ridersPiasters: -5, shopsPiasters: 0 } }));
+  assert.match(view.words(), /-10\.00/); assert.match(view.words(), /ليه عند طيارك/); view.close();
+});
+test('a refused payment keeps the form with what was typed, and the page is read again', async () => {
+  const session = desk({}, new ApiError(409, 'الدفعة دي متسجلة قبل كده')), view = await screen(session);
+  await view.press('عمولة مخبز الرئيسي'); await view.press('المحل دفع');
+  await send(view, { amount: '1', reference: '77', note: '' });
+  assert.match(view.words(), /متسجلة قبل كده/); assert.ok(view.button('سجّل الدفعة'), 'the form stays');
+  assert.equal(session.sent('commission/regions', 'GET').length, 2); view.close();
+});
+test('the round button reads an open shop\'s account too', async () => {
+  const session = desk(), view = await screen(session), reads = () => session.sent('/statement', 'GET').length;
+  await view.press('عمولة مخبز الرئيسي'); const before = reads(); await view.press('تحديث'); assert.equal(reads(), before + 1); view.close();
+});
+test('a period whose answer never came is asked for again by the same button, and so is a first one', async () => {
+  let down = false; const session = service(path => { if (down) throw new ApiError(0, 'مفيش اتصال'); return path.includes('/statement') ? account() : assert.fail(path); });
+  const view = await open('app/shop-account.tsx', { session, props: { branchId: 'b1' } });
+  down = true; await view.press('اللي قبله'); await view.press('اللي قبله');
+  assert.equal(session.sent('weekOf=2026-12-12', 'GET').length, 2); view.close();
+  const first = await open('app/shop-account.tsx', { session, props: { branchId: 'b1' } });
+  down = false; await first.press('حاول تاني'); assert.match(first.words(), /عمولة طلب/); first.close();
+});
+test('a refusal says what it leaves on the shop', () => {
+  assert.match(refusedWords.PAYMENT, /رجع على المحل/); assert.match(refusedWords.WAIVER, /لسه على المحل/); assert.match(refusedWords.REVERSAL, /لسه محسوب/);
 });

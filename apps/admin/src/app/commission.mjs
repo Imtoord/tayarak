@@ -50,6 +50,11 @@ export const monthTotals = month => { const delivery = month.shopDeliveryPiaster
 /** A shop that paid and then gave a customer money back has something with the platform; its next commissions use it up. */
 export const balanceWords = piasters => piasters > 0 ? 'عليه' : piasters < 0 ? 'ليه عند طيارك' : 'مفيش حاجة عليه';
 
+/** The same words for the shop reading its own account. */
+export const ownBalanceWords = piasters => piasters > 0 ? 'عليك لطيارك' : piasters < 0 ? 'ليك عند طيارك' : 'مفيش حاجة عليك';
+/** What a refusal leaves on the shop. */
+export const refusedWords = { PAYMENT: 'الدفعة اترفضت، والمبلغ رجع على المحل.', WAIVER: 'الإعفاء اترفض، والمبلغ لسه على المحل.', REVERSAL: 'الإلغاء اترفض، والقيد لسه محسوب.' };
+
 /** Where a row stands. A commission of an order and its returns count as they are, so they say nothing. */
 export function rowState(row) {
   if (!Object.hasOwn(waitingKinds, row.kind)) return null;

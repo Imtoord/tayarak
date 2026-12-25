@@ -11,6 +11,8 @@ export type Fixture = {
   /** For each browser: a pharmacy's message, in a chat without an order, that waits for the staff's decision. */
   reports: Record<'desktop' | 'mobile', { id: string; shop: string; branch: string; body: string; reason: string }>;
   live: { regionId: string; merchant: { phone: string; name: string }; open: Record<'desktop' | 'mobile', { id: string; code: string }>; stuck: Record<'desktop' | 'mobile', { id: string; code: string }> };
+  /** A region with its accountant, and for each browser a shop at 10 % that owes 50 pounds. */
+  commission: { regionId: string; accountant: { phone: string; name: string } } & Record<'desktop' | 'mobile', { vendor: string; merchant: { phone: string; name: string } }>;
   /** A region with a boundary (28.0–28.2 north, 30.65–30.85 east), and a new shop without products for each browser. */
   shops: { region: { id: string; name: string } } & Record<'desktop' | 'mobile', { phone: string; name: string; vendor: string; branch: string }>;
 };
@@ -115,7 +117,8 @@ export async function openScreen(page: Page, label: string, title: string) {
   await openMenu(page);
   const link = page.getByRole('navigation', { name: 'أقسام البوابة' }).filter({ visible: true }).getByRole('link', { name: main, exact: true });
   await link.click();
-  if (tab) await page.locator('nav.sub-nav').getByRole('link', { name: tab, exact: true }).click();
+  // The address changes a moment after the press, and closes the menu when it does: wait for it before the menu is opened again.
+  if (tab) { const part = page.locator('nav.sub-nav').getByRole('link', { name: tab, exact: true }); await part.click(); await expect(part).toHaveAttribute('aria-current', 'page'); }
   await expect(page.locator('.topbar h1')).toHaveText(title);
   await openMenu(page);
   await expect(link).toHaveAttribute('aria-current', tab ? 'true' : 'page');

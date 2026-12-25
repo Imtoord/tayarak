@@ -784,6 +784,8 @@ details > .table-card + .small-note { margin-block-start: 8px; }
 .row-detail > td { padding: 16px; background: var(--canvas); }
 .row-detail .product-picture { margin-block-end: 14px; }
 .row-detail .edit-form { padding-block-start: 0; border: 0; }
+.row-detail .report { margin-block-start: 16px; }
+.row-detail .badge + button { margin-inline-start: 8px; }
 
 /* Products and pictures */
 .product-picture, .pictures figure { position: relative; display: grid; gap: 10px; }

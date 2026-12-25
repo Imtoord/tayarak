@@ -142,7 +142,7 @@ export const auditLabels = {
   PRODUCT_CREATED: 'إضافة منتج', PRODUCT_UPDATED: 'تعديل منتج', PRODUCT_IMAGE_UPLOADED: 'رفع صورة منتج', PRODUCT_IMAGE_APPROVED: 'قبول صورة منتج', PRODUCT_IMAGE_REJECTED: 'رفض صورة منتج', PRODUCT_IMAGE_REMOVED: 'حذف صورة منتج',
   SHOP_IMAGE_UPLOADED: 'رفع صورة لمحل', SHOP_IMAGE_APPROVED: 'قبول صورة لمحل', SHOP_IMAGE_REJECTED: 'رفض صورة لمحل', SHOP_IMAGE_REMOVED: 'حذف صورة لمحل', BANNER_CREATED: 'إضافة بانر', BANNER_EDITED: 'تعديل بانر', BANNER_REMOVED: 'حذف بانر',
   RIDER_PHOTO_TAKEN: 'تصوير مندوب', RIDER_PHOTO_SUBMITTED: 'مندوب بعت صورته', RIDER_PHOTO_APPROVED: 'قبول صورة لمندوب', RIDER_PHOTO_REJECTED: 'رفض صورة لمندوب', RIDER_PHOTO_REMOVED: 'حذف صورة لمندوب',
-  VEHICLE_POLICY_SET: 'تعديل حدود مركبة', TARIFF_VERSION_CREATED: 'إصدار سعر جديد', RIDER_SETTINGS_SET: 'تعديل مندوب', RIDER_STOPPED: 'إيقاف مندوب',
+  VEHICLE_POLICY_SET: 'تعديل حدود مركبة', TARIFF_VERSION_CREATED: 'إصدار سعر جديد', RIDE_TARIFF_VERSION_CREATED: 'إصدار أجرة مشوار جديدة', RIDER_SETTINGS_SET: 'تعديل مندوب', RIDER_STOPPED: 'إيقاف مندوب',
   ACCOUNT_CREATED: 'إنشاء حساب', ACCOUNT_UPDATED: 'تعديل حساب', ACCOUNT_DISABLED: 'إيقاف حساب', ACCOUNT_ENABLED: 'تفعيل حساب', ACCOUNT_SETUP_CODE_ISSUED: 'إصدار كود إعداد', ACCOUNT_MFA_RESET: 'إعادة ضبط التحقق بخطوتين',
   SANDBOX_RETURN_POLICY_SET: 'تعديل سياسة المرتجعات التجريبية', REGION_SERVICE_SET: 'قفل أو فتح خدمة في منطقة', AUDIT_LOG_VIEWED: 'فتح سجل المراجعة',
   LIVE_ORDER_CREATED: 'طلب حقيقي اتعمل', LIVE_ORDER_DELIVERED: 'طلب حقيقي اتسلم', LIVE_ORDER_CANCELLATION: 'إلغاء طلب حقيقي', ORDER_CANCELLATION_REQUESTED: 'طلب إلغاء',
@@ -153,7 +153,7 @@ export const auditLabels = {
   LIVE_VENDOR_ORDER_REFUSED: 'المحل رفض طلب', LIVE_GOODS_HANDED_OVER: 'تسليم بضاعة للمندوب', LIVE_GOODS_RETURNED: 'رجوع بضاعة',
   PICKUP_COLLECTED_STATED_BY_SHOP: 'المحل قال إن العميل استلم ودفع', PICKUP_NO_SHOW_CANCELLED: 'المحل لغى علشان العميل ما جاش', SANDBOX_CANCELLATION_RESOLVED: 'إنهاء إلغاء تجريبي', CHAT_REPORT_REVIEWED: 'مراجعة بلاغ محادثة',
 };
-export const entityLabels = { Vendor: 'محل', VendorBranch: 'فرع', Product: 'منتج', HomeBanner: 'بانر', Logistics: 'توصيل', User: 'حساب', Region: 'منطقة', Order: 'طلب', VendorOrder: 'جزء طلب من فرع', CashLedgerEntry: 'قيد نقدي', Rider: 'مندوب', AuditLog: 'سجل المراجعة', ChatReport: 'بلاغ محادثة', PharmacyChatReport: 'بلاغ محادثة', CancellationRequest: 'طلب إلغاء' };
+export const entityLabels = { Vendor: 'محل', VendorBranch: 'فرع', Product: 'منتج', HomeBanner: 'بانر', Logistics: 'توصيل', User: 'حساب', Region: 'منطقة', Order: 'طلب', VendorOrder: 'جزء طلب من فرع', CashLedgerEntry: 'قيد نقدي', Rider: 'مندوب', RideTariff: 'أجرة مشوار', AuditLog: 'سجل المراجعة', ChatReport: 'بلاغ محادثة', PharmacyChatReport: 'بلاغ محادثة', CancellationRequest: 'طلب إلغاء' };
 export function parseAudit(page) {
   if (!page || !Array.isArray(page.items) || !Array.isArray(page.actions) || !Array.isArray(page.entities)) bad();
   const text = value => typeof value === 'string' ? value : bad(), maybe = value => value === null ? null : text(value);

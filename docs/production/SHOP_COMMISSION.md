@@ -59,6 +59,13 @@ The «النظرة العامة» figures «عمولة مستحقة» and «عم
 
 `commissionBps` is in hundredths of a percent: 1000 is 10 %. Every write needs an `Idempotency-Key`.
 
+## Going back to an older version
+
+Older code runs with these tables in place ([runbooks/rollback.md](runbooks/rollback.md)), but it writes no shop commission. After going forward again, once any shop had a percentage, look for two things and settle them with the accountant:
+
+1. **A delivered order without its commission:** a real `VendorOrder` with status `DELIVERED`, no `ACCRUAL` entry, and `floor((itemTotalPiasters - shopDiscountPiasters) * commissionBpsSnapshot / 10000)` of at least 1. PostgreSQL accepts an accrual with exactly those numbers, and no other.
+2. **A return whose commission did not move:** a `SHOP_CUSTOMER_REFUND` recorded or undone during that time, on an order that has an accrual. The commission left on the order must be the percentage of the goods the customer kept.
+
 ## Open questions
 
 1. For the accountant: tax and invoicing of the commission a shop pays.
