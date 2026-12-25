@@ -5,6 +5,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
+import 'package:tayarak_api/counts.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/map/place_pin.dart';
 import 'package:tayarak_api/reviews_screen.dart';
@@ -1458,12 +1459,7 @@ class AnythingOrderCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      more > 0
-                          ? tr('{first} و{n} حاجات تانية', {
-                              'first': isolate(first),
-                              'n': '$more',
-                            })
-                          : first,
+                      andMore(first, more),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w800),

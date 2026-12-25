@@ -164,7 +164,6 @@ const riderEnglish = <String, String>{
   'لا سعر أو ETA حقيقي. الخط مسار مخترع داخل شبكة مخترعة، وليس ناتج مزوّد طرق. المتبقي هو خطوات محاكاة فقط.': "No real price or ETA. The line is a made-up route in a made-up network, not output from a routing provider. What remains is simulation steps only.",
   'موقعك لسه ماوصلش للخدمة، فمش هتجيلك عروض. اتأكد من النت والـ GPS، وجرّب في مكان مكشوف.': "Your position has not reached us yet, so you will get no offers. Check the internet and the GPS, and try in an open place.",
   'الموبايل شغّال بموقع وهمي، فموقعك مش بيتبعت ومش هتجيلك عروض. اقفل برنامج الموقع الوهمي.': "The phone is using a mock location, so your position is not sent and you will get no offers. Turn the mock-location app off.",
-  '{first} و{n} حاجات تانية': "{first} and {n} more",
   'محل متحدد': "A pinned shop",
   'أي محل قريب': "Any nearby shop",
   'بعيد عنك': "Away from you",

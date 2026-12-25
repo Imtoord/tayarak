@@ -140,3 +140,16 @@ String offersText(int n) => counted(
   few: tr('{n} عروض', {'n': n}),
   many: tr('{n} عرض', {'n': n}),
 );
+
+/// The first thing of a list and how many more there are: «عيش وحاجتين تانيين».
+String andMore(String first, int more) {
+  if (more < 1) return first;
+  final words = {'first': isolate(first), 'n': '$more'};
+  return counted(
+    more,
+    one: tr('{first} وحاجة تانية', words),
+    two: tr('{first} وحاجتين تانيين', words),
+    few: tr('{first} و{n} حاجات تانية', words),
+    many: tr('{first} و{n} حاجة تانية', words),
+  );
+}

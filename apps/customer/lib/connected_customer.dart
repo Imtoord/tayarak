@@ -36,6 +36,7 @@ import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/recently_viewed.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/counts.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/pickup_card.dart';
@@ -3696,12 +3697,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                more > 0
-                    ? tr('{first} و{n} حاجات تانية', {
-                        'first': isolate(first),
-                        'n': '$more',
-                      })
-                    : first,
+                andMore(first, more),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 14, height: 1.6),

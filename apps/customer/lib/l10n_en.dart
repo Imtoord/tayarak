@@ -487,7 +487,6 @@ const customerEnglish = <String, String>{
   'اطلب إلغاء من خدمة العملاء': "Ask support to cancel",
   'محتاج مساعدة؟': "Need help?",
   'كلّم خدمة العملاء': "Contact customer support",
-  '{first} و{n} حاجات تانية': "{first} and {n} more",
   'طلبات «اطلب أي حاجة»': "\"Order anything\" requests",
   'لسه مطلبتش حاجة': "You haven't ordered anything yet",
   'اكتب اللي محتاجه من الرئيسية، ومندوب يجيبهولك.':

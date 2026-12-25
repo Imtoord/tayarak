@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/keep_fresh.dart';
+import 'package:tayarak_api/counts.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/photo.dart';
@@ -142,12 +143,8 @@ void _openPlaces(BuildContext context, AnythingOrder order) =>
       ),
     );
 
-String _preview(AnythingOrder o) => o.lines.length == 1
-    ? o.lines.first.text
-    : tr('{first} و{n} حاجات تانية', {
-        'first': isolate(o.lines.first.text),
-        'n': '${o.lines.length - 1}',
-      });
+String _preview(AnythingOrder o) =>
+    andMore(o.lines.first.text, o.lines.length - 1);
 
 Future<String?> _ask(
   BuildContext context,
