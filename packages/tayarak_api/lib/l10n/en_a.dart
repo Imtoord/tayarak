@@ -703,4 +703,6 @@ const enA = <String, String>{
   'الطلب ده اتقبل من مندوب تاني.': 'Another Rider already took this order.',
   'العرض ده خلص وقته أو الطلب اتلغى.':
       "This offer expired or the order was cancelled.",
+  'مقدرناش نفتح الاتصال على الموبايل ده.':
+      "Couldn't open a call on this phone.",
 };
