@@ -326,11 +326,16 @@ Future<http.Response> _answer(http.Request request) async {
         {
           'id': 'm1',
           'sequence': 1,
-          'body': 'أنا عند البوابة الرئيسية، العمارة اللي جنب الصيدلية',
+          'body': 'أنا عند البوابة الرئيسية، العمارة اللي جنب الصيدلية. لو مش لاقيني رن على 010 1234 5678',
           'mine': false,
           'senderRole': 'RIDER',
           'createdAt': '2026-12-08T10:00:00.000Z',
           'createdAtCairo': '12:00',
+          'replyTo': null,
+          'reactions': [
+            {'emoji': '👍', 'count': 1, 'mine': true},
+            {'emoji': '❤️', 'count': 2, 'mine': false},
+          ],
         },
         {
           'id': 'm2',
@@ -340,6 +345,15 @@ Future<http.Response> _answer(http.Request request) async {
           'senderRole': 'CUSTOMER',
           'createdAt': '2026-12-08T10:01:00.000Z',
           'createdAtCairo': '12:01',
+          'replyTo': {
+            'id': 'm1',
+            'senderRole': 'RIDER',
+            'body': 'لو مش لاقيني رن على 010 1234 5678',
+            'kind': 'TEXT',
+            'mine': false,
+            'fromStaff': false,
+          },
+          'reactions': <Object>[],
         },
       ],
       'isSandbox': false,
@@ -521,6 +535,15 @@ void main() {
         await t.pumpWidget(tourApp(build(api), language: language));
         await t.pumpAndSettle();
         await checkScreen(t, id);
+        if (name == 'live-chat') {
+          // The menu of one message, then the message box while it answers it.
+          await t.longPress(find.byKey(const ValueKey('message-m1')));
+          await t.pumpAndSettle();
+          await checkScreen(t, '$id-menu');
+          await t.tap(find.text(tr('رد على الرسالة')));
+          await t.pumpAndSettle();
+          await checkScreen(t, '$id-reply');
+        }
         await t.pumpWidget(const SizedBox());
         api.close();
         handle.dispose();

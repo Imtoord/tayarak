@@ -126,7 +126,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(sent, ['أنا وصلت الفرع']);
       // Report is offered only on others' messages, never on support's own.
-      // A tap on someone else's message offers the report; support's own messages are not reported.
       await tester.tap(find.text('الطلب هيجهز كمان 5 دقايق'));
       await tester.pumpAndSettle();
       expect(find.text('الإبلاغ عن الرسالة'), findsOneWidget);
@@ -134,7 +133,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('معاكم دعم طيارك'));
       await tester.pumpAndSettle();
+      expect(find.text('انسخ الرسالة'), findsOneWidget);
       expect(find.text('الإبلاغ عن الرسالة'), findsNothing);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
 
       held = true;
       await tester.tap(find.byTooltip('تحديث الرسايل'));

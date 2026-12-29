@@ -7,7 +7,7 @@ import { liveOrderNoticeTitles, orderNoticeTitles, OrderNoticeKind, sandboxMessa
 import { dispatchNoticeTitles, liveDispatchNoticeTitles } from '../logistics/dispatch-notices';
 import { requestOrigin } from '../request-context';
 import { switchedOff } from '../management/region-services';
-import { blockState, cairo, chatKind, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, noticePageSize, NoticeRow, photoBody, photoData, photoFile, photoUploads, preview, riderShopChannel, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
+import { blockState, cairo, chatKind, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, noticePageSize, NoticeRow, photoBody, photoData, photoFile, photoUploads, noSuchMessage, preview, reactionInput, reactionLimit, reactionsOf, replyId, riderShopChannel, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
 import { AnythingChatController, AnythingChatService, anythingChannel } from './anything-chat';
 import { listReports, reportDecision } from './chat-reports';
 import { PharmacyChatController, PharmacyChatReportsController, PharmacyChatService } from './pharmacy-chat';
@@ -118,11 +118,11 @@ export class ChatService {
     }, { isolationLevel: 'Serializable' });
   }
   /** A picture as a message: the same checks, limits and notice as text, and the same key never sends it twice. */
-  async sendPhoto(actor: Principal, orderId: string, channel: string, key: unknown, request: Upload) {
-    if (channel === anythingChannel) return this.anything.sendPhoto(actor, orderId, key, request);
+  async sendPhoto(actor: Principal, orderId: string, channel: string, key: unknown, request: Upload, replyTo?: string) {
+    if (channel === anythingChannel) return this.anything.sendPhoto(actor, orderId, key, request, replyTo);
     await this.db.$transaction(tx => this.access(tx, actor, orderId, channel));
     await photoUploads.hit(this.db, actor.id);
-    return this.send(actor, orderId, channel, key, { text: photoBody }, await chatPicture(request));
+    return this.send(actor, orderId, channel, key, { text: photoBody, replyTo }, await chatPicture(request));
   }
   /** The picture of one message, to the people of this conversation while they may read it. */
   async photo(actor: Principal, orderId: string, channel: string, messageId: string) {
@@ -134,8 +134,8 @@ export class ChatService {
     }));
   }
   async send(actor: Principal, orderId: string, channel: string, key: unknown, body: unknown, picture?: ChatPicture) {
-    const input = object(body, ['text']);
-    const message = text(input.text, 'text', 1000);
+    const input = object(body, ['text', 'replyTo']);
+    const message = text(input.text, 'text', 1000), replyToId = replyId(input.replyTo);
     if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(message)) throw new BadRequestException('Unsupported control characters');
     if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new BadRequestException('Invalid Idempotency-Key');
     return this.db.$transaction(async tx => {
@@ -145,18 +145,31 @@ export class ChatService {
       const state = await this.access(tx, actor, orderId, channel);
       const existing = await tx.chatMessage.findUnique({ where: { senderId_clientKey: { senderId: actor.id, clientKey: key } }, include: { photo: { select: { sha256: true } } } });
       if (existing) {
-        if (existing.orderId !== orderId || existing.channel !== channel || existing.body !== message || existing.photo?.sha256 !== picture?.sha256) throw new ConflictException('Key reused');
+        if (existing.orderId !== orderId || existing.channel !== channel || existing.body !== message || existing.replyToId !== replyToId || existing.photo?.sha256 !== picture?.sha256) throw new ConflictException('Key reused');
         return { id: existing.id, sequence: existing.sequence, createdAt: existing.createdAt, isSandbox: state.isSandbox };
       }
       if (state.closed) throw new ConflictException('Conversation closed');
+      if (replyToId && !await tx.chatMessage.findFirst({ where: { id: replyToId, orderId, channel }, select: { id: true } })) throw noSuchMessage();
       const recent = await tx.chatMessage.count({ where: { senderId: actor.id, createdAt: { gt: new Date(Date.now() - 60000) } } });
       if (recent >= 20) throw new HttpException('Message rate exceeded', 429);
-      const created = await tx.chatMessage.create({ data: { orderId, channel, senderId: actor.id, senderRole: actor.role, clientKey: key, body: message, ...(picture ? { kind: 'PHOTO', photo: { create: photoData(picture) } } : {}) }, select: { id: true, sequence: true, createdAt: true } });
+      const created = await tx.chatMessage.create({ data: { orderId, channel, senderId: actor.id, senderRole: actor.role, clientKey: key, body: message, replyToId, ...(picture ? { kind: 'PHOTO', photo: { create: photoData(picture) } } : {}) }, select: { id: true, sequence: true, createdAt: true } });
       let recipients = await this.recipients(tx, orderId, channel);
       recipients = recipients.filter(id => id !== actor.id);
       if (recipients.length) await tx.chatNotice.createMany({ data: recipients.map(recipientId => ({ orderId, channel, messageId: created.id, recipientId })) });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: state.isSandbox ? 'SANDBOX_CHAT_SENT' : 'CHAT_SENT', entityKind: 'Order', entityId: orderId } });
       return { ...created, isSandbox: state.isSandbox };
+    });
+  }
+  /** This person's reaction to one message, their own included. No notice and no audit row: it says nothing new. */
+  async react(actor: Principal, orderId: string, channel: string, body: unknown) {
+    const { messageId, emoji } = reactionInput(body);
+    await this.db.$transaction(tx => this.access(tx, actor, orderId, channel));
+    await reactionLimit.hit(this.db, actor.id);
+    return this.db.$transaction(async tx => {
+      if ((await this.access(tx, actor, orderId, channel)).closed) throw new ConflictException('Conversation closed');
+      if (!await tx.chatMessage.findFirst({ where: { id: messageId, orderId, channel }, select: { id: true } })) throw noSuchMessage();
+      await tx.chatReaction.upsert({ where: { messageId_actorId: { messageId, actorId: actor.id } }, create: { messageId, actorId: actor.id, emoji }, update: { emoji } });
+      return { messageId, reactions: reactionsOf(await tx.chatReaction.findMany({ where: { messageId } }), actor.id) };
     });
   }
   async read(actor: Principal, orderId: string, channel: string, body: unknown) {
@@ -513,33 +526,36 @@ type Upload = AuthRequest & AsyncIterable<Buffer>;
 @Controller('api/orders/:orderId/chat/:channel')
 class ChatController {
   constructor(private readonly chat: ChatService) {}
-  @Post('photos') @Header('Cache-Control', 'no-store') sendPhoto(@Req() r: Upload, @Param('orderId') order: string, @Param('channel') channel: string) { return this.chat.sendPhoto(r.principal, order, channel, r.headers['idempotency-key'], r); }
+  @Post('photos') @Header('Cache-Control', 'no-store') sendPhoto(@Req() r: Upload, @Param('orderId') order: string, @Param('channel') channel: string, @Query('replyTo') replyTo?: string) { return this.chat.sendPhoto(r.principal, order, channel, r.headers['idempotency-key'], r, replyTo); }
   @Get('photos/:messageId') @Header('Cache-Control', 'private, no-store') photo(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Param('messageId') message: string) { return this.chat.photo(r.principal, order, channel, message); }
   @Get() @Header('Cache-Control', 'no-store') history(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Query('before') before?: string) { return this.chat.history(r.principal, order, channel, before); }
   @Post() @Header('Cache-Control', 'no-store') send(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.send(r.principal, order, channel, r.headers['idempotency-key'], body); }
   @Post('read') @Header('Cache-Control', 'no-store') read(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.read(r.principal, order, channel, body); }
   @Post('block') @Header('Cache-Control', 'no-store') block(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.block(r.principal, order, channel, body); }
   @Post('reports') @Header('Cache-Control', 'no-store') report(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.report(r.principal, order, channel, body); }
+  @Post('reactions') @Header('Cache-Control', 'no-store') react(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.react(r.principal, order, channel, body); }
 }
 
 @Controller('api/vendor-orders/:id/chat')
 class VendorChatController {
   constructor(private readonly chat: ChatService) {}
-  @Post('photos') @Header('Cache-Control', 'no-store') async sendPhoto(@Req() r: Upload, @Param('id') id: string) { return this.chat.sendPhoto(r.principal, await this.chat.vendorOrder(id), id, r.headers['idempotency-key'], r); }
+  @Post('photos') @Header('Cache-Control', 'no-store') async sendPhoto(@Req() r: Upload, @Param('id') id: string, @Query('replyTo') replyTo?: string) { return this.chat.sendPhoto(r.principal, await this.chat.vendorOrder(id), id, r.headers['idempotency-key'], r, replyTo); }
   @Get('photos/:messageId') @Header('Cache-Control', 'private, no-store') async photo(@Req() r: AuthRequest, @Param('id') id: string, @Param('messageId') message: string) { return this.chat.photo(r.principal, await this.chat.vendorOrder(id), id, message); }
-  @Post('rider/photos') @Header('Cache-Control', 'no-store') async sendRiderPhoto(@Req() r: Upload, @Param('id') id: string) { return this.chat.sendPhoto(r.principal, await this.chat.vendorOrder(id), riderShopChannel(id), r.headers['idempotency-key'], r); }
+  @Post('rider/photos') @Header('Cache-Control', 'no-store') async sendRiderPhoto(@Req() r: Upload, @Param('id') id: string, @Query('replyTo') replyTo?: string) { return this.chat.sendPhoto(r.principal, await this.chat.vendorOrder(id), riderShopChannel(id), r.headers['idempotency-key'], r, replyTo); }
   @Get('rider/photos/:messageId') @Header('Cache-Control', 'private, no-store') async riderPhoto(@Req() r: AuthRequest, @Param('id') id: string, @Param('messageId') message: string) { return this.chat.photo(r.principal, await this.chat.vendorOrder(id), riderShopChannel(id), message); }
   @Get() @Header('Cache-Control', 'no-store') async history(@Req() r: AuthRequest, @Param('id') id: string, @Query('before') before?: string) { return this.chat.history(r.principal, await this.chat.vendorOrder(id), id, before); }
   @Post() @Header('Cache-Control', 'no-store') async send(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.send(r.principal, await this.chat.vendorOrder(id), id, r.headers['idempotency-key'], body); }
   @Post('read') @Header('Cache-Control', 'no-store') async read(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.read(r.principal, await this.chat.vendorOrder(id), id, body); }
   @Post('block') @Header('Cache-Control', 'no-store') async block(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.block(r.principal, await this.chat.vendorOrder(id), id, body); }
   @Post('reports') @Header('Cache-Control', 'no-store') async report(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.report(r.principal, await this.chat.vendorOrder(id), id, body); }
+  @Post('reactions') @Header('Cache-Control', 'no-store') async react(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.react(r.principal, await this.chat.vendorOrder(id), id, body); }
   // The same shop order's conversation with its Rider (the shop does not see the parent order id).
   @Get('rider') @Header('Cache-Control', 'no-store') async riderHistory(@Req() r: AuthRequest, @Param('id') id: string, @Query('before') before?: string) { return this.chat.history(r.principal, await this.chat.vendorOrder(id), riderShopChannel(id), before); }
   @Post('rider') @Header('Cache-Control', 'no-store') async riderSend(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.send(r.principal, await this.chat.vendorOrder(id), riderShopChannel(id), r.headers['idempotency-key'], body); }
   @Post('rider/read') @Header('Cache-Control', 'no-store') async riderRead(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.read(r.principal, await this.chat.vendorOrder(id), riderShopChannel(id), body); }
   @Post('rider/block') @Header('Cache-Control', 'no-store') async riderBlock(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.block(r.principal, await this.chat.vendorOrder(id), riderShopChannel(id), body); }
   @Post('rider/reports') @Header('Cache-Control', 'no-store') async riderReport(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.report(r.principal, await this.chat.vendorOrder(id), riderShopChannel(id), body); }
+  @Post('rider/reactions') @Header('Cache-Control', 'no-store') async riderReact(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.react(r.principal, await this.chat.vendorOrder(id), riderShopChannel(id), body); }
 }
 @Controller('api')
 class ChatSafetyController {

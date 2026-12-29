@@ -1060,6 +1060,21 @@ ol.chat-log { display: grid; gap: 6px; max-block-size: 420px; margin: 0; padding
 .chat-bubble footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 0; font-size: 12px; text-align: start; color: var(--muted); }
 .chat-bubble[data-side=end] footer { color: #fff; }
 .chat-tick[data-read] { font-weight: 800; }
+.chat-bubble p a { color: inherit; font-weight: 700; text-decoration: underline; }
+.chat-number { white-space: nowrap; }
+.chat-quote { display: grid; margin: 0 0 6px; padding: 5px 10px; font-size: 12.5px; background: var(--canvas); border-inline-start: 3px solid var(--red); border-radius: 8px; }
+.chat-quote strong { font-size: 12px; }
+.chat-quote span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.chat-log[data-reader=shop] .chat-bubble[data-side=end] .chat-quote { background: rgb(0 0 0 / 20%); border-color: #fff; }
+.chat-reactions { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; padding: 0; list-style: none; }
+.chat-reactions li { padding: 1px 8px; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; }
+.chat-reactions li[data-mine] { background: var(--red-soft); border-color: var(--red); }
+.chat-options { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; inline-size: 100%; }
+.chat-react { display: flex; flex-wrap: wrap; gap: 4px; inline-size: 100%; }
+.chat-react button { flex: none; inline-size: 40px; min-block-size: 40px; padding: 0; font-size: 20px; background: var(--surface); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--border); }
+.chat-react button[aria-pressed=true] { background: var(--red-soft); box-shadow: inset 0 0 0 2px var(--red); }
+.chat-replying { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
+.chat-replying .chat-quote { margin: 0; background: var(--surface); }
 .chat-bubble .link-button { color: inherit; }
 .chat-report { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; inline-size: 100%; color: var(--ink); }
 .chat-empty { padding: 18px; text-align: center; color: var(--muted); }

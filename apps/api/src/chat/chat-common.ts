@@ -1,8 +1,9 @@
-import { NotFoundException, StreamableFile } from '@nestjs/common';
+import { BadRequestException, NotFoundException, StreamableFile } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { cleanJpeg } from '../commerce/jpeg';
 import { AttemptLimit } from '../identity/identity';
 import { readPicture } from '../media/upload';
+import { object, text } from '../validation';
 
 /** What the conversations share: on orders (chat.ts), on order-anything requests (anything-chat.ts), with a shop (pharmacy-chat.ts). */
 
@@ -54,6 +55,29 @@ export const photoFile = (row: { bytes: Uint8Array } | null | undefined) => {
   if (!row) throw new NotFoundException();
   return new StreamableFile(Buffer.from(row.bytes), { type: 'image/jpeg' });
 };
-export type Row = { id: string; sequence: number; senderId: string; senderRole: string; body: string; kind: string; createdAt: Date };
-export const shown = (row: Row, actorId: string) => ({ id: row.id, sequence: row.sequence, senderRole: row.senderRole, body: row.body, kind: row.kind, createdAt: row.createdAt, mine: row.senderId === actorId, fromStaff: staffRoles.includes(row.senderRole), createdAtCairo: cairo.format(row.createdAt) });
-export const rowSelect = { id: true, sequence: true, senderId: true, senderRole: true, body: true, kind: true, createdAt: true } as const;
+/** The reactions a message can get, in the order the screens offer them; the database refuses any other. */
+export const reactionEmojis = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+/** Reactions send no notice; this keeps one person from changing them all the time. */
+export const reactionLimit = new AttemptLimit('chat:react', 60, 'Too many reactions; try again in a minute');
+/** `{ messageId, emoji }`; `emoji: null` takes the person's reaction back. */
+export function reactionInput(body: unknown) {
+  const input = object(body, ['messageId', 'emoji']), messageId = text(input.messageId, 'messageId', 64), emoji = input.emoji;
+  if (emoji !== null && (typeof emoji !== 'string' || !reactionEmojis.includes(emoji))) throw new BadRequestException('Unknown reaction');
+  return { messageId, emoji: emoji as string | null };
+}
+/** The id of the message being answered, or null. */
+export const replyId = (value: unknown) => value === undefined || value === null ? null : text(value, 'replyTo', 64);
+/** Not a 404: the conversation is still there, only the message in it is not. */
+export const noSuchMessage = () => new BadRequestException('This message is not in the conversation');
+type Quoted = { id: string; senderId: string; senderRole: string; body: string; kind: string };
+type Reaction = { actorId: string; emoji: string | null };
+export type Row = Quoted & { sequence: number; createdAt: Date; replyTo: Quoted | null; reactions: Reaction[] };
+/** Each emoji once, with how many chose it and whether this person did. */
+export const reactionsOf = (rows: Reaction[], actorId: string) => reactionEmojis.map(emoji => {
+  const chosen = rows.filter(r => r.emoji === emoji);
+  return { emoji, count: chosen.length, mine: chosen.some(r => r.actorId === actorId) };
+}).filter(r => r.count > 0);
+const written = (row: Quoted, actorId: string) => ({ id: row.id, senderRole: row.senderRole, body: row.body, kind: row.kind, mine: row.senderId === actorId, fromStaff: staffRoles.includes(row.senderRole) });
+export const shown = (row: Row, actorId: string) => ({ ...written(row, actorId), sequence: row.sequence, createdAt: row.createdAt, createdAtCairo: cairo.format(row.createdAt), replyTo: row.replyTo && { ...written(row.replyTo, actorId), body: preview(row.replyTo.body) }, reactions: reactionsOf(row.reactions, actorId) });
+const quotedSelect = { id: true, senderId: true, senderRole: true, body: true, kind: true } as const;
+export const rowSelect = { ...quotedSelect, sequence: true, createdAt: true, replyTo: { select: quotedSelect }, reactions: { select: { actorId: true, emoji: true } } } as const;

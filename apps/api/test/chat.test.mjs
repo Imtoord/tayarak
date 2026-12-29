@@ -77,6 +77,13 @@ test('sandbox chat enforces scope, replay, unread, pagination, revocation, reten
   assert.equal((await call(merchant,channel,'POST',{text:'blocked vendor send'})).status,409);
   assert.equal((await safety(customer,`vendor-orders/${channel}/chat/block`,'POST',{blocked:false})).status,201);
   assert.equal((await safety(customer,`vendor-orders/${channel}/chat/reports`,'POST',{messageId:vendorMessage.body.id,reason:'Synthetic vendor report'})).status,201); assert.equal((await call(rider,channel)).status,404); assert.equal((await call(customer,channel)).body.items.length,1);
+  // The shop's own addresses: a reaction in each of its two conversations, and an answer to the customer's side of one.
+  const shopReaction=await safety(merchant,`vendor-orders/${channel}/chat/reactions`,'POST',{messageId:vendorMessage.body.id,emoji:'👍'}); assert.equal(shopReaction.status,201,JSON.stringify(shopReaction.body)); assert.deepEqual(shopReaction.body.reactions,[{emoji:'👍',count:1,mine:true}]);
+  assert.equal((await safety(stranger,`vendor-orders/${channel}/chat/reactions`,'POST',{messageId:vendorMessage.body.id,emoji:'👍'})).status,404);
+  const toRider=await call(merchant,`rs-${channel}`,'POST',{text:'الطلب جاهز'}); assert.equal(toRider.status,201);
+  assert.equal((await safety(merchant,`vendor-orders/${channel}/chat/rider/reactions`,'POST',{messageId:toRider.body.id,emoji:'🙏'})).status,201);
+  assert.deepEqual((await call(rider,`rs-${channel}`)).body.items[0].reactions,[{emoji:'🙏',count:1,mine:false}]);
+  assert.equal((await safety(merchant,`vendor-orders/${channel}/chat/reactions`,'POST',{messageId:toRider.body.id,emoji:'👍'})).status,400,'a message of the other conversation');
   await db.branchMembership.deleteMany({where:{userId:merchant.id}}); assert.equal((await call(merchant,channel)).status,404);
   await db.dispatchAssignment.update({where:{orderId:order.id},data:{active:false}}); assert.equal((await call(customer)).status,404); assert.equal((await call(rider)).status,404);
   assert.equal((await safety(rider,'notifications')).body.items.length,0);assert.equal((await safety(rider,`notifications/${notices.body.items[0].id}/read`,'POST')).status,404);
@@ -85,7 +92,15 @@ test('sandbox chat enforces scope, replay, unread, pagination, revocation, reten
   page=await call(customer); assert.equal(page.body.items.length,20); assert.ok(page.body.nextBefore);
   const older=await call(customer,'rider?before='+page.body.nextBefore); assert.equal(older.body.items.length,7); assert.ok(older.body.items.every(x=>x.sequence<page.body.nextBefore));
   assert.equal((await call(rider,'rider','POST',{text:'limited'})).status,429);
-  await db.order.update({where:{id:order.id},data:{status:'DELIVERED'}}); assert.equal((await call(customer,'rider','POST',{text:'closed'})).status,409); assert.equal((await call(customer)).body.closed,true);
+  // An answer to one message names it, for both sides; a message of another conversation cannot be answered here.
+  const asked=page.body.items.at(-1), answerKey=randomUUID();
+  const answer=await call(customer,'rider','POST',{text:'رد على رسالة',replyTo:asked.id},answerKey); assert.equal(answer.status,201,JSON.stringify(answer.body));
+  assert.equal((await call(customer,'rider','POST',{text:'رد على رسالة',replyTo:asked.id},answerKey)).body.id,answer.body.id);
+  assert.equal((await call(customer,'rider','POST',{text:'رد على رسالة'},answerKey)).status,409,'the same key with another answer is another message');
+  assert.equal((await call(customer,'rider','POST',{text:'x',replyTo:vendorMessage.body.id})).status,400);
+  const answered=(await call(rider)).body.items.at(-1); assert.deepEqual(answered.replyTo,{id:asked.id,senderRole:'RIDER',body:'synthetic 24',kind:'TEXT',mine:true,fromStaff:false}); assert.equal(answered.replyTo.senderId,undefined);
+  assert.equal((await call(customer)).body.items.at(-1).replyTo.mine,false); assert.equal(asked.replyTo,null); assert.deepEqual(asked.reactions,[]);
+  await db.order.update({where:{id:order.id},data:{status:'DELIVERED'}}); assert.equal((await call(customer,'rider','POST',{text:'closed'})).status,409); assert.equal((await call(customer,'rider','POST',{messageId:asked.id,emoji:'👍'},undefined,'/reactions')).status,409); assert.equal((await call(customer)).body.closed,true);
   await db.order.update({where:{id:order.id},data:{createdAt:new Date(Date.now()-25*3600000)}}); assert.equal((await call(customer)).status,404);
   // A real order's chat needs LIVE_CHAT_ENABLED (off here): the sandbox switch never opens it.
   await db.order.update({where:{id:order.id},data:{createdAt:new Date(),isSandbox:false}}); assert.equal((await call(customer)).status,503);
