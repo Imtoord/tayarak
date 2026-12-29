@@ -6,7 +6,7 @@ import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { switchedOff } from '../management/region-services';
 import { requestOrigin } from '../request-context';
 import { boolean, integer, object, text } from '../validation';
-import { blockState, cairo, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, NoticeRow, photoBody, photoData, photoFile, photoUploads, preview, rowSelect, shown, staffRoles } from './chat-common';
+import { blockState, cairo, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, NoticeRow, photoBody, photoData, photoFile, photoUploads, noSuchMessage, preview, reactionInput, reactionLimit, reactionsOf, replyId, rowSelect, shown, staffRoles } from './chat-common';
 import { reportDecision } from './chat-reports';
 
 /**
@@ -115,10 +115,10 @@ export class PharmacyChatService {
     if (await tx.chatMessage.count({ where }) + await tx.anythingChatMessage.count({ where }) + await tx.pharmacyChatMessage.count({ where }) >= 20) throw new HttpException('Message rate exceeded', 429);
   }
   private message(body: unknown, key: unknown) {
-    const message = text(object(body, ['text']).text, 'text', 1000);
+    const input = object(body, ['text', 'replyTo']), message = text(input.text, 'text', 1000);
     if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‪-‮⁦-⁩]/u.test(message)) throw new BadRequestException('Unsupported control characters');
     if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new BadRequestException('Invalid Idempotency-Key');
-    return { message, key };
+    return { message, key, replyToId: replyId(input.replyTo) };
   }
   private view(c: Conversation) {
     // `pharmacyName` is the shop's name for any kind of shop (older apps read it); `category` says which kind.
@@ -234,7 +234,7 @@ export class PharmacyChatService {
   }
 
   async send(actor: Principal, id: string, rawKey: unknown, body: unknown, picture?: ChatPicture) {
-    const { message, key } = this.message(body, rawKey);
+    const { message, key, replyToId } = this.message(body, rawKey);
     return this.db.$transaction(async tx => {
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${actor.id}))`;
       text(id, 'id', 64);
@@ -242,12 +242,13 @@ export class PharmacyChatService {
       const { c, state } = await this.access(tx, actor, id);
       const existing = await tx.pharmacyChatMessage.findUnique({ where: { senderId_clientKey: { senderId: actor.id, clientKey: key } }, include: { photo: { select: { sha256: true } } } });
       if (existing) {
-        if (existing.conversationId !== id || existing.body !== message || existing.photo?.sha256 !== picture?.sha256) throw new ConflictException('Key reused');
+        if (existing.conversationId !== id || existing.body !== message || existing.replyToId !== replyToId || existing.photo?.sha256 !== picture?.sha256) throw new ConflictException('Key reused');
         return { id: existing.id, sequence: existing.sequence, createdAt: existing.createdAt, isSandbox: false };
       }
       if (state.closed) throw new ConflictException('Conversation closed');
+      if (replyToId && !await tx.pharmacyChatMessage.findFirst({ where: { id: replyToId, conversationId: id }, select: { id: true } })) throw noSuchMessage();
       await this.rate(tx, actor.id);
-      const created = await tx.pharmacyChatMessage.create({ data: { conversationId: id, senderId: actor.id, senderRole: actor.role, clientKey: key, body: message, ...(picture ? { kind: 'PHOTO', photo: { create: photoData(picture) } } : {}) }, select: { id: true, sequence: true, createdAt: true } });
+      const created = await tx.pharmacyChatMessage.create({ data: { conversationId: id, senderId: actor.id, senderRole: actor.role, clientKey: key, body: message, replyToId, ...(picture ? { kind: 'PHOTO', photo: { create: photoData(picture) } } : {}) }, select: { id: true, sequence: true, createdAt: true } });
       await tx.pharmacyConversation.update({ where: { id }, data: { lastMessageAt: created.createdAt } });
       const to = (await this.recipients(tx, c, actor)).filter(r => r !== actor.id);
       if (to.length) await tx.pharmacyChatNotice.createMany({ data: to.map(recipientId => ({ conversationId: id, recipientId, messageId: created.id })), skipDuplicates: true });
@@ -255,10 +256,22 @@ export class PharmacyChatService {
       return { ...created, isSandbox: false };
     });
   }
-  async sendPhoto(actor: Principal, id: string, key: unknown, request: Upload) {
+  /** This person's reaction to one message, as in order chat. */
+  async react(actor: Principal, id: string, body: unknown) {
+    const { messageId, emoji } = reactionInput(body);
+    await this.db.$transaction(tx => this.access(tx, actor, id));
+    await reactionLimit.hit(this.db, actor.id);
+    return this.db.$transaction(async tx => {
+      if ((await this.access(tx, actor, id)).state.closed) throw new ConflictException('Conversation closed');
+      if (!await tx.pharmacyChatMessage.findFirst({ where: { id: messageId, conversationId: id }, select: { id: true } })) throw noSuchMessage();
+      await tx.pharmacyChatReaction.upsert({ where: { messageId_actorId: { messageId, actorId: actor.id } }, create: { messageId, actorId: actor.id, emoji }, update: { emoji } });
+      return { messageId, reactions: reactionsOf(await tx.pharmacyChatReaction.findMany({ where: { messageId } }), actor.id) };
+    });
+  }
+  async sendPhoto(actor: Principal, id: string, key: unknown, request: Upload, replyTo?: string) {
     await this.db.$transaction(tx => this.access(tx, actor, id));
     await photoUploads.hit(this.db, actor.id);
-    return this.send(actor, id, key, { text: photoBody }, await chatPicture(request));
+    return this.send(actor, id, key, { text: photoBody, replyTo }, await chatPicture(request));
   }
   async photo(actor: Principal, id: string, messageId: string) {
     text(messageId, 'messageId', 64);
@@ -407,11 +420,12 @@ export class PharmacyChatController {
   // The same shape as the request chat (anything-chat.ts), so the apps' chat screen works unchanged.
   @Get(':id/chat') @Header('Cache-Control', 'no-store') history(@Req() r: AuthRequest, @Param('id') id: string, @Query('before') before?: string) { return this.chat.history(r.principal, id, before); }
   @Post(':id/chat') @Header('Cache-Control', 'no-store') send(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.send(r.principal, id, r.headers['idempotency-key'], body); }
-  @Post(':id/chat/photos') @Header('Cache-Control', 'no-store') sendPhoto(@Req() r: Upload, @Param('id') id: string) { return this.chat.sendPhoto(r.principal, id, r.headers['idempotency-key'], r); }
+  @Post(':id/chat/photos') @Header('Cache-Control', 'no-store') sendPhoto(@Req() r: Upload, @Param('id') id: string, @Query('replyTo') replyTo?: string) { return this.chat.sendPhoto(r.principal, id, r.headers['idempotency-key'], r, replyTo); }
   @Get(':id/chat/photos/:messageId') @Header('Cache-Control', 'private, no-store') photo(@Req() r: AuthRequest, @Param('id') id: string, @Param('messageId') message: string) { return this.chat.photo(r.principal, id, message); }
   @Post(':id/chat/read') @Header('Cache-Control', 'no-store') read(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.read(r.principal, id, body); }
   @Post(':id/chat/block') @Header('Cache-Control', 'no-store') block(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.block(r.principal, id, body); }
   @Post(':id/chat/reports') @Header('Cache-Control', 'no-store') report(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.report(r.principal, id, body); }
+  @Post(':id/chat/reactions') @Header('Cache-Control', 'no-store') react(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.react(r.principal, id, body); }
 }
 
 @Controller('api/pharmacy-chat-reports')

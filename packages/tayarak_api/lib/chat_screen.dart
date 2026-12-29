@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
+import 'message_text.dart';
 import 'photo.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
@@ -168,8 +169,18 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
+/// What the service lets people answer a message with (chat-common.ts).
+const chatReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+
+/// What was chosen for one message.
+enum _Act { reply, react, copy, share, call, copyPhone, report }
+
 class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final draft = TextEditingController();
+  final writing = FocusNode();
+
+  /// The message being answered, shown above the message box until it is sent or put away.
+  Json? replying;
   List<Json> messages = [];
   Timer? timer;
   String? error, pendingKey, pendingText;
@@ -221,6 +232,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     draft.removeListener(_typed);
     draft.dispose();
+    writing.dispose();
     super.dispose();
   }
 
@@ -393,36 +405,91 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// A tap on someone else's message: what can be done with it.
-  Future<void> messageActions(String id) async {
-    final chosen = await showModalBottomSheet<bool>(
+  /// Words can always be copied and shared. Answering and reacting need an open conversation and a service that knows
+  /// them (an older one sends no `reactions`); only the other side's messages are reported.
+  bool _canAnswer(Json row) =>
+      allowed && !closed && pendingKey == null && row.containsKey('reactions');
+  bool _canReport(Json row) => row['mine'] != true && row['fromStaff'] != true;
+  bool _hasActions(Json row) =>
+      _canAnswer(row) || _canReport(row) || row['kind'] != 'PHOTO';
+
+  /// A tap (or a long press) on a message: everything that can be done with it.
+  Future<void> messageActions(Json row) async {
+    final id = text(row['id']), body = text(row['body']);
+    final words = row['kind'] != 'PHOTO';
+    final phones = words
+        ? {for (final phone in phonesIn(body)) phone.dial}.take(3).toList()
+        : const <String>[];
+    final mine = _reactionsOf(row)
+        .where((r) => r['mine'] == true)
+        .map((r) => text(r['emoji']))
+        .firstOrNull;
+    final chosen = await showModalBottomSheet<(_Act, String)>(
       context: context,
       showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-            leading: const Icon(Icons.flag_outlined, color: tayarakDeepRed),
-            title: Text(
-              tr('الإبلاغ عن الرسالة'),
-              style: const TextStyle(
-                color: tayarakDeepRed,
-                fontSize: 14.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            subtitle: Text(
-              tr('الدعم هيراجعها، والطرف التاني مش هيعرف مين بلّغ.'),
-              style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
-            ),
-            onTap: () => Navigator.pop(context, true),
-          ),
-        ),
+      isScrollControlled: true,
+      builder: (context) => _MessageSheet(
+        phones: phones,
+        words: words,
+        answer: _canAnswer(row),
+        report: _canReport(row),
+        reaction: mine,
       ),
     );
-    if (chosen == true && mounted) await report(id);
+    if (chosen == null || !mounted) return;
+    final (act, value) = chosen;
+    switch (act) {
+      case _Act.reply:
+        // The conversation may have closed while the sheet was open.
+        if (!allowed || closed || pendingKey != null) return;
+        setState(() => replying = row);
+        writing.requestFocus();
+      case _Act.react:
+        await react(id, value == mine ? null : value);
+      case _Act.copy:
+        await copyWords(context, body, tr('الرسالة اتنسخت.'));
+      case _Act.share:
+        await shareWords(context, body);
+      case _Act.call:
+        await dialPhone(context, value);
+      case _Act.copyPhone:
+        await copyWords(context, value, tr('الرقم اتنسخ.'));
+      case _Act.report:
+        await report(id);
+    }
   }
+
+  Future<void> react(String id, String? emoji) async {
+    try {
+      final page = await widget.api.reactChat(
+        widget.orderId,
+        widget.channel,
+        id,
+        emoji,
+      );
+      if (!mounted) return;
+      setState(() {
+        messages = [
+          for (final row in messages)
+            row['id'] == id ? {...row, 'reactions': page['reactions']} : row,
+        ];
+        error = null;
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => error = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => error = tr('التفاعل متسجلش. جرّب تاني.'));
+      }
+    }
+  }
+
+  /// Who wrote a message, as this person calls them.
+  String _author(Json row) => row['fromStaff'] == true
+      ? tr('دعم طيارك')
+      : row['mine'] == true
+      ? tr('أنت')
+      : partyName(partyOfRole(text(row['senderRole'])) ?? peer, shown);
 
   Future<void> sendPhoto() async {
     if (busy || !allowed || closed || pendingKey != null) return;
@@ -445,6 +512,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final message = pendingText ?? plainMessage(quick ?? draft.text);
     if (photo == null && message.isEmpty) return;
     if (photo == null) pendingText = message;
+    // A retry is the same message, so it answers the same one: nothing changes this while it is unconfirmed.
+    final answered = replying == null ? null : text(replying!['id']);
     pendingKey ??= mutationKey();
     setState(() {
       busy = true;
@@ -457,6 +526,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           widget.channel,
           photo,
           pendingKey!,
+          replyTo: answered,
         );
       } else {
         await widget.api.sendChat(
@@ -464,10 +534,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           widget.channel,
           message,
           pendingKey!,
+          replyTo: answered,
         );
       }
       if (!mounted) return;
       if (quick == null && photo == null) draft.clear();
+      replying = null;
       pendingPhoto = null;
       pendingText = null;
       pendingKey = null;
@@ -561,6 +633,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // The answered message above an answer: who wrote it and its words.
+    (String, String)? quotedOf(Object? value) {
+      if (value is! Map) return null;
+      final row = Map<String, Object?>.from(value);
+      return (_author(row), _words(row));
+    }
+
     final rows = <Widget>[];
     String? day;
     for (final row in messages) {
@@ -588,15 +667,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 )
               : null,
           time: time,
-          author: row['fromStaff'] == true
-              ? tr('دعم طيارك')
-              : mine
-              ? tr('أنت')
-              : partyName(partyOfRole(text(row['senderRole'])) ?? peer, shown),
+          author: _author(row),
+          quote: quotedOf(row['replyTo']),
+          reactions: _reactionsOf(row),
           read: mine && integer(row['sequence']) <= peerRead,
-          onReport: mine || row['fromStaff'] == true || busy
+          onActions: busy || !_hasActions(row)
               ? null
-              : () => messageActions(text(row['id'])),
+              : () => messageActions(row),
         ),
       );
     }
@@ -687,8 +764,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       ),
                     if (staffCanRead)
                       tr('دعم طيارك ممكن يراجع المحادثة للأمان والجودة.'),
-                    if (messages.any((m) => m['mine'] != true))
-                      tr('اضغط على أي رسالة علشان تبلّغ عنها.'),
+                    if (messages.isNotEmpty)
+                      tr(
+                        'اضغط على أي رسالة علشان ترد عليها أو تنسخها أو تبلّغ عنها.',
+                      ),
                   ].join(' '),
                 ),
               ],
@@ -719,6 +798,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (allowed && !closed)
             _Composer(
               draft: draft,
+              focus: writing,
+              quote: quotedOf(replying),
+              onUnquote: () => setState(() => replying = null),
               busy: busy,
               pending: pendingKey != null,
               replies: pendingKey == null && draft.text.isEmpty
@@ -732,6 +814,230 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
     );
   }
+}
+
+List<Json> _reactionsOf(Json row) =>
+    row['reactions'] is List ? objects(row['reactions']) : const [];
+
+/// A message in a few words; a picture's body is only the word an older app shows for it.
+String _words(Json row) =>
+    row['kind'] == 'PHOTO' ? tr('صورة') : text(row['body']);
+
+/// The sheet of one message: reactions in a row, then what else can be done with it.
+class _MessageSheet extends StatelessWidget {
+  const _MessageSheet({
+    required this.phones,
+    required this.words,
+    required this.answer,
+    required this.report,
+    required this.reaction,
+  });
+  final List<String> phones;
+  final bool words, answer, report;
+
+  /// This person's reaction now.
+  final String? reaction;
+  @override
+  Widget build(BuildContext context) {
+    Widget row(
+      _Act act,
+      IconData icon,
+      String label, {
+      String value = '',
+      String? note,
+      Color color = tayarakInk,
+    }) => ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+      leading: Icon(icon, color: color),
+      title: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 14.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      subtitle: note == null
+          ? null
+          : Text(
+              note,
+              style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+            ),
+      onTap: () => Navigator.pop(context, (act, value)),
+    );
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (answer)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    for (final emoji in chatReactions)
+                      Semantics(
+                        button: true,
+                        selected: emoji == reaction,
+                        label: tr('تفاعل {emoji}', {'emoji': emoji}),
+                        excludeSemantics: true,
+                        child: InkWell(
+                          onTap: () =>
+                              Navigator.pop(context, (_Act.react, emoji)),
+                          customBorder: const CircleBorder(),
+                          child: Container(
+                            width: 48,
+                            height: 48,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: emoji == reaction
+                                  ? tayarakRedSoft
+                                  : tayarakCanvas,
+                              shape: BoxShape.circle,
+                              border: emoji == reaction
+                                  ? Border.all(color: tayarakRed, width: 1.5)
+                                  : null,
+                            ),
+                            child: Text(
+                              emoji,
+                              textScaler: TextScaler.noScaling,
+                              style: const TextStyle(fontSize: 24, height: 1.2),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            if (answer) row(_Act.reply, Icons.reply, tr('رد على الرسالة')),
+            // Direction marks keep a + in front of the number inside Arabic words.
+            for (final phone in phones) ...[
+              row(
+                _Act.call,
+                Icons.call_outlined,
+                tr('اتصل بـ {phone}', {'phone': '\u2066$phone\u2069'}),
+                value: phone,
+              ),
+              row(
+                _Act.copyPhone,
+                Icons.dialpad,
+                tr('انسخ الرقم {phone}', {'phone': '\u2066$phone\u2069'}),
+                value: phone,
+              ),
+            ],
+            if (words) ...[
+              row(_Act.copy, Icons.copy_outlined, tr('انسخ الرسالة')),
+              row(_Act.share, Icons.share_outlined, tr('شارك الرسالة')),
+            ],
+            if (report)
+              row(
+                _Act.report,
+                Icons.flag_outlined,
+                tr('الإبلاغ عن الرسالة'),
+                note: tr('الدعم هيراجعها، والطرف التاني مش هيعرف مين بلّغ.'),
+                color: tayarakDeepRed,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The answered message, small, above an answer or above the message box.
+class _Quote extends StatelessWidget {
+  const _Quote({
+    required this.quote,
+    required this.background,
+    required this.bar,
+    required this.ink,
+  });
+  final (String, String) quote;
+  final Color background, bar, ink;
+  @override
+  Widget build(BuildContext context) {
+    final (author, words) = quote;
+    return Semantics(
+      label: tr('رد على {author}: {words}', {'author': author, 'words': words}),
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsetsDirectional.fromSTEB(10, 5, 10, 6),
+        decoration: BoxDecoration(
+          color: background,
+          border: BorderDirectional(start: BorderSide(color: bar, width: 3)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              author,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: ink,
+                fontSize: 12,
+                height: 1.4,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            Text(
+              readablePhones(words),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: ink, fontSize: 12.5, height: 1.45),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What people answered a message with, under it: each one once, with how many when more than one did.
+class _Reactions extends StatelessWidget {
+  const _Reactions(this.rows);
+  final List<Json> rows;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 3),
+    child: Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        for (final row in rows)
+          Semantics(
+            label: tr('تفاعل {emoji}', {
+              'emoji': '${row['emoji']} ${row['count']}',
+            }),
+            excludeSemantics: true,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: ShapeDecoration(
+                color: row['mine'] == true ? tayarakRedSoft : tayarakSurface,
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: row['mine'] == true ? tayarakRed : tayarakLine,
+                  ),
+                ),
+              ),
+              child: Text(
+                integer(row['count']) > 1
+                    ? '${row['emoji']} ${row['count']}'
+                    : text(row['emoji']),
+                style: const TextStyle(
+                  color: tayarakInk,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 /// A few grey words beside a name: who it is («المحل») or which order.
@@ -818,13 +1124,19 @@ class _Bubble extends StatelessWidget {
     required this.time,
     required this.author,
     required this.read,
-    required this.onReport,
+    required this.quote,
+    required this.reactions,
+    required this.onActions,
   });
   final Json row;
   final Widget? photo;
   final String time, author;
   final bool read;
-  final VoidCallback? onReport;
+
+  /// Who wrote the answered message, and its words.
+  final (String, String)? quote;
+  final List<Json> reactions;
+  final VoidCallback? onActions;
   @override
   Widget build(BuildContext context) {
     final staff = row['fromStaff'] == true;
@@ -856,101 +1168,135 @@ class _Bubble extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
-          child: _Tappable(
-            onTap: onReport,
-            radius: radius,
-            child: Semantics(
-              // Who wrote it is said, not drawn: the side and the colour show it to the eye.
-              label: staff ? null : author,
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 64, minHeight: 48),
-                padding: picture
-                    ? const EdgeInsets.all(5)
-                    : const EdgeInsets.fromLTRB(13, 9, 13, 7),
-                decoration: BoxDecoration(
-                  color: background,
-                  borderRadius: radius,
-                ),
-                child: IntrinsicWidth(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (staff)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.verified_user_outlined,
-                              size: 14,
-                              color: warningInk,
-                            ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                author,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: staff
+                ? CrossAxisAlignment.center
+                : mine
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.end,
+            children: [
+              _Tappable(
+                onTap: onActions,
+                radius: radius,
+                child: Semantics(
+                  // Who wrote it is said, not drawn: the side and the colour show it to the eye.
+                  label: staff ? null : author,
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      minWidth: 64,
+                      minHeight: 48,
+                    ),
+                    padding: picture
+                        ? const EdgeInsets.all(5)
+                        : const EdgeInsets.fromLTRB(13, 9, 13, 7),
+                    decoration: BoxDecoration(
+                      color: background,
+                      borderRadius: radius,
+                    ),
+                    child: IntrinsicWidth(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (staff)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.verified_user_outlined,
+                                  size: 14,
                                   color: warningInk,
                                 ),
-                              ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    author,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: warningInk,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                      if (photo != null)
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: photo,
-                          ),
-                        )
-                      else
-                        Text(
-                          body,
-                          style: TextStyle(
-                            color: ink,
-                            fontSize: 14.5,
-                            height: 1.5,
-                          ),
-                        ),
-                      Padding(
-                        padding: EdgeInsets.only(
-                          top: 2,
-                          left: picture ? 8 : 0,
-                          right: picture ? 8 : 0,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                time,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  height: 1.4,
-                                  color: mine ? Colors.white : tayarakMuted,
+                          if (quote != null)
+                            Padding(
+                              padding: EdgeInsets.only(
+                                top: staff ? 4 : 0,
+                                bottom: 5,
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: _Quote(
+                                  quote: quote!,
+                                  // Darker than the red, so the white words stay easy to read.
+                                  background: mine
+                                      ? const Color(0x33000000)
+                                      : tayarakSurface,
+                                  bar: mine ? Colors.white : tayarakRed,
+                                  ink: mine ? Colors.white : tayarakInk,
                                 ),
                               ),
                             ),
-                            if (mine) ...[
-                              const SizedBox(width: 4),
-                              Icon(
-                                read ? Icons.done_all : Icons.done,
-                                size: 15,
-                                color: Colors.white,
-                                semanticLabel: status,
+                          if (photo != null)
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: photo,
                               ),
-                            ],
-                          ],
-                        ),
+                            )
+                          else
+                            MessageText(
+                              body,
+                              linkColor: mine ? Colors.white : tayarakDeepRed,
+                              style: TextStyle(
+                                color: ink,
+                                fontSize: 14.5,
+                                height: 1.5,
+                              ),
+                            ),
+                          Padding(
+                            padding: EdgeInsets.only(
+                              top: 2,
+                              left: picture ? 8 : 0,
+                              right: picture ? 8 : 0,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    time,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      height: 1.4,
+                                      color: mine ? Colors.white : tayarakMuted,
+                                    ),
+                                  ),
+                                ),
+                                if (mine) ...[
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    read ? Icons.done_all : Icons.done,
+                                    size: 15,
+                                    color: Colors.white,
+                                    semanticLabel: status,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
+              if (reactions.isNotEmpty) _Reactions(reactions),
+            ],
           ),
         ),
       ),
@@ -958,7 +1304,7 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-/// Someone else's message: a tap offers what can be done with it (report).
+/// A message with something to do with it: a tap or a long press offers it.
 class _Tappable extends StatelessWidget {
   const _Tappable({
     required this.onTap,
@@ -973,11 +1319,12 @@ class _Tappable extends StatelessWidget {
       ? child
       : Semantics(
           button: true,
-          hint: tr('اضغط علشان تبلّغ عن الرسالة'),
+          hint: tr('اضغط علشان ترد على الرسالة أو تنسخها'),
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
               onTap: onTap,
+              onLongPress: onTap,
               borderRadius: radius.resolve(Directionality.of(context)),
               child: child,
             ),
@@ -1147,7 +1494,15 @@ class _Composer extends StatelessWidget {
     required this.onQuick,
     required this.onSend,
     required this.onPhoto,
+    required this.focus,
+    required this.quote,
+    required this.onUnquote,
   });
+  final FocusNode focus;
+
+  /// The message being answered.
+  final (String, String)? quote;
+  final VoidCallback onUnquote;
   final VoidCallback onPhoto;
   final TextEditingController draft;
   final bool busy, pending;
@@ -1247,6 +1602,31 @@ class _Composer extends StatelessWidget {
                         ],
                       ),
                     ),
+                  if (quote != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: _Quote(
+                                quote: quote!,
+                                background: tayarakCanvas,
+                                bar: tayarakRed,
+                                ink: tayarakInk,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          DiscButton(
+                            icon: Icons.close,
+                            tooltip: tr('إلغاء الرد'),
+                            onPressed: busy || pending ? null : onUnquote,
+                          ),
+                        ],
+                      ),
+                    ),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
@@ -1259,6 +1639,7 @@ class _Composer extends StatelessWidget {
                       Expanded(
                         child: TextField(
                           controller: draft,
+                          focusNode: focus,
                           enabled: !busy && !pending,
                           maxLength: 1000,
                           minLines: 1,

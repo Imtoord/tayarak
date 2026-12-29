@@ -1950,13 +1950,28 @@ class TayarakApi {
     String order,
     String channel,
     String message,
-    String key,
-  ) async => jsonObject(
+    String key, {
+    String? replyTo,
+  }) async => jsonObject(
     await _request(
       'POST',
       _chatPath(order, channel),
       key: key,
-      body: {'text': message},
+      body: {'text': message, 'replyTo': ?replyTo},
+    ),
+  );
+
+  /// This person's reaction to one message; null takes it back. Answers with the message's reactions now.
+  Future<Json> reactChat(
+    String order,
+    String channel,
+    String message,
+    String? emoji,
+  ) async => jsonObject(
+    await _request(
+      'POST',
+      '${_chatPath(order, channel)}/reactions',
+      body: {'messageId': message, 'emoji': emoji},
     ),
   );
 
@@ -1965,8 +1980,14 @@ class TayarakApi {
     String order,
     String channel,
     List<int> jpeg,
-    String key,
-  ) => _bytes('${_chatPath(order, channel)}/photos', upload: jpeg, key: key);
+    String key, {
+    String? replyTo,
+  }) => _bytes(
+    '${_chatPath(order, channel)}/photos'
+    '${replyTo == null ? '' : '?replyTo=${Uri.encodeQueryComponent(replyTo)}'}',
+    upload: jpeg,
+    key: key,
+  );
 
   /// The picture of one message.
   Future<List<int>> chatPhoto(String order, String channel, String message) =>

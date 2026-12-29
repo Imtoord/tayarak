@@ -27,8 +27,41 @@ export function splitCairo(label) {
   return at < 0 ? ['', label.trim()] : [label.slice(0, at).trim(), label.slice(at + 1).trim()];
 }
 
+/** The reactions the service takes, in the order they are offered. */
+export const reactionEmojis = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+
+const parseReactions = rows => rows.map(r => ({ emoji: text(r.emoji, 'emoji'), count: int(r.count, 'count'), mine: r.mine === true }));
+const parseQuote = row => row && typeof row === 'object' ? { id: text(row.id, 'id'), body: text(row.body, 'body'), photo: row.kind === 'PHOTO', senderRole: text(row.senderRole, 'senderRole'), mine: row.mine === true, fromStaff: row.fromStaff === true } : null;
+
+/** The answer of the reactions call: this message's reactions now, put on the page. */
+export function withReactions(page, answer) {
+  const id = text(answer?.messageId, 'messageId'), reactions = parseReactions(answer.reactions);
+  return page && { ...page, items: page.items.map(row => row.id === id ? { ...row, reactions } : row) };
+}
+
+// Phone numbers in a message, the same rule as the apps (packages/tayarak_api/lib/message_text.dart): an Egyptian mobile,
+// a landline with its code, or any number with a country code. A longer run of digits (a card, a national ID) is not one.
+const phone = /(?<![\d+])(?:(?:(?:\+|00)?20[ -]?0?|0)1[0125](?:[ -]?\d){8}|0[2-9](?:[ -]?\d){8}|(?:\+|00)[1-9](?:[ -]?\d){7,13})(?!\d)/g;
+const latinDigits = value => value.replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0));
+/** A message in parts: `{ text }` for words, `{ text, dial }` for a phone number. */
+export function messageParts(body) {
+  const parts = [];
+  let at = 0;
+  for (const match of latinDigits(body).matchAll(phone)) {
+    const end = match.index + match[0].length;
+    if (match.index > at) parts.push({ text: body.slice(at, match.index) });
+    const digits = match[0].replace(/[ -]/g, '').replace(/^00/, '+').replace(/^20/, '+20').replace(/^\+200/, '+20');
+    parts.push({ text: body.slice(match.index, end), dial: digits });
+    at = end;
+  }
+  if (at < body.length) parts.push({ text: body.slice(at) });
+  return parts;
+}
+
 function parseMessage(row) {
-  return { id: text(row.id, 'id'), sequence: int(row.sequence, 'sequence'), body: text(row.body, 'body'), photo: row.kind === 'PHOTO', senderRole: text(row.senderRole, 'senderRole'), mine: row.mine === true, fromStaff: row.fromStaff === true, createdAt: text(row.createdAt, 'createdAt'), createdAtCairo: typeof row.createdAtCairo === 'string' ? row.createdAtCairo : '' };
+  return { id: text(row.id, 'id'), sequence: int(row.sequence, 'sequence'), body: text(row.body, 'body'), photo: row.kind === 'PHOTO', senderRole: text(row.senderRole, 'senderRole'), mine: row.mine === true, fromStaff: row.fromStaff === true, createdAt: text(row.createdAt, 'createdAt'), createdAtCairo: typeof row.createdAtCairo === 'string' ? row.createdAtCairo : '',
+    // An older service knows neither: without `reactions` the page offers no answer and no reaction.
+    replyTo: parseQuote(row.replyTo), reactions: Array.isArray(row.reactions) ? parseReactions(row.reactions) : null };
 }
 
 /** One page of a conversation, for a party (the shop) or for staff. */

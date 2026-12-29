@@ -672,10 +672,25 @@ const enA = <String, String>{
   'كلّم المحل': 'Message the shop',
   'كلّم العميل': 'Message the customer',
   'طلب {code}': 'Order {code}',
-  'اضغط علشان تبلّغ عن الرسالة': 'Tap to report this message',
+  'اضغط علشان ترد على الرسالة أو تنسخها':
+      'Tap to reply to this message or copy it',
   'الدعم هيراجعها، والطرف التاني مش هيعرف مين بلّغ.':
       'Support will review it; the other side will not know who reported it.',
-  'اضغط على أي رسالة علشان تبلّغ عنها.': 'Tap any message to report it.',
+  'اضغط على أي رسالة علشان ترد عليها أو تنسخها أو تبلّغ عنها.':
+      'Tap any message to reply to it, copy it or report it.',
+  'رد على الرسالة': 'Reply',
+  'رد على {author}: {words}': 'Reply to {author}: {words}',
+  'إلغاء الرد': 'Cancel reply',
+  'تفاعل {emoji}': 'Reaction {emoji}',
+  'التفاعل متسجلش. جرّب تاني.': 'Your reaction was not saved. Try again.',
+  'اتصل بـ {phone}': 'Call {phone}',
+  'انسخ الرقم {phone}': 'Copy the number {phone}',
+  'انسخ الرسالة': 'Copy message',
+  'شارك الرسالة': 'Share message',
+  'الرسالة اتنسخت.': 'Message copied.',
+  'الرقم اتنسخ.': 'Number copied.',
+  'المشاركة مش متاحة هنا، فالرسالة اتنسخت.':
+      'Sharing is not available here, so the message was copied.',
   'عندك طلبات لسه مفتوحة ووصلت للحد المسموح. استنى طلب منهم يخلص، أو الغيه من «طلباتي»، وبعدين أكّد تاني.': "You have reached the limit of open orders. Wait for one to finish, or cancel it in “My orders”, then confirm again.",
   'في منتج في السلة خلص أو كميته مش كفاية. ارجع للسلة وعدّلها.': "Something in your cart ran out or there is not enough of it. Go back to the cart and change it.",
   'سعر منتج في السلة اتغيّر. ارجع للسلة وراجعه قبل ما تأكّد.': "The price of something in your cart changed. Go back to the cart and check it before you confirm.",
@@ -688,4 +703,6 @@ const enA = <String, String>{
   'الطلب ده اتقبل من مندوب تاني.': 'Another Rider already took this order.',
   'العرض ده خلص وقته أو الطلب اتلغى.':
       "This offer expired or the order was cancelled.",
+  'مقدرناش نفتح الاتصال على الموبايل ده.':
+      "Couldn't open a call on this phone.",
 };

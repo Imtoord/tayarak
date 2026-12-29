@@ -1441,9 +1441,25 @@ model ChatMessage {
   /// TEXT, or PHOTO with its picture in ChatPhoto (the body is then the word «صورة»). Voice notes are on hold.
   kind String @default("TEXT")
   photo ChatPhoto?
+  /// The message of the same conversation this one answers.
+  replyToId String?
+  replyTo ChatMessage? @relation("ChatMessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies ChatMessage[] @relation("ChatMessageReply")
+  reactions ChatReaction[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([senderId, clientKey])
   @@index([orderId, channel, sequence])
+  @@index([replyToId])
+}
+
+/// One reaction per person and message; no emoji once it was taken back.
+model ChatReaction {
+  messageId String
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  actorId String
+  emoji String?
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@id([messageId, actorId])
 }
 
 model ChatRead {
@@ -3075,9 +3091,25 @@ model AnythingChatMessage {
   /// TEXT or PHOTO, like ChatMessage.kind.
   kind String @default("TEXT")
   photo AnythingChatPhoto?
+  /// The message of the same conversation this one answers.
+  replyToId String?
+  replyTo AnythingChatMessage? @relation("AnythingChatMessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies AnythingChatMessage[] @relation("AnythingChatMessageReply")
+  reactions AnythingChatReaction[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([senderId, clientKey])
   @@index([anythingOrderId, sequence])
+  @@index([replyToId])
+}
+
+/// One reaction per person and message; no emoji once it was taken back.
+model AnythingChatReaction {
+  messageId String
+  message AnythingChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  actorId String
+  emoji String?
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@id([messageId, actorId])
 }
 
 model AnythingChatRead {
@@ -3366,10 +3398,26 @@ model PharmacyChatMessage {
   body String
   kind String @default("TEXT")
   photo PharmacyChatPhoto?
+  /// The message of the same conversation this one answers.
+  replyToId String?
+  replyTo PharmacyChatMessage? @relation("PharmacyChatMessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies PharmacyChatMessage[] @relation("PharmacyChatMessageReply")
+  reactions PharmacyChatReaction[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([senderId, clientKey])
   @@index([conversationId, sequence])
   @@index([createdAt])
+  @@index([replyToId])
+}
+
+/// One reaction per person and message; no emoji once it was taken back.
+model PharmacyChatReaction {
+  messageId String
+  message PharmacyChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  actorId String
+  emoji String?
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@id([messageId, actorId])
 }
 
 /// The picture of one message: private (only the two sides and moderating staff), deleted with it.

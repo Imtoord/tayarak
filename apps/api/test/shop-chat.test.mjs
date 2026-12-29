@@ -91,6 +91,25 @@ describe('Shop chat before an order', { concurrency: false }, () => {
     assert.equal((await say(customer, c.id, 'تمام شكرًا')).status, 201);
   });
 
+  it('answers one message, with words or a picture, and reacts; only within the conversation', async () => {
+    const customer = await L.user('CUSTOMER'), stranger = await L.user('CUSTOMER');
+    const c = await L.ok(customer, '/pharmacy-chats', 'POST', { branchId: restaurant.id }), far = await L.ok(stranger, '/pharmacy-chats', 'POST', { branchId: restaurant.id });
+    const asked = (await say(customer, c.id, 'عندكم كشري؟')).body, elsewhere = (await say(stranger, far.id, 'سؤال تاني')).body;
+    assert.equal((await L.api(cook, chat(c.id), 'POST', { text: 'أيوه', replyTo: asked.id })).status, 201);
+    assert.equal((await L.api(cook, chat(c.id), 'POST', { text: 'أيوه', replyTo: elsewhere.id })).status, 400, 'another customer\'s message is never quoted');
+    const sent = await fetch(`${base}/api${chat(c.id)}/photos?replyTo=${asked.id}`, { method: 'POST', headers: { Authorization: `Bearer ${L.tokenOf(cook)}`, 'Content-Type': 'image/jpeg', 'Idempotency-Key': randomUUID() }, body: box });
+    assert.equal(sent.status, 201);
+    const react = (actor, messageId, emoji) => L.api(actor, `${chat(c.id)}/reactions`, 'POST', { messageId, emoji });
+    assert.equal((await react(cook, asked.id, '😂')).status, 201);
+    assert.equal((await react(stranger, asked.id, '😂')).status, 404); assert.equal((await react(cook, elsewhere.id, '😂')).status, 400);
+    const items = (await L.ok(customer, chat(c.id))).items;
+    assert.deepEqual(items.map(m => [m.kind, m.replyTo?.body ?? null, m.replyTo?.mine ?? null]), [['TEXT', null, null], ['TEXT', 'عندكم كشري؟', true], ['PHOTO', 'عندكم كشري؟', true]]);
+    assert.deepEqual(items[0].reactions, [{ emoji: '😂', count: 1, mine: false }]);
+    // The retention job deletes messages one age at a time: an answer stays without its question, reactions go with their message.
+    await L.db.pharmacyChatMessage.delete({ where: { id: asked.id } });
+    assert.equal((await L.ok(customer, chat(c.id))).items[0].replyTo, null); assert.equal(await L.db.pharmacyChatReaction.count({ where: { messageId: asked.id } }), 0);
+  });
+
   it('switching SHOP_CHAT off closes the shop conversations and leaves pharmacy ones to their switch', async () => {
     const customer = await L.user('CUSTOMER');
     const c = await L.ok(customer, '/pharmacy-chats', 'POST', { branchId: restaurant.id });

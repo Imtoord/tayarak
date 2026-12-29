@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { author, closedReason, conversationState, orderCode, orderStates, parseHistory, parseInbox, shopLine, side, splitCairo, staffPath, unreadByShopOrder } from '../src/app/chat.mjs';
+import { author, closedReason, conversationState, messageParts, orderCode, orderStates, parseHistory, parseInbox, shopLine, side, splitCairo, staffPath, unreadByShopOrder, withReactions } from '../src/app/chat.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 import { later, open as openScreen, service } from './screen.mjs';
 
@@ -20,6 +20,24 @@ test('reads a conversation page strictly and fills safe defaults', () => {
   assert.throws(() => parseHistory({}), TypeError);
   assert.throws(() => parseHistory({ items: [msg({ body: 5 })] }), TypeError);
   assert.throws(() => parseHistory({ items: [msg({ sequence: '1' })] }), TypeError);
+});
+
+test('reads the answered message and the reactions; an older service sends neither', () => {
+  const quote = { id: 'm0', senderRole: 'MERCHANT', body: 'صورة', kind: 'PHOTO', mine: true, fromStaff: false };
+  const page = parseHistory({ items: [msg({ replyTo: quote, reactions: [{ emoji: '👍', count: 2, mine: true }] }), msg({ id: 'm2', sequence: 2 })], closed: false });
+  assert.deepEqual(page.items[0].replyTo, { id: 'm0', senderRole: 'MERCHANT', body: 'صورة', photo: true, mine: true, fromStaff: false });
+  assert.deepEqual(page.items.map(m => m.reactions), [[{ emoji: '👍', count: 2, mine: true }], null]); assert.equal(page.items[1].replyTo, null);
+  const next = withReactions(page, { messageId: 'm2', reactions: [{ emoji: '🙏', count: 1, mine: true }] });
+  assert.deepEqual(next.items.map(m => m.reactions?.[0].emoji), ['👍', '🙏']);
+  assert.equal(withReactions(null, { messageId: 'm2', reactions: [] }), null); assert.throws(() => withReactions(page, {}), TypeError);
+});
+
+test('finds the phone numbers in a message, as the apps do', () => {
+  const dials = body => messageParts(body).filter(p => p.dial).map(p => p.dial);
+  assert.deepEqual(messageParts('رن على 010 1234 5678 لما توصل'), [{ text: 'رن على ' }, { text: '010 1234 5678', dial: '01012345678' }, { text: ' لما توصل' }]);
+  for (const [body, expected] of [['٠١٠١٢٣٤٥٦٧٨', ['01012345678']], ['01012345678 01298765432', ['01012345678', '01298765432']], ['+20 010 1234 5678', ['+201012345678']], ['00201012345678', ['+201012345678']], ['201012345678', ['+201012345678']], ['0882345678', ['0882345678']], ['+966501234567.', ['+966501234567']],
+    ['250 جنيه', []], ['10/12/2026', []], ['4111111111111111', []], ['29801011234567', []], ['010123456789', []]]) assert.deepEqual(dials(body), expected, body);
+  assert.deepEqual(messageParts('تمام'), [{ text: 'تمام' }]);
 });
 
 test('reads the staff inbox and names each conversation kind from its channel', () => {

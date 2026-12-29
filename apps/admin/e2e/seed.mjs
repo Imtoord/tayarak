@@ -110,9 +110,21 @@ try {
     await db.shopCommissionEntry.create({ data: { branchId: place.id, kind: 'ACCRUAL', amountPiasters: 5000, goodsPiasters: 50000, commissionBps: 1000, vendorOrderId: sold.vendorOrders[0].id, actorId: superAdmin.id, actorRole: 'SUPER_ADMIN', occurredAt: new Date(), idempotencyKey: `${run}-commission-${viewport}` } });
     commission[viewport] = { vendor: shop.name, merchant: { phone: owner.phone, name: owner.displayName } };
   }
+  // A region where shop chat is open, and for each browser a shop whose customer asked it something before ordering.
+  const chatRegion = await db.region.create({ data: { name: `منطقة محادثات تجريبية ${run}`, slug: `${run}-chats` } }), chats = {};
+  await db.regionServiceSwitch.create({ data: { regionId: chatRegion.id, service: 'SHOP_CHAT', enabled: true, reason: 'Synthetic', updatedById: superAdmin.id } });
+  for (const viewport of ['desktop', 'mobile']) {
+    const shop = await db.vendor.create({ data: { name: `مطعم المحادثات ${run}-${viewport}`, category: 'RESTAURANT' } });
+    const place = await db.vendorBranch.create({ data: { vendorId: shop.id, regionId: chatRegion.id, label: `فرع المحادثات ${viewport}`, addressText: 'عنوان مصطنع للاختبار', latitude: 28.1, longitude: 30.75 } });
+    const owner = await user('MERCHANT', `صاحب مطعم المحادثات ${viewport}`, { branches: { create: { branchId: place.id } } });
+    const asker = await db.user.create({ data: { phone: phone(), displayName: `عميل بيسأل ${viewport} ${run}`, role: 'CUSTOMER', passwordHash: 'NO_LOGIN_SYNTHETIC' } });
+    const talk = await db.pharmacyConversation.create({ data: { customerId: asker.id, branchId: place.id, lastMessageAt: new Date() } });
+    await db.pharmacyChatMessage.create({ data: { conversationId: talk.id, senderId: asker.id, senderRole: 'CUSTOMER', clientKey: `${run}-${viewport}-asked`, body: 'لما الأكل يجهز رن على 010 1234 5678' } });
+    chats[viewport] = { phone: owner.phone, name: owner.displayName, customer: asker.displayName };
+  }
   process.stdout.write(JSON.stringify({
     run, password, region: { id: region.id, name: region.name }, vendor: vendor.name, branch: branch.label, product: product.name,
     superAdmin: { phone: superAdmin.phone, name: superAdmin.displayName }, merchant: { phone: merchant.phone, name: merchant.displayName },
-    staff, orders, live, shops, reports, commission,
+    staff, orders, live, shops, reports, commission, chats,
   }));
 } finally { await db.$disconnect(); }
