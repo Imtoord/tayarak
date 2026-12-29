@@ -672,7 +672,8 @@ const enA = <String, String>{
   'كلّم المحل': 'Message the shop',
   'كلّم العميل': 'Message the customer',
   'طلب {code}': 'Order {code}',
-  'اضغط علشان ترد على الرسالة أو تنسخها': 'Tap to reply to this message or copy it',
+  'اضغط علشان ترد على الرسالة أو تنسخها':
+      'Tap to reply to this message or copy it',
   'الدعم هيراجعها، والطرف التاني مش هيعرف مين بلّغ.':
       'Support will review it; the other side will not know who reported it.',
   'اضغط على أي رسالة علشان ترد عليها أو تنسخها أو تبلّغ عنها.':
