@@ -11,6 +11,7 @@ How Tayarak stores and serves pictures, and how the Cloudflare R2 bucket is wire
 | Small copy of an approved product picture | made by the API | with the full picture | everyone |
 | Home banner (`HomeBanner`) | region staff (portal) | the database, or the bucket in `r2` mode | everyone while it is up |
 | Shop logo and cover (`ShopImage`), waiting / approved | shop (catalog page) or staff (shops page) | like product pictures: the database while waiting; the database or the bucket once approved | waiting: the shop and staff of its regions; approved: everyone, while the shop is active |
+| Clinic picture (`ClinicImage`) | staff (portal), so no review step | the database, or the bucket in `r2` mode | everyone who has its address, also while the clinic is switched off; it holds no patient |
 | Rider photo (`RiderPhoto`) | staff (portal), or the Rider (app) with staff review | PostgreSQL only | staff of the region, the Rider, the customer while the Rider carries their order |
 | "Order anything" receipt photo | Rider | PostgreSQL only (`AnythingReceiptImage`), in both modes; the picture is cleared `RETENTION_ANYTHING_RECEIPTS_DAYS` after the request finished | the customer, the Rider, staff. **Never** in the public bucket |
 | Chat picture (`ChatPhoto`, `AnythingChatPhoto`) | either side of an order conversation | PostgreSQL only, in both modes; deleted with its message (CHAT.md) | the people of that conversation while it is open to them, and staff through the inbox. **Never** in the public bucket |

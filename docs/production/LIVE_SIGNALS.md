@@ -34,7 +34,7 @@ It never carries a name, a phone, a place, an amount or an order number. `gone` 
 | An order, a shop's part of it, a ride | its customer and the Rider who carries it |
 | A route, the Rider's own account | that Rider |
 | A new place of a Rider | the customers of the orders and requests in their hands |
-| A notice about an order, a chat or a pharmacy chat | the person it is for |
+| A notice about an order, a chat, a pharmacy chat or a doctor's turn | the person it is for |
 
 ## Limits and failures
 

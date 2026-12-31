@@ -60,7 +60,7 @@ Admins get the same browser alerts for what waits for their decision: see [STAFF
 Status: **built, off until `WEB_PUSH_PRIVATE_KEY` is set.** It needs no account: it is the open Web Push standard (RFC 8030, 8291, 8292), written with Node's own crypto in `apps/api/src/notifications/web-push.ts`.
 
 - **How it works:** the shop presses «فعّل الإشعارات». The browser makes a subscription for our public key (`GET /api/devices/web-key`) and the portal sends it to `POST /api/devices {token, platform: "WEB"}`. The worker then sends each real-order notice to it, encrypted for that browser. `public/sw.js` shows the alert with the portal's tab closed, and a click opens the orders, or the conversation for a customer's message; a portal tab that is already open moves there itself, on whatever screen it is (`session-gate.tsx`).
-- **What it carries:** the same as a phone push: title, order id, kind and notice id. Never a name, an amount or a text.
+- **What it carries:** the same as a phone push: title, order id (or `doctorBookingId` for a doctor's turn), kind and notice id. Never a name, an amount or a text.
 - **What it skips:** notices about the shop's own taps (`VENDOR_STATUS`, `VENDOR_READY`).
 - **Safety:** the server calls only the browsers' own push services (Google, Mozilla, Apple, Microsoft) and follows no redirect. Signing out removes the subscription.
 - **Limits:** the browser itself must be running (on a phone, Chrome may be in the background). An iPhone needs the portal added to the home screen first; the portal says so. Notifications must also be allowed for the browser in Windows or Android settings.
