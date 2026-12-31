@@ -4,24 +4,28 @@ import { useT } from '../../../l10n/provider';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type ChatHistory, type ChatMessage, closedReason, parseHistory, refreshHistory, withReactions } from '../../chat.mjs';
 import { ChatComposer, ChatMessages, MessageOptions } from '../../chat-thread';
-import { chatTexts, closedNotice, conversationLine, onlyPharmacies, parseConversations, type PharmacyConversations } from '../../pharmacy-chat.mjs';
+import { AskForm, useAsk } from '../../inline-ask';
+import InvoiceForm, { type InvoiceDraft } from '../../invoice-form';
+import { chatTexts, closedNotice, conversationLine, onlyPharmacies, parseConversations, peopleWaiting, type PharmacyConversations } from '../../pharmacy-chat.mjs';
+import type { Invoice } from '../../pharmacy-invoice.mjs';
 import { preparePicture } from '../../picture.mjs';
 import SessionGate from '../../session-gate';
-import { Badge, Empty, Icon, PageHead, Refresh, Skeleton } from '../../ui';
+import { Badge, Empty, Icon, PageHead, Refresh, Skeleton, useNavCount } from '../../ui';
 import { Select } from '../../select';
 import { ApiError, type WebSession } from '../../web-session.mjs';
 
 /**
  * «محادثات العملاء» for a shop's staff: since 18 December 2026 every shop where shop chat is open (docs/production/SHOP_CHAT.md),
  * customers asking before they order. First made for a pharmacy's staff (owner, 17 December 2026; docs/production/PHARMACY_CHAT.md): customers ask a
- * question without an order, with text and photos. A conversation only, never a medicine order, price or reservation.
+ * question without an order, with text and photos. A conversation only; where invoices are open too (docs/production/PHARMACY_INVOICES.md) the pharmacy
+ * answers a prescription with a priced invoice, and the customer orders it from the cart, never from here.
  */
 const reasons = [msg('كلام مسيء أو تهديد'), msg('طلب فلوس أو بيانات خاصة'), msg('إزعاج أو رسايل مكررة'), msg('سبب تاني')];
 
-function Thread({ session, id, days, category, expired, onRead }: { session: WebSession; id: string; days: number; category: string; expired: () => void; onRead: () => void }) {
+function Thread({ session, id, days, category, expired, onRead, onInvoice }: { session: WebSession; id: string; days: number; category: string; expired: () => void; onRead: () => void; /** Opens the form; with an invoice, to correct it. */ onInvoice: (from: Invoice | null) => void }) {
   const t = useT();
   const path = `pharmacy-chats/${encodeURIComponent(id)}/chat`;
-  const [page, setPage] = useState<ChatHistory | null>(null), [error, setError] = useState(''), [draft, setDraft] = useState(''), [busy, setBusy] = useState(false), [reporting, setReporting] = useState(''), [replying, setReplying] = useState<ChatMessage | null>(null), [why, setWhy] = useState<string>(reasons[0]);
+  const [page, setPage] = useState<ChatHistory | null>(null), [error, setError] = useState(''), [draft, setDraft] = useState(''), asking = useAsk(), [busy, setBusy] = useState(false), [reporting, setReporting] = useState(''), [replying, setReplying] = useState<ChatMessage | null>(null), [why, setWhy] = useState<string>(reasons[0]);
   const alive = useRef(true), active = useRef(false), refreshing = useRef<Promise<void> | null>(null), pending = useRef<{ text: string; picture?: Blob; replyTo?: string; key: string } | null>(null), expiredRef = useRef(expired), readRef = useRef(onRead);
   expiredRef.current = expired; readRef.current = onRead;
   /** One request at a time. What the person presses waits for the background refresh that is running; it is never dropped for it. */
@@ -56,16 +60,20 @@ function Thread({ session, id, days, category, expired, onRead }: { session: Web
   const react = (row: ChatMessage, emoji: string | null) => void work(async () => { const answer = await session.request(`${path}/reactions`, { method: 'POST', body: { messageId: row.id, emoji } }); if (alive.current) setPage(old => withReactions(old, answer)); });
   const reply = (row: ChatMessage) => { setReplying(row); document.getElementById('chat-draft')?.focus(); };
   const safety = (action: () => Promise<unknown>) => void work(async () => { await action(); await load(); });
+  const cancel = (invoice: Invoice) => asking.open({ id: invoice.id, danger: true, label: t('نلغي فاتورة {number}؟ العميل مش هيقدر يطلبها، وهتوصله رسالة.', { number: invoice.number }), submit: t('الغيها'),
+    send: () => safety(() => session.request(`pharmacy-invoices/${encodeURIComponent(invoice.id)}/cancel`, { method: 'POST', key: crypto.randomUUID(), body: { expectedVersion: invoice.version } })) });
   return <section className="chat-panel" aria-label={t('المحادثة مع العميل')}>
     {error && <p role="alert" className="portal-error">{error}</p>}
+    {page && !page.closed && page.invoicesOpen && <button type="button" className="primary invoice-start" disabled={busy} onClick={() => onInvoice(null)}><Icon name="ledger" />{t('اعمل فاتورة')}</button>}
     {page?.nextBefore && <button disabled={busy} onClick={() => void work(() => load(page.nextBefore!))}>{t('رسايل أقدم')}</button>}
     {!page && !error && <Skeleton rows={2} />}
     {page && !page.items.length && <p className="chat-empty">{t('لسه مفيش رسايل.')}</p>}
     {page && <ChatMessages session={session} path={path} items={page.items} reader="shop" peerRead={page.peerReadSequence} action={row => reporting === row.id
       ? <span className="chat-report"><label>{t('سبب البلاغ')}<Select value={why} onChange={event => setWhy(event.target.value)}>{reasons.map(text => <option key={text} value={text}>{t(text)}</option>)}</Select></label><button disabled={busy} onClick={() => safety(async () => { await session.request(`${path}/reports`, { method: 'POST', body: { messageId: row.id, reason: why } }); setReporting(''); })}>{t('إرسال البلاغ')}</button><button disabled={busy} onClick={() => setReporting('')}>{t('رجوع')}</button></span>
-      : <MessageOptions row={row} busy={busy} answer={!page.closed && !pending.current} onReply={() => reply(row)} onReact={emoji => react(row, emoji)} onReport={row.mine || row.fromStaff ? undefined : () => setReporting(row.id)} />} />}
+      : <MessageOptions row={row} busy={busy} answer={!page.closed && !pending.current} onReply={() => reply(row)} onReact={emoji => react(row, emoji)} onReport={row.mine || row.fromStaff ? undefined : () => setReporting(row.id)} />} below={row => row.invoice?.state === 'WAITING' && !page.closed && page.invoicesOpen ? <>
+        <div className="button-row"><button disabled={busy} onClick={() => onInvoice(row.invoice)}>{t('عدّلها')}</button><button className="danger" disabled={busy} onClick={() => cancel(row.invoice!)}>{t('إلغاء الفاتورة')}</button></div><AskForm asking={asking} id={row.invoice.id} busy={busy} /></> : null} />}
     {page?.closed && <p className="chat-closed" role="status">{t(closedReason(page))}{page.blockedByMe && !page.moderated && <button disabled={busy} onClick={() => safety(() => session.request(`${path}/block`, { method: 'POST', body: { blocked: false } }))}>{t('رجّع الرسايل')}</button>}</p>}
-    {page && !page.closed && <ChatComposer draft={draft} setDraft={setDraft} busy={busy} pending={!!pending.current} onSend={send} onPhoto={file => send('', file)} quote={replying} onUnquote={() => setReplying(null)} quick={chatTexts(category).quick.map(text => t(text))} note={t(chatTexts(category).note, { days })}>
+    {page && !page.closed && <ChatComposer draft={draft} setDraft={setDraft} busy={busy} pending={!!pending.current} onSend={send} onPhoto={file => send('', file)} quote={replying} onUnquote={() => setReplying(null)} quick={chatTexts(category).quick.map(text => t(text))} note={t(chatTexts(category, page.invoicesOpen).note, { days })}>
       <div className="button-row"><button type="button" className="link-button" disabled={busy} onClick={() => safety(() => session.request(`${path}/block`, { method: 'POST', body: { blocked: true } }))}>{t('وقّف الرسايل')}</button></div>
     </ChatComposer>}
   </section>;
@@ -73,16 +81,18 @@ function Thread({ session, id, days, category, expired, onRead }: { session: Web
 
 function PharmacyChats({ session, expired }: { session: WebSession; expired: () => void }) {
   const t = useT();
-  const [data, setData] = useState<PharmacyConversations | null>(null), [open, setOpen] = useState(''), [error, setError] = useState('');
+  const [data, setData] = useState<PharmacyConversations | null>(null), [open, setOpen] = useState(''), [error, setError] = useState(''), [invoice, setInvoice] = useState<InvoiceDraft | null>(null);
   const load = useCallback(async () => {
     try { setData(parseConversations(await session.request('pharmacy-chats'))); setError(''); }
     catch (e) { if (e instanceof ApiError && e.status === 401) expired(); setError(e instanceof ApiError && e.status === 503 ? t('المحادثات مش مفعّلة دلوقتي.') : e instanceof Error ? e.message : t('تعذّر الاتصال.')); }
   }, [session, expired, t]);
   // The list every 15 seconds while the tab is in front.
   useEffect(() => { void load(); const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 15000); return () => clearInterval(timer); }, [load]);
+  useNavCount('/merchant/pharmacy-chats', data ? peopleWaiting(data) : null);
   const closed = data ? closedNotice(data) : '';
+  if (invoice) return <InvoiceForm session={session} expired={expired} draft={invoice} onBack={() => setInvoice(null)} onSent={() => { setInvoice(null); void load(); }} />;
   return <><Refresh busy={false} onClick={() => void load()} />
-    <PageHead title={t('محادثات العملاء')}>{data && !onlyPharmacies(data) ? t('عملاء بيسألوا المحل قبل ما يطلبوا، بالكلام والصور. الطلب نفسه بيتعمل من التطبيق.') : t('عملاء بيسألوا الصيدلية من غير طلب. للأسئلة بس: مفيش بيع أو حجز أو سعر دوا من هنا.')}</PageHead>
+    <PageHead title={t('محادثات العملاء')}>{data && !onlyPharmacies(data) ? t('عملاء بيسألوا المحل قبل ما يطلبوا، بالكلام والصور. الطلب نفسه بيتعمل من التطبيق.') : data?.branches.some(b => b.invoicesOpen) ? t('العميل يبعت صورة الروشتة، وترد عليه بفاتورة يطلبها من السلة.') : t('عملاء بيسألوا الصيدلية من غير طلب. للأسئلة بس: مفيش بيع أو حجز أو سعر دوا من هنا.')}</PageHead>
     {error && <p role="alert" className="portal-error">{error}</p>}
     {!data && !error && <Skeleton />}
     {closed && <p className="info-note" role="status">{t(closed)}</p>}
@@ -96,7 +106,7 @@ function PharmacyChats({ session, expired }: { session: WebSession; expired: () 
             <span className="chat-row-meta">{line.branch}{row.last?.createdAtCairo && <> • {row.last.createdAtCairo}</>} {row.closed && <Badge>{t('مقفولة')}</Badge>}</span></span>
         </button></li>; })}</ul></section>
       <section className="chat-pane" aria-label={t('المحادثة المفتوحة')}>
-        {open ? <><button className="chat-back" onClick={() => setOpen('')}>{t('رجوع للقايمة')}</button><Thread key={open} session={session} id={open} days={data.retentionDays} category={data.items.find(row => row.id === open)?.category ?? 'PHARMACY'} expired={expired} onRead={() => void load()} /></> : <Empty icon="chat" title={t('اختار محادثة علشان ترد')} />}
+        {open ? <><button className="chat-back" onClick={() => setOpen('')}>{t('رجوع للقايمة')}</button><Thread key={open} session={session} id={open} days={data.retentionDays} category={data.items.find(row => row.id === open)?.category ?? 'PHARMACY'} expired={expired} onRead={() => void load()} onInvoice={from => setInvoice({ conversationId: open, customerName: data.items.find(row => row.id === open)?.customerName ?? null, from, correct: !!from })} /></> : <Empty icon="chat" title={t('اختار محادثة علشان ترد')} />}
       </section>
     </div>}
   </>;

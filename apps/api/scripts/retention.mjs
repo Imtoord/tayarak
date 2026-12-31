@@ -7,6 +7,8 @@
 //   RETENTION_CHAT_DAYS             delete chat on orders and order-anything requests finished (delivered or
 //                                   cancelled) this long ago
 //   RETENTION_SUPPORT_DAYS          delete support requests resolved this long ago, with their messages
+//   RETENTION_PHARMACY_INVOICE_DAYS delete the medicines and the note of pharmacy invoices ordered or cancelled this long ago;
+//                                   the number, the total and the order stay. One the customer has not ordered yet is kept
 //   RETENTION_RECEIPTS_DAYS         delete idempotency receipts (they hold request answers) older than this
 //   RETENTION_CHALLENGES_DAYS       delete phone codes and setup codes older than this
 //   RETENTION_JOIN_REQUESTS_DAYS    delete join requests (name, phone) closed this long ago
@@ -81,6 +83,14 @@ const rules = [
     const messages = await db.pharmacyChatMessage.deleteMany({ where: { id: { in: ids } } });
     return notices.count + messages.count;
   })],
+  ['RETENTION_PHARMACY_INVOICE_DAYS', 3650, 'days', db => n => inBatches(() => db.$transaction(async tx => {
+    // Marked first: the database lets go of the lines only of an invoice whose details are marked deleted.
+    const done = await tx.$queryRaw`UPDATE "PharmacyInvoice" SET note = NULL, "detailsDeletedAt" = now() WHERE id IN (
+      SELECT id FROM "PharmacyInvoice" WHERE status IN ('ORDERED', 'CANCELLED') AND "detailsDeletedAt" IS NULL AND "closedAt" < now() - make_interval(days => ${n}::int) LIMIT 500) RETURNING id`;
+    if (!done.length) return 0;
+    await tx.$executeRaw`DELETE FROM "PharmacyInvoiceLine" WHERE "invoiceId" = ANY(${done.map(r => r.id)}::text[])`;
+    return done.length;
+  }))],
   ['RETENTION_SUPPORT_DAYS', 3650, 'days', db => async n => {
     const old = await db.supportTicket.findMany({ where: { status: 'RESOLVED', lastMessageAt: { lt: new Date(Date.now() - n * 86_400_000) } }, select: { id: true }, take: 5000 });
     const ids = old.map(t => t.id);

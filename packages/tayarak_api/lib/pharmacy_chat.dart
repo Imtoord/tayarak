@@ -1,7 +1,8 @@
 part of 'tayarak_api.dart';
 
 // Customer ↔ pharmacy conversation without an order (owner, 17 December 2026; docs/production/PHARMACY_CHAT.md).
-// A conversation only: pharmacy orders stay off, and nothing here sells, reserves or prices medicine.
+// A conversation only: nothing here sells, reserves or prices medicine. Where invoices are open too (closed by default,
+// pharmacy_invoice.dart) the pharmacy sends a priced invoice in it, and the customer orders that from the cart.
 
 /// The chat channel of a pharmacy conversation; its id stands in for the order id in the chat calls.
 const pharmacyChatChannel = 'pharmacy';
@@ -39,11 +40,15 @@ class PharmacyBranch {
 class PharmacyList {
   PharmacyList.fromJson(Json v)
     : open = v['open'] == true,
+      invoicesOpen = v['invoicesOpen'] == true,
       retentionDays = v['retentionDays'] is int
           ? v['retentionDays'] as int
           : 30,
       items = objects(v['items']).map(PharmacyBranch.fromJson).toList();
   final bool open;
+
+  /// Pharmacies here answer a prescription with an invoice to order (pharmacy_invoice.dart).
+  final bool invoicesOpen;
   final int retentionDays;
   final List<PharmacyBranch> items;
 }

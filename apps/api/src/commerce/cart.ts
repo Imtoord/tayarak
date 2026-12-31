@@ -1,16 +1,17 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
-import { integer, object, text } from '../validation';
+import { boolean, integer, object, text } from '../validation';
 import { createHash } from 'node:crypto';
 import { customer, optionGroupsSelect, shownImage } from './access';
 import { optionIdsInput, optionKey, priceChoice, priced } from './options';
 import { assertBranchOrderable, hoursInclude, openState, orderable } from './hours';
 import { productPicture } from '../media/links';
+import { cartEmpty, cartInvoices, cartInvoiceView, invoicesClosed, invoiceUsable, pharmacyInvoicesOpen } from './invoice-cart';
 
-export const cartInclude = { items: { orderBy: [{ productId: 'asc' as const }, { optionKey: 'asc' as const }], include: { product: { include: { images: shownImage, optionGroups: optionGroupsSelect, branch: { include: { vendor: true, region: { select: { id: true, name: true, slug: true, isActive: true, createdAt: true } }, ...hoursInclude } } } } } } } satisfies Prisma.CartInclude;
+export const cartInclude = { invoices: cartInvoices, items: { orderBy: [{ productId: 'asc' as const }, { optionKey: 'asc' as const }], include: { product: { include: { images: shownImage, optionGroups: optionGroupsSelect, branch: { include: { vendor: true, region: { select: { id: true, name: true, slug: true, isActive: true, createdAt: true } }, ...hoursInclude } } } } } } } satisfies Prisma.CartInclude;
 type CartWithItems = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
 export type CartProduct = Omit<CartWithItems['items'][number]['product'], 'images'>;
 export function available(product: CartProduct, qty: number, regionId: string, now = new Date()): boolean {
@@ -38,7 +39,8 @@ export function cartView(cart: CartWithItems) {
       // 0 (before prices started at one piaster) is refused by the order too, so its line says so here.
       priceChanged: current !== null && current !== item.observedUnitPricePiasters, available: !!current && available(item.product, productQty(cart, item.productId), cart.regionId), branchOpenNow: openState(item.product.branch).open, nextOpensAt: openState(item.product.branch).nextOpensAt };
   });
-  return { id: cart.id, regionId: cart.regionId, version: cart.version, items, productsTotalPiasters: checkedMoney(cart.items.reduce((sum, item) => checkedMoney(sum + item.qty * item.observedUnitPricePiasters), 0)), currency: 'EGP', finalCheckoutAvailable: false, deliveryQuote: null };
+  return { id: cart.id, regionId: cart.regionId, version: cart.version, items, invoices: cart.invoices.map(invoice => cartInvoiceView(invoice, cart.regionId)),
+    productsTotalPiasters: cart.invoices.reduce((sum, invoice) => checkedMoney(sum + invoice.totalPiasters), checkedMoney(cart.items.reduce((sum, item) => checkedMoney(sum + item.qty * item.observedUnitPricePiasters), 0))), currency: 'EGP', finalCheckoutAvailable: false, deliveryQuote: null };
 }
 
 @Injectable()
@@ -47,7 +49,7 @@ export class CartService {
   async get(user: Principal) {
     customer(user);
     const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, include: cartInclude });
-    return cart ? cartView(cart) : { id: null, version: 0, items: [], finalCheckoutAvailable: false, deliveryQuote: null };
+    return cart ? cartView(cart) : { id: null, version: 0, items: [], invoices: [], finalCheckoutAvailable: false, deliveryQuote: null };
   }
   async create(user: Principal, key: unknown, body: unknown) {
     customer(user);
@@ -58,7 +60,7 @@ export class CartService {
       const current = await tx.cart.findUnique({ where: { customerId: user.id }, include: cartInclude });
       if (current) {
         if (current.regionId === regionId) return cartView(current);
-        if (current.items.length) throw new ConflictException('Empty the cart before changing its region');
+        if (!cartEmpty(current)) throw new ConflictException('Empty the cart before changing its region');
         return cartView(await tx.cart.update({ where: { id: current.id }, data: { regionId, version: { increment: 1 } }, include: cartInclude }));
       }
       return cartView(await tx.cart.create({ data: { customerId: user.id, regionId }, include: cartInclude }));
@@ -89,5 +91,32 @@ export class CartService {
       if (updated.count !== 1) throw new ConflictException('Cart changed; reload it');
       return cartView(await tx.cart.findUniqueOrThrow({ where: { id: cart.id }, include: cartInclude }));
     }, { ownRows: true }); // Stock and price are checked again when the order is made.
+  }
+  /** Puts a pharmacy's invoice in the cart, or takes it out: always whole, so there is no quantity to choose. */
+  async setInvoice(user: Principal, invoiceId: string, key: unknown, body: unknown) {
+    customer(user);
+    text(invoiceId, 'invoiceId', 64);
+    const input = object(body, ['inCart', 'expectedVersion']), inCart = boolean(input.inCart, 'inCart'), version = integer(input.expectedVersion, 'expectedVersion');
+    return this.mutations.run(user, key, `cart:invoice:${invoiceId}`, body, async tx => {
+      const cart = await tx.cart.findUnique({ where: { customerId: user.id } });
+      if (!cart || cart.version !== version) throw new ConflictException('Cart changed; reload it');
+      // Another customer's invoice is not there at all.
+      const invoice = await tx.pharmacyInvoice.findFirst({ where: { id: invoiceId, customerId: user.id }, include: cartInvoices.include });
+      if (!invoice) throw new NotFoundException();
+      if (inCart) {
+        if (invoice.status !== 'SENT') throw new ConflictException(invoice.status === 'ORDERED' ? 'This invoice was already ordered' : 'The pharmacy cancelled this invoice');
+        if (!await pharmacyInvoicesOpen(tx, invoice.branch.regionId)) throw new ServiceUnavailableException(invoicesClosed);
+        assertBranchOrderable(invoice.branch);
+        if (!invoiceUsable(invoice, cart.regionId)) throw new ConflictException('This pharmacy is not available in this region');
+      }
+      // The invoice's own version stays: being in a cart is the customer's business and changes nothing the pharmacy sees.
+      if ((invoice.cartId !== null) !== inCart) {
+        const moved = await tx.pharmacyInvoice.updateMany({ where: { id: invoiceId, customerId: user.id, status: 'SENT' }, data: { cartId: inCart ? cart.id : null } });
+        if (moved.count !== 1) throw new ConflictException('This invoice changed; reload it');
+      }
+      const updated = await tx.cart.updateMany({ where: { id: cart.id, customerId: user.id, version }, data: { version: { increment: 1 } } });
+      if (updated.count !== 1) throw new ConflictException('Cart changed; reload it');
+      return cartView(await tx.cart.findUniqueOrThrow({ where: { id: cart.id }, include: cartInclude }));
+    }, { ownRows: true }); // The order checks the invoice and its pharmacy again.
   }
 }

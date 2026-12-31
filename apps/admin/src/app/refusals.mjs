@@ -25,6 +25,11 @@ const texts = {
   'This code already exists in this region': msg('الكود ده مستخدم في المنطقة. اختار كود تاني.'),
   'Finish the ride you are on first': msg('المندوب ده معاه مشوار شغال. اختار مندوب تاني.'),
   'This order is already finished': msg('الطلب ده خلص أو اتلغى بالفعل.'),
+  // A pharmacy's invoice (docs/production/PHARMACY_INVOICES.md).
+  'The invoice is above the cash-on-delivery limit': msg('إجمالي الفاتورة أعلى من حد الدفع كاش للطلب الواحد.'),
+  'The customer already ordered this invoice': msg('العميل طلب الفاتورة دي خلاص، فهي زي ما هي.'),
+  'This invoice is already closed': msg('الفاتورة دي اتلغت قبل كده.'),
+  'A pharmacy invoice cannot be changed after it was ordered': msg('الفاتورة مينفعش تتغير بعد ما اتطلبت. لو مش هتقدر تجهّزها كلها، ارفض الطلب وابعت فاتورة جديدة.'),
   'The cuisines changed; refresh': msg('حد تاني غيّر أنواع الأكل قبلك. جبنا اللي اتحفظ، راجعه واحفظ تاني.'),
 };
 /**
@@ -39,6 +44,7 @@ const inputs = {
   'Password must not contain your phone number': msg('كلمة المرور الجديدة فيها رقم موبايلك. اختار كلمة من غيره.'),
   'Password must not contain invisible characters': msg('كلمة المرور الجديدة فيها حروف مش ظاهرة. اكتبها بإيدك من غير نسخ.'),
   'Password must not start or end with a space': msg('كلمة المرور الجديدة في أولها أو آخرها مسافة. اكتبها من غيرها.'),
+  'This medicine cannot be sold through the app': msg('في دوا في الفاتورة ممنوع بيعه عن طريق التطبيق. شيله منها.'),
   'Use the 6-character order number or the full phone': msg('اكتب رقم الطلب (6 حروف وأرقام) أو رقم الموبايل كامل.'),
 };
 /** Nothing was saved: the server had no time for the request (`busy` in the API's database/conflicts.ts), and it may be sent again. */

@@ -37,6 +37,7 @@ class CommerceController {
   @Patch('products/:id') updateProduct(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.catalog.update(r.principal, id, r.headers['idempotency-key'], body); }
   @Get('cart') getCart(@Req() r: AuthRequest) { return this.cart.get(r.principal); }
   @Post('cart') createCart(@Req() r: AuthRequest, @Body() body: unknown) { return this.cart.create(r.principal, r.headers['idempotency-key'], body); }
+  @Put('cart/invoices/:id') setInvoice(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.cart.setInvoice(r.principal, id, r.headers['idempotency-key'], body); }
   @Put('cart/items/:id') setItem(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.cart.setItem(r.principal, id, r.headers['idempotency-key'], body); }
   @Post('orders') @Header('Cache-Control', 'no-store') createOrder(@Req() r: AuthRequest, @Body() body: unknown) { return this.orders.create(r.principal, r.headers['idempotency-key'], body); }
   @Get('customer/sandbox-journey/checkout-review') @Header('Cache-Control', 'no-store') checkoutReview(@Req() r: AuthRequest, @Query() query: unknown) { return this.orders.sandboxCheckoutReview(r.principal, query); }

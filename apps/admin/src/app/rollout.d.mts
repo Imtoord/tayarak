@@ -1,4 +1,4 @@
-export type RegionService = 'SHOP_ORDERS' | 'ANYTHING_ORDERS' | 'PARCELS' | 'RIDES' | 'CHAT' | 'SHOP_PICKUP' | 'PHARMACY_CHAT' | 'SHOP_CHAT';
+export type RegionService = 'SHOP_ORDERS' | 'ANYTHING_ORDERS' | 'PARCELS' | 'RIDES' | 'CHAT' | 'SHOP_PICKUP' | 'PHARMACY_CHAT' | 'SHOP_CHAT' | 'PHARMACY_INVOICES';
 export type ClosedReason = 'NOT_IN_SERVER_SETTINGS' | 'SERVER_RULES_MISSING' | 'REGION_INACTIVE' | 'STAFF_SWITCH' | 'PARENT_CLOSED' | 'REGION_PAUSED';
 export type ServiceRow = { service: RegionService; open: boolean; closedBy: ClosedReason | null; serverOpen: boolean; closedByDefault: boolean; switch: { enabled: boolean; reason: string | null; version: number; updatedAt: string | null; updatedBy: string | null } };
 export type RolloutRegion = { id: string; name: string; slug: string; isActive: boolean; paused: boolean; services: ServiceRow[] };

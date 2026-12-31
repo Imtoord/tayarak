@@ -1,6 +1,7 @@
 // Order chat in the portal: the shop's conversations and the staff inbox (docs/production/CHAT.md).
 // Pure helpers, so the rules are tested without a browser.
 import { fill } from '../l10n/text.mjs';
+import { parseInvoice } from './pharmacy-invoice.mjs';
 
 export const kinds = { CUSTOMER_RIDER: 'العميل والمندوب', CUSTOMER_SHOP: 'العميل والمحل', RIDER_SHOP: 'المندوب والمحل', ANYTHING: 'اطلب أي حاجة', SHOP: 'محادثة مع محل', PHARMACY: 'محادثة مع صيدلية' };
 /** A shop with its branch, the shop's name once when the branch's name already has it. */
@@ -59,7 +60,7 @@ export function messageParts(body) {
 }
 
 function parseMessage(row) {
-  return { id: text(row.id, 'id'), sequence: int(row.sequence, 'sequence'), body: text(row.body, 'body'), photo: row.kind === 'PHOTO', senderRole: text(row.senderRole, 'senderRole'), mine: row.mine === true, fromStaff: row.fromStaff === true, createdAt: text(row.createdAt, 'createdAt'), createdAtCairo: typeof row.createdAtCairo === 'string' ? row.createdAtCairo : '',
+  return { id: text(row.id, 'id'), sequence: int(row.sequence, 'sequence'), body: text(row.body, 'body'), photo: row.kind === 'PHOTO', senderRole: text(row.senderRole, 'senderRole'), mine: row.mine === true, fromStaff: row.fromStaff === true, invoice: row.kind === 'INVOICE' && row.invoice ? parseInvoice(row.invoice) : null, createdAt: text(row.createdAt, 'createdAt'), createdAtCairo: typeof row.createdAtCairo === 'string' ? row.createdAtCairo : '',
     // An older service knows neither: without `reactions` the page offers no answer and no reaction.
     replyTo: parseQuote(row.replyTo), reactions: Array.isArray(row.reactions) ? parseReactions(row.reactions) : null };
 }
@@ -70,7 +71,7 @@ export function parseHistory(page) {
   return {
     items: page.items.map(parseMessage),
     closed: page.closed === true, blocked: page.blocked === true, blockedByMe: page.blocked === true && page.blockedByMe !== false, held: page.held === true, moderated: page.moderated === true,
-    isSandbox: page.isSandbox === true, staffCanRead: page.staffCanRead === true,
+    isSandbox: page.isSandbox === true, staffCanRead: page.staffCanRead === true, invoicesOpen: page.invoicesOpen === true,
     unreadCount: Number.isInteger(page.unreadCount) ? page.unreadCount : 0,
     peerReadSequence: Number.isInteger(page.peerReadSequence) ? page.peerReadSequence : 0,
     nextBefore: Number.isInteger(page.nextBefore) ? page.nextBefore : null,

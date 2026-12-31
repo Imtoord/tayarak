@@ -11,6 +11,7 @@ import legal from './legal.mjs';
 import design from './design.mjs';
 import shops from './shops.mjs';
 import commission from './commission.mjs';
+import invoices from './invoices.mjs';
 
-export const parts = { core, frame, orders, support, finance, merchant, management, growth, legal, design, shops, commission };
+export const parts = { core, frame, orders, support, finance, merchant, management, growth, legal, design, shops, commission, invoices };
 export const english = Object.assign({}, ...Object.values(parts));

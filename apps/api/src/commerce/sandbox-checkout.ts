@@ -6,6 +6,7 @@ import { fundingDirections, fundingRails, fundingTermsVersion } from '../finance
 import { assertSandboxJourney } from '../logistics/sandbox-journey-gate';
 import { integer, object, text } from '../validation';
 import { available, cartInclude, checkedMoney, lineUnitPrice, productQty } from './cart';
+import { refuseInvoices } from './invoice-cart';
 import { assertBranchOrderable } from './hours';
 
 export const checkoutReviewVersion = 'SANDBOX_CHECKOUT_REVIEW_V1';
@@ -36,6 +37,7 @@ export async function sandboxQuoteDestination(db: Prisma.TransactionClient, user
 
 type CartData = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
 export function checkoutBranches(cart: CartData) {
+  refuseInvoices(cart);
   const groups = new Map<string, { branchId: string; branchLabel: string; vendorName: string; goodsPiasters: number }>();
   for (const line of cart.items) {
     const p = line.product;

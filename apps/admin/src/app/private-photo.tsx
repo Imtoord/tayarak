@@ -5,15 +5,22 @@ import type { WebSession } from './web-session.mjs';
 
 export type OrderPhoto = { id: string; uploadedAt: string; deletedAt: string | null };
 
-/** One private photo: read with the session, shown from memory, opened full size in a new tab. */
-export function PrivatePhoto({ session, path, label, size = 96 }: { session: WebSession; path: string; label: string; size?: number }) {
-  const { t } = useI18n();
+/** A private picture's address in this page's memory, while it is on the screen. */
+export function usePrivatePicture(session: WebSession, path: string) {
   const [url, setUrl] = useState(''), [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true, made = '';
-    session.request<Blob>(path, { asPicture: true }).then(blob => { if (live) { made = URL.createObjectURL(blob); setUrl(made); } }, () => { if (live) setFailed(true); });
+    setUrl(''); setFailed(false);
+    if (path) session.request<Blob>(path, { asPicture: true }).then(blob => { if (live) { made = URL.createObjectURL(blob); setUrl(made); } }, () => { if (live) setFailed(true); });
     return () => { live = false; if (made) URL.revokeObjectURL(made); };
   }, [session, path]);
+  return { url, failed };
+}
+
+/** One private photo: read with the session, shown from memory, opened full size in a new tab. */
+export function PrivatePhoto({ session, path, label, size = 96 }: { session: WebSession; path: string; label: string; size?: number }) {
+  const { t } = useI18n();
+  const { url, failed } = usePrivatePicture(session, path);
   // eslint-disable-next-line @next/next/no-img-element
   return url ? <a href={url} target="_blank" rel="noreferrer"><img className="private-photo" src={url} alt={label} width={size} height={size} /></a> : <span className="small-note">{failed ? t('الصورة مش متاحة.') : t('جاري التحميل…')}</span>;
 }

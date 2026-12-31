@@ -281,6 +281,8 @@ export class AccountService {
       await tx.customerAddress.deleteMany({ where: { customerId: user.id } });
       await tx.favorite.deleteMany({ where: { customerId: user.id } });
       await tx.cartItem.deleteMany({ where: { cart: { customerId: user.id } } });
+      // A pharmacy's invoice nobody will order any more; its medicines go with the retention period (PHARMACY_INVOICES.md).
+      await tx.pharmacyInvoice.updateMany({ where: { customerId: user.id, status: 'SENT' }, data: { status: 'CANCELLED', cartId: null, closedAt: new Date(), version: { increment: 1 } } });
       await tx.userMfa.deleteMany({ where: { userId: user.id } });
       // Ratings stay, so a shop's average does not change; the words of the person do not.
       await tx.review.updateMany({ where: { authorId: user.id }, data: { comment: null } });

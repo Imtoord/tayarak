@@ -1,0 +1,15 @@
+import type { Tone } from './recovery.mjs';
+export type InvoiceState = 'WAITING' | 'PREPARING' | 'ON_THE_WAY' | 'DELIVERED' | 'CANCELLED';
+export type InvoiceLine = { name: string; qty: number; unitPricePiasters: number; totalPiasters: number; substitute: boolean; unavailable: boolean };
+export type Invoice = { id: string; number: string; conversationId: string; state: InvoiceState; wasOrdered: boolean; version: number; totalPiasters: number; note: string | null; detailsDeleted: boolean; createdAt: string; customerName: string | null; replacedByNumber: string | null; lines: InvoiceLine[] };
+export type Invoices = { items: Invoice[]; nextBefore: string | null; waiting: number };
+export type DraftLine = { name: string; qty: string; price: string; substitute: boolean; unavailable: boolean };
+export const invoiceStates: Record<InvoiceState, { label: string; tone: Tone }>;
+export function parseInvoice(row: unknown): Invoice;
+export function parseInvoices(page: unknown): Invoices;
+export function emptyLine(): DraftLine;
+export function draftOf(invoice: Invoice): DraftLine[];
+export function lineTotal(line: DraftLine): number | null;
+export function draftTotal(lines: DraftLine[]): number;
+export function invoiceBody(lines: DraftLine[], note: string, confirmed: boolean): { problem: string; body?: undefined } | { problem?: undefined; body: object };
+export function showsInvoices(page: unknown): boolean;

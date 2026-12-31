@@ -795,4 +795,12 @@ const customerEnglish = <String, String>{
       'No internet connection. Last updated {ago}.',
   'مش قادرين نحدّث الصفحة دلوقتي. آخر تحديث {ago}.':
       'We cannot update the page right now. Last updated {ago}.',
+  // A pharmacy's invoice in the cart.
+  'شلنا الفاتورة {number} من السلة':
+      'Invoice {number} was removed from the cart',
+  '{medicines} • السعر والكمية من الصيدلية':
+      '{medicines} • Price and quantity set by the pharmacy',
+  'شيل الفاتورة {number} من السلة': 'Remove invoice {number} from the cart',
+  'الفاتورة دي مش متاحة دلوقتي. شيلها من السلة وكمّل الباقي.': 'This invoice is not available now. Remove it and continue with the rest.',
+  'ثمن الأدوية': 'Medicines total',
 };
