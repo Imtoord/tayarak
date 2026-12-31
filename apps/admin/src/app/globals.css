@@ -673,6 +673,8 @@ details > .table-card + .small-note { margin-block-start: 8px; }
 .order-items small { color: var(--muted); }
 /* A pharmacy's invoice: in the conversation, in «فواتير الروشتات» and on an order (docs/production/PHARMACY_INVOICES.md). */
 .invoice { display: grid; gap: 8px; padding: 10px 12px; color: var(--ink); background: var(--canvas); border: 1px solid var(--border); border-radius: 12px; }
+.invoice-lines li > .small-note { flex: none; }
+.invoice-lines li > span:first-child { overflow-wrap: anywhere; }
 .chat-bubble .invoice { min-inline-size: min(60vw, 300px); margin-block: 4px; }
 .chat-bubble .button-row { margin-block: 6px; }
 .chat-bubble .return-form :is(p, label) { color: inherit; }

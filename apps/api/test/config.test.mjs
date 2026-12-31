@@ -32,7 +32,7 @@ test('safe baseline configurations start', () => {
     assert.equal(config.host, '127.0.0.1');
     assert.equal(config.port, 3001);
   }
-  assert.equal(loadConfig(base.production).staffMfaRequired, true);
+  assert.equal(loadConfig(base.production).staffMfaRequired, false);
   assert.equal(loadConfig(base.development).staffMfaRequired, false);
   assert.deepEqual(loadConfig({ ...base.production, CLIENT_ORIGINS: 'https://a.example.test,https://b.example.test', API_PORT: '8080', API_HOST: '0.0.0.0' }).clientOrigins, ['https://a.example.test', 'https://b.example.test']);
 });
@@ -73,29 +73,25 @@ test('DATABASE_URL must be a PostgreSQL URL', () => {
   loadConfig({ ...base.production, DATABASE_URL: 'postgres://u:p@h/tayarak' });
 });
 
-test('staff two-step sign-in is required by default and cannot be turned off in staging or production', () => {
-  const cases = [
-    ['production', undefined, true], ['production', 'false', true], ['production', 'true', true],
-    ['staging', undefined, true], ['staging', 'false', true],
-    ['development', undefined, true], ['development', '', true], ['development', 'true', true], ['development', 'false', false], ['development', 'FALSE', false],
-    ['test', undefined, false], ['test', 'false', false], ['test', 'true', true],
-    [undefined, 'false', true], ['prod', 'false', true],
-  ];
-  for (const [NODE_ENV, IDENTITY_STAFF_MFA_REQUIRED, expected] of cases)
-    assert.equal(staffMfaRequired({ NODE_ENV, IDENTITY_STAFF_MFA_REQUIRED }), expected, `${NODE_ENV} ${IDENTITY_STAFF_MFA_REQUIRED}`);
-  for (const environment of ['staging', 'production'])
-    assert.match(refused({ ...base[environment], IDENTITY_STAFF_MFA_REQUIRED: 'false' }), /allowed only in development and test/);
+test('staff two-step sign-in is off in every environment unless it is turned on', () => {
+  for (const NODE_ENV of ['production', 'staging', 'development', 'test'])
+    for (const [IDENTITY_STAFF_MFA_REQUIRED, expected] of [[undefined, false], ['', false], ['false', false], ['FALSE', false], ['true', true], [' TRUE ', true]])
+      assert.equal(staffMfaRequired({ NODE_ENV, IDENTITY_STAFF_MFA_REQUIRED }), expected, `${NODE_ENV} ${IDENTITY_STAFF_MFA_REQUIRED}`);
+  for (const environment of ['staging', 'production']) {
+    assert.equal(loadConfig({ ...base[environment], IDENTITY_STAFF_MFA_REQUIRED: 'false' }).staffMfaRequired, false);
+    assert.equal(loadConfig({ ...base[environment], IDENTITY_STAFF_MFA_REQUIRED: 'true' }).staffMfaRequired, true);
+    for (const value of ['yes', '1', 'ture']) assert.match(refused({ ...base[environment], IDENTITY_STAFF_MFA_REQUIRED: value }), /IDENTITY_STAFF_MFA_REQUIRED must be true or false/);
+  }
 });
 
-test('a valid two-step key is required whenever two-step sign-in is required', () => {
+test('a valid two-step key is required in staging and production, and wherever two-step sign-in is required', () => {
   for (const value of [undefined, '', 'short', 'AB'.repeat(32), 'g'.repeat(64), `${key}00`])
-    assert.match(refused({ ...base.production, IDENTITY_MFA_KEY: value }), /IDENTITY_MFA_KEY must be 64 lowercase hex/);
-  const { IDENTITY_STAFF_MFA_REQUIRED, ...devDefault } = base.development;
-  assert.match(refused(devDefault), /IDENTITY_MFA_KEY/);
-  assert.equal(loadConfig({ ...devDefault, IDENTITY_MFA_KEY: key }).staffMfaRequired, true);
-  loadConfig(base.development);
-  loadConfig(base.test);
-  assert.match(refused({ ...base.test, IDENTITY_STAFF_MFA_REQUIRED: 'true' }), /IDENTITY_MFA_KEY/);
+    for (const environment of ['staging', 'production']) assert.match(refused({ ...base[environment], IDENTITY_MFA_KEY: value }), /IDENTITY_MFA_KEY must be 64 lowercase hex/);
+  for (const environment of ['development', 'test']) {
+    loadConfig(base[environment]);
+    assert.match(refused({ ...base[environment], IDENTITY_STAFF_MFA_REQUIRED: 'true' }), /IDENTITY_MFA_KEY/);
+    assert.equal(loadConfig({ ...base[environment], IDENTITY_STAFF_MFA_REQUIRED: 'true', IDENTITY_MFA_KEY: key }).staffMfaRequired, true);
+  }
 });
 
 test('browser origins must be set and HTTPS in staging and production', () => {

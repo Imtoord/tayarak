@@ -40,9 +40,14 @@ export const onSide = (side: Side) => side === 'CUSTOMER' ? { role: UserRole.CUS
 const inSide = (row: { role: UserRole }, side: Side) => (row.role === 'CUSTOMER') === (side === 'CUSTOMER');
 /** Without a side, the account that is not a customer's comes first: the portal never serves customers. */
 export const workerFirst = <T extends { role: UserRole }>(rows: T[]): T[] => [...rows].sort((a, b) => Number(a.role === 'CUSTOMER') - Number(b.role === 'CUSTOMER'));
-/** Staff two-step sign-in: always in staging and production, by default in development, opt-in in tests. See config.ts. */
+/** Staff two-step sign-in: only with IDENTITY_STAFF_MFA_REQUIRED=true. See config.ts. */
 /** Shops too when SHOP_MFA_REQUIRED=true (roadmap F5f, SEC-16; owner choice). Until they enrol, a shop session opens only enrolment. */
 export const mfaRequired = (role: UserRole): boolean => (isStaff(role) && staffMfaRequired()) || (role === 'MERCHANT' && process.env.SHOP_MFA_REQUIRED === 'true');
+/**
+ * Whether an account that has a second step is asked for it. Staff are not while the switch is off, also those who
+ * enrolled before: their enrolment is kept, so turning the switch on asks them again. A shop chooses for itself.
+ */
+export const secondStepAsked = (role: UserRole): boolean => !isStaff(role) || staffMfaRequired();
 /** Session rules (roadmap F5d): every session lasts at most 8 hours; staff are signed out after 30 minutes without a
  *  request; one account keeps its 5 newest sessions. */
 export const sessionHours = 8, staffIdleMinutes = 30, sessionsPerUser = 5;
@@ -157,7 +162,7 @@ export class IdentityService {
       // Recheck after the expensive password verification so a concurrent disable/reset wins.
       const current = await tx.user.findFirst({ where: { id: user.id, isActive: true, passwordHash: user.passwordHash }, select: { id: true, role: true, phone: true, mfa: { select: { enabledAt: true } } } });
       if (!current) throw new UnauthorizedException('Invalid credentials');
-      if (!current.mfa?.enabledAt) return this.openSession(tx, current, false, 'AUTH_LOGIN', keepSignedIn);
+      if (!current.mfa?.enabledAt || !secondStepAsked(current.role)) return this.openSession(tx, current, false, 'AUTH_LOGIN', keepSignedIn);
       // The password alone opens nothing: this ticket is only good for the second step.
       const value = ticket(), expiresAt = new Date(Date.now() + 5 * 60_000);
       await tx.identityChallenge.create({ data: { purpose: 'MFA_LOGIN', userId: current.id, phone: current.phone, ticketHash: hashToken(value), expiresAt } });

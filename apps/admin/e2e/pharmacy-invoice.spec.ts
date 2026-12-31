@@ -5,7 +5,9 @@ import { expectAccessible, fixture, signIn, test, tooWide, watchConsole } from '
 // (docs/production/PHARMACY_INVOICES.md). Synthetic medicines only.
 test('a pharmacy writes an invoice beside the prescription, corrects it, and prepares an ordered one', async ({ page }, testInfo) => {
   const world = fixture(), console = watchConsole(page), shop = world.prescriptions[testInfo.project.name === 'mobile' ? 'mobile' : 'desktop'];
-  const look = async (name: string) => { await page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true }); await expectAccessible(page, testInfo, name); expect(await tooWide(page)).toEqual([]); };
+  const look = async (name: string) => { await page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true }); await expectAccessible(page, testInfo, name); expect(await tooWide(page)).toEqual([]);
+    // A medicine's name never runs under what stands beside it, such as «مش متوفر».
+    expect(await page.locator('.invoice-lines li').evaluateAll(rows => rows.filter(row => { const [name, beside] = [...row.children]; return name && beside && (name.scrollWidth > name.clientWidth + 1 || (name.firstElementChild ?? name).getBoundingClientRect().left < beside.getBoundingClientRect().right - 1); }).map(row => row.textContent))).toEqual([]); };
   await page.goto(world.baseUrl + '/merchant/pharmacy-chats');
   await signIn(page, shop.phone, world.password);
   await page.getByRole('button', { name: new RegExp(shop.customer) }).click();
@@ -16,7 +18,7 @@ test('a pharmacy writes an invoice beside the prescription, corrects it, and pre
   await page.getByRole('button', { name: 'لف الصورة' }).click(); await page.getByRole('button', { name: 'كبّر الصورة' }).click();
   await page.getByLabel('اسم الدوا').fill('دوا تجريبي للاختبار'); await page.getByLabel('الكمية').fill('2'); await page.getByLabel('سعر الواحدة').fill('45.5');
   await page.getByRole('button', { name: 'دوا تاني' }).click();
-  const second = page.getByRole('group', { name: 'دوا رقم 2' }); await second.getByLabel('اسم الدوا').fill('دوا ناقص'); await second.getByRole('button', { name: 'مش متوفر' }).click();
+  const second = page.getByRole('group', { name: 'دوا رقم 2' }); await second.getByLabel('اسم الدوا').fill('Sampletadinewithaverylongname شراب ناقص'); await second.getByRole('button', { name: 'مش متوفر' }).click();
   await expect(page.locator('.invoice-form .case-total')).toContainText('91');
   await page.getByRole('checkbox').check();
   await look('invoice-form');
@@ -24,7 +26,7 @@ test('a pharmacy writes an invoice beside the prescription, corrects it, and pre
 
   // Back in the conversation the newest message is the invoice, waiting for its customer.
   const card = page.locator('.chat-bubble').last().getByRole('group', { name: /فاتورة رقم/ });
-  await expect(card).toContainText('مستنية العميل'); await expect(card.locator('.case-total')).toBeInViewport(); await expect(card).toContainText('دوا ناقص');
+  await expect(card).toContainText('مستنية العميل'); await expect(card.locator('.case-total')).toBeInViewport(); await expect(card).toContainText('Sampletadinewithaverylongname شراب ناقص');
   const first = (await card.locator('.invoice-head bdi').textContent())!;
   await look('invoice-in-chat');
   await page.getByRole('button', { name: 'عدّلها' }).click();

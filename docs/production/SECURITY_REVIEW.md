@@ -31,7 +31,7 @@ The launch is cash on delivery, so there is no card data. The money risk is fake
   - The secret is sealed with AES-256-GCM, bound to the user id.
   - 8 recovery codes are stored as hashes.
   - A limit of 10 wrong codes per 15 minutes is kept in the database.
-  - Staff who have not set up two-step can reach only first-step routes.
+  - While it is required (`IDENTITY_STAFF_MFA_REQUIRED=true`), staff who have not set up two-step can reach only first-step routes.
 - Simulated SMS codes are 6 digits, stored as hashes:
   - 5 tries per code, 5 codes per phone per hour, 60 s between resends, under an advisory lock.
   - The code is returned to the caller only behind the triple test gate.
@@ -76,7 +76,7 @@ The findings below keep their original text as evidence. This table is the curre
 | SEC-01 | Fixed | `deploy/db/roles.sql`, `grants.sql`; `test/db-roles.test.mjs` probes every grant with a real roles database |
 | SEC-02 | Mitigated | Live money uses the append-only `CashLedgerEntry`. The seven old tables (`MerchantPayment`, `ReturnCase`, `RefundRecord`, `RiderSettlement`, `RiderLedgerEntry`, `DeliveryTrip`, `DeliveryStop`) have no writer and are read-only for the app login (`grants.sql` `retired`, checked by `test/db-roles.test.mjs`). Dropping them is a later forward migration |
 | SEC-03 | **Open (D5)** | `SmsSender` interface, simulator and shared SMS limits exist (`identity/sms.ts`). No provider is implemented |
-| SEC-04 | Fixed | `config.ts`: staff two-step required by default; production refuses `false` |
+| SEC-04 | Owner choice | Fixed first; since 31 December 2026 the owner has staff sign in with the password alone. `IDENTITY_STAFF_MFA_REQUIRED=true` requires the code again |
 | SEC-05 | Fixed | `TRUST_PROXY`, validated at startup; compose trusts one hop |
 | SEC-06 | Partly fixed | Production limits are in PostgreSQL (`AttemptLimit`). Sandbox finance limits are still per process. The proxy per-address limit (Caddy) is not built |
 | SEC-07 | Fixed | API headers (`http.ts`); portal `headers()` in `next.config.mjs` |

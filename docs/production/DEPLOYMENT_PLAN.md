@@ -124,7 +124,7 @@ The API must refuse to start if any line below is wrong (SEC-04 startup validati
 | `TRUST_PROXY` (new) | The proxy's exact address or hop count |
 | `CLIENT_ORIGINS` | `https://portal.<domain>`. Assumption: the Android apps send no `Origin` header, so they are not affected by CORS |
 | `IDENTITY_MFA_KEY` | 64 hex characters, from the secret store; rotation procedure documented |
-| `IDENTITY_STAFF_MFA_REQUIRED` | `true` |
+| `IDENTITY_STAFF_MFA_REQUIRED` | `false` (owner, 31 December 2026: staff use the password alone); `true` brings the authenticator code back |
 | `ROUTES_PROVIDER` and routing settings | The chosen engine, after verifying each vehicle profile |
 | `LOGISTICS_DISPATCH_ENABLED` | `true` only after phase F3 acceptance |
 | `DISPATCH_WORKER_ENABLED` | `true` on the **worker** service only |
@@ -147,7 +147,7 @@ Secrets:
 4. Run `node apps/api/scripts/check-migrations.mjs` against production, read-only. If it says **STOP**, stop.
 5. Apply migrations as the **migration role**: `prisma migrate deploy`.
 6. Start the new `api`, `worker`, `retention` and `portal` containers, and restart `backup` ([deploy.md](runbooks/deploy.md)).
-7. Smoke checks: `/api/ready` returns 200; staff sign-in with two-step works; one read in each role works. For COD flows, use a test account in a test region; there is no synthetic data in production.
+7. Smoke checks: `/api/ready` returns 200; staff sign-in works; one read in each role works. For COD flows, use a test account in a test region; there is no synthetic data in production.
 8. Watch errors and latency for 30 minutes.
 
 **Rolling back:**

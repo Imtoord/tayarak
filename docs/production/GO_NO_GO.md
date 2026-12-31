@@ -64,7 +64,7 @@ The owner signs the decision. "Built" in the repository is not the same as "veri
   - **Status: partly.** On the emulator against staging (#161: B-27 fixed the GPS address map; real quote; order; delivery). Not on a real phone.
 - [ ] Shops trained on confirming the Rider's payment and handing over; Riders trained on paying exact amounts.
   - **Status: owner.** Material: four scenario videos from the emulator and browser run (#160).
-- [ ] Staff accounts with two-step sign-in; `/finance/live` used once by the person who will run it.
+- [ ] Staff accounts (password alone since 31 December 2026, owner); `/finance/live` used once by the person who will run it.
   - **Status: partly; owner (people).** Built and locally verified: staff MFA (F5.4), commission payments and reversals (one staff member is enough since 25 December 2026, owner; money paid to a customer, a shop or a Rider is still never confirmed by whoever recorded it). Portal browser tests sign in and open finance (#195, 8/8 Playwright with axe).
 - [ ] Privacy policy and terms reviewed and published; Play data-safety answers match PRIVACY.md.
   - **Status: counsel.** Drafts: [../release/legal/](../release/legal/README.md), [../release/DATA_SAFETY.md](../release/DATA_SAFETY.md), [../release/PLAY_LISTING.md](../release/PLAY_LISTING.md). The web deletion form now accepts 8-character customer passwords (this branch).
