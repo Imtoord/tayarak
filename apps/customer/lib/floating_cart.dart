@@ -7,14 +7,17 @@ library;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/chat_screen.dart' show chatRouteSettings;
+import 'package:tayarak_api/pharmacy_invoice_screen.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'cart_store.dart';
 import 'cart_ui.dart';
 import 'connected_customer.dart';
 import 'customer_design.dart';
+import 'order_tracking.dart';
 
 /// Given to the cart and the steps that confirm an order: the button stays away from them.
 const withoutFloatingCart = RouteSettings(name: 'without-floating-cart');
@@ -22,7 +25,7 @@ const withoutFloatingCart = RouteSettings(name: 'without-floating-cart');
 /// Whose cart it is, and which page is on top. It lives above the navigator, so a page change never rebuilds it.
 class FloatingCartController extends NavigatorObserver
     with ChangeNotifier
-    implements FootBar {
+    implements FootBar, InvoiceActions {
   /// Where a product that was just added flies to.
   final buttonKey = GlobalKey(debugLabel: 'floating cart');
   final _routes = <Route<dynamic>>[];
@@ -98,6 +101,28 @@ class FloatingCartController extends NavigatorObserver
       ),
     );
     if (api.authenticated) await CartStore.of(api).load();
+  }
+
+  // A pharmacy's invoice in a chat or found by its number (docs/production/PHARMACY_INVOICES.md).
+  @override
+  Future<String?> putInCart(PharmacyInvoice invoice) async => _api == null
+      ? tr('سجّل دخولك من جديد.')
+      : CartStore.of(_api!)
+            .setInvoice(invoice.id, inCart: true, regionId: invoice.regionId);
+  @override
+  void openCart() => unawaited(open());
+  @override
+  void openOrder(String orderId) {
+    final api = _api;
+    if (api == null) return;
+    unawaited(
+      navigator?.push<void>(
+        MaterialPageRoute(
+          settings: withoutFloatingCart,
+          builder: (_) => CustomerOrderTracking(api: api, orderId: orderId),
+        ),
+      ),
+    );
   }
 
   // Routes change while the navigator builds, so the button hears about it after the frame.
@@ -182,7 +207,10 @@ class FloatingCartLayer extends StatelessWidget {
         Positioned.fill(
           child: FootBarScope(
             bar: controller,
-            child: _PageMessages(bar: controller, child: child),
+            child: InvoiceActionsScope(
+              actions: controller,
+              child: _PageMessages(bar: controller, child: child),
+            ),
           ),
         ),
         Positioned.fill(

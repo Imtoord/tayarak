@@ -100,7 +100,7 @@ export class OrderDiscoveryService {
       select: {
         id: true, orderId: true, branchId: true, status: true, version: true, itemTotalPiasters: true, expectedReadyAt: true, readyAt: true,
         branch: { select: { label: true } },
-        items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } },
+        items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true, pharmacyInvoice: { select: { id: true, number: true } } } },
         order: { select: { createdAt: true, status: true, isSandbox: true, fulfilment: true, currency: true, scheduledFor: true, dispatchAt: true,
           cancellations: { where: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } }, take: 1, select: { id: true } },
           dispatchAssignment: { select: { active: true, route: { select: { rider: { select: { id: true, user: { select: { displayName: true } } } } } } } },

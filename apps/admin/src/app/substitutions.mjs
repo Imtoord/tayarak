@@ -24,6 +24,8 @@ export function orderLines(items) {
     const remaining = item.qty - removedQty;
     // The chosen size and add-ons (docs/production/VARIANTS.md): the kept units keep them; a replacement has none.
     return { id: item.id, productId: typeof item.productId === 'string' ? item.productId : null, name: item.productNameSnapshot, options: optionsText(item.optionsSnapshot), qty: item.qty, removedQty, remaining, unitPricePiasters: item.unitPricePiasters, lineTotalPiasters: remaining * item.unitPricePiasters,
+      // A pharmacy's invoice is one line; its medicines are read from the invoice (docs/production/PHARMACY_INVOICES.md).
+      invoice: typeof item.pharmacyInvoice?.id === 'string' && typeof item.pharmacyInvoice.number === 'string' ? { id: item.pharmacyInvoice.id, number: item.pharmacyInvoice.number } : null,
       gone: remaining === 0, replaces: item.replacesItemId ? names.get(item.replacesItemId) ?? '' : null };
   });
 }

@@ -13,6 +13,7 @@ import shops from './shops.mjs';
 import commission from './commission.mjs';
 import clinic from './clinic.mjs';
 import clinics from './clinics.mjs';
+import invoices from './invoices.mjs';
 
-export const parts = { core, frame, orders, support, finance, merchant, management, growth, legal, design, shops, commission, clinic, clinics };
+export const parts = { core, frame, orders, support, finance, merchant, management, growth, legal, design, shops, commission, clinic, clinics, invoices };
 export const english = Object.assign({}, ...Object.values(parts));

@@ -98,6 +98,7 @@ x-api-environment: &api-environment
   DB_IDLE_TRANSACTION_TIMEOUT_MS: ${DB_IDLE_TRANSACTION_TIMEOUT_MS:-}
   LIVE_CHAT_ENABLED: ${LIVE_CHAT_ENABLED:-false}
   CLINICS_ENABLED: ${CLINICS_ENABLED:-false}
+  PHARMACY_INVOICES_ENABLED: ${PHARMACY_INVOICES_ENABLED:-false}
   CHAT_STAFF_INBOX_ENABLED: ${CHAT_STAFF_INBOX_ENABLED:-false}
   # `retention` deletes by it; the API tells the customer and the pharmacy the same number of days.
   RETENTION_PHARMACY_CHAT_DAYS: ${RETENTION_PHARMACY_CHAT_DAYS:-}
@@ -193,6 +194,7 @@ services:
       RETENTION_PARCEL_PHOTOS_DAYS: ${RETENTION_PARCEL_PHOTOS_DAYS:-}
       RETENTION_PHARMACY_CHAT_DAYS: ${RETENTION_PHARMACY_CHAT_DAYS:-}
       RETENTION_CLINIC_DAYS: ${RETENTION_CLINIC_DAYS:-}
+      RETENTION_PHARMACY_INVOICE_DAYS: ${RETENTION_PHARMACY_INVOICE_DAYS:-}
     networks: [db]
     depends_on:
       db-grants: { condition: service_completed_successfully }

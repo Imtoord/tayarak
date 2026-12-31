@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { crc32, deflateSync } from 'node:zlib';
 
 const api = resolve(dirname(fileURLToPath(import.meta.url)), '../../api');
 const refuseEnvironment = () => {
@@ -30,6 +31,12 @@ const { clinicDay } = require(resolve(api, 'dist/domain/clinic.js'));
 
 const run = `e2e-${randomBytes(3).toString('hex')}`;
 const phone = () => '+1998' + String(randomBytes(5).readUIntBE(0, 5)).padStart(10, '0').slice(-10);
+/** A blank sheet, 300 by 400. */
+const paper = (() => {
+  const chunk = (type, data) => { const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(data.length); body.copy(out, 4); out.writeUInt32BE(crc32(body) >>> 0, body.length + 4); return out; };
+  const head = Buffer.alloc(13); head.writeUInt32BE(300); head.writeUInt32BE(400, 4); head.set([8, 0, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(Array(400).fill(Buffer.concat([Buffer.from([0]), Buffer.alloc(300, 235)]))))), chunk('IEND', Buffer.alloc(0))]);
+})();
 const password = randomBytes(24).toString('base64url');
 const db = new PrismaClient();
 try {
@@ -159,9 +166,31 @@ try {
   // A clinic that has been switched on for weeks and never used the queue.
   const quietClinic = await db.clinic.create({ data: { regionId: clinicRegion.id, name: 'د. تجريبي هادي', doctorName: 'د. تجريبي هادي', specialty: 'DENTAL', phone: phone(), latitude: 28.11, longitude: 30.76, readyAt: new Date(), createdAt: new Date(Date.now() - 20 * 86_400_000), addressText: 'عنوان مصطنع للاختبار', examPricePiasters: 20000, followUpPricePiasters: 0, hours: { create: [0, 1, 2, 3, 4, 5, 6].map(weekday => ({ weekday, openMinute: 1020, closeMinute: 1320 })) } } });
   clinics.region = clinicRegion.id; clinics.quiet = quietClinic.doctorName;
+  // Pharmacy invoices, open in the real-order region: for each browser a pharmacy whose customer sent a prescription, and an
+  // invoice that was ordered and is being prepared (docs/production/PHARMACY_INVOICES.md).
+  const prescriptions = {};
+  for (const service of ['PHARMACY_CHAT', 'PHARMACY_INVOICES']) await db.regionServiceSwitch.create({ data: { regionId: liveRegion.id, service, enabled: true, reason: 'Synthetic', updatedById: superAdmin.id } });
+  for (const viewport of ['desktop', 'mobile']) {
+    const shop = await db.vendor.create({ data: { name: `صيدلية الروشتات ${run}-${viewport}`, category: 'PHARMACY' } });
+    const place = await db.vendorBranch.create({ data: { vendorId: shop.id, regionId: liveRegion.id, label: `فرع الروشتات ${viewport}`, addressText: 'عنوان مصطنع للاختبار', latitude: 28.1, longitude: 30.75 } });
+    const owner = await user('MERCHANT', `صيدلي الروشتات ${viewport}`, { branches: { create: { branchId: place.id } } });
+    const ill = await db.user.create({ data: { phone: phone(), displayName: `عميل بروشتة ${viewport} ${run}`, role: 'CUSTOMER', passwordHash: 'NO_LOGIN_SYNTHETIC' } });
+    const talk = await db.pharmacyConversation.create({ data: { customerId: ill.id, branchId: place.id, lastMessageAt: new Date() } }), said = { conversationId: talk.id };
+    // The browser reads the picture from its bytes, so a small PNG stands in for the photo a phone would send.
+    await db.pharmacyChatMessage.create({ data: { ...said, senderId: ill.id, senderRole: 'CUSTOMER', kind: 'PHOTO', clientKey: `${run}-${viewport}-photo`, body: 'صورة', photo: { create: { bytes: paper, width: 300, height: 400, sha256: 'a'.repeat(64) } } } });
+    const sent = await db.pharmacyChatMessage.create({ data: { ...said, senderId: owner.id, senderRole: 'MERCHANT', kind: 'INVOICE', clientKey: `${run}-${viewport}-old`, body: 'فاتورة' } });
+    const number = `RX-${100000 + randomBytes(2).readUInt16BE() + (viewport === 'mobile' ? 100000 : 0)}`;
+    const old = await db.pharmacyInvoice.create({ data: { number, conversationId: talk.id, messageId: sent.id, customerId: ill.id, branchId: place.id, issuedById: owner.id, totalPiasters: 9000, lines: { create: [{ position: 0, name: 'دوا تجريبي قديم', qty: 2, unitPricePiasters: 4500 }] } } });
+    const basket = await db.cart.create({ data: { customerId: ill.id, regionId: liveRegion.id } });
+    await db.pharmacyInvoice.update({ where: { id: old.id }, data: { cartId: basket.id } });
+    const ordered = await db.order.create({ include: { vendorOrders: { include: { items: true } } }, data: { customerId: ill.id, regionId: liveRegion.id, idempotencyKey: `${run}-rx-${viewport}`, status: 'CONFIRMED', isSandbox: false, deliveryFeePiasters: 1500, destinationText: 'عنوان عميل مصطنع', destinationLat: 28.11, destinationLng: 30.76, productsTotalPiasters: 9000,
+      vendorOrders: { create: { branchId: place.id, status: 'PREPARING', itemTotalPiasters: 9000, items: { create: { productNameSnapshot: `طلب صيدلية ${number}`, qty: 1, unitPricePiasters: 9000, totalPiasters: 9000 } } } } } });
+    await db.pharmacyInvoice.update({ where: { id: old.id }, data: { status: 'ORDERED', cartId: null, closedAt: new Date(), orderItemId: ordered.vendorOrders[0].items[0].id, version: 1 } });
+    prescriptions[viewport] = { phone: owner.phone, name: owner.displayName, customer: ill.displayName, ordered: number };
+  }
   process.stdout.write(JSON.stringify({
     run, password, region: { id: region.id, name: region.name }, vendor: vendor.name, branch: branch.label, product: product.name,
     superAdmin: { phone: superAdmin.phone, name: superAdmin.displayName }, merchant: { phone: merchant.phone, name: merchant.displayName },
-    staff, orders, live, shops, reports, commission, chats, clinics,
+    staff, orders, live, shops, reports, commission, chats, clinics, prescriptions,
   }));
 } finally { await db.$disconnect(); }

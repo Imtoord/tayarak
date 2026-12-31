@@ -32,6 +32,7 @@ import 'package:tayarak_api/parcel_screens.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/favorites_screen.dart';
 import 'package:tayarak_api/keep_fresh.dart';
+import 'package:tayarak_api/pharmacy_invoice_screen.dart' show showInvoice;
 import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/reviews_screen.dart' hide RatingLine;
 import 'package:tayarak_api/referral_screen.dart';
@@ -804,7 +805,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
     Cart? current;
     await work(() async => current = await widget.api.cart());
     if (current == null || !mounted) return;
-    if (current!.lines.isNotEmpty) {
+    if (!current!.isEmpty) {
       final agreed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -845,6 +846,16 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
         cart.version,
         mutationKey(),
         optionIds: line.optionIds,
+      );
+      store.replace(cart, changed: true);
+    }
+    // The invoices stay waiting with their pharmacies; only the cart lets them go.
+    for (final invoice in current.invoices) {
+      cart = await widget.api.setInvoice(
+        invoice.id,
+        mutationKey(),
+        inCart: false,
+        version: cart.version,
       );
       store.replace(cart, changed: true);
     }
@@ -2869,10 +2880,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
   /// The region's answer is on its way, or about to be asked.
   bool get waiting => busy || (region == null && error == null);
 
-  bool get blocked =>
-      cart == null ||
-      store.settling ||
-      cart!.lines.any((l) => !l.available || l.priceChanged);
+  bool get blocked => cart == null || store.settling || cart!.needsReview;
 
   Widget refresh() => Padding(
     padding: const EdgeInsetsDirectional.only(end: 8),
@@ -2884,7 +2892,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
   );
 
   /// "3 products from one shop": a quiet line over the lines.
-  Widget countLine(Map<String, List<CartLine>> groups) => Padding(
+  Widget countLine(List<CartShop> groups) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
     child: Text(
       groups.length == 1
@@ -2908,12 +2916,8 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
   Widget cartPage() => ListenableBuilder(
     listenable: store,
     builder: (context, _) {
-      final groups = <String, List<CartLine>>{};
-      for (final line in cart?.lines ?? <CartLine>[]) {
-        if (store.qtyOf(line.key) > 0) {
-          (groups[line.branchId] ??= []).add(line);
-        }
-      }
+      final groups =
+          cart?.shops((line) => store.qtyOf(line.key) > 0) ?? const [];
       final filled = groups.isNotEmpty && cart != null;
       // Real orders open here: the cart and the confirmation are one screen (owner, 18 December 2026), with the
       // lines still editable above the address, the price and «أكّد الطلب».
@@ -2966,7 +2970,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                       ),
                     ),
                   if (filled) countLine(groups),
-                  for (final (i, group) in groups.values.indexed) ...[
+                  for (final (i, group) in groups.indexed) ...[
                     if (i > 0) const GreyBand(margin: 4),
                     shopCard(group),
                   ],
@@ -2989,7 +2993,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
   );
 
   /// «السلة» and «تأكيد الطلب» together: the editable lines on top of [LiveCheckoutScreen].
-  Widget oneScreen(Map<String, List<CartLine>> groups) {
+  Widget oneScreen(List<CartShop> groups) {
     final api = widget.api, epoch = api.sessionRevision;
     return LiveCheckoutScreen(
       api: api,
@@ -3010,7 +3014,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           stateNotice(),
-          for (final (i, group) in groups.values.indexed) ...[
+          for (final (i, group) in groups.indexed) ...[
             if (i > 0) const Divider(height: 20),
             shopCard(group, inset: false),
           ],
@@ -3047,7 +3051,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
 
   /// One shop's lines: its name (with «+ ضيف أصناف» back to it), each line, and the shop's products total. [inset]
   /// adds the page's own side margins (the checkout already has them).
-  Widget shopCard(List<CartLine> lines, {bool inset = true}) => Padding(
+  Widget shopCard(CartShop shop, {bool inset = true}) => Padding(
     padding: EdgeInsets.symmetric(horizontal: inset ? 16 : 0),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3061,8 +3065,10 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 color: tayarakTint,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(
-                Icons.storefront_outlined,
+              child: Icon(
+                shop.invoices.isEmpty
+                    ? Icons.storefront_outlined
+                    : Icons.local_pharmacy_outlined,
                 color: tayarakMuted,
                 size: 20,
               ),
@@ -3070,7 +3076,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                lines.first.shopTitle,
+                shop.title,
                 style: const TextStyle(
                   fontSize: 16,
                   height: 1.4,
@@ -3078,7 +3084,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 ),
               ),
             ),
-            if (!lines.first.branchOpenNow)
+            if (!shop.openNow)
               StatusChip(tr('مقفول دلوقتي'), tone: Tone.warning)
             else if (widget.fromShops)
               TextButton(
@@ -3088,22 +3094,123 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
               ),
           ],
         ),
-        for (final line in lines) ...[
+        for (final invoice in shop.invoices) ...[
+          invoiceLine(invoice),
+          if (invoice != shop.invoices.last || shop.lines.isNotEmpty)
+            const Divider(height: 1),
+        ],
+        for (final line in shop.lines) ...[
           cartLine(line),
-          if (line != lines.last) const Divider(height: 1),
+          if (line != shop.lines.last) const Divider(height: 1),
         ],
         const Divider(height: 1),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: amountRow(
-            tr('منتجات المحل'),
-            lines.fold<int>(
-              0,
+            shop.lines.isEmpty ? tr('ثمن الأدوية') : tr('منتجات المحل'),
+            shop.lines.fold<int>(
+              shop.invoices.fold(0, (sum, i) => sum + i.totalPiasters),
               (sum, line) =>
                   sum + store.qtyOf(line.key) * line.observedPiasters,
             ),
           ),
         ),
+      ],
+    ),
+  );
+
+  /// Takes a pharmacy's invoice out of the cart. It stays with its pharmacy, so it can be put back at once.
+  Future<void> removeInvoice(CartInvoice invoice) async {
+    final problem = await store.setInvoice(invoice.id, inCart: false);
+    if (!mounted) return;
+    messages.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            problem ??
+                tr('شلنا الفاتورة {number} من السلة', {
+                  'number': isolate(invoice.number),
+                }),
+          ),
+          duration: const Duration(seconds: 5),
+          persist: false,
+          action: problem == null && invoice.available
+              ? SnackBarAction(
+                  label: tr('تراجع'),
+                  onPressed: () =>
+                      unawaited(store.setInvoice(invoice.id, inCart: true)),
+                )
+              : null,
+        ),
+      );
+  }
+
+  /// A pharmacy's invoice in the cart: whole, so there is no count to change.
+  Widget invoiceLine(CartInvoice invoice) => Padding(
+    key: ValueKey('invoice-${invoice.id}'),
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tr('فاتورة رقم {number}', {
+                      'number': isolate(invoice.number),
+                    }),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      height: 1.4,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    tr('{medicines} • السعر والكمية من الصيدلية', {
+                      'medicines': medicinesText(invoice.medicineCount),
+                    }),
+                    style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                  ),
+                  Text(
+                    egp(invoice.totalPiasters),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: tayarakDeepRed,
+                      padding: EdgeInsets.zero,
+                    ),
+                    onPressed: () =>
+                        showInvoice(context, widget.api, invoice.id),
+                    child: Text(tr('شوف الأدوية')),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: tr('شيل الفاتورة {number} من السلة', {
+                'number': invoice.number,
+              }),
+              color: tayarakRed,
+              onPressed: busy || store.settling
+                  ? null
+                  : () => removeInvoice(invoice),
+              icon: const Icon(Icons.delete_outline, size: 21),
+            ),
+          ],
+        ),
+        if (!invoice.available)
+          Notice(
+            tr('الفاتورة دي مش متاحة دلوقتي. شيلها من السلة وكمّل الباقي.'),
+          ),
       ],
     ),
   );

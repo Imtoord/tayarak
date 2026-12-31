@@ -37,6 +37,7 @@ part 'funnel.dart';
 part 'options.dart';
 part 'pharmacy_chat.dart';
 part 'clinics.dart';
+part 'pharmacy_invoice.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -48,10 +49,10 @@ String get openOrdersLimitMessage => tr(
   'عندك طلبات لسه مفتوحة ووصلت للحد المسموح. استنى طلب منهم يخلص، أو الغيه من «طلباتي»، وبعدين أكّد تاني.',
 );
 
-/// The clear text for a refusal (400, 401, 409, 429 or 503) whose reason the person can act on, or null. The service's own words
+/// The clear text for a refusal (400, 401, 404, 409, 429 or 503) whose reason the person can act on, or null. The service's own words
 /// are only compared with the known ones and never shown.
 String? _knownRefusal(http.Response response) {
-  if (!const [400, 401, 409, 429, 503].contains(response.statusCode)) {
+  if (!const [400, 401, 404, 409, 429, 503].contains(response.statusCode)) {
     return null;
   }
   try {
@@ -157,6 +158,20 @@ String? _knownRefusal(http.Response response) {
       ),
       'Wrong start code' => tr(
         'كود البدء غلط. اتأكد منه مع العميل واكتبه تاني.',
+      ),
+      // A pharmacy's invoice (pharmacy_invoice.dart).
+      'This invoice was already ordered' => tr('الفاتورة دي اتطلبت قبل كده.'),
+      'The pharmacy cancelled this invoice' => tr(
+        'الصيدلية لغت الفاتورة دي. شوف المحادثة، ممكن تكون بعتت واحدة جديدة.',
+      ),
+      'This pharmacy is not available in this region' => tr(
+        'سلتك فيها منتجات من منطقة تانية. خلّصها أو فضّيها الأول.',
+      ),
+      'A pharmacy invoice in the cart is not available now; remove it' => tr(
+        'في فاتورة صيدلية في السلة مش متاحة دلوقتي. شيلها من السلة وكمّل.',
+      ),
+      'No invoice with this number' => tr(
+        'مفيش فاتورة بالرقم ده على حسابك. راجع الرقم في محادثة الصيدلية.',
       ),
       // The service had no room for the request and saved nothing (identity/password.ts, management/mutations.ts).
       'Busy; try again' ||
@@ -603,7 +618,11 @@ class Cart {
       totalPiasters = value['productsTotalPiasters'] == null
           ? 0
           : integer(value['productsTotalPiasters']),
-      lines = objects(value['items']).map(CartLine.fromJson).toList() {
+      lines = objects(value['items']).map(CartLine.fromJson).toList(),
+      // An older service has none.
+      invoices = value['invoices'] == null
+          ? const []
+          : objects(value['invoices']).map(CartInvoice.fromJson).toList() {
     var sum = 0;
     final seen = <String>{};
     for (final line in lines) {
@@ -612,6 +631,9 @@ class Cart {
       }
       sum = integer(sum + integer(line.qty * line.observedPiasters));
     }
+    for (final invoice in invoices) {
+      sum = integer(sum + invoice.totalPiasters);
+    }
     if (sum != totalPiasters) {
       throw ApiException(502, tr('إجمالي السلة غير مطابق للمنتجات.'));
     }
@@ -619,6 +641,43 @@ class Cart {
   final String? id, regionId;
   final int version, totalPiasters;
   final List<CartLine> lines;
+
+  /// Pharmacy invoices in the cart, each whole (pharmacy_invoice.dart).
+  final List<CartInvoice> invoices;
+  bool get isEmpty => lines.isEmpty && invoices.isEmpty;
+
+  /// Something in it must be answered before it can be ordered: a line or an invoice that is gone, or a new price.
+  bool get needsReview =>
+      lines.any((l) => !l.available || l.priceChanged) ||
+      invoices.any((i) => !i.available);
+
+  /// The cart shop by shop, in the order things were added; [show] leaves lines out.
+  List<CartShop> shops([bool Function(CartLine line)? show]) {
+    final all = <String, CartShop>{};
+    for (final line in lines) {
+      if (show != null && !show(line)) continue;
+      (all[line.branchId] ??= CartShop(
+        line.shopTitle,
+        openNow: line.branchOpenNow,
+      )).lines.add(line);
+    }
+    for (final invoice in invoices) {
+      (all[invoice.branchId] ??= CartShop(
+        invoice.shopTitle,
+        openNow: invoice.branchOpenNow,
+      )).invoices.add(invoice);
+    }
+    return all.values.toList();
+  }
+}
+
+/// What the cart has from one shop branch.
+class CartShop {
+  CartShop(this.title, {required this.openNow});
+  final String title;
+  final bool openNow;
+  final List<CartLine> lines = [];
+  final List<CartInvoice> invoices = [];
 }
 
 String orderCode(String id) =>

@@ -35,7 +35,7 @@ const api = fileURLToPath(new URL('..', import.meta.url));
 const psql = process.env.PSQL ?? 'psql';
 
 const DELETABLE = ['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'BranchMembership', 'CartItem', 'ChatHold', 'ClientErrorReport', 'ClinicHours', 'ClinicNotice', 'ClinicPatient', 'CustomerAddress', 'CustomerPerson', 'DeliveryQuote', 'DeviceToken', 'EmailChallenge', 'Favorite', 'FunnelDaySalt', 'FunnelSeen', 'IdentityChallenge', 'MfaRecoveryCode', 'ProductOption', 'ProductOptionGroup', 'RegionMembership', 'RideQuote', 'StaffAlert', 'UserMfa'];
-const APPEND_ONLY = ['AnythingOrderEvent', 'AnythingReceiptImage', 'AnythingRefusal', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'ClinicAppointmentEvent', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'OrderPhoto', 'ParcelPhoto', 'PromotionEvent', 'ReferralAlert', 'ReferralEvent', 'RegionBoundaryVersion', 'ReviewModerationEvent', 'ReviewReport', 'RideEvent', 'ShopCommissionAnswer', 'ShopCommissionEntry', 'ShopCommissionRate', 'SubstitutionEvent'];
+const APPEND_ONLY = ['AnythingOrderEvent', 'AnythingReceiptImage', 'AnythingRefusal', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'ClinicAppointmentEvent', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'OrderPhoto', 'ParcelPhoto', 'PharmacyInvoiceLine', 'PromotionEvent', 'ReferralAlert', 'ReferralEvent', 'RegionBoundaryVersion', 'ReviewModerationEvent', 'ReviewReport', 'RideEvent', 'ShopCommissionAnswer', 'ShopCommissionEntry', 'ShopCommissionRate', 'SubstitutionEvent'];
 const RETIRED = ['DeliveryStop', 'DeliveryTrip', 'MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
 // Written only by the backup service's login (INSERT only); the app reads them.
 const READ_ONLY = ['BackupRun'];
@@ -133,7 +133,7 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
 
     // The retention login runs every purge (scripts/retention.mjs) with only its grants, and may not change a private
     // photo other than by clearing its picture, nor remove one.
-    const periods = { RETENTION_RIDER_LOCATION_HOURS: '24', RETENTION_CHAT_DAYS: '90', RETENTION_PHARMACY_CHAT_DAYS: '30', RETENTION_SUPPORT_DAYS: '365', RETENTION_RECEIPTS_DAYS: '30', RETENTION_CHALLENGES_DAYS: '30', RETENTION_JOIN_REQUESTS_DAYS: '365', RETENTION_ANYTHING_RECEIPTS_DAYS: '90', RETENTION_PARCEL_PHOTOS_DAYS: '90', RETENTION_ORDER_PHOTOS_DAYS: '90', RETENTION_CLINIC_DAYS: '365' };
+    const periods = { RETENTION_RIDER_LOCATION_HOURS: '24', RETENTION_CHAT_DAYS: '90', RETENTION_PHARMACY_CHAT_DAYS: '30', RETENTION_PHARMACY_INVOICE_DAYS: '90', RETENTION_SUPPORT_DAYS: '365', RETENTION_RECEIPTS_DAYS: '30', RETENTION_CHALLENGES_DAYS: '30', RETENTION_JOIN_REQUESTS_DAYS: '365', RETENTION_ANYTHING_RECEIPTS_DAYS: '90', RETENTION_PARCEL_PHOTOS_DAYS: '90', RETENTION_ORDER_PHOTOS_DAYS: '90', RETENTION_CLINIC_DAYS: '365' };
     // One patient of a clinic, last there two years ago: clearing them signals the queue, and that trigger runs with the
     // same few grants.
     const old = days => new Date(Date.now() - days * 86_400_000), region = await owner.region.create({ data: { name: 'Synthetic', slug: 'synthetic' } });
@@ -153,6 +153,7 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
         await denied(retention.$executeRawUnsafe(`DELETE FROM "${t}" WHERE false`), `retention DELETE ${t}`);
       }
       await denied(retention.$executeRawUnsafe('UPDATE "AnythingOrder" SET "receiptPiasters" = NULL WHERE false'), 'retention UPDATE AnythingOrder');
+      await denied(retention.$queryRawUnsafe('SELECT note FROM "PharmacyInvoice" LIMIT 1'), 'retention cannot read an invoice');
       await denied(retention.$queryRawUnsafe('SELECT bytes FROM "ParcelPhoto" LIMIT 1'), 'retention cannot read a picture');
       await denied(retention.$queryRawUnsafe('SELECT name FROM "ClinicPatient" LIMIT 1'), 'retention cannot read a patient');
       await denied(retention.$executeRawUnsafe('DELETE FROM "ClinicPatient" WHERE false'), 'retention DELETE ClinicPatient');

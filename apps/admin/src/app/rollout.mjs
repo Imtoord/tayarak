@@ -2,7 +2,7 @@
 import { ApiError } from './web-session.mjs';
 
 const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
-export const serviceOrder = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT', 'CLINICS'];
+export const serviceOrder = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT', 'CLINICS', 'PHARMACY_INVOICES'];
 export const serviceLabels = {
   SHOP_ORDERS: { label: 'طلبات المحلات', setting: 'LIVE_COD_REGIONS' },
   ANYTHING_ORDERS: { label: 'اطلب أي حاجة', setting: 'ANYTHING_ORDERS_REGIONS' },
@@ -17,6 +17,8 @@ export const serviceLabels = {
   SHOP_CHAT: { label: 'محادثة المحلات قبل الطلب', setting: 'LIVE_CHAT_ENABLED' },
   // Closed by default too: booking at a clinic and its queue (docs/production/CLINICS.md).
   CLINICS: { label: 'الدكاترة والعيادات', setting: 'CLINICS_ENABLED' },
+  // Closed by default too: a pharmacy's priced invoice, ordered from the cart (docs/production/PHARMACY_INVOICES.md).
+  PHARMACY_INVOICES: { label: 'فواتير الصيدليات', setting: 'PHARMACY_INVOICES_ENABLED' },
 };
 /** Why a service is closed, in words staff act on. */
 export const closedReasons = {
@@ -32,9 +34,10 @@ const parentClosed = {
   SHOP_PICKUP: 'محتاجة «طلبات المحلات» تبقى مفتوحة الأول، وهي مقفولة هنا.',
   PHARMACY_CHAT: 'محتاجة «المحادثة في الطلبات الحقيقية» تبقى مفتوحة الأول، وهي مقفولة هنا.',
   SHOP_CHAT: 'محتاجة «المحادثة في الطلبات الحقيقية» تبقى مفتوحة الأول، وهي مقفولة هنا.',
+  PHARMACY_INVOICES: 'محتاجة «طلبات المحلات» و«محادثة الصيدليات (من غير طلب)» يبقوا مفتوحين الأول، وفي منهم مقفول هنا.',
 };
 /** What a region's pause stops (docs/production/runbooks/disable-region.md): everything new but chat. */
-const pausable = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'SHOP_PICKUP'];
+const pausable = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'SHOP_PICKUP', 'PHARMACY_INVOICES'];
 /** Whether to offer the pause: to lift one, or to stop anything the server settings let run here, whichever services staff switched off. */
 export const canPause = region => region.paused || region.services.some(row => row.serverOpen && pausable.includes(row.service));
 /** Whether anything new really comes in here now: staff may have switched every one of them off without a pause. */

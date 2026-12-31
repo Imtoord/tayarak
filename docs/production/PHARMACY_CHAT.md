@@ -5,7 +5,8 @@
 On 17 December 2026 the owner asked for customers to be able to talk to a pharmacy from the app without placing an
 order, with photos both ways, and accepted the responsibility for it: «اعملها على مسؤوليتي» (recorded in
 OWNER_DECISIONS.md). Pharmacy **orders** stay off as before (CLAUDE.md, pending legal, licensing, privacy and safety
-review). This is a conversation only:
+review). Since 31 December 2026 a separate feature, closed by default, lets the pharmacy send a priced invoice in the
+conversation (PHARMACY_INVOICES.md); where it is closed, this page is the whole of it. This is a conversation only:
 
 - no medicine order, price, reservation, payment or checkout goes through it, and both sides see that line;
 - the pharmacy's products stay out of every shop list, search, cart and favourite, as before;
@@ -78,7 +79,9 @@ The customer's «محادثاتي» (`GET /api/chats`) lists pharmacy conversati
   «كلّم الصيدلية»; the conversation is the usual chat screen with the pharmacy line, pharmacy ready replies and photos.
   Conversations are also in «محادثاتي» and in the notices.
 - Portal: «محادثات العملاء» (`/merchant/pharmacy-chats`) for pharmacy staff: list with unread counts, thread, text and
-  photo, report and block. Staff decide reports in «البلاغات» (`/support/reports`), together with the reports of every
+  photo, report and block. A red number beside the menu's link, on every screen of the shop, says how many customers
+  wrote and were not read yet (customers, not messages, from the newest 40 conversations); on a phone it is
+  on «المزيد» too. It is read every 30 seconds while the tab is in front, and goes when the conversation is opened. Staff decide reports in «البلاغات» (`/support/reports`), together with the reports of every
   other conversation: the reported message or its photo, who wrote it, and pause or dismiss ([STAFF_INBOX.md](STAFF_INBOX.md)).
 
 ## Data

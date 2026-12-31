@@ -6,7 +6,11 @@ test('a shop calls the number in a customer’s message, reacts to it and answer
   const world = fixture(), console = watchConsole(page), shop = world.chats[testInfo.project.name === 'mobile' ? 'mobile' : 'desktop'];
   await page.goto(world.baseUrl + '/merchant/pharmacy-chats');
   await signIn(page, shop.phone, world.password);
+  // One customer has written, however many messages: the number is beside the menu's link, or on «المزيد» on a phone.
+  const count = page.locator('.sidebar .nav-link[href="/merchant/pharmacy-chats"] .nav-count, .menu-toggle .nav-count').filter({ visible: true });
+  await expect(count).toHaveText('1');
   await page.getByRole('button', { name: new RegExp(shop.customer) }).click();
+  await expect(count).toHaveCount(0);
   const log = page.getByRole('list', { name: 'الرسايل' }), asked = log.locator('.chat-bubble').first(), options = asked.getByRole('button', { name: 'خيارات' });
   await expect(asked.getByRole('link', { name: '010 1234 5678' })).toHaveAttribute('href', 'tel:01012345678');
   await options.click();

@@ -8,6 +8,7 @@ import { integer, object, text } from '../validation';
 import { BRANCH_TIME_ZONE, cairoInstant } from '../domain/branch-hours';
 import { currentCustomer } from './access';
 import { cartInclude } from './cart';
+import { cartBranches, cartEmpty } from './invoice-cart';
 import { hoursInclude, openState } from './hours';
 import { emitOrderNotice } from './order-notices';
 import { assertLiveRegion, endedOrderStatuses } from '../cod/live-config';
@@ -138,9 +139,8 @@ export class ScheduledOrders {
     const rules = rulesOrOff();
     if (!rules) return { enabled: false };
     const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, include: cartInclude });
-    if (!cart || !cart.items.length) throw new ConflictException('Cart empty; add something first');
-    const branches = [...new Map(cart.items.map(i => [i.product.branch.id, i.product.branch])).values()];
-    return { ...(await this.listing(rules, cart.regionId, branches)), cartVersion: cart.version };
+    if (!cart || cartEmpty(cart)) throw new ConflictException('Cart empty; add something first');
+    return { ...(await this.listing(rules, cart.regionId, cartBranches(cart))), cartVersion: cart.version };
   }
 
   /** The slots an existing scheduled order of this customer could move to. */

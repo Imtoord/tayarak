@@ -8,7 +8,7 @@ import { openRecoveryLab } from './recovery-fixture.mjs';
 // Roadmap F13.8: per-region rollout. The server settings stay the outer gate; inside it a super admin switches a
 // service off and on for one region from the portal, with a version, a reason and an audit row, without a restart.
 const rules = { LIVE_COD_MAX_ORDER_PIASTERS: '1000000', LIVE_COD_MAX_OPEN_ORDERS: '20', LIVE_COD_SHOP_ACCEPT_MINUTES: '10', LIVE_COD_WEEK_START: '6' };
-const names = ['LIVE_COD_REGIONS', 'ANYTHING_ORDERS_REGIONS', 'ANYTHING_MAX_GOODS_PIASTERS', 'ANYTHING_UNPINNED_ROUTE_METERS', 'PARCEL_REGIONS', 'LIVE_RIDE_REGIONS', 'LIVE_CHAT_ENABLED', 'CHAT_SANDBOX_ENABLED', 'LOGISTICS_DISPATCH_ENABLED', ...Object.keys(rules)];
+const names = ['LIVE_COD_REGIONS', 'ANYTHING_ORDERS_REGIONS', 'ANYTHING_MAX_GOODS_PIASTERS', 'ANYTHING_UNPINNED_ROUTE_METERS', 'PARCEL_REGIONS', 'LIVE_RIDE_REGIONS', 'LIVE_CHAT_ENABLED', 'PHARMACY_INVOICES_ENABLED', 'CHAT_SANDBOX_ENABLED', 'LOGISTICS_DISPATCH_ENABLED', ...Object.keys(rules)];
 let L, saved = {}, superAdmin, other, foreign;
 const roads = () => { L.app.get(RoadRouting).provider = { matrix: async (points, vehicle) => { const seconds = points.map(a => points.map(b => a.lat === b.lat && a.lng === b.lng ? 0 : 120)); return { seconds, meters: seconds.map(r => r.map(n => n * 8)), provider: 'test-roads', profile: `osrm-${vehicle.toLowerCase()}`, isMock: false, obtainedAt: Date.now() }; } }; };
 const closeAll = () => Object.assign(process.env, { LIVE_COD_REGIONS: '', ANYTHING_ORDERS_REGIONS: '', PARCEL_REGIONS: '', LIVE_RIDE_REGIONS: '' });
@@ -47,10 +47,10 @@ describe('Per-region rollout', { concurrency: false }, () => {
     for (const actor of [L.support, await L.user('CUSTOMER'), L.merchants[0], await L.rider()]) assert.equal((await L.api(actor, '/admin/rollout')).status, 403);
     const mine = await rollout(L.admin);
     assert.equal(mine.canSwitch, false); assert.deepEqual(mine.regions.map(r => r.id), [L.region.id]);
-    assert.deepEqual(mine.regions[0].services.map(s => s.service), ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT', 'CLINICS']);
+    assert.deepEqual(mine.regions[0].services.map(s => s.service), ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT', 'CLINICS', 'PHARMACY_INVOICES']);
     // Shop pickup is the one service closed until a switch opens it (default off).
     assert.ok(mine.regions[0].services.every(s => !s.open && s.closedBy === 'NOT_IN_SERVER_SETTINGS' && s.switch.enabled === !s.closedByDefault && s.switch.version === 0));
-    assert.deepEqual(mine.regions[0].services.filter(s => s.closedByDefault).map(s => s.service), ['SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT', 'CLINICS']);
+    assert.deepEqual(mine.regions[0].services.filter(s => s.closedByDefault).map(s => s.service), ['SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT', 'CLINICS', 'PHARMACY_INVOICES']);
     const all = await rollout();
     assert.equal(all.canSwitch, true); assert.ok(all.regions.some(r => r.id === other.id)); assert.ok(all.regions.some(r => r.id === L.region.id));
     assert.deepEqual((await rollout(foreign)).regions.map(r => r.id), [other.id]);
@@ -183,16 +183,19 @@ describe('Per-region rollout', { concurrency: false }, () => {
 
   it('says a service is closed while the service it depends on is switched off', async () => {
     openAll(); process.env.LIVE_CHAT_ENABLED = 'true';
-    const inside = { SHOP_PICKUP: 'SHOP_ORDERS', PHARMACY_CHAT: 'CHAT', SHOP_CHAT: 'CHAT' };
+    const inside = { SHOP_PICKUP: 'SHOP_ORDERS', PHARMACY_CHAT: 'CHAT', SHOP_CHAT: 'CHAT', PHARMACY_INVOICES: 'PHARMACY_CHAT' };
+    process.env.PHARMACY_INVOICES_ENABLED = 'true';
     try {
       for (const [service, parent] of Object.entries(inside)) {
+        if (service === 'PHARMACY_INVOICES') await flip(parent, true);
         await flip(service, true); assert.equal((await serviceOf(service)).open, true, service);
         await flip(parent, false);
         const state = await serviceOf(service); assert.deepEqual([state.open, state.closedBy, state.switch.enabled], [false, 'PARENT_CLOSED', true], service);
         await flip(service, false); assert.equal((await serviceOf(service)).closedBy, 'STAFF_SWITCH', 'its own switch comes first');
         await flip(parent, true); assert.equal((await serviceOf(parent)).open, true);
+        if (service === 'PHARMACY_INVOICES') await flip(parent, false);
       }
-    } finally { delete process.env.LIVE_CHAT_ENABLED; }
+    } finally { delete process.env.LIVE_CHAT_ENABLED; delete process.env.PHARMACY_INVOICES_ENABLED; }
   });
 
   it('shows a pause while shop orders are switched off, and any region admin can lift it', async () => {
@@ -207,12 +210,12 @@ describe('Per-region rollout', { concurrency: false }, () => {
   });
 
   it('keeps a paused or inactive region closed whatever the switch says', async () => {
-    openAll(); process.env.LIVE_CHAT_ENABLED = 'true'; process.env.CLINICS_ENABLED = 'true';
+    openAll(); process.env.LIVE_CHAT_ENABLED = 'true'; process.env.CLINICS_ENABLED = 'true'; process.env.PHARMACY_INVOICES_ENABLED = 'true';
     await L.db.region.update({ where: { id: L.region.id }, data: { livePausedAt: new Date(), livePausedReason: 'Synthetic incident' } });
     assert.equal((await serviceOf('PARCELS')).closedBy, 'REGION_PAUSED'); assert.equal((await serviceOf('CHAT')).open, true, 'a pause stops new orders, not chat');
     await L.db.region.update({ where: { id: L.region.id }, data: { livePausedAt: null, livePausedReason: null, isActive: false } });
     assert.ok((await rollout()).regions.find(r => r.id === L.region.id).services.every(s => s.closedBy === 'REGION_INACTIVE'));
     await L.db.region.update({ where: { id: L.region.id }, data: { isActive: true } });
-    delete process.env.LIVE_CHAT_ENABLED; delete process.env.CLINICS_ENABLED;
+    delete process.env.LIVE_CHAT_ENABLED; delete process.env.CLINICS_ENABLED; delete process.env.PHARMACY_INVOICES_ENABLED;
   });
 });

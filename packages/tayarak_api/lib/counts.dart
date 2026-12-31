@@ -133,6 +133,13 @@ String productsText(int n) => counted(
   few: tr('{n} منتجات', {'n': n}),
   many: tr('{n} منتج', {'n': n}),
 );
+String medicinesText(int n) => counted(
+  n,
+  one: tr('دوا واحد'),
+  two: tr('دوايين'),
+  few: tr('{n} أدوية', {'n': n}),
+  many: tr('{n} دوا', {'n': n}),
+);
 String offersText(int n) => counted(
   n,
   one: tr('عرض واحد'),

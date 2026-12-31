@@ -11,6 +11,8 @@ import { blockState, cairo, chatKind, chatPicture, ChatPicture, liveChatEnabled,
 import { AnythingChatController, AnythingChatService, anythingChannel } from './anything-chat';
 import { listReports, reportDecision } from './chat-reports';
 import { PharmacyChatController, PharmacyChatReportsController, PharmacyChatService } from './pharmacy-chat';
+import { Mutations } from '../management/mutations';
+import { PharmacyInvoices, PharmacyInvoicesController } from './pharmacy-invoices';
 import { shopPlace } from '../commerce/shop-place';
 import { clinicNoticeCursor, clinicNotices, readClinicNotice } from '../clinics/clinic-notice-list';
 
@@ -583,5 +585,5 @@ class StaffChatController {
   @Post(':orderId/:channel/hold') @Header('Cache-Control', 'no-store') hold(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.staffHold(r.principal, order, channel, body); }
   @Post(':orderId/:channel/messages') @Header('Cache-Control', 'no-store') send(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.staffSend(r.principal, order, channel, r.headers['idempotency-key'], body); }
 }
-@Module({ controllers: [ChatController, VendorChatController, ChatSafetyController, MyChatsController, StaffChatController, AnythingChatController, PharmacyChatController, PharmacyChatReportsController], providers: [ChatService, AnythingChatService, PharmacyChatService] })
+@Module({ controllers: [ChatController, VendorChatController, ChatSafetyController, MyChatsController, StaffChatController, AnythingChatController, PharmacyChatController, PharmacyChatReportsController, PharmacyInvoicesController], providers: [ChatService, AnythingChatService, PharmacyChatService, PharmacyInvoices, Mutations] })
 export class ChatModule {}

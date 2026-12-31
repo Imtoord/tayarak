@@ -27,6 +27,7 @@ import { substitutionPreference } from './substitutions';
 import { assertSlotOffered, requireRules, scheduledInput, shiftedFromQuote, takeSlot } from './scheduled';
 import { requestOrigin } from '../request-context';
 import { currentShopRates } from '../cod/shop-commission';
+import { assertInvoicesOrderable, cartBranches, cartEmpty, invoiceCargo, invoiceLineName, refuseInvoices } from './invoice-cart';
 import { assertPickupOpen, customerMayCancelPickup, fulfilmentInput, pickupPlace, readyMinutesInput } from './pickup';
 
 const orderView = { id: true, status: true, version: true, isSandbox: true, regionId: true, currency: true, productsTotalPiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true,
@@ -48,7 +49,7 @@ export class OrdersService {
     const result = await this.db.$transaction(async tx => {
       await currentCustomer(tx, user); await assertOwnedSandboxCheckout(tx);
       const cart = await tx.cart.findUnique({ where: { customerId: user.id }, include: cartInclude });
-      if (!cart || !cart.items.length) throw new ConflictException('Cart empty; review again');
+      if (!cart || cartEmpty(cart)) throw new ConflictException('Cart empty; review again');
       const destination = await sandboxQuoteDestination(tx, user, quoteId);
       const bound = await this.quotes.bind(tx, user, cart, quoteId, destination);
       const branches = checkoutBranches(cart), goods = branches.reduce((sum,b) => checkedMoney(sum + b.goodsPiasters), 0);
@@ -115,15 +116,16 @@ export class OrdersService {
       await currentCustomer(tx, user);
       if (funded) await assertOwnedSandboxCheckout(tx);
       const cart = await tx.cart.findUnique({ where: { customerId: user.id }, include: cartInclude });
-      if (!cart || cart.version !== cartVersion || !cart.items.length) throw new ConflictException('Cart empty or changed; reload it');
+      if (!cart || cart.version !== cartVersion || cartEmpty(cart)) throw new ConflictException('Cart empty or changed; reload it');
       if (live) {
         assertLiveRegion(cart.regionId);
         await assertSwitchedOn(tx, cart.regionId, 'SHOP_ORDERS', 'Real orders are not open in this region');
         if ((await tx.region.findUnique({ where: { id: cart.regionId }, select: { livePausedAt: true } }))?.livePausedAt) throw new ServiceUnavailableException('New real orders are paused in this region');
         if (pickup) await assertPickupOpen(tx, cart.regionId);
-      }
+        await assertInvoicesOrderable(tx, cart);
+      } else refuseInvoices(cart);
       // A pickup order's place is the shop itself: nobody carries it anywhere, so no customer location is asked for.
-      const destination = pickup ? pickupPlace(cart.items.map(i => i.product.branch)) : funded ? await sandboxQuoteDestination(tx, user, input.quoteId as string) : live ? await liveQuoteDestination(tx, user, input.quoteId as string) : legacyDestination!;
+      const destination = pickup ? pickupPlace(cartBranches(cart)) : funded ? await sandboxQuoteDestination(tx, user, input.quoteId as string) : live ? await liveQuoteDestination(tx, user, input.quoteId as string) : legacyDestination!;
       if (!pickup) await assertInsideRegion(tx, cart.regionId, destination.destinationLat, destination.destinationLng);
       const bound = input.quoteId ? await this.quotes.bind(tx,user,cart,input.quoteId as string,destination) : null;
       if (choices) matchCheckoutChoices(cart, choices);
@@ -132,7 +134,7 @@ export class OrdersService {
       const dispatchAt = scheduledFor && schedule ? new Date(scheduledFor.getTime() - schedule.dispatchLeadMinutes * 60_000) : null;
       if (scheduledFor && schedule) {
         if (!bound) throw new ConflictException('A scheduled order needs a delivery price (quoteId)');
-        assertSlotOffered(schedule, [...new Map(cart.items.map(i => [i.product.branch.id, i.product.branch])).values()], scheduledFor);
+        assertSlotOffered(schedule, cartBranches(cart), scheduledFor);
         await takeSlot(tx, cart.regionId, scheduledFor, schedule.slotCapacity);
       }
       // Without SCHEDULED_HOLD_STOCK the goods are only checked now and taken when dispatch starts.
@@ -140,7 +142,15 @@ export class OrdersService {
       const groups = new Map<string, Prisma.VendorOrderCreateWithoutOrderInput>();
       let total = 0;
       // Lines of one product with other choices share its stock and its version (docs/production/VARIANTS.md).
-      const versions = new Map<string, number>();
+      const versions = new Map<string, number>(), invoiceLines: { id: string; orderItemId: string }[] = [];
+      /** Adds one line to its shop's part of the order. */
+      const put = (branchId: string, amount: number, item: Prisma.OrderItemCreateWithoutVendorOrderInput) => {
+        total = checkedMoney(total + amount);
+        let group = groups.get(branchId);
+        if (!group) { const ready = bound?.snapshot.plan.stops.find(s => s.kind === 'PICKUP' && s.key === branchId)?.readyAt; group = { branch: { connect: { id: branchId } }, itemTotalPiasters: 0, items: { create: [] }, ...(ready ? { expectedReadyAt: dispatchAt ? shiftedFromQuote(bound!.snapshot.consentAt, dispatchAt, ready) : new Date(ready) } : {}) }; groups.set(branchId, group); }
+        group.itemTotalPiasters = checkedMoney(group.itemTotalPiasters + amount);
+        (group.items!.create as Prisma.OrderItemCreateWithoutVendorOrderInput[]).push(item);
+      };
       for (const line of cart.items) {
         const product = line.product;
         // A scheduled basket was checked against the slot time above.
@@ -153,15 +163,19 @@ export class OrdersService {
         // one piaster (catalog.ts, options.ts); this stops a product saved at 0 before that rule.
         if (live && choice.unitPricePiasters < 1) throw new ConflictException('Product has no price yet');
         const amount = checkedMoney(choice.unitPricePiasters * line.qty);
-        total = checkedMoney(total + amount);
         const version = versions.get(product.id) ?? product.version;
         const changed = reserveNow ? await tx.product.updateMany({ where: { id: product.id, version, stockQuantity: { gte: line.qty }, isAvailable: true, isApproved: true }, data: { stockQuantity: { decrement: line.qty }, version: { increment: 1 } } }) : { count: 1 };
         if (changed.count !== 1) throw new ConflictException('Stock changed; reload the cart');
         if (reserveNow) versions.set(product.id, version + 1);
-        let group = groups.get(product.branchId);
-        if (!group) { const ready = bound?.snapshot.plan.stops.find(s => s.kind === 'PICKUP' && s.key === product.branchId)?.readyAt; group = { branch: { connect: { id: product.branchId } }, itemTotalPiasters: 0, items: { create: [] }, ...(ready ? { expectedReadyAt: dispatchAt ? shiftedFromQuote(bound!.snapshot.consentAt, dispatchAt, ready) : new Date(ready) } : {}) }; groups.set(product.branchId, group); }
-        group.itemTotalPiasters = checkedMoney(group.itemTotalPiasters + amount);
-        (group.items!.create as Prisma.OrderItemCreateWithoutVendorOrderInput[]).push({ product: { connect: { id: product.id } }, productNameSnapshot: product.name, optionsSnapshot: choice.options, qty: line.qty, unitPricePiasters: choice.unitPricePiasters, totalPiasters: amount, weightGramsSnapshot: product.weightGrams, volumeCm3Snapshot: product.volumeCm3, cargoClassSnapshot: product.cargoClass });
+        put(product.branchId, amount, { product: { connect: { id: product.id } }, productNameSnapshot: product.name, optionsSnapshot: choice.options, qty: line.qty, unitPricePiasters: choice.unitPricePiasters, totalPiasters: amount, weightGramsSnapshot: product.weightGrams, volumeCm3Snapshot: product.volumeCm3, cargoClassSnapshot: product.cargoClass });
+      }
+      // An invoice goes in whole, once: the medicines stay on it, and the order holds only its number and its amount.
+      for (const invoice of cart.invoices) {
+        if (!scheduledFor) assertBranchOpen(invoice.branch);
+        const line = randomUUID();
+        put(invoice.branchId, invoice.totalPiasters, { id: line, productNameSnapshot: invoiceLineName(invoice.number), qty: 1, unitPricePiasters: invoice.totalPiasters, totalPiasters: invoice.totalPiasters,
+          weightGramsSnapshot: invoiceCargo.weightGrams, volumeCm3Snapshot: invoiceCargo.volumeCm3, cargoClassSnapshot: invoiceCargo.cargoClass });
+        invoiceLines.push({ id: invoice.id, orderItemId: line });
       }
       // Actor-scoped hash respects the baseline's globally unique storage key.
       if (funded && (!bound || total !== bound.quote.productsPiasters)) throw new ConflictException('Exact synthetic quote goods required');
@@ -202,6 +216,10 @@ export class OrdersService {
       if (bound && !scheduledFor && !pickup) {
         const job = await tx.dispatchJob.create({ data: { orderId: order.id, regionId: cart.regionId, reason: 'Quoted order queued for dispatch' } });
         await tx.dispatchEvent.create({ data: { jobId: job.id, actorId: user.id, action: 'ORDER_QUEUED', detail: { orderId: order.id } } });
+      }
+      for (const { id, orderItemId } of invoiceLines) {
+        const taken = await tx.pharmacyInvoice.updateMany({ where: { id, customerId: user.id, cartId: cart.id, status: 'SENT' }, data: { status: 'ORDERED', orderItemId, cartId: null, closedAt: new Date(), version: { increment: 1 } } });
+        if (taken.count !== 1) throw new ConflictException('This invoice changed; reload it');
       }
       await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
       const consumed = await tx.cart.updateMany({ where: { id: cart.id, version: cartVersion }, data: { version: { increment: 1 } } });

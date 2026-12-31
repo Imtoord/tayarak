@@ -100,12 +100,14 @@ test('reception has no settings', async () => { const screen = await open('app/c
 /** The real gate around a page: where an account lands, and what its menu holds. */
 async function land(t, path, answer) {
   const at = { path }, json = value => new Response(JSON.stringify(value)), router = { push(to) { at.path = to; }, replace(to) { at.path = to; } }, none = { default: () => null }; let enter;
-  t.mock.method(globalThis, 'fetch', async url => json(url === '/api/auth/login' ? { accessToken: 'A'.repeat(43), expiresAt: new Date(Date.now() + 600_000).toISOString() } : url === '/api/auth/me' ? { id: `merchant-${JSON.stringify(answer)}`, displayName: 'Synthetic', role: 'MERCHANT' } : url === '/api/clinics' ? answer : []));
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const asked = [], had = globalThis.document; globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
+  t.mock.method(globalThis, 'fetch', async url => asked.push(url) && json(url === '/api/auth/login' ? { accessToken: 'A'.repeat(43), expiresAt: new Date(Date.now() + 600_000).toISOString() } : url === '/api/auth/me' ? { id: `merchant-${JSON.stringify(answer)}`, displayName: 'Synthetic', role: 'MERCHANT' } : url === '/api/clinics' ? answer : []));
   const page = await open('app/session-gate.tsx', { around: 'app/session-provider.tsx', props: { title: 'Synthetic', roles: [path === '/overview' ? 'ADMIN' : 'MERCHANT'], children: () => 'the shop’s screen' }, stubs: { 'session-gate': null, 'next/navigation': { usePathname: () => at.path, useRouter: () => router }, 'l10n/preferences': none, 'inbox-bell': none, 'second-step': none,
     'browser-push.mjs': { browserToken: async () => null, onAlertTouched: () => () => {} }, 'sign-in': { default: ({ session, onActor }) => { enter = async () => onActor(await session.login('01000000001', 'a synthetic password', ['MERCHANT'])); return 'the sign-in form'; } } } });
-  t.after(() => page.close()); await enter(); await page.settle();
-  return { at: at.path, words: page.words() };
+  t.after(() => { page.close(); globalThis.document = had; }); await enter(); await page.settle();
+  return { at: at.path, words: page.words(), asked };
 }
 test('a shop still opens on its orders and sees nothing of the clinics', async t => { const shop = await land(t, '/overview', { clinics: [], hasShop: true }); assert.equal(shop.at, '/merchant'); assert.doesNotMatch(shop.words, /الدور النهارده|للعيادات/); assert.match(shop.words, /المنيو|المنتجات/); });
-test('a clinic’s person who opens a shop’s address goes to the queue without seeing the shop', async t => { const desk = await land(t, '/merchant', mine()); assert.equal(desk.at, '/clinic'); assert.doesNotMatch(desk.words, /the shop’s screen|المنيو|المنتجات|الأسعار والمواعيد/); assert.match(desk.words, /الدور النهارده/); assert.match(desk.words, /للعيادات/); });
+test('a clinic’s person who opens a shop’s address goes to the queue without seeing the shop', async t => { const desk = await land(t, '/merchant', mine()); assert.equal(desk.at, '/clinic'); assert.doesNotMatch(desk.words, /the shop’s screen|المنيو|المنتجات|الأسعار والمواعيد/); assert.match(desk.words, /الدور النهارده/); assert.match(desk.words, /للعيادات/); desk.asked.length = 0; t.mock.timers.tick(120_000); assert.deepEqual(desk.asked.filter(url => String(url).includes('pharmacy-chats')), []); });
 test('a doctor who also has a shop keeps both menus', async t => { const both = await land(t, '/merchant', mine('DOCTOR', true)); assert.equal(both.at, '/merchant'); assert.match(both.words, /the shop’s screen/); assert.match(both.words, /الأسعار والمواعيد/); assert.match(both.words, /المنيو|المنتجات/); });

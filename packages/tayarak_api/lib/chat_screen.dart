@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
 import 'message_text.dart';
+import 'pharmacy_invoice_screen.dart';
 import 'photo.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
@@ -59,6 +61,12 @@ String shopChatNotice(int days) => tr(
 /// The line under a pharmacy conversation: questions only, never a medicine order (owner, 17 December 2026).
 String pharmacyChatNotice(int days) => tr(
   'المحادثة دي للأسئلة بس، ومش طلب دوا: مفيش بيع أو حجز أو دفع من هنا. الرسايل والصور بتتمسح بعد {days} يوم.',
+  {'days': days},
+);
+
+/// The same where the pharmacy also sends invoices (PHARMACY_INVOICES.md).
+String pharmacyInvoiceNotice(int days) => tr(
+  'ابعت صورة الروشتة، والصيدلية ترد بفاتورة تضيفها للسلة وتطلبها. الصيدلية بس اللي بتشوف الروشتة. الرسايل والصور بتتمسح بعد {days} يوم.',
   {'days': days},
 );
 
@@ -192,6 +200,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool busy = false, closed = true, allowed = false, foreground = true;
   bool held = false, moderated = false, staffCanRead = false;
 
+  /// This pharmacy answers a prescription with an invoice to order (the service says).
+  bool invoicesOpen = false;
+
   /// How long a pharmacy conversation keeps its messages (the service says; 30 days by default).
   int retentionDays = 30;
 
@@ -296,6 +307,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (page['retentionDays'] case final int days when days > 0) {
           retentionDays = days;
         }
+        invoicesOpen = page['invoicesOpen'] == true;
         if (page['kind'] case final String value) kind = value;
         // An older service sends no read receipts.
         final seen = page['peerReadSequence'];
@@ -491,6 +503,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ? tr('أنت')
       : partyName(partyOfRole(text(row['senderRole'])) ?? peer, shown);
 
+  /// Asks the pharmacy for the same medicines once more: a new invoice, with the prices of today.
+  Future<void> again(Json row) => send(
+    tr('محتاج نفس أدوية الفاتورة {number} تاني.', {
+      'number': text(jsonObject(row['invoice'])['number']),
+    }),
+  );
+
   Future<void> sendPhoto() async {
     if (busy || !allowed || closed || pendingKey != null) return;
     setState(() => error = null);
@@ -666,6 +685,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   height: 200,
                 )
               : null,
+          card: row['invoice'] is Map
+              ? InvoiceCard(
+                  invoice: PharmacyInvoice.fromJson(jsonObject(row['invoice'])),
+                  onChanged: () => unawaited(load(quiet: true)),
+                  onAgain:
+                      me == ChatParty.customer &&
+                          invoicesOpen &&
+                          !closed &&
+                          !busy &&
+                          pendingKey == null
+                      ? () => again(row)
+                      : null,
+                )
+              : null,
           time: time,
           author: _author(row),
           quote: quotedOf(row['replyTo']),
@@ -755,7 +788,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 _Notice(
                   text: [
                     if (pharmacy)
-                      pharmacyChatNotice(retentionDays)
+                      invoicesOpen
+                          ? pharmacyInvoiceNotice(retentionDays)
+                          : pharmacyChatNotice(retentionDays)
                     else if (shown == shopChatChannel)
                       shopChatNotice(retentionDays)
                     else
@@ -1118,11 +1153,26 @@ class _DayDivider extends StatelessWidget {
 
 /// One message: mine red at the start side, the other side's grey at the end side, support's in soft gold in the
 /// middle with its name on it.
+/// As wide as its words; a card is laid out inside a set width instead, because it cannot be measured first.
+class _BubbleWidth extends StatelessWidget {
+  const _BubbleWidth({required this.card, required this.child});
+  final bool card;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => card
+      ? SizedBox(
+          width: math.min(MediaQuery.sizeOf(context).width * .76 - 26, 330),
+          child: child,
+        )
+      : IntrinsicWidth(child: child);
+}
+
 class _Bubble extends StatelessWidget {
   const _Bubble({
     super.key,
     required this.row,
     required this.photo,
+    this.card,
     required this.time,
     required this.author,
     required this.read,
@@ -1132,6 +1182,9 @@ class _Bubble extends StatelessWidget {
   });
   final Json row;
   final Widget? photo;
+
+  /// A pharmacy's invoice, in place of its words.
+  final Widget? card;
   final String time, author;
   final bool read;
 
@@ -1196,7 +1249,8 @@ class _Bubble extends StatelessWidget {
                       color: background,
                       borderRadius: radius,
                     ),
-                    child: IntrinsicWidth(
+                    child: _BubbleWidth(
+                      card: card != null,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         mainAxisSize: MainAxisSize.min,
@@ -1242,7 +1296,9 @@ class _Bubble extends StatelessWidget {
                                 ),
                               ),
                             ),
-                          if (photo != null)
+                          if (card != null)
+                            card!
+                          else if (photo != null)
                             Align(
                               alignment: AlignmentDirectional.centerStart,
                               child: ClipRRect(

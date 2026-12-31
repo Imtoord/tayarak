@@ -4,11 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'chat_screen.dart';
 import 'l10n.dart';
+import 'pharmacy_invoice_screen.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
 /// The pharmacies of the customer's region, each with «كلّم الصيدلية» (owner, 17 December 2026;
-/// docs/production/PHARMACY_CHAT.md). A conversation only: buying medicine stays off, and the screen says so.
+/// docs/production/PHARMACY_CHAT.md). A conversation only, and the screen says so; where invoices are open too (closed by
+/// default, PHARMACY_INVOICES.md) the pharmacy's invoice is ordered from the cart, by its number or from the chat.
 class PharmacyListScreen extends StatefulWidget {
   const PharmacyListScreen({
     super.key,
@@ -92,13 +94,21 @@ class _PharmacyListScreenState extends State<PharmacyListScreen> {
       body: PageBody(
         onRefresh: load,
         children: [
-          // Always first: asking only, no medicine is ordered from the app.
-          Notice(
-            tr(
-              'شراء الأدوية من التطبيق لسه مش متاح. تقدر تسأل الصيدلية وتبعتلها صورة، والمحادثة للأسئلة بس ومش طلب دوا.',
+          // Always first: how medicine is ordered here, or that it is not.
+          if (rows?.invoicesOpen == true) ...[
+            Hint(
+              tr(
+                'ابعت صورة الروشتة للصيدلية. هترد عليك بفاتورة فيها الأدوية والسعر، وتطلبها من السلة مع أي حاجة تانية.',
+              ),
             ),
-            tone: Tone.info,
-          ),
+            InvoiceNumberBox(api: widget.api),
+          ] else
+            Notice(
+              tr(
+                'شراء الأدوية من التطبيق لسه مش متاح. تقدر تسأل الصيدلية وتبعتلها صورة، والمحادثة للأسئلة بس ومش طلب دوا.',
+              ),
+              tone: Tone.info,
+            ),
           if (error != null) Notice(error!),
           if (busy) const LinearProgressIndicator(minHeight: 2),
           if (rows == null && error == null) const LoadingState(),
@@ -181,7 +191,9 @@ class _PharmacyListScreenState extends State<PharmacyListScreen> {
                             ),
                             label: Text(
                               branch.conversationId == null
-                                  ? tr('كلّم الصيدلية')
+                                  ? rows?.invoicesOpen == true
+                                        ? tr('ابعت الروشتة')
+                                        : tr('كلّم الصيدلية')
                                   : tr('كمّل المحادثة'),
                             ),
                           ),
@@ -194,7 +206,11 @@ class _PharmacyListScreenState extends State<PharmacyListScreen> {
             ),
           ],
           if (rows != null && rows.open)
-            Hint(pharmacyChatNotice(rows.retentionDays)),
+            Hint(
+              rows.invoicesOpen
+                  ? pharmacyInvoiceNotice(rows.retentionDays)
+                  : pharmacyChatNotice(rows.retentionDays),
+            ),
         ],
       ),
     );

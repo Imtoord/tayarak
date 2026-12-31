@@ -227,6 +227,8 @@ model User {
   shopCommissionEntries ShopCommissionEntry[] @relation("ShopCommissionActor")
   shopCommissionAnswers ShopCommissionAnswer[] @relation("ShopCommissionAnswerActor")
  pharmacyConversations PharmacyConversation[]
+ pharmacyInvoices PharmacyInvoice[] @relation("PharmacyInvoiceCustomer")
+ issuedPharmacyInvoices PharmacyInvoice[] @relation("PharmacyInvoiceIssuer")
  promotionsCreated Promotion[] @relation("PromotionCreator")
  personalPromotions Promotion[] @relation("PromotionOwner")
  referralCode ReferralCode?
@@ -454,6 +456,7 @@ model Vendor {
 
 model VendorBranch {
  pharmacyConversations PharmacyConversation[]
+ pharmacyInvoices PharmacyInvoice[]
  promotions Promotion[]
  cashLedgerEntries CashLedgerEntry[]
  returnCases SandboxReturnCase[]
@@ -1013,6 +1016,8 @@ model OrderItem {
   substitutionId String? @unique
   substitution SubstitutionProposal? @relation("ReplacementLine", fields: [substitutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   proposals SubstitutionProposal[] @relation("ProposalLine")
+  /// The pharmacy invoice this line stands for; its medicines are named only on the invoice.
+  pharmacyInvoice PharmacyInvoice?
   @@index([vendorOrderId])
 }
 
@@ -1262,6 +1267,8 @@ model Cart {
   version Int @default(0)
   items CartItem[]
   quotes DeliveryQuote[]
+  /// Pharmacy invoices the customer added; each goes in whole (docs/production/PHARMACY_INVOICES.md).
+  invoices PharmacyInvoice[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
@@ -2288,6 +2295,9 @@ enum RegionService {
   SHOP_CHAT
   /// Booking at a clinic (docs/production/CLINICS.md). Closed until staff open it.
   CLINICS
+  /// Numbered, priced invoices a pharmacy sends in its conversation, ordered through the normal cart
+  /// (docs/production/PHARMACY_INVOICES.md). Closed until staff open it, and also behind PHARMACY_INVOICES_ENABLED.
+  PHARMACY_INVOICES
 }
 
 /// A staff switch for one service in one region (docs/production/REGION_ROLLOUT.md). No row means "not switched off":
@@ -3393,6 +3403,7 @@ model PharmacyConversation {
   blocks PharmacyChatBlock[]
   reports PharmacyChatReport[]
   notices PharmacyChatNotice[]
+  invoices PharmacyInvoice[]
   @@unique([customerId, branchId])
   @@index([branchId, lastMessageAt])
 }
@@ -3409,6 +3420,8 @@ model PharmacyChatMessage {
   body String
   kind String @default("TEXT")
   photo PharmacyChatPhoto?
+  /// kind INVOICE: the invoice this message brought.
+  invoice PharmacyInvoice?
   /// The message of the same conversation this one answers.
   replyToId String?
   replyTo PharmacyChatMessage? @relation("PharmacyChatMessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
@@ -3490,6 +3503,68 @@ model PharmacyChatNotice {
   @@unique([recipientId, messageId])
   @@index([pushedAt, createdAt])
   @@index([recipientId, createdAt])
+}
+
+enum PharmacyInvoiceStatus {
+  SENT
+  ORDERED
+  CANCELLED
+}
+
+/// A numbered, priced answer to a prescription (docs/production/PHARMACY_INVOICES.md). Only its customer and its pharmacy
+/// see it. No expiry; ordered once. What was sent never changes (a correction replaces it); the database enforces all of it.
+model PharmacyInvoice {
+  id String @id @default(cuid())
+  /// RX- and six digits; what the customer may type.
+  number String @unique
+  conversationId String
+  conversation PharmacyConversation @relation(fields: [conversationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// The chat message that brought it; null once that message was deleted (chat retention).
+  messageId String? @unique
+  message PharmacyChatMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  customerId String
+  customer User @relation("PharmacyInvoiceCustomer", fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branchId String
+  branch VendorBranch @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  issuedById String
+  issuedBy User @relation("PharmacyInvoiceIssuer", fields: [issuedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  status PharmacyInvoiceStatus @default(SENT)
+  version Int @default(0)
+  totalPiasters Int
+  note String?
+  replacesId String? @unique
+  replaces PharmacyInvoice? @relation("PharmacyInvoiceReplacement", fields: [replacesId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  replacedBy PharmacyInvoice? @relation("PharmacyInvoiceReplacement")
+  cartId String?
+  cart Cart? @relation(fields: [cartId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// The order line it became: «طلب صيدلية RX-…» and an amount, never a medicine's name.
+  orderItemId String? @unique
+  orderItem OrderItem? @relation(fields: [orderItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines PharmacyInvoiceLine[]
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  /// Ordered or cancelled at.
+  closedAt DateTime? @db.Timestamptz(3)
+  /// The medicines and the note were deleted (scripts/retention.mjs, RETENTION_PHARMACY_INVOICE_DAYS).
+  detailsDeletedAt DateTime? @db.Timestamptz(3)
+  @@index([branchId, createdAt])
+  @@index([customerId, createdAt])
+  @@index([conversationId])
+  @@index([cartId])
+}
+
+model PharmacyInvoiceLine {
+  id String @id @default(cuid())
+  invoiceId String
+  invoice PharmacyInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  position Int
+  name String
+  qty Int
+  unitPricePiasters Int
+  /// «بديل»: another medicine than the one written on the prescription.
+  substitute Boolean @default(false)
+  /// «مش متوفر»: named without a price, never counted.
+  unavailable Boolean @default(false)
+  @@unique([invoiceId, position])
 }
 
 // ---- The shops' commission (docs/production/SHOP_COMMISSION.md) ------------------------------------------------------

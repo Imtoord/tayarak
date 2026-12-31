@@ -1,48 +1,51 @@
-// English for the Arabic texts of the tayarak_api package, part J: doctors and clinics (see ../l10n.dart). Keys are the
-// exact Arabic strings passed to tr().
+/// English for a pharmacy's invoices (docs/production/PHARMACY_INVOICES.md).
 const enJ = <String, String>{
-  // clinics.dart: why a step was refused
-  'حجز الدكاترة لسه مش مفتوح في المنطقة دي.':
-      'Doctor bookings are not open in this area yet.',
-  'وصلت لأكبر عدد من ناسك. امسح حد مش محتاجه الأول.':
-      'Your list of people is full. Remove somebody you do not need first.',
-  'إنت متسجل في ناسك قبل كده.': 'You are already in your list of people.',
-  'الزيارة شغالة دلوقتي. جرّب بعد ما تخلص.':
-      'The visit is going on now. Try again when it is over.',
-  'الشخص ده عليه حجز شغال.': 'This person has an open booking.',
-  'معاك 6 حجوزات شغالة. خلّص واحد منهم أو الغيه الأول.':
-      'You have 6 open bookings. Finish or cancel one of them first.',
-  'الشخص ده محجوز له عند الدكتور ده. هتلاقي الحجز في «طلباتي».': 'This person already has a booking with this doctor. You will find it in “My orders”.',
-  'سعر الكشف اتغيّر. راجعه وأكّد تاني.':
-      'The price of the visit changed. Check it and confirm again.',
-  'العيادة دي بأسبقية الحضور، من غير حجز.':
-      'This clinic is first come, first served, with no booking.',
-  'اليوم ده مابقاش متاح. اختار يوم تاني.':
-      'This day is no longer available. Choose another day.',
-  'اليوم ده كمل. اختار يوم تاني.': 'This day is full. Choose another day.',
-  'الإعادة مش متاحة في اليوم ده. اختار كشف أو يوم تاني.': 'A follow-up is not available on this day. Choose an examination or another day.',
-  'الحجز اتغيّر. بص على حالته دلوقتي.':
-      'The booking changed. Look at how it stands now.',
-  'بعت بلاغ عن الزيارة دي قبل كده.':
-      'You already reported a problem with this visit.',
-  'البلاغ بيبقى عن زيارة في آخر شهر بس.':
-      'You can report a visit of the last month only.',
-  'اكتب اللي حصل.': 'Write what happened.',
-  'عندك حجز دكتور شغال. الغيه الأول من «طلباتي».':
-      'You have an open doctor booking. Cancel it first in “My orders”.',
-  'عملت محاولات كتير. جرّب بعد ساعة.': 'Too many tries. Try again in an hour.',
-  // The titles of the notices about a doctor's turn (apps/api/src/clinics/clinic-notices.ts)
-  'العيادة أكّدت الحجز': 'The clinic confirmed the booking',
-  'الدكتور متأخر النهارده • شوف الميعاد الجديد':
-      'The doctor is late today • See the new time',
-  'الدكتور مش متأخر • ارجع بص على الدور':
-      'The doctor is not late any more • Check the turn again',
-  'الدور قرّب • جهّز نفسك': 'The turn is near • Get ready',
-  'العيادة قفلت اليوم ده • اختار يوم تاني':
-      'The clinic closed this day • Choose another day',
-  'العيادة لغت الحجز • شوف التفاصيل':
-      'The clinic cancelled the booking • See the details',
-  'الحجز رجع تاني بنفس الدور': 'The booking is back with the same turn',
-  'طيارك ردّت على شكوتك': 'Tayarak answered your complaint',
-  'في تحديث على حجز الدكتور': 'There is news about the doctor booking',
+  'الفاتورة دي اتطلبت قبل كده.': 'This invoice was already ordered.',
+  'الصيدلية لغت الفاتورة دي. شوف المحادثة، ممكن تكون بعتت واحدة جديدة.': 'The pharmacy cancelled this invoice. Check the chat; it may have sent a new one.',
+  'سلتك فيها منتجات من منطقة تانية. خلّصها أو فضّيها الأول.': 'Your cart has products from another area. Order them or empty the cart first.',
+  'في فاتورة صيدلية في السلة مش متاحة دلوقتي. شيلها من السلة وكمّل.': 'A pharmacy invoice in the cart is not available now. Remove it and continue.',
+  'مفيش فاتورة بالرقم ده على حسابك. راجع الرقم في محادثة الصيدلية.': 'There is no invoice with this number on your account. Check the number in the pharmacy chat.',
+  'بيانات الفاتورة غير صالحة من الخدمة.':
+      'The service sent an invalid invoice.',
+  'دوا واحد': '1 medicine',
+  'دوايين': '2 medicines',
+  '{n} أدوية': '{n} medicines',
+  '{n} دوا': '{n} medicines',
+  'ابعت صورة الروشتة، والصيدلية ترد بفاتورة تضيفها للسلة وتطلبها. الصيدلية بس اللي بتشوف الروشتة. الرسايل والصور بتتمسح بعد {days} يوم.': 'Send a photo of the prescription, and the pharmacy answers with an invoice you add to the cart and order. Only the pharmacy sees the prescription. Messages and photos are deleted after {days} days.',
+  'محتاج نفس أدوية الفاتورة {number} تاني.':
+      'I need the same medicines as invoice {number} again.',
+  'أسماء الأدوية اتمسحت بعد انتهاء مدة حفظها.':
+      'The medicine names were deleted at the end of their keeping time.',
+  'مش متوفر': 'Not available',
+  'العدد {qty}': 'Quantity {qty}',
+  'بديل': 'Substitute',
+  'اتطلبت': 'Ordered',
+  'في الطريق': 'On the way',
+  'وصلت': 'Delivered',
+  'ملغية': 'Cancelled',
+  'فاتورة الصيدلية رقم {number}': 'Pharmacy invoice {number}',
+  'فاتورة الصيدلية': 'Pharmacy invoice',
+  'رقم {number}': 'No. {number}',
+  'ثمن الأدوية {amount}': 'Medicines total {amount}',
+  'ملاحظة الصيدلية: {note}': 'Pharmacy note: {note}',
+  'الصيدلية بعتت بدالها فاتورة رقم {number}.':
+      'The pharmacy sent invoice {number} instead.',
+  'في السلة • شوف السلة': 'In the cart • View cart',
+  'ضيفها للسلة': 'Add to cart',
+  'وكمّل من أي محل تاني في نفس الطلب.':
+      'You can add things from any other shop to the same order.',
+  'افتح الطلب': 'Open the order',
+  'محتاج نفس الأدوية تاني': 'I need these medicines again',
+  'اكتب رقم الفاتورة اللي الصيدلية بعتته.':
+      'Type the invoice number the pharmacy sent.',
+  'معاك رقم فاتورة؟': 'Have an invoice number?',
+  'رقم الفاتورة': 'Invoice number',
+  'هات الفاتورة': 'Find the invoice',
+  'الرقم بيفتح عند صاحب الفاتورة بس.':
+      'Only the invoice\'s own customer can open it.',
+  'فاتورة رقم {number}': 'Invoice {number}',
+  'شوف الأدوية': 'View medicines',
+  'فاتورة {number} • {medicines}': 'Invoice {number} • {medicines}',
+  'ابعت صورة الروشتة للصيدلية. هترد عليك بفاتورة فيها الأدوية والسعر، وتطلبها من السلة مع أي حاجة تانية.': 'Send the pharmacy a photo of the prescription. It answers with an invoice of the medicines and the price, and you order it from the cart with anything else.',
+  'ابعت الروشتة': 'Send the prescription',
 };

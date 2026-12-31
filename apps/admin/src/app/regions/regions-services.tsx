@@ -16,7 +16,7 @@ import { ApiError, type WebSession } from '../web-session.mjs';
 import LivePause from './live-pause';
 
 type Region = { id: string; name: string; slug: string; isActive: boolean };
-const icons: Record<string, string> = { SHOP_ORDERS: 'store', ANYTHING_ORDERS: 'box', PARCELS: 'box', RIDES: 'rider', CHAT: 'chat', SHOP_PICKUP: 'store', PHARMACY_CHAT: 'chat', SHOP_CHAT: 'chat', CLINICS: 'queue' };
+const icons: Record<string, string> = { SHOP_ORDERS: 'store', ANYTHING_ORDERS: 'box', PARCELS: 'box', RIDES: 'rider', CHAT: 'chat', SHOP_PICKUP: 'store', PHARMACY_CHAT: 'chat', SHOP_CHAT: 'chat', CLINICS: 'queue', PHARMACY_INVOICES: 'ledger' };
 
 /**
  * «المناطق والخدمات» (design v5, picture 22): the regions as tabs; for the chosen one its boundary on one side and the

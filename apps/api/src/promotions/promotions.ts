@@ -5,6 +5,7 @@ import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { currentCustomer } from '../commerce/access';
 import { cartInclude, checkedMoney } from '../commerce/cart';
+import { cartEmpty } from '../commerce/invoice-cart';
 import { integer, object, text } from '../validation';
 import { Discount, discountFor, normalizeCode, PromotionReason } from './math';
 import { promotionsApproved, realOrderPromotion } from './gate';
@@ -200,13 +201,11 @@ export class PromotionService {
     if (input.quoteId !== undefined && (typeof input.quoteId !== 'string' || !/^[a-z0-9]{20,40}$/.test(input.quoteId))) throw new BadRequestException('Invalid quoteId');
     await codeAttempts.hit(this.db, user.id);
     const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, include: cartInclude });
-    if (!cart || !cart.items.length) throw new ConflictException('Cart empty; add products first');
+    if (!cart || cartEmpty(cart)) throw new ConflictException('Cart empty; add products first');
     const goods: CartGoods = { total: 0, byBranch: new Map() };
-    for (const line of cart.items) {
-      const amount = checkedMoney(line.observedUnitPricePiasters * line.qty);
-      goods.total = checkedMoney(goods.total + amount);
-      goods.byBranch.set(line.product.branchId, checkedMoney((goods.byBranch.get(line.product.branchId) ?? 0) + amount));
-    }
+    const count = (branchId: string, amount: number) => { goods.total = checkedMoney(goods.total + amount); goods.byBranch.set(branchId, checkedMoney((goods.byBranch.get(branchId) ?? 0) + amount)); };
+    for (const line of cart.items) count(line.product.branchId, checkedMoney(line.observedUnitPricePiasters * line.qty));
+    for (const invoice of cart.invoices) count(invoice.branchId, invoice.totalPiasters);
     const now = new Date();
     let fee: number | null = null;
     if (typeof input.quoteId === 'string') {

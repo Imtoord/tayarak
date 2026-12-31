@@ -673,6 +673,47 @@ details > .table-card + .small-note { margin-block-start: 8px; }
 .order-items li > span { flex: 1; min-inline-size: 0; }
 .order-items b { font-weight: 800; }
 .order-items small { color: var(--muted); }
+/* A pharmacy's invoice: in the conversation, in «فواتير الروشتات» and on an order (docs/production/PHARMACY_INVOICES.md). */
+.invoice { display: grid; gap: 8px; padding: 10px 12px; color: var(--ink); background: var(--canvas); border: 1px solid var(--border); border-radius: 12px; }
+.invoice-lines li > .small-note { flex: none; }
+.invoice-lines li > span:first-child, .invoice-lines li > span:first-child bdi { white-space: normal; overflow-wrap: anywhere; }
+.chat-bubble .invoice { min-inline-size: min(60vw, 300px); margin-block: 4px; }
+.chat-bubble .button-row { margin-block: 6px; }
+.chat-bubble .return-form :is(p, label) { color: inherit; }
+.invoice-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0; color: var(--ink); }
+.invoice-lines li[data-unavailable] bdi { color: var(--muted); }
+.invoice-start { justify-self: end; }
+.bag-checks { display: grid; gap: 2px; padding: 8px 12px; background: var(--canvas); border-radius: 12px; }
+.invoice-back { justify-self: start; }
+.invoice-desk { display: grid; grid-template-columns: minmax(260px, 2fr) minmax(0, 3fr); align-items: start; gap: 16px; }
+.prescription { position: sticky; inset-block-start: 80px; }
+.prescription-tools { display: flex; gap: 6px; }
+.prescription-box { overflow: auto; block-size: min(58vh, 520px); background: var(--canvas); border-radius: 12px; }
+.prescription-box img { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
+.prescription-box img[data-zoom='1'] { inline-size: 150%; block-size: 150%; }
+.prescription-box img[data-zoom='2'] { inline-size: 220%; block-size: 220%; }
+.prescription-box img[data-zoom='3'] { inline-size: 320%; block-size: 320%; }
+.prescription-box img[data-turn='1'] { transform: rotate(90deg); }
+.prescription-box img[data-turn='2'] { transform: rotate(180deg); }
+.prescription-box img[data-turn='3'] { transform: rotate(270deg); }
+.panel > .invoice-form, .invoice-form { max-inline-size: none; }
+.invoice-rows { display: grid; gap: 10px; }
+.invoice-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px 104px minmax(84px, auto); align-items: end; gap: 8px; padding-block-end: 10px; border-block-end: 1px solid var(--divider); }
+.invoice-rows label > span { font-size: 12.5px; color: var(--muted); }
+.invoice-rows p { margin: 0; min-block-size: 44px; align-content: center; }
+.invoice-none { grid-column: span 3; color: var(--muted); }
+.invoice-sum { font-weight: 800; color: var(--ink); text-align: end; white-space: nowrap; }
+.invoice-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; grid-column: 1 / -1; }
+.invoice-add { justify-self: start; }
+@media (max-width: 960px) {
+  .invoice-desk { grid-template-columns: minmax(0, 1fr); }
+  .prescription { position: static; }
+  .prescription-box { block-size: 46vh; }
+}
+@media (max-width: 560px) {
+  .invoice-row { grid-template-columns: 1fr 1fr 1fr; }
+  .invoice-name { grid-column: 1 / -1; }
+}
 .line-price { font-size: 12.5px; color: var(--muted); }
 .line-removed { color: var(--muted); }
 .ready-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -1062,6 +1103,9 @@ ol.chat-log { display: grid; gap: 6px; max-block-size: 420px; margin: 0; padding
 .chat-bubble footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 0; font-size: 12px; text-align: start; color: var(--muted); }
 .chat-bubble[data-side=end] footer { color: #fff; }
 .chat-tick[data-read] { font-weight: 800; }
+/* An invoice is a paper of its own, not words on the brand's color. */
+.chat-log[data-reader=shop] .chat-bubble[data-side=end]:has(> .invoice) { color: var(--ink); background: var(--surface); border-color: var(--border); }
+.chat-log[data-reader=shop] .chat-bubble[data-side=end]:has(> .invoice) footer { color: var(--muted); }
 .chat-bubble p a { color: inherit; font-weight: 700; text-decoration: underline; }
 .chat-number { white-space: nowrap; }
 .chat-quote { display: grid; margin: 0 0 6px; padding: 5px 10px; font-size: 12.5px; background: var(--canvas); border-inline-start: 3px solid var(--red); border-radius: 8px; }

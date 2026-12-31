@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'chat_screen.dart';
 import 'keep_fresh.dart';
 import 'live_return_screen.dart';
+import 'pharmacy_invoice_screen.dart';
 import 'photo.dart';
 import 'pickup_card.dart';
 import 'promotion_field.dart';
@@ -942,6 +943,7 @@ class _LiveOrderDetailsState extends State<LiveOrderDetails> with _LiveWork {
           child: OrderLinesList(
             lines: s.lines,
             refused: !order.billed.contains(s),
+            onInvoice: (id) => showInvoice(context, widget.api, id),
             // Owner, 17 December 2026: an item can leave the order while the shop still prepares it.
             onRemove: open && s.canRemoveItems && !busy
                 ? (line) => removeLine(s, line)
@@ -1237,7 +1239,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   PromotionPreview? promotion;
 
   /// Pickup is only for a cart from one shop branch.
-  int get shopCount => widget.cart.lines.map((l) => l.branchId).toSet().length;
+  int get shopCount => widget.cart.shops().length;
   bool get oneShop => shopCount == 1;
   bool get canPickup => widget.pickupAvailable && oneShop;
 
@@ -1708,10 +1710,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
 
   /// What the customer is ordering, line by line, so the order is clear before any price.
   Widget orderLines() {
-    final shops = <String, List<CartLine>>{};
-    for (final line in widget.cart.lines) {
-      (shops[line.shopTitle] ??= []).add(line);
-    }
+    final shops = widget.cart.shops();
     // At a large text size the price goes under the name, so the line never runs out of width.
     final big = MediaQuery.textScalerOf(context).scale(14) > 19;
     Widget cost(CartLine line) => Text(
@@ -1721,10 +1720,10 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final shop in shops.entries) ...[
+        for (final shop in shops) ...[
           Padding(
             padding: EdgeInsets.only(
-              top: shop.key == shops.keys.first ? 0 : 10,
+              top: shop == shops.first ? 0 : 10,
               bottom: 4,
             ),
             child: Row(
@@ -1737,7 +1736,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    shop.key,
+                    shop.title,
                     style: const TextStyle(
                       fontSize: 15,
                       height: 1.5,
@@ -1748,7 +1747,18 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
               ],
             ),
           ),
-          for (final line in shop.value)
+          for (final invoice in shop.invoices)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: KvRow(
+                tr('فاتورة {number} • {medicines}', {
+                  'number': isolate(invoice.number),
+                  'medicines': medicinesText(invoice.medicineCount),
+                }),
+                egp(invoice.totalPiasters),
+              ),
+            ),
+          for (final line in shop.lines)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(
@@ -1851,9 +1861,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   /// The red button's bar. Why the last step was refused is said right above the button that was tapped: the top of the
   /// page is off the screen by then. A line that needs a decision first is why the button is off.
   Widget _bar({required Widget child, String? note}) {
-    final review =
-        widget.settling &&
-        widget.cart.lines.any((l) => !l.available || l.priceChanged);
+    final review = widget.settling && widget.cart.needsReview;
     return BottomBar(
       note: review
           ? tr('في منتج في السلة محتاج مراجعة الأول.')
@@ -1945,10 +1953,9 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
           if (error != null && bar == null) Notice(error!),
           if (widget.items case final items?)
             items
-          else if (widget.cart.lines.isNotEmpty)
+          else if (!widget.cart.isEmpty)
             orderLines(),
-          if (widget.items != null || widget.cart.lines.isNotEmpty)
-            const Band(),
+          if (widget.items != null || !widget.cart.isEmpty) const Band(),
           if (widget.pickupAvailable) ...[fulfilmentChoice(), const Band()],
           if (collecting) ...[
             _row(
@@ -1956,7 +1963,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
               iconColor: successInk,
               label: tr('استلام من المحل'),
               value: tr('هتستلم من {shop}', {
-                'shop': isolate(widget.cart.lines.first.shopTitle),
+                'shop': isolate(widget.cart.shops().first.title),
               }),
             ),
             Text(

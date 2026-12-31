@@ -3,11 +3,13 @@ import { Prisma } from '@prisma/client';
 import { writeConflict } from '../database/conflicts';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
+import { pharmacyInvoicesOpen } from '../commerce/invoice-cart';
 import { switchedOff } from '../management/region-services';
 import { requestOrigin } from '../request-context';
 import { boolean, integer, object, text } from '../validation';
 import { blockState, cairo, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, NoticeRow, photoBody, photoData, photoFile, photoUploads, noSuchMessage, preview, reactionInput, reactionLimit, reactionsOf, replyId, rowSelect, shown, staffRoles } from './chat-common';
 import { reportDecision } from './chat-reports';
+import { invoicesOfMessages } from './pharmacy-invoice-view';
 
 /**
  * Customer ↔ shop conversation before an order (owner, 18 December 2026: «يكون في شات وتقدر تبعت صور للمطاعم والمحلات
@@ -16,8 +18,9 @@ import { reportDecision } from './chat-reports';
  * with the SHOP_CHAT switch, closed by default too. Each shop's staff answer in the portal's «محادثات العملاء».
  *
  * Customer ↔ pharmacy conversation without an order (owner, 17 December 2026: «اعملها على مسؤوليتي»;
- * docs/production/PHARMACY_CHAT.md). Pharmacy ORDERS stay off: this is a conversation only. No medicine order, price,
- * reservation or checkout goes through it, and the screens say so.
+ * docs/production/PHARMACY_CHAT.md). This is a conversation only: no medicine order, price, reservation or checkout goes
+ * through it, and the screens say so. Where PHARMACY_INVOICES is open too (closed by default), the pharmacy may also send
+ * a priced invoice in it (kind INVOICE, pharmacy-invoices.ts); it is ordered from the cart, never from here.
  *
  * - On only with LIVE_CHAT_ENABLED=true and, per region, the PHARMACY_CHAT switch, which is closed until a super admin
  *   opens it at /rollout (staff switching CHAT off closes it too). Otherwise every call answers 503.
@@ -35,6 +38,8 @@ export const pharmacyChannel = 'pharmacy';
 export const pharmacyChatDays = () => { const raw = process.env.RETENTION_PHARMACY_CHAT_DAYS?.trim(); const n = Number(raw || 30); return /^\d+$/.test(raw || '30') && n >= 1 && n <= 365 ? n : 30; };
 /** Shown on both sides (the apps and the portal carry their own translated line). */
 export const pharmacyChatNote = 'المحادثة دي للأسئلة بس، ومش طلب دوا. مفيش بيع أو حجز أو دفع من هنا.';
+/** The same line where the pharmacy may send invoices (PHARMACY_INVOICES.md). */
+export const pharmacyInvoiceNote = 'ابعت صورة الروشتة، والصيدلية ترد عليك بفاتورة فيها الأدوية والسعر، وتضيفها للسلة وتطلبها مع باقي طلباتك.';
 const closedMessage = 'Pharmacy chat is not open in this region';
 const startLimit = new AttemptLimit('pharmacy-chat:start', 20, 'Too many new conversations; wait a minute');
 type Tx = Prisma.TransactionClient;
@@ -135,7 +140,7 @@ export class PharmacyChatService {
       await this.current(tx, actor);
       const region = await tx.region.findUnique({ where: { id: regionId }, select: { isActive: true } });
       if (!region) throw new NotFoundException();
-      if (!region.isActive || !await pharmacyChatOpen(tx, regionId)) return { open: false, retentionDays: pharmacyChatDays(), items: [] };
+      if (!region.isActive || !await pharmacyChatOpen(tx, regionId)) return { open: false, invoicesOpen: false, retentionDays: pharmacyChatDays(), items: [] };
       const branches = await tx.vendorBranch.findMany({ where: { regionId, isActive: true, vendor: { isActive: true, category: 'PHARMACY' } }, orderBy: [{ vendor: { name: 'asc' } }, { id: 'asc' }], take: 100,
         select: { id: true, label: true, addressText: true, vendor: { select: { name: true } }, pharmacyConversations: { where: { customerId: actor.id }, select: { id: true } } } });
       const items = [];
@@ -143,7 +148,7 @@ export class PharmacyChatService {
         const own = b.pharmacyConversations[0];
         items.push({ branchId: b.id, pharmacyName: b.vendor.name, branchLabel: b.label, addressText: b.addressText ?? '', conversationId: own?.id ?? null, unread: own ? await this.unread(tx, actor, { id: own.id, customerId: actor.id }) : 0 });
       }
-      return { open: true, retentionDays: pharmacyChatDays(), items };
+      return { open: true, invoicesOpen: await pharmacyInvoicesOpen(tx, regionId), retentionDays: pharmacyChatDays(), items };
     });
   }
 
@@ -197,7 +202,7 @@ export class PharmacyChatService {
       // A merchant's pharmacy branches: the portal shows «محادثات العملاء» only to pharmacy staff, and says when it is closed.
       // Every shop's staff now, each branch with whether its switch is open.
       const branches = actor.role !== 'MERCHANT' ? [] : await Promise.all((await tx.vendorBranch.findMany({ where: { members: { some: { userId: actor.id } } }, orderBy: { id: 'asc' }, take: 50, select: { id: true, label: true, regionId: true, vendor: { select: { name: true, category: true } } } }))
-        .map(async b => ({ id: b.id, label: b.label, pharmacyName: b.vendor.name, category: b.vendor.category, open: await branchChatOpen(tx, b) })))
+        .map(async b => ({ id: b.id, label: b.label, pharmacyName: b.vendor.name, category: b.vendor.category, open: await branchChatOpen(tx, b), invoicesOpen: pharmacy(b) && await pharmacyInvoicesOpen(tx, b.regionId) })))
         // A pharmacy's staff see the screen even while it is closed (it says why); other shops only once SHOP_CHAT is open.
         .then(rows => rows.filter(b => b.category === 'PHARMACY' || b.open));
       return { items, branches, unreadTotal: items.reduce((sum, i) => sum + i.unread, 0), retentionDays: pharmacyChatDays() };
@@ -227,9 +232,10 @@ export class PharmacyChatService {
     return this.db.$transaction(async tx => {
       const { c, state } = await this.access(tx, actor, id);
       const rows = await tx.pharmacyChatMessage.findMany({ where: { conversationId: id, ...(cursor ? { sequence: { lt: cursor } } : {}) }, orderBy: { sequence: 'desc' }, take: 21, select: rowSelect });
-      const page = rows.slice(0, 20);
-      return { ...state, ...this.view(c), items: page.reverse().map(row => shown(row, actor.id)), unreadCount: await this.unread(tx, actor, c), peerReadSequence: await this.peerRead(tx, actor, c),
-        nextBefore: rows.length > 20 ? page[0].sequence : null, retentionHours: null, retentionDays: pharmacyChatDays(), staffCanRead: false, note: noteOf(c.branch) };
+      const page = rows.slice(0, 20), invoices = await invoicesOfMessages(tx, page.filter(row => row.kind === 'INVOICE').map(row => row.id), actor);
+      const invoicesOpen = pharmacy(c.branch) && await pharmacyInvoicesOpen(tx, c.branch.regionId);
+      return { ...state, ...this.view(c), invoicesOpen, items: page.reverse().map(row => ({ ...shown(row, actor.id), ...(invoices.has(row.id) ? { invoice: invoices.get(row.id) } : {}) })), unreadCount: await this.unread(tx, actor, c), peerReadSequence: await this.peerRead(tx, actor, c),
+        nextBefore: rows.length > 20 ? page[0].sequence : null, retentionHours: null, retentionDays: pharmacyChatDays(), staffCanRead: false, note: invoicesOpen ? pharmacyInvoiceNote : noteOf(c.branch) };
     }, { isolationLevel: 'Serializable' });
   }
 
@@ -248,13 +254,25 @@ export class PharmacyChatService {
       if (state.closed) throw new ConflictException('Conversation closed');
       if (replyToId && !await tx.pharmacyChatMessage.findFirst({ where: { id: replyToId, conversationId: id }, select: { id: true } })) throw noSuchMessage();
       await this.rate(tx, actor.id);
-      const created = await tx.pharmacyChatMessage.create({ data: { conversationId: id, senderId: actor.id, senderRole: actor.role, clientKey: key, body: message, replyToId, ...(picture ? { kind: 'PHOTO', photo: { create: photoData(picture) } } : {}) }, select: { id: true, sequence: true, createdAt: true } });
-      await tx.pharmacyConversation.update({ where: { id }, data: { lastMessageAt: created.createdAt } });
-      const to = (await this.recipients(tx, c, actor)).filter(r => r !== actor.id);
-      if (to.length) await tx.pharmacyChatNotice.createMany({ data: to.map(recipientId => ({ conversationId: id, recipientId, messageId: created.id })), skipDuplicates: true });
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'PHARMACY_CHAT_SENT', entityKind: 'PharmacyConversation', entityId: id, detailJson: { kind: picture ? 'PHOTO' : 'TEXT' } } });
+      const created = await this.append(tx, actor, c, { clientKey: key, body: message, replyToId, kind: 'TEXT', ...(picture ? { kind: 'PHOTO' as const, photo: { create: photoData(picture) } } : {}) });
       return { ...created, isSandbox: false };
     });
+  }
+  /** The conversation, locked, for a side that may write in it now. */
+  async writable(tx: Tx, actor: Principal, id: string) {
+    await this.lock(tx, id);
+    const { c, state } = await this.access(tx, actor, id);
+    if (state.closed) throw new ConflictException('Conversation closed');
+    return c;
+  }
+  /** Stores one message and tells the other side. The caller checked the access and holds the conversation's lock. */
+  async append(tx: Tx, actor: Principal, c: Conversation, data: Pick<Prisma.PharmacyChatMessageUncheckedCreateInput, 'clientKey' | 'body' | 'replyToId' | 'photo'> & { kind: 'TEXT' | 'PHOTO' | 'INVOICE' }) {
+    const created = await tx.pharmacyChatMessage.create({ data: { conversationId: c.id, senderId: actor.id, senderRole: actor.role, ...data }, select: { id: true, sequence: true, createdAt: true } });
+    await tx.pharmacyConversation.update({ where: { id: c.id }, data: { lastMessageAt: created.createdAt } });
+    const to = (await this.recipients(tx, c, actor)).filter(r => r !== actor.id);
+    if (to.length) await tx.pharmacyChatNotice.createMany({ data: to.map(recipientId => ({ conversationId: c.id, recipientId, messageId: created.id })), skipDuplicates: true });
+    await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'PHARMACY_CHAT_SENT', entityKind: 'PharmacyConversation', entityId: c.id, detailJson: { kind: data.kind } } });
+    return created;
   }
   /** This person's reaction to one message, as in order chat. */
   async react(actor: Principal, id: string, body: unknown) {

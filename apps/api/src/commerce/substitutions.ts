@@ -162,6 +162,8 @@ export class SubstitutionsService {
       if (vendor.version !== expectedVersion) throw new ConflictException('Shop order changed; reload');
       const item = vendor.items.find(line => line.id === orderItemId);
       if (!item) throw new NotFoundException();
+      // An invoice is ordered as it was written: the pharmacy prepares all of it, or refuses its part and sends another.
+      if (await tx.pharmacyInvoice.count({ where: { orderItemId } })) throw new ConflictException('A pharmacy invoice cannot be changed after it was ordered');
       const remaining = effective(item);
       if (remaining < 1) throw new ConflictException('Nothing is left on this line');
       if (keptQty >= remaining) throw new BadRequestException('keptQty must be below the quantity still on the line');

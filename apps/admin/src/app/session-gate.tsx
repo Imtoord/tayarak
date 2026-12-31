@@ -15,8 +15,9 @@ import InboxBell from './inbox-bell';
 import { shownCount } from './inbox.mjs';
 import { moneyMode, readStatuses } from './money-mode.mjs';
 import { browserToken, onAlertTouched } from './browser-push.mjs';
-import { showsPharmacyMenu } from './pharmacy-chat.mjs';
+import { peopleWaiting, showsPharmacyMenu } from './pharmacy-chat.mjs';
 import { clinicAccess, type ClinicRole, memberLabels, parseMine } from './clinic.mjs';
+import { showsInvoices } from './pharmacy-invoice.mjs';
 
 const staff = ['ADMIN', 'SUPER_ADMIN'];
 const screens = [
@@ -73,6 +74,8 @@ const screens = [
   { href: '/merchant/returns', label: msg('مرتجعات الفروع'), shop: msg('المرتجعات'), icon: 'returns', roles: ['MERCHANT'] },
   // Only for staff of a pharmacy branch (docs/production/PHARMACY_CHAT.md).
   { href: '/merchant/pharmacy-chats', label: msg('محادثات العملاء'), shop: msg('رسايل العملاء'), icon: 'chat', roles: ['MERCHANT'], pharmacy: true },
+  // Only for a pharmacy's staff where invoices are open (docs/production/PHARMACY_INVOICES.md).
+  { href: '/merchant/invoices', label: msg('فواتير الروشتات'), icon: 'ledger', roles: ['MERCHANT'], invoices: true },
   { href: '/merchant/statement', label: msg('كشف البضاعة'), icon: 'wallet', roles: ['MERCHANT'] },
   { href: '/merchant/sales', label: msg('مبيعات الفروع'), short: msg('المبيعات'), shop: msg('المبيعات'), icon: 'chart', roles: ['MERCHANT'] },
   { href: '/merchant/reviews', label: msg('تقييمات الفروع'), shop: msg('التقييمات'), icon: 'star', roles: ['MERCHANT'] },
@@ -84,7 +87,7 @@ const screens = [
 /** The menu in sections; a screen is listed under one of them only. test/portal-menu.test.mjs checks that none is missing. */
 const sections = [
   { label: msg('التشغيل'), hrefs: ['/overview', '/search', '/operations', '/orders', '/anything', '/parcels', '/rides', '/clinic', '/clinic/days', '/merchant', '/merchant/returns'] },
-  { label: msg('العملاء'), hrefs: ['/support', '/support/chats', '/support/reports', '/recovery', '/support/reviews', '/merchant/pharmacy-chats'] },
+  { label: msg('العملاء'), hrefs: ['/support', '/support/chats', '/support/reports', '/recovery', '/support/reviews', '/merchant/pharmacy-chats', '/merchant/invoices'] },
   { label: msg('الفلوس'), hrefs: ['/commission', '/finance', '/finance/payments', '/finance/live', '/finance/settlements', '/finance/sales', '/clinic/report', '/merchant/statement', '/merchant/sales'] },
   { label: msg('الناس'), hrefs: ['/vendors', '/clinics', '/clinics/usage', '/clinics/complaints', '/clinics/new', '/catalog', '/riders', '/join-requests', '/accounts', '/clinic/patients', '/clinic/staff', '/merchant/promotions', '/merchant/reviews'] },
   { label: msg('الإعدادات'), hrefs: ['/regions', '/rollout', '/pricing', '/banners', '/promotions', '/home-rows', '/referrals', '/clinic/settings', '/clinic/help', '/merchant/hours', '/merchant/settings', '/merchant/help'] },
@@ -105,7 +108,7 @@ const portalRoles = ['ADMIN', 'SUPER_ADMIN', 'SUPPORT', 'FINANCE', 'MERCHANT'];
 const clinicMenu = ['/clinic', '/clinic/days', '/clinic/patients', '/clinic/report', '/clinic/settings', '/clinic/staff'];
 /** On a phone; the desk has the first two only. */
 const clinicQuick = ['/clinic', '/clinic/days', '/clinic/report'];
-const shopMenu = [...clinicMenu, '/merchant', '/catalog', '/merchant/promotions', '/merchant/pharmacy-chats', '/merchant/reviews', '/merchant/returns', '/merchant/sales', '/merchant/statement', '/merchant/hours', '/merchant/settings'];
+const shopMenu = [...clinicMenu, '/merchant', '/catalog', '/merchant/promotions', '/merchant/pharmacy-chats', '/merchant/invoices', '/merchant/reviews', '/merchant/returns', '/merchant/sales', '/merchant/statement', '/merchant/hours', '/merchant/settings'];
 const helpPage = '/merchant/help', clinicHelp = '/clinic/help';
 /** The part of the portal, under the brand. */
 const areas: Record<string, string> = { MERCHANT: msg('للمحلات'), ADMIN: msg('الإدارة'), SUPER_ADMIN: msg('الإدارة'), SUPPORT: msg('خدمة العملاء'), FINANCE: msg('المالية') };
@@ -137,18 +140,32 @@ function MoneyBadge({ mode }: { mode: ReturnType<typeof moneyMode> | null }) {
   return <span className={`notice notice-${mode.tone}`}><Icon name="shield" /><span className="long">{t(mode.label, { count: mode.count })}</span>{briefMode[mode.tone] && <span className="brief">{t(briefMode[mode.tone])}</span>}</span>;
 }
 
-/** Whether this merchant works at a pharmacy branch: «محادثات العملاء» is shown only then. Cached per account. */
-let pharmacyCache: { key: string; shows: boolean } | null = null;
-function usePharmacyMenu(session: WebSession, actor: Actor | null) {
+const chatsPage = '/merchant/pharmacy-chats';
+/**
+ * Whether this merchant has the chats screen («محادثات العملاء»), and how many customers wrote and were not read yet, for
+ * the red number beside it. Asked on every screen, then every 30 seconds while the tab is in front; on the chats screen
+ * itself the screen's own list says the number. The last answer survives moving between screens.
+ */
+let chatsCache: { key: string; shows: boolean; invoices: boolean; people: number } | null = null;
+function useShopChats(session: WebSession, actor: Actor | null, reading: boolean, onPeople: (href: string, count: number) => void) {
   const key = actor?.role === 'MERCHANT' ? actor.id : '';
-  const [shows, setShows] = useState(pharmacyCache?.key === key ? pharmacyCache.shows : false);
+  const cached = chatsCache?.key === key ? chatsCache : null, [shows, setShows] = useState(cached?.shows ?? false), [invoices, setInvoices] = useState(cached?.invoices ?? false);
   useEffect(() => {
-    if (!key || pharmacyCache?.key === key) return;
+    if (!key) return;
     let alive = true;
-    void session.request('pharmacy-chats').then(page => showsPharmacyMenu(page), () => false).then(value => { pharmacyCache = { key, shows: value }; if (alive) setShows(value); });
-    return () => { alive = false; };
-  }, [session, key]);
-  return !!key && shows;
+    const show = () => { const known = chatsCache?.key === key ? chatsCache : null; setShows(known?.shows ?? false); setInvoices(known?.invoices ?? false); onPeople(chatsPage, known?.people ?? 0); };
+    // A failed look keeps what is shown; the next one tries again.
+    const load = () => void session.request('pharmacy-chats').then(page => { if (alive) { chatsCache = { key, shows: showsPharmacyMenu(page), invoices: showsInvoices(page), people: peopleWaiting(page) }; show(); } }, () => {});
+    const look = () => { if (document.visibilityState === 'visible') load(); };
+    show();
+    if (reading && chatsCache?.key === key) return () => { alive = false; };
+    load();
+    if (reading) return () => { alive = false; };
+    const timer = setInterval(look, 30_000);
+    document.addEventListener('visibilitychange', look);
+    return () => { alive = false; clearInterval(timer); document.removeEventListener('visibilitychange', look); };
+  }, [session, key, reading, onPeople]);
+  return { pharmacy: !!key && shows, invoices: !!key && invoices };
 }
 
 /** What this account does at a clinic, and whether that is all it has. Cached per account; an account without a clinic keeps its shop menu. */
@@ -179,7 +196,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
   const pathname = usePathname(), router = useRouter();
   const sheet = useRef<HTMLDialogElement>(null), [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({}), [sheetOpen, setSheetOpen] = useState(false);
-  const setCount = useCallback((href: string, count: number) => setCounts(old => old[href] === count ? old : { ...old, [href]: count }), []);
+  const setCount = useCallback((href: string, count: number) => { if (href === chatsPage && chatsCache) chatsCache.people = count; setCounts(old => old[href] === count ? old : { ...old, [href]: count }); }, []);
   useEffect(() => { document.title = t('{title} | طيارك', { title }); }, [title, t]);
   const tabs = useRef<HTMLElement>(null), menuBox = useRef<HTMLElement>(null);
   // A link in the «المزيد» sheet opens its screen; the sheet closes with it.
@@ -190,7 +207,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
   useEffect(() => onAlertTouched(url => router.push(url)), [router]);
   const clinic = useClinic(session, actor), leaving = !!clinic?.only && shopScreen(pathname);
   useEffect(() => { if (leaving) router.replace(clinicMenu[0]); }, [leaving, router]);
-  const pharmacy = usePharmacyMenu(session, actor), mode = useMoneyMode(session, actor?.id ?? '');
+  const { pharmacy, invoices } = useShopChats(session, clinic?.only ? null : actor, pathname === chatsPage, setCount), mode = useMoneyMode(session, actor?.id ?? '');
   // A clinic's person opens on the queue, and never sees a shop's screen on the way.
   const enter = async (current: Actor) => { await readClinic(session, current); setActor(current); if (!roles.includes(current.role)) router.replace(screens.find(screen => screen.roles.includes(current.role))!.href); };
   // Design v5: the sign-in on one side, and on the other the way a new shop joins (/join, reviewed by staff).
@@ -204,7 +221,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
   // The service refuses everything else until this is done.
   if (actor.mustEnroll) return <main className="enrol"><Brand /><h1>{t('حساب الإدارة محتاج خطوة تانية للدخول')}</h1><SecondStep session={session} expired={expired} mfa={{ available: true, required: true, enabled: false, recoveryCodesLeft: 0 }} onChange={() => setActor(session.enrolled())} /><button onClick={() => { setActor(null); void session.logout(browserToken); }}>{t('تسجيل الخروج')}</button></main>;
   const shop = actor.role === 'MERCHANT', isStaff = staff.includes(actor.role);
-  const mine = screens.filter(screen => screen.roles.includes(actor.role) && (!('pharmacy' in screen) || pharmacy) && ('clinic' in screen ? !!clinic && (screen.clinic === 'RECEPTION' || clinic.role === 'DOCTOR') : !clinic?.only)), allowed = roles.includes(actor.role);
+  const mine = screens.filter(screen => screen.roles.includes(actor.role) && (!('pharmacy' in screen) || pharmacy) && (!('invoices' in screen) || invoices) && ('clinic' in screen ? !!clinic && (screen.clinic === 'RECEPTION' || clinic.role === 'DOCTOR') : !clinic?.only)), allowed = roles.includes(actor.role);
   const help = shop ? mine.find(screen => screen.href === (clinic?.only ? clinicHelp : helpPage)) : undefined;
   const name = (screen: typeof screens[number], brief = false, tab = false) => t(brief && 'short' in screen && screen.short ? screen.short : shop && 'shop' in screen && screen.shop ? screen.shop : !tab && !brief && 'nav' in screen && screen.nav ? screen.nav : brief && 'short' in screen && screen.short ? screen.short : screen.label);
   // What waits on a page without a link of its own counts on its parent's.
@@ -227,6 +244,8 @@ export default function SessionGate({ title, roles, children }: { title: string;
     <Preferences /></div>;
   const quickLinks = (actor.role === 'FINANCE' && realCash ? realCashQuick : clinic?.only ? clinicQuick : quick[actor.role] ?? staffQuick).flatMap(href => mine.filter(screen => screen.href === href));
   const area = clinic?.only ? msg('للعيادات') : areas[actor.role];
+  // On a phone the chats screen is inside «المزيد», so its number is on that button too.
+  const inMore = pharmacy ? count(chatsPage) : 0;
   const searching = actor.role === 'ADMIN' || actor.role === 'SUPER_ADMIN';
   return <NavCounts.Provider value={setCount}><div className="portal" data-area={shop ? 'shop' : 'staff'}>
     <a className="skip-link" href="#content">{t('تخطي للمحتوى')}</a>
@@ -241,7 +260,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
         {allowed ? <TopbarSlot.Provider value={slot}><ScreenTitle.Provider value={title}><div className="screen" key={`${actor.id}:${session.revision}`}>{!leaving && children(session, expired)}</div></ScreenTitle.Provider></TopbarSlot.Provider> : <Empty title={t('القسم ده مش متاح لحسابك')}>{t('اختار قسم من القائمة، أو سجّل الدخول بحساب عليه الصلاحية.')}</Empty>}
       </main></div>
     <nav className="quick-nav" aria-label={t('وصول سريع')}>{quickLinks.map(screen => link(screen, 'quick', true))}
-      <button type="button" className="nav-link menu-toggle" aria-haspopup="dialog" aria-expanded={sheetOpen} onClick={() => { sheet.current?.showModal(); setSheetOpen(true); }}><Icon name="more" /><span className="nav-label">{t('المزيد')}</span></button></nav>
+      <button type="button" className="nav-link menu-toggle" aria-haspopup="dialog" aria-expanded={sheetOpen} aria-describedby={inMore > 0 ? 'more-count' : undefined} onClick={() => { sheet.current?.showModal(); setSheetOpen(true); }}><Icon name="more" /><span className="nav-label">{t('المزيد')}</span>{inMore > 0 && <span className="nav-count" aria-hidden="true">{shownCount(inMore)}</span>}{inMore > 0 && <span id="more-count" hidden>{t('مستني {count}', { count: inMore })}</span>}</button></nav>
     <dialog ref={sheet} className="more-sheet" aria-label={t('كل الأقسام')} onClose={() => setSheetOpen(false)} onClick={event => { if (event.target === event.currentTarget) sheet.current?.close(); }}>
       <div className="more-sheet-body"><header><Brand area={area} /><button type="button" className="icon-button" aria-label={t('اقفل القايمة')} onClick={() => sheet.current?.close()}><Icon name="close" /></button></header>
         {/* The link of the open screen changes no address, so the sheet closes on the press itself. */}
