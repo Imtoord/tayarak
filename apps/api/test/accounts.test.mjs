@@ -30,6 +30,8 @@ const row = phone => L.db.user.findFirstOrThrow({ where: { phone } });
 const base32 = text => { let bits = ''; for (const c of text) bits += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'); return Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2))); };
 const codeAt = (key, offset = 0) => S.totp(base32(key), S.totpStep() + offset);
 /** A staff account with a real password, and optionally with its second step. */
+/** Runs `work` while staff are asked for an authenticator code too; without it they sign in with the password alone. */
+async function staffCodes(work) { process.env.IDENTITY_STAFF_MFA_REQUIRED = 'true'; try { return await work(); } finally { process.env.IDENTITY_STAFF_MFA_REQUIRED = 'false'; } }
 async function person(role, { mfa = false } = {}) {
   const user = await L.user(role), password = secret(), phone = newPhone(); await L.db.user.update({ where: { id: user.id }, data: { phone, passwordHash: await P.hashPassword(password) } });
   if (role !== 'MERCHANT') await L.db.regionMembership.create({ data: { userId: user.id, regionId: L.region.id } });
@@ -396,26 +398,41 @@ describe('Accounts, email codes for phone accounts, recovery and two-step sign-i
   });
 
   it('turns on the second step and needs it at every sign-in', async () => {
-    const p = await person('ADMIN', { mfa: true }); assert.match(p.uri, /^otpauth:\/\/totp\/Tayarak%3A%2B201\d{9}\?secret=[A-Z2-7]{32}&issuer=Tayarak/); assert.equal(p.recoveryCodes.length, 8); assert.equal((await call('auth/mfa/start', { password: p.password }, { token: p.token })).status, 409);
+    const p = await person('MERCHANT', { mfa: true }); assert.match(p.uri, /^otpauth:\/\/totp\/Tayarak%3A%2B201\d{9}\?secret=[A-Z2-7]{32}&issuer=Tayarak/); assert.equal(p.recoveryCodes.length, 8); assert.equal((await call('auth/mfa/start', { password: p.password }, { token: p.token })).status, 409);
     const first = await yes(login(p.phone, p.password)); assert.deepEqual([first.mfaRequired, first.accessToken], [true, undefined]); assert.equal((await call('auth/me', undefined, { method: 'GET', token: first.ticket })).status, 401);
     const finish = (code, ticket = first.ticket) => call('auth/login/second-step', { ticket, code }), good = codeAt(p.key), wrong = good === '000000' ? '111111' : '000000';
-    assert.equal((await finish(wrong)).status, 400); const opened = await yes(finish(good)); assert.equal((await call('auth/me', undefined, { method: 'GET', token: opened.accessToken })).body.role, 'ADMIN'); assert.equal((await finish(good)).status, 400, 'the ticket is used');
+    assert.equal((await finish(wrong)).status, 400); const opened = await yes(finish(good)); assert.equal((await call('auth/me', undefined, { method: 'GET', token: opened.accessToken })).body.role, 'MERCHANT'); assert.equal((await finish(good)).status, 400, 'the ticket is used');
     const replay = await yes(login(p.phone, p.password)); assert.equal((await finish(good, replay.ticket)).status, 400, 'the same code is refused'); await yes(finish(p.recoveryCodes[0].toLowerCase(), replay.ticket));
     const third = await yes(login(p.phone, p.password)); assert.equal((await finish(p.recoveryCodes[0], third.ticket)).status, 400, 'a recovery code works once');
     const token = opened.accessToken; assert.equal((await yes(call('auth/account', undefined, { method: 'GET', token }))).mfa.recoveryCodesLeft, 7);
     const renewed = await yes(call('auth/mfa/recovery-codes', { password: p.password, code: p.recoveryCodes[1] }, { token })); assert.equal((await finish(p.recoveryCodes[2], third.ticket)).status, 400); await yes(finish(renewed.recoveryCodes[0], third.ticket));
     const stored = JSON.stringify([await L.db.userMfa.findMany(), await L.db.mfaRecoveryCode.findMany(), await L.db.auditLog.findMany({ where: { actorId: p.id } })]); for (const value of [p.key, ...p.recoveryCodes, ...renewed.recoveryCodes]) assert.ok(!stored.includes(value) && !stored.includes(value.replace('-', '')));
-    const guesser = await person('ADMIN', { mfa: true }); for (let i = 0; i < 10; i++) assert.equal((await call(i % 2 ? 'auth/mfa/disable' : 'auth/mfa/recovery-codes', { password: guesser.password, code: 'AAAAA-AAAAA' }, { token: guesser.token })).status, 400);
+    const guesser = await person('MERCHANT', { mfa: true }); for (let i = 0; i < 10; i++) assert.equal((await call(i % 2 ? 'auth/mfa/disable' : 'auth/mfa/recovery-codes', { password: guesser.password, code: 'AAAAA-AAAAA' }, { token: guesser.token })).status, 400);
     assert.equal((await call('auth/mfa/recovery-codes', { password: guesser.password, code: guesser.recoveryCodes[0] }, { token: guesser.token })).status, 429, 'ten wrong codes stop this screen too');
     assert.equal((await call('auth/mfa/disable', { password: p.password, code: 'nothing' }, { token })).status, 400); await yes(call('auth/mfa/disable', { password: p.password, code: renewed.recoveryCodes[1] }, { token })); assert.equal((await yes(login(p.phone, p.password))).tokenType, 'Bearer');
     const customer = await signUp(); assert.equal((await call('auth/mfa/start', { password: customer.password }, { token: customer.token })).status, 403);
   });
 
   it('stops second-step guessing across many sign-ins and addresses', async () => {
-    const p = await person('FINANCE', { mfa: true }), results = [];
+    const p = await person('MERCHANT', { mfa: true }), results = [];
     for (let i = 0; i < 3; i++) { const { ticket } = await yes(login(p.phone, p.password)); for (let n = 0; n < 5; n++) results.push((await call('auth/login/second-step', { ticket, code: 'AAAAA-AAAAA' })).status); }
     assert.deepEqual(results, [...Array(10).fill(400), ...Array(5).fill(429)]); const { ticket } = await yes(login(p.phone, p.password)); assert.equal((await call('auth/login/second-step', { ticket, code: codeAt(p.key) })).status, 429, 'the right code waits as well');
     await L.db.$executeRaw`UPDATE "IdentityChallenge" SET "createdAt"="createdAt"-interval '16 minutes',"expiresAt"="expiresAt"-interval '4 minutes' WHERE "userId"=${p.id} AND attempts>0`; await yes(call('auth/login/second-step', { ticket, code: codeAt(p.key) }));
+  });
+
+  it('signs every staff role in with the phone and the password alone, also one that had a second step', async () => {
+    for (const role of ['SUPPORT', 'FINANCE', 'ADMIN', 'SUPER_ADMIN']) {
+      const p = await staffCodes(() => person(role, { mfa: true })), opened = await yes(login(p.phone, p.password)), token = opened.accessToken;
+      assert.deepEqual([opened.tokenType, opened.mfaRequired, opened.mfaEnrollmentRequired], ['Bearer', undefined, undefined], role);
+      assert.equal((await call('regions', undefined, { method: 'GET', token })).status, 200, role);
+      const { mfa } = await yes(call('auth/account', undefined, { method: 'GET', token })); assert.deepEqual([mfa.available, mfa.required], [false, false], role);
+      assert.equal((await call('auth/mfa/start', { password: p.password }, { token })).status, 409, role);
+      assert.equal((await login(p.phone, secret())).status, 401, 'a wrong password still opens nothing');
+      // The switch turned on again: the code is asked as before, and a session opened without it no longer opens the portal.
+      await staffCodes(async () => { assert.equal((await yes(login(p.phone, p.password))).mfaRequired, true, role); assert.equal((await call('regions', undefined, { method: 'GET', token })).status, 403, role); });
+    }
+    const boss = await person('SUPER_ADMIN'), list = await yes(call(`admin/users?regionId=${L.region.id}`, undefined, { method: 'GET', token: boss.token }));
+    assert.ok(list.items.length); for (const row of list.items) assert.equal(row.mfaOffered, row.role === 'MERCHANT', row.role);
   });
 
   it('gives staff nothing but enrolment when the second step is required', async () => {
@@ -486,7 +503,7 @@ describe('Accounts, email codes for phone accounts, recovery and two-step sign-i
     const change = async body => yes(call(`admin/users/${r.id}`, { expectedVersion: (await row(r.phone)).version, reason: 'Synthetic', ...body }, { ...own, method: 'PATCH' })); await change({ isActive: false });
     assert.equal((await call('auth/me', undefined, { method: 'GET', token: r.token })).status, 401); assert.equal((await login(r.phone, r.password)).status, 401); assert.equal((await L.db.rider.findUniqueOrThrow({ where: { userId: r.id } })).online, false); assert.equal((await call(`admin/users/${r.id}/setup-code`, { reason: 'x' }, own)).status, 409);
     await L.db.user.update({ where: { id: r.id }, data: { email: emailOf(r.phone) } }); assert.equal((await yes(codeCall('auth/recovery/code', { phone: r.phone }, undefined, emailOf(r.phone)))).code, null, 'a disabled account gets no code'); await change({ isActive: true }); assert.equal((await call('auth/me', undefined, { method: 'GET', token: r.token })).status, 401); assert.equal((await login(r.phone, r.password)).status, 200);
-    const locked = await person('SUPPORT', { mfa: true }); await yes(call(`admin/users/${locked.id}/mfa-reset`, { reason: 'Lost phone, checked in person' }, own)); assert.equal((await call('auth/me', undefined, { method: 'GET', token: locked.token })).status, 401); assert.equal((await yes(login(locked.phone, locked.password))).tokenType, 'Bearer'); assert.equal((await call(`admin/users/${locked.id}/mfa-reset`, { reason: 'x' }, own)).status, 409);
+    const locked = await staffCodes(() => person('SUPPORT', { mfa: true })); await yes(call(`admin/users/${locked.id}/mfa-reset`, { reason: 'Lost phone, checked in person' }, own)); assert.equal((await call('auth/me', undefined, { method: 'GET', token: locked.token })).status, 401); assert.equal((await staffCodes(() => yes(login(locked.phone, locked.password)))).mfaEnrollmentRequired, true); assert.equal((await call(`admin/users/${locked.id}/mfa-reset`, { reason: 'x' }, own)).status, 409);
   });
 
   it('lets staff give a shop or Rider account the email its codes go to, never a customer\'s', async () => {

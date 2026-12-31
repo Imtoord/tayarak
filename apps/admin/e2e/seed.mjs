@@ -43,10 +43,13 @@ try {
   const product = await db.product.create({ data: { branchId: branch.id, name: `أرز تجريبي ${run}`, section: 'بقالة', pricePiasters: 2500, stockQuantity: 10, isApproved: true, weightGrams: 1000, volumeCm3: 1200, cargoClass: 'GENERAL' } });
   const user = (role, label, extra = {}) => db.user.create({ data: { phone: phone(), displayName: `${label} ${run}`, role, passwordHash, passwordSetAt: new Date(), ...extra } });
   const superAdmin = await user('SUPER_ADMIN', 'مدير تجريبي');
-  // Staff of one role each, on the first region; the third has two-step sign-in set up by its journey (roles.spec.ts).
+  // Staff of one role each, on the first region.
   const staff = {};
-  for (const [key, role, label] of [['support', 'SUPPORT', 'دعم تجريبي'], ['finance', 'FINANCE', 'مالية تجريبية'], ['twoStep', 'SUPPORT', 'دعم بخطوتين']]) { const row = await user(role, label, { regions: { create: { regionId: region.id } } }); staff[key] = { phone: row.phone, name: row.displayName }; }
+  for (const [key, role, label] of [['support', 'SUPPORT', 'دعم تجريبي'], ['finance', 'FINANCE', 'مالية تجريبية']]) { const row = await user(role, label, { regions: { create: { regionId: region.id } } }); staff[key] = { phone: row.phone, name: row.displayName }; }
   const merchant = await user('MERCHANT', 'تاجر تجريبي', { branches: { create: { branchId: branch.id } } });
+  // A shop that turns two-step sign-in on in its journey (roles.spec.ts); staff sign in with the password alone.
+  const second = await user('MERCHANT', 'تاجر بخطوتين', { branches: { create: { branchId: branch.id } } });
+  staff.twoStep = { phone: second.phone, name: second.displayName };
   const customer = await db.user.create({ data: { phone: phone(), displayName: `عميل تجريبي ${run}`, role: 'CUSTOMER', passwordHash: 'NO_LOGIN_SYNTHETIC' } });
   // One confirmed order per browser project, so each viewport's merchant can accept its own order.
   const order = viewport => db.order.create({ data: {

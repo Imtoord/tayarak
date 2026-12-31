@@ -5,7 +5,7 @@ import { PrismaService } from '../database/prisma.service';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, object, phone, searchedPhone, text } from '../validation';
 import { AccountModule, AccountService } from './accounts';
-import { AuthRequest, endSessions, IdentityService, isAdmin, Principal, sessionStillOpen } from './identity';
+import { appRoles, AuthRequest, endSessions, IdentityService, isAdmin, Principal, secondStepAsked, sessionStillOpen } from './identity';
 import { hashPassword } from './password';
 import { emailAddress } from './mailbox';
 import { requestOrigin } from '../request-context';
@@ -38,7 +38,7 @@ export class AccountAdministration {
   private view(user: Principal, own: Set<string> | null, row: Row) {
     const { mfa, rider, regions, branches, passwordSetAt, googleSub, email, phone: number, ...rest } = row;
     // Customer phones are for finding an account, not for a contact list.
-    return { ...rest, phone: row.role === 'CUSTOMER' ? `${number.slice(0, 3)}•••${number.slice(-3)}` : number, activated: !!passwordSetAt || !!googleSub, mfaEnabled: !!mfa?.enabledAt, riderStatus: rider?.status ?? null, regions: regions.map(r => r.region),
+    return { ...rest, phone: row.role === 'CUSTOMER' ? `${number.slice(0, 3)}•••${number.slice(-3)}` : number, activated: !!passwordSetAt || !!googleSub, mfaEnabled: !!mfa?.enabledAt, mfaOffered: !appRoles.includes(row.role) && secondStepAsked(row.role), riderStatus: rider?.status ?? null, regions: regions.map(r => r.region),
       branches: branches.map(({ branch }) => ({ id: branch.id, label: branch.label, vendorName: branch.vendor.name })), canManage: this.manages(user, own, row), canGetSetupCode: codeByStaff({ role: row.role, email }),
       // Staff see the email of the accounts they keep (a customer's stays private): password and phone codes go there.
       ...(row.role === 'CUSTOMER' ? {} : { email }) };

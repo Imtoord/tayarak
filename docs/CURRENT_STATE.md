@@ -10,6 +10,10 @@ No real payment or SMS has happened, and no order from the public. Push is built
 
 Asked for by the owner. Two portal screens for a clinic's reception and doctor, closed by default, with one additive migration, `20261231200000_clinics`. Booking from the app, notices to patients and a staff screen that adds clinics are not built: [CLINICS.md](production/CLINICS.md).
 
+## Staff sign in with the password alone (31 December 2026)
+
+Asked for by the owner. Support, finance and both administrator roles type the phone number and the password, and no authenticator code, in every environment, also those who had set one up. `IDENTITY_STAFF_MFA_REQUIRED=true` brings the code back. A shop that turned it on for itself is still asked. No migration. Details: [ACCOUNTS.md](ACCOUNTS.md#two-step-sign-in).
+
 ## What can be done with a chat message (29 December 2026)
 
 Asked for by the owner. Copy, share, call or copy the phone number in it, reply to it and react to it, in every conversation of the apps and in the shop's portal: [CHAT.md](production/CHAT.md#what-can-be-done-with-a-message). One additive migration, `20261229100000_chat_replies_reactions`. The service goes first: an app on an older service offers no reply and no reaction.

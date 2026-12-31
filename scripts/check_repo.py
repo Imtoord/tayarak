@@ -72,7 +72,6 @@ compose_text = api_block[0] + ''.join((root / p).read_text(encoding='utf-8') for
 not_in_production = {
     'ADMIN_ORIGIN': 'older name of CLIENT_ORIGINS, which compose sets',
     'DB_SESSION_ROLE': 'test harness only: compose signs in as tayarak_app directly',
-    'IDENTITY_STAFF_MFA_REQUIRED': 'production refuses false; required is the default',
     'IDENTITY_SANDBOX_SMS_ENABLED': 'sandbox', 'CHAT_SANDBOX_ENABLED': 'sandbox', 'PHASE2_TEST_CHECKOUT': 'test only',
     'PROTOMAPS_TEST_ORIGIN': 'test only',
     'FCM_TEST_ORIGIN': 'test only',
