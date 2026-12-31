@@ -263,12 +263,12 @@ void main() {
     (tester) async {
       final service = Service();
       await shell(tester, service, pharmacies);
-      expect(find.text('ابعت الروشتة'), findsOneWidget);
+      expect(find.text('روشتة'), findsOneWidget);
       expect(find.textContaining('لسه مش متاح'), findsNothing);
-      await tester.enterText(find.byType(TextField), 'RX-000000');
+      await tester.enterText(find.byType(TextField).last, 'RX-000000');
       await press(tester, find.text('هات الفاتورة'));
       expect(find.textContaining('مفيش فاتورة بالرقم ده'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), '482913');
+      await tester.enterText(find.byType(TextField).last, '482913');
       await press(tester, find.text('هات الفاتورة'));
       expect(find.byType(InvoiceCard), findsOneWidget);
       expect(find.text('مش متوفر'), findsOneWidget);

@@ -152,6 +152,7 @@ class ChatScreen extends StatefulWidget {
     required this.title,
     this.place,
     this.shop = false,
+    this.photoFirst = false,
     this.quickReplies = const [],
   });
   final TayarakApi api;
@@ -162,6 +163,9 @@ class ChatScreen extends StatefulWidget {
 
   /// A conversation with a shop that is not a pharmacy, known before the service says so (the page shows it at once).
   final bool shop;
+
+  /// Opens the camera or gallery as soon as the conversation is read («روشتة» in the pharmacy list).
+  final bool photoFirst;
 
   /// Short replies the app adds above the composer; a tap sends one as written, through the same path as a typed
   /// message. They follow the short list this package already offers for the two sides (the function of the same
@@ -229,7 +233,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     ChatScreen._open.add('${widget.orderId}/${widget.channel}');
     WidgetsBinding.instance.addObserver(this);
     draft.addListener(_typed);
-    unawaited(load());
+    unawaited(
+      load().then((_) {
+        if (mounted && widget.photoFirst) unawaited(sendPhoto());
+      }),
+    );
   }
 
   void _typed() {

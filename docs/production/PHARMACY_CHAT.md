@@ -26,6 +26,20 @@ to declare (docs/release/DATA_SAFETY.md, point 10).
 Closed means: «صيدليات» stays on the customer's home and says, when it is pressed, that the chat is not open in the area
 yet and that buying medicine is off; the pharmacy list answers `{ open: false }`, and every conversation call answers 503 — including conversations that already exist.
 
+## The pharmacy list in the customer app
+
+Drawn after the owner's picture (31 December 2026). `GET /api/pharmacy-chats/pharmacies` adds to each branch its `rating`, `openNow` with
+`nextOpensAt` and `nextClosesAt` (the shop's weekly hours and closures), and `distanceMeters`.
+
+- **Distance** is the straight line from the saved address the customer used last, when it is inside the area. The
+  phone's position is not asked for and the address is not sent back. Without such an address the list is by name.
+- **«الأقرب ليّا»** is the first choice where distances are known, then «مفتوح دلوقتي» and «الكل» (by name). The search
+  looks in the name, the branch and the address on the phone; nothing typed is sent.
+- **«روشتة»** opens the same conversation and asks for the photo at once. It is not an order.
+- A shut pharmacy is grey, says when it opens, and offers only a conversation that already began.
+- A rating shows once somebody rated the shop. Pharmacy orders are off by default, so most have none.
+- The line that this is a conversation and not a medicine order stays under the list and in the conversation.
+
 ## Who sees what
 
 | Person | Can |

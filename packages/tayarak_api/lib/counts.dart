@@ -119,6 +119,13 @@ String shopsText(int n) => counted(
   few: tr('{n} محلات', {'n': n}),
   many: tr('{n} محل', {'n': n}),
 );
+String pharmaciesText(int n) => counted(
+  n,
+  one: tr('صيدلية واحدة'),
+  two: tr('صيدليتين'),
+  few: tr('{n} صيدليات', {'n': n}),
+  many: tr('{n} صيدلية', {'n': n}),
+);
 String restaurantsText(int n) => counted(
   n,
   one: tr('مطعم واحد'),

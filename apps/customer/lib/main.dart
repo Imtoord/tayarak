@@ -410,7 +410,12 @@ class _CustomerHomeState extends State<CustomerHome> {
           );
         }
         return () => openPage(
-          PharmacyListScreen(api: api, regionId: area.id, first: list),
+          PharmacyListScreen(
+            api: api,
+            regionId: area.id,
+            area: area.name,
+            first: list,
+          ),
         );
       }),
     );
