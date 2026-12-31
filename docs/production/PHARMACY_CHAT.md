@@ -5,7 +5,8 @@
 On 17 December 2026 the owner asked for customers to be able to talk to a pharmacy from the app without placing an
 order, with photos both ways, and accepted the responsibility for it: «اعملها على مسؤوليتي» (recorded in
 OWNER_DECISIONS.md). Pharmacy **orders** stay off as before (CLAUDE.md, pending legal, licensing, privacy and safety
-review). This is a conversation only:
+review). Since 31 December 2026 a separate feature, closed by default, lets the pharmacy send a priced invoice in the
+conversation (PHARMACY_INVOICES.md); where it is closed, this page is the whole of it. This is a conversation only:
 
 - no medicine order, price, reservation, payment or checkout goes through it, and both sides see that line;
 - the pharmacy's products stay out of every shop list, search, cart and favourite, as before;

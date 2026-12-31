@@ -6,6 +6,14 @@ Updated 24 December 2026; each section keeps its own date. This is the checkpoin
 
 No real payment or SMS has happened, and no order from the public. Push is built for Android (PUSH.md); it is not recorded yet that a notice reached a real phone through Google. GitHub's checks have run on every pull request since 13 December 2026.
 
+## Pharmacy invoices, closed by default (31 December 2026)
+
+Asked for by the owner, who changed the earlier decision that medicine ends at the chat. One migration, `20261231100000_pharmacy_invoices`. Not merged and not on staging.
+
+- A customer photographs the prescription in the pharmacy chat, the pharmacy answers with a numbered, priced invoice, and the customer puts it in the normal cart from its card or by its number, with other shops in the same order: one order, one Rider, one delivery fee. Rules and data: [PHARMACY_INVOICES.md](production/PHARMACY_INVOICES.md).
+- Only its customer opens an invoice, it is ordered once, and it has no time limit. The Rider, the other shops and the staff see a number and a total, never a medicine.
+- It is off unless `PHARMACY_INVOICES_ENABLED=true` and the area's own switch are both on. It must not open to real people before a lawyer and a licensed pharmacist approve it, and before the Google Play listing says so ([OWNER_DECISIONS.md](production/OWNER_DECISIONS.md)).
+
 ## What can be done with a chat message (29 December 2026)
 
 Asked for by the owner. Copy, share, call or copy the phone number in it, reply to it and react to it, in every conversation of the apps and in the shop's portal: [CHAT.md](production/CHAT.md#what-can-be-done-with-a-message). One additive migration, `20261229100000_chat_replies_reactions`. The service goes first: an app on an older service offers no reply and no reaction.
