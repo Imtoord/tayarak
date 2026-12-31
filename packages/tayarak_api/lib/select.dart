@@ -36,6 +36,19 @@ class TayarakSelect<T> extends FormField<T> {
            final theme = Theme.of(field.context);
            final enabled = onChanged != null;
            final label = decoration.labelText;
+           final press = !enabled
+               ? null
+               : () async {
+                   final picked = await showSelectSheet<T>(
+                     field.context,
+                     title: label ?? hint ?? tr('اختار'),
+                     options: options,
+                     selected: field.value,
+                   );
+                   if (picked == null || !state.mounted) return;
+                   field.didChange(picked.value);
+                   onChanged(picked.value);
+                 };
            return Semantics(
              button: true,
              enabled: enabled,
@@ -44,21 +57,10 @@ class TayarakSelect<T> extends FormField<T> {
                chosen?.label ?? hint ?? tr('اختار'),
              ].join(tr('، ')),
              excludeSemantics: true,
+             onTap: press,
              child: InkWell(
                borderRadius: BorderRadius.circular(14),
-               onTap: !enabled
-                   ? null
-                   : () async {
-                       final picked = await showSelectSheet<T>(
-                         field.context,
-                         title: label ?? hint ?? tr('اختار'),
-                         options: options,
-                         selected: field.value,
-                       );
-                       if (picked == null || !state.mounted) return;
-                       field.didChange(picked.value);
-                       onChanged(picked.value);
-                     },
+               onTap: press,
                child: InputDecorator(
                  isEmpty: chosen == null,
                  decoration: decoration

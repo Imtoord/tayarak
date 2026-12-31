@@ -205,6 +205,7 @@ class CategoryTile extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     label: tr('قسم {name}', {'name': category.name}),
     excludeSemantics: true,
+    onTap: onTap,
     button: true,
     child: V5Chip(
       label: category.name,
@@ -249,6 +250,7 @@ class FeaturedShopCard extends StatelessWidget {
           ?closed,
         ].join(tr('، ')),
         excludeSemantics: true,
+        onTap: onTap,
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
@@ -351,6 +353,23 @@ String offerText(HomeOffer offer) {
 class OfferCard extends StatelessWidget {
   const OfferCard({super.key, required this.offer});
   final HomeOffer offer;
+  Future<void> copy(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: offer.code));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              tr('الكود {code} اتنسخ. اكتبه في السلة قبل التأكيد.', {
+                'code': offer.code,
+              }),
+            ),
+          ),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) => SizedBox(
     width: cardWidth(context, 220),
@@ -372,28 +391,13 @@ class OfferCard extends StatelessWidget {
             button: true,
             label: tr('انسخ الكود {code}', {'code': offer.code}),
             excludeSemantics: true,
+            onTap: () => copy(context),
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(48, 48),
                 foregroundColor: tayarakDeepRed,
               ),
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: offer.code));
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          tr(
-                            'الكود {code} اتنسخ. اكتبه في السلة قبل التأكيد.',
-                            {'code': offer.code},
-                          ),
-                        ),
-                      ),
-                    );
-                }
-              },
+              onPressed: () => copy(context),
               icon: const Icon(Icons.copy_rounded, size: 18),
               label: Text(
                 keepArabic(offer.code),
@@ -427,6 +431,7 @@ class RecentProductCard extends StatelessWidget {
         'shop': item.branch.vendorName,
       }),
       excludeSemantics: true,
+      onTap: onTap,
       child: Material(
         color: Colors.white,
         child: InkWell(

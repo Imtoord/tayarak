@@ -660,6 +660,7 @@ class DoctorsCard extends StatelessWidget {
       button: true,
       label: tr('دكاترة وعيادات، احجز دورك وانت في البيت'),
       excludeSemantics: true,
+      onTap: onTap,
       child: Material(
         color: infoSoft,
         borderRadius: BorderRadius.circular(18),

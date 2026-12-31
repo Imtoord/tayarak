@@ -1081,6 +1081,7 @@ class RedCartBar extends StatelessWidget {
       'amount': egp(totalPiasters),
     }),
     excludeSemantics: true,
+    onTap: onTap,
     child: Material(
       color: tayarakRed,
       elevation: 6,
@@ -1172,6 +1173,7 @@ class LiveBar extends StatelessWidget {
       'subtitle': subtitle,
     }),
     excludeSemantics: true,
+    onTap: onTap,
     child: Material(
       color: tayarakInk,
       elevation: 8,

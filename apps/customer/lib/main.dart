@@ -825,6 +825,7 @@ class _HomeTop extends StatelessWidget {
               'area': region ?? tr('اختار منطقة التوصيل'),
             }),
             excludeSemantics: true,
+            onTap: onRegion,
             child: InkWell(
               onTap: onRegion,
               borderRadius: BorderRadius.circular(14),
@@ -911,6 +912,7 @@ class _SearchBox extends StatelessWidget {
       button: true,
       label: words,
       excludeSemantics: true,
+      onTap: onTap,
       child: Material(
         color: tayarakCanvas,
         borderRadius: BorderRadius.circular(14),
@@ -1003,6 +1005,7 @@ class _ServiceTile extends StatelessWidget {
     button: true,
     label: service.title,
     excludeSemantics: true,
+    onTap: service.onTap,
     child: InkWell(
       onTap: service.onTap,
       borderRadius: BorderRadius.circular(18),
@@ -1058,6 +1061,7 @@ class _CuisineRow extends StatelessWidget {
             button: true,
             label: cuisine.name,
             excludeSemantics: true,
+            onTap: () => onTap(cuisine),
             child: InkWell(
               key: ValueKey('home-cuisine-${cuisine.id}'),
               onTap: () => onTap(cuisine),
@@ -1153,6 +1157,7 @@ class _PromoCard extends StatelessWidget {
     button: true,
     label: tr('{title} {line}، اطلب دلوقتي', {'title': title, 'line': line}),
     excludeSemantics: true,
+    onTap: onTap,
     child: Material(
       color: tayarakRed,
       borderRadius: BorderRadius.circular(18),

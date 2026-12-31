@@ -4549,6 +4549,8 @@ class ShopRow extends StatelessWidget {
         ?closed,
       ].join(tr('، ')),
       excludeSemantics: trailing == null,
+      // With a button of its own beside it, the row keeps the press that is inside.
+      onTap: trailing == null ? onTap : null,
       child: InkWell(
         onTap: onTap,
         child: Padding(

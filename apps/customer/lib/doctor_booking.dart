@@ -63,6 +63,7 @@ class DayCard extends StatelessWidget {
       button: true,
       label: [clinicDayText(day, today), ?why].join(tr('، ')),
       excludeSemantics: true,
+      onTap: onTap,
       child: Material(
         color: selected
             ? const Color(0xFFFFF8F7)

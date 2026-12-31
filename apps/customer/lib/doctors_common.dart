@@ -418,14 +418,22 @@ class ChoiceCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  trailing ??
-                      Icon(
-                        selected
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked,
-                        color: selected ? tayarakRed : tayarakMuted,
-                        size: 24,
+                  // A long price at a large text size gets smaller before it pushes the words out.
+                  if (trailing != null)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * .36,
                       ),
+                      child: FittedBox(fit: BoxFit.scaleDown, child: trailing),
+                    )
+                  else
+                    Icon(
+                      selected
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                      color: selected ? tayarakRed : tayarakMuted,
+                      size: 24,
+                    ),
                 ],
               ),
             ),

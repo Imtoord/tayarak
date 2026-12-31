@@ -198,6 +198,14 @@ class _PrivatePhotoState extends State<PrivatePhoto>
   Widget build(BuildContext context) {
     super.build(context);
     final shown = bytes;
+    // The same press for a finger and for a screen reader.
+    final press = widget.deleted
+        ? null
+        : shown != null
+        ? open
+        : failed
+        ? load
+        : null;
     return Semantics(
       container: true,
       button: !widget.deleted,
@@ -207,18 +215,13 @@ class _PrivatePhotoState extends State<PrivatePhoto>
           ? tr('الصورة محمّلتش. اضغط تجرّب تاني.')
           : widget.label,
       excludeSemantics: true,
+      onTap: press,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
         child: Material(
           color: tayarakTint,
           child: InkWell(
-            onTap: widget.deleted
-                ? null
-                : shown != null
-                ? open
-                : failed
-                ? load
-                : null,
+            onTap: press,
             child: SizedBox(
               width: widget.width,
               height: widget.height,

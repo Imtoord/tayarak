@@ -883,6 +883,8 @@ class _MessageSheet extends StatelessWidget {
                         selected: emoji == reaction,
                         label: tr('تفاعل {emoji}', {'emoji': emoji}),
                         excludeSemantics: true,
+                        onTap: () =>
+                            Navigator.pop(context, (_Act.react, emoji)),
                         child: InkWell(
                           onTap: () =>
                               Navigator.pop(context, (_Act.react, emoji)),

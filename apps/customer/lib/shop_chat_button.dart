@@ -95,6 +95,7 @@ class _ShopChatButtonState extends State<ShopChatButton> {
               ?error,
             ].join(tr('، ')),
             excludeSemantics: true,
+            onTap: busy ? null : open,
             child: InkWell(
               onTap: busy ? null : open,
               child: ConstrainedBox(

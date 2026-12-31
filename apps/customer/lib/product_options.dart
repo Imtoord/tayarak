@@ -136,6 +136,7 @@ class OptionRow extends StatelessWidget {
       button: true,
       label: [name, price].join(tr('، ')),
       excludeSemantics: true,
+      onTap: onTap,
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
