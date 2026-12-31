@@ -48,6 +48,13 @@ const paths: Record<string, string> = {
   megaphone: 'M3 10v4h3l8 4.5v-13L6 10H3Zm14-1.5a4.5 4.5 0 0 1 0 7',
   more: 'M4 7h16M4 12h16M4 17h10',
   target: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm0-5a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm0-12v3m0 14v3M2 12h3m14 0h3',
+  // Clinics (docs/production/CLINICS.md)
+  queue: 'M10 6h10M10 12h10M10 18h10M4 5l1-.5V8M4 11.2c1.600-1 2.200.300 1 1.300L4 13.700h2M4 16.500h1.500l-.800 1.200c1.700 0 1.300 2-.700 1.500',
+  userPlus: 'M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10c0-4 3-7 7-7 1.500 0 2.800.400 4 1.100M18 14v6m-3-3h6',
+  ban: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM5.700 5.700l12.600 12.600',
+  next: 'M18 6 9 12l9 6V6ZM6 6v12',
+  dots: 'M5 12h.01M12 12h.01M19 12h.01',
+  calendarOff: 'M5 5h14v15H5V5Zm0 5h14M8.500 3v4m7-4v4m-5.500 6 4 4m0-4-4 4',
   camera: 'M4 7.500h3.500L9 5h6l1.500 2.500H20v11.500H4V7.500Zm8 9.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7Z',
 };
 export function Icon({ name }: { name: keyof typeof paths | string }) {

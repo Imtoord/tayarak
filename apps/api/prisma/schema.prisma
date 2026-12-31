@@ -154,6 +154,7 @@ enum LedgerEntryKind {
 }
 
 model Region {
+  clinics Clinic[]
  promotions Promotion[]
  referralCampaigns ReferralCampaign[]
  sandboxSettlements SandboxSettlement[]
@@ -214,6 +215,7 @@ model RegionBoundaryVersion {
 }
 
 model User {
+  clinicMemberships ClinicMember[]
   shopCommissionRatesSet ShopCommissionRate[] @relation("ShopCommissionRateSetBy")
   shopCommissionEntries ShopCommissionEntry[] @relation("ShopCommissionActor")
   shopCommissionAnswers ShopCommissionAnswer[] @relation("ShopCommissionAnswerActor")
@@ -2264,7 +2266,7 @@ model CashLedgerReversalRequest {
 // App crash reports (roadmap F6e). No personal data: no user, session or address, and the text is scrubbed of numbers,
 // emails, tokens and coordinates. Deleted after CLIENT_ERROR_RETENTION_DAYS.
 /// Services a region can offer (roadmap F13.8). Each is opened first by the server settings (LIVE_COD_REGIONS,
-/// ANYTHING_ORDERS_REGIONS, PARCEL_REGIONS, LIVE_RIDE_REGIONS, LIVE_CHAT_ENABLED); staff can only switch one off inside that.
+/// ANYTHING_ORDERS_REGIONS, PARCEL_REGIONS, LIVE_RIDE_REGIONS, LIVE_CHAT_ENABLED, CLINICS_ENABLED); staff can only switch one off inside that.
 enum RegionService {
   SHOP_ORDERS
   ANYTHING_ORDERS
@@ -2277,6 +2279,8 @@ enum RegionService {
   PHARMACY_CHAT
   /// Customer ↔ any other shop before an order, text and photos (docs/production/SHOP_CHAT.md). Closed until staff open it.
   SHOP_CHAT
+  /// Booking at a clinic (docs/production/CLINICS.md). Closed until staff open it.
+  CLINICS
 }
 
 /// A staff switch for one service in one region (docs/production/REGION_ROLLOUT.md). No row means "not switched off":
@@ -3544,4 +3548,163 @@ model ShopCommissionAnswer {
   note String?
   recordedAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
   idempotencyKey String @unique
+}
+
+/// Doctors and clinics (docs/production/CLINICS.md). A clinic is not a shop: it has its own staff, and neither a shop,
+/// a Rider nor Tayarak's own staff reads its patients.
+enum ClinicMemberRole {
+  DOCTOR
+  RECEPTION
+}
+
+/// How the day fills: bookings and walk-ins together, bookings only, or whoever comes first.
+enum ClinicQueueMode {
+  MIXED
+  BOOKING
+  WALK_IN
+}
+
+enum ClinicVisitType {
+  EXAM
+  FOLLOW_UP
+}
+
+enum ClinicBookingSource {
+  APP
+  PHONE
+  WALK_IN
+}
+
+enum ClinicAppointmentStatus {
+  REQUESTED
+  CONFIRMED
+  ARRIVED
+  IN_PROGRESS
+  COMPLETED
+  NO_SHOW
+  CANCELLED
+}
+
+model Clinic {
+  id String @id @default(cuid())
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  name String
+  doctorName String
+  specialty String
+  addressText String
+  isActive Boolean @default(true)
+  examPricePiasters Int
+  /// 0 is a free follow-up.
+  followUpPricePiasters Int
+  followUpWindowDays Int @default(14)
+  maxFollowUps Int @default(1)
+  queueMode ClinicQueueMode @default(MIXED)
+  dailyCapacity Int @default(30)
+  averageMinutes Int @default(12)
+  autoConfirm Boolean @default(true)
+  /// Of the settings and the weekly hours together: they are saved with one button.
+  version Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  members ClinicMember[]
+  hours ClinicHours[]
+  days ClinicDay[]
+  patients ClinicPatient[]
+  appointments ClinicAppointment[]
+  @@index([regionId])
+}
+
+model ClinicMember {
+  clinicId String
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  role ClinicMemberRole
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@id([clinicId, userId])
+  @@index([userId])
+}
+
+/// Weekly hours, minutes after midnight in Cairo; weekday 0 = Sunday. A clinic's day ends at 4 in the morning, so
+/// closeMinute goes up to 1680 (04:00 of the next day) and a night clinic is one row.
+model ClinicHours {
+  clinicId String
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  weekday Int
+  openMinute Int
+  closeMinute Int
+  @@id([clinicId, weekday, openMinute])
+}
+
+/// One day of a clinic, made when the day first needs it: the last turn given, an announced delay, and whether it is closed.
+model ClinicDay {
+  clinicId String
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  day DateTime @db.Date
+  lastTurn Int @default(0)
+  delayMinutes Int @default(0)
+  delayUntil DateTime? @db.Timestamptz(3)
+  closedAt DateTime? @db.Timestamptz(3)
+  closedReason String?
+  @@id([clinicId, day])
+}
+
+/// A patient belongs to one clinic. A phone may have several patients (a parent and their children) and never links
+/// a patient to a Tayarak account by itself. No diagnosis, prescription or note is kept.
+model ClinicPatient {
+  id String @id @default(cuid())
+  clinicId String
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  name String
+  phone String
+  birthYear Int?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  appointments ClinicAppointment[]
+  @@unique([id, clinicId])
+  @@index([clinicId, phone])
+}
+
+model ClinicAppointment {
+  id String @id @default(cuid())
+  clinicId String
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  patientId String
+  /// Together with the clinic, so a patient of one clinic can never be put in another's queue.
+  patient ClinicPatient @relation(fields: [patientId, clinicId], references: [id, clinicId], onDelete: Restrict, onUpdate: Restrict)
+  day DateTime @db.Date
+  turnNumber Int
+  visitType ClinicVisitType
+  /// The price when it was booked. A later change of the clinic's prices does not touch it.
+  pricePiasters Int
+  source ClinicBookingSource
+  status ClinicAppointmentStatus
+  version Int @default(0)
+  /// The examination this follow-up belongs to.
+  followsId String?
+  follows ClinicAppointment? @relation("ClinicFollowUps", fields: [followsId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  followUps ClinicAppointment[] @relation("ClinicFollowUps")
+  arrivedAt DateTime? @db.Timestamptz(3)
+  startedAt DateTime? @db.Timestamptz(3)
+  finishedAt DateTime? @db.Timestamptz(3)
+  /// The clinic closed the day, so its people have to be called; not a cancellation that the desk made for one patient.
+  cancelledByClosure Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  events ClinicAppointmentEvent[]
+  @@unique([clinicId, day, turnNumber])
+  @@index([patientId, status, day])
+  @@index([followsId])
+}
+
+/// Append-only: who moved an appointment, from what to what, and when.
+model ClinicAppointmentEvent {
+  id String @id @default(cuid())
+  appointmentId String
+  appointment ClinicAppointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  action String
+  fromStatus ClinicAppointmentStatus?
+  toStatus ClinicAppointmentStatus
+  actorId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([appointmentId, createdAt])
 }

@@ -25,6 +25,22 @@ const texts = {
   'This code already exists in this region': msg('الكود ده مستخدم في المنطقة. اختار كود تاني.'),
   'Finish the ride you are on first': msg('المندوب ده معاه مشوار شغال. اختار مندوب تاني.'),
   'This order is already finished': msg('الطلب ده خلص أو اتلغى بالفعل.'),
+  // The queue of a clinic (docs/production/CLINICS.md).
+  'The queue changed; refresh': msg('الدور اتغيّر من جهاز تاني. جبنا الجديد، راجعه وكمّل.'),
+  'The day is full': msg('العدد كمل النهارده.'),
+  'The clinic is closed today': msg('العيادة مقفولة النهارده.'),
+  'The clinic does not work today': msg('النهارده مش يوم شغل في مواعيد العيادة.'),
+  'This day is over': msg('اليوم ده خلص.'),
+  'This day is closed already': msg('اليوم ده متسجل إجازة بالفعل.'),
+  'This day is open already': msg('اليوم ده مفتوح بالفعل.'),
+  'This patient is already registered on this phone': msg('الاسم ده متسجل على الرقم ده. اختاره من القايمة.'),
+  'Too many patients on this phone': msg('الرقم ده عليه مرضى كتير. اكتب رقم تاني.'),
+  'This patient is already in the queue': msg('المريض ده في الدور بالفعل.'),
+  'This visit is an examination, not a follow-up': msg('الزيارة دي كشف مش إعادة. مدة الإعادة خلصت أو اتاخدت.'),
+  'The price changed; refresh the clinic': msg('الدكتور غيّر السعر. راجع السعر الجديد وضيفه تاني.'),
+  'This clinic takes bookings only': msg('العيادة بالحجز بس. ضيفه كحجز وبعدها سجّل إنه وصل.'),
+  'This clinic takes people in the order they come': msg('العيادة بأسبقية الحضور، فالمريض بيتضاف لما ييجي.'),
+  'The settings changed; refresh': msg('الإعدادات اتغيّرت من جهاز تاني. اللي كتبته لسه هنا، راجعه واحفظ تاني.'),
   'The cuisines changed; refresh': msg('حد تاني غيّر أنواع الأكل قبلك. جبنا اللي اتحفظ، راجعه واحفظ تاني.'),
 };
 /**

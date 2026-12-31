@@ -34,8 +34,8 @@ const root = fileURLToPath(new URL('../../..', import.meta.url));
 const api = fileURLToPath(new URL('..', import.meta.url));
 const psql = process.env.PSQL ?? 'psql';
 
-const DELETABLE = ['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'BranchMembership', 'CartItem', 'ChatHold', 'ClientErrorReport', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'EmailChallenge', 'Favorite', 'FunnelDaySalt', 'FunnelSeen', 'IdentityChallenge', 'MfaRecoveryCode', 'ProductOption', 'ProductOptionGroup', 'RegionMembership', 'RideQuote', 'StaffAlert', 'UserMfa'];
-const APPEND_ONLY = ['AnythingOrderEvent', 'AnythingReceiptImage', 'AnythingRefusal', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'OrderPhoto', 'ParcelPhoto', 'PromotionEvent', 'ReferralAlert', 'ReferralEvent', 'RegionBoundaryVersion', 'ReviewModerationEvent', 'ReviewReport', 'RideEvent', 'ShopCommissionAnswer', 'ShopCommissionEntry', 'ShopCommissionRate', 'SubstitutionEvent'];
+const DELETABLE = ['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'BranchMembership', 'CartItem', 'ChatHold', 'ClientErrorReport', 'ClinicHours', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'EmailChallenge', 'Favorite', 'FunnelDaySalt', 'FunnelSeen', 'IdentityChallenge', 'MfaRecoveryCode', 'ProductOption', 'ProductOptionGroup', 'RegionMembership', 'RideQuote', 'StaffAlert', 'UserMfa'];
+const APPEND_ONLY = ['AnythingOrderEvent', 'AnythingReceiptImage', 'AnythingRefusal', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'ClinicAppointmentEvent', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'OrderPhoto', 'ParcelPhoto', 'PromotionEvent', 'ReferralAlert', 'ReferralEvent', 'RegionBoundaryVersion', 'ReviewModerationEvent', 'ReviewReport', 'RideEvent', 'ShopCommissionAnswer', 'ShopCommissionEntry', 'ShopCommissionRate', 'SubstitutionEvent'];
 const RETIRED = ['DeliveryStop', 'DeliveryTrip', 'MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
 // Written only by the backup service's login (INSERT only); the app reads them.
 const READ_ONLY = ['BackupRun'];

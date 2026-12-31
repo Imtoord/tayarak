@@ -1407,4 +1407,131 @@ select:disabled { cursor: not-allowed; opacity: .65; }
   .day-row, [dir=ltr] .day-row { grid-template-columns: minmax(0, 1fr) 36px; }
   .day-row > strong { grid-column: 1 / -1; }
 }
+/* ───────────────────────── Clinics: the queue and the doctor's settings (docs/production/CLINICS.md) ───────────────────────── */
+.queue-day { font-size: 14px; font-weight: 600; color: var(--muted); }
+.queue-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 14px; border-radius: var(--radius); }
+.queue-notice[data-tone=warning] { color: var(--warning-ink); background: var(--warning-soft); }
+.queue-notice[data-tone=danger] { color: var(--error-ink); background: var(--red-soft); }
+.queue-notice p { color: inherit; }
+.queue-notice button { color: var(--ink); background: var(--surface); }
+.quiet-note { padding: 10px 14px; font-size: 14px; line-height: 1.7; color: var(--ink); background: var(--tint); border-radius: 12px; }
+.turn { display: grid; place-items: center; flex: none; inline-size: 40px; block-size: 40px; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--tint); border-radius: 12px; }
+.turn[data-here] { color: var(--success-ink); background: var(--success-soft); }
+.now-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px 20px; padding: var(--pad); background: var(--surface); border-radius: 20px; box-shadow: var(--hot-shadow); }
+.now-card .turn { inline-size: 64px; block-size: 64px; font-size: 26px; border-radius: 16px; }
+.now-card .turn[data-now] { color: var(--on-brand); background: var(--brand); }
+.now-who, .now-next { display: grid; min-inline-size: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.now-who strong { font-size: 19px; color: var(--ink); overflow-wrap: anywhere; }
+.now-next { text-align: center; }
+.now-next strong { font-size: 15px; color: var(--ink); overflow-wrap: anywhere; }
+.now-card > .primary { min-height: 52px; padding-inline: 24px; font-size: 16px; }
+.now-card > .link-button { grid-column: 2 / -1; justify-self: start; margin-block-start: -6px; margin-inline-start: -8px; color: var(--muted); }
+[dir=ltr] .now-card .primary .icon { transform: scaleX(-1); }
+.queue-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; }
+.queue-tiles article { display: grid; padding: 12px 16px; font-size: 13px; color: var(--muted); background: var(--surface); border-radius: var(--radius); box-shadow: var(--card-shadow); }
+.queue-tiles strong { font-size: 22px; font-weight: 800; line-height: 1.4; color: var(--ink); }
+.queue-tiles small { font-size: 13px; font-weight: 500; color: var(--muted); }
+.queue-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.queue-tabs { display: flex; flex-wrap: wrap; gap: 8px; min-inline-size: 0; }
+.queue-tabs .chip, .chip-field .chip { min-height: 40px; }
+.queue-tabs .chip:not([aria-pressed=true]) { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
+.queue-table .turn-cell { inline-size: 1%; }
+.queue-table .queue-brief { display: none; }
+.queue-table .arrived { min-height: 40px; color: #fff; background: color-mix(in srgb, var(--green) 82%, #000); }
+.queue-table .arrived:hover:not(:disabled) { color: #fff; background: color-mix(in srgb, var(--green) 72%, #000); }
+.queue-table .call { border-radius: 50%; vertical-align: middle; color: var(--success-ink); }
+.queue-table .cell-actions > * { vertical-align: middle; }
+.queue-table [aria-expanded=true] { background: var(--tint-strong); }
+.icon-button > .icon:has(path[d^='M5 12h.01']) { stroke-width: 3; }
+.queue-phone { margin-block-end: 10px; font-size: 13.5px; color: var(--muted); }
+.queue-phone bdi { font-weight: 700; color: var(--ink); }
+
+.sheet { inline-size: min(520px, calc(100vw - 32px)); max-block-size: calc(100dvh - 32px); margin: auto; padding: 20px 22px 22px; overflow: auto; color: var(--ink); background: var(--surface); border: 0; border-radius: 20px; box-shadow: var(--lift-shadow); }
+dialog.sheet[open] { position: fixed; inset: 0; display: grid; align-content: start; gap: 14px; block-size: fit-content; margin: auto; }
+.sheet::backdrop { background: #0000006b; }
+.sheet > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sheet h2 { font-size: 18px; }
+.sheet form { display: grid; gap: 14px; }
+.sheet .switch { justify-self: start; min-height: 40px; font-size: 14px; }
+.sheet-buttons { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+:is(.sheet, .screen) > .primary.wide { inline-size: 100%; justify-self: stretch; }
+.plain-list { display: grid; gap: 6px; margin: 0; padding-inline-start: 20px; font-size: 14px; }
+.name-age { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+.pick-list { gap: 8px; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.pick-list legend { margin-block-end: 6px; padding: 0; }
+.pick-list.two { grid-template-columns: 1fr 1fr; }
+.pick-card { display: flex; align-items: center; gap: 10px; min-block-size: 56px; padding: 8px 12px; background: var(--surface); border-radius: 12px; box-shadow: inset 0 0 0 1px var(--border); cursor: pointer; }
+.pick-card > span { display: grid; min-inline-size: 0; }
+.pick-card > input[type=radio] { margin: 0; }
+.pick-card:has(:checked) { background: var(--red-soft); box-shadow: inset 0 0 0 1.5px var(--red); }
+.pick-card:has(:disabled) { cursor: not-allowed; }
+.choice-cards { display: grid; gap: 10px; }
+.choice-cards.three { grid-template-columns: repeat(3, 1fr); }
+.choice-cards button { display: grid; gap: 0; padding: 10px; font-weight: 500; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
+.choice-cards strong { font-size: 20px; line-height: 1.3; }
+.choice-cards button[aria-pressed=true] { color: var(--red); background: var(--red-soft); box-shadow: inset 0 0 0 1.5px var(--red); }
+
+.clinic-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--gap); }
+.clinic-settings .panel { align-content: start; gap: 16px; }
+.clinic-settings h2 { font-size: 17px; }
+.clinic-settings .panel header.button-row { flex-wrap: nowrap; }
+.unit-field { position: relative; display: block; }
+.unit-field > span { position: absolute; inset-block: 0; inset-inline-end: 14px; display: grid; place-items: center; font-weight: 500; color: var(--muted); pointer-events: none; }
+.unit-field > input:not([type=checkbox]) { padding-inline-end: 60px; font-weight: 700; }
+.chip-field { display: grid; gap: 8px; font-size: 13.5px; font-weight: 700; }
+.chip-field > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.switch-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.switch-line > span { display: grid; font-size: 14px; }
+.switch-line small { color: var(--muted); }
+.clinic-day { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; min-block-size: 58px; padding-block: 6px; border-block-end: 1px solid var(--divider); }
+.clinic-day:last-child { border-block-end: 0; }
+.clinic-times { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px; }
+.clinic-period { display: grid; grid-template-columns: repeat(4, auto); align-items: center; gap: 2px 6px; }
+.clinic-period input[type=time] { inline-size: 128px; padding-inline: 10px; }
+.clinic-period small { grid-column: 1 / -1; color: var(--muted); }
+.clinic-times .icon-button { inline-size: 36px; block-size: 36px; margin-block: 4px; }
+.days-off { display: grid; margin: 0; padding: 0; list-style: none; }
+.days-off li { display: flex; align-items: center; gap: 12px; min-block-size: 56px; border-block-end: 1px solid var(--divider); }
+.days-off li > .icon { color: var(--muted); }
+.days-off li > span { display: grid; flex: 1; min-inline-size: 0; }
+.days-off .link-button { min-block-size: 40px; font-size: 13.5px; color: var(--red); }
+.only-phone { display: none; }
+@media (max-width: 900px) {
+  .only-wide { display: none; }
+  .only-phone { display: inline-flex; }
+  .now-card { grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; }
+  .now-card .turn { inline-size: 54px; block-size: 54px; font-size: 22px; border-radius: 14px; }
+  .now-card > .primary { grid-column: 1 / -1; }
+  .now-next { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 6px; text-align: start; }
+  .now-card > .link-button { grid-column: 1 / -1; margin: -4px 0; justify-self: center; }
+  .queue-tiles { gap: 10px; }
+  .queue-tiles article { padding: 10px 12px; font-size: 12.5px; }
+  .queue-tiles strong { font-size: 18px; }
+  .queue-tiles article:not([data-brief]) { display: none; }
+  .queue-bar > .primary { flex: 1 0 100%; order: -1; }
+  .sheet { inline-size: 100%; max-inline-size: 100%; max-block-size: 92dvh; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; }
+  dialog.sheet[open] { inset: auto 0 0; margin: 0; }
+}
+@media (max-width: 640px) {
+  .queue-table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .queue-table tbody tr:not(.row-detail) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px 12px; border-block-end: 1px solid var(--border); }
+  .queue-table tbody tr:last-child { border-block-end: 0; }
+  .queue-table tbody tr:not(.row-detail) > td { padding: 0; background: none; border: 0; }
+  .queue-table .turn-cell, .queue-table .cell-actions { inline-size: auto; }
+  .queue-table .turn-cell { grid-row: 1 / 3; }
+  .queue-table .who-cell { grid-row: 1; }
+  .queue-table .state-cell { grid-area: 2 / 2; }
+  .queue-table .cell-actions { grid-area: 1 / 3 / 3 / 4; display: flex; align-items: center; gap: 6px; }
+  .queue-table .cell-actions > * + * { margin: 0; }
+  .queue-table .icon-button { inline-size: 44px; block-size: 44px; }
+  .queue-table .arrived { min-height: 44px; }
+  .queue-table .wide-cell { display: none; }
+  .queue-table .queue-brief { display: block; }
+  .queue-table .row-detail, .queue-table .row-detail > td { display: block; }
+  .clinic-day { grid-template-columns: minmax(0, 1fr) auto; }
+  .clinic-day > strong { grid-area: 1 / 1; }
+  .clinic-times { grid-area: 2 / 1 / 3 / 3; }
+  .clinic-times:has(> .muted:only-child) { grid-area: 1 / 1; justify-self: end; }
+  .clinic-day > .switch { grid-area: 1 / 2; }
+}
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }

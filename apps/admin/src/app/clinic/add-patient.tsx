@@ -1,0 +1,61 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { msg } from '../../l10n/text.mjs';
+import { useI18n } from '../../l10n/provider';
+import { ageText, appointmentBody, followUpReasons, type Lookup, parseLookup, type QueueView, type VisitType, visitLabels } from '../clinic.mjs';
+import RecoveryStatus from '../recovery-status';
+import Sheet from '../sheet';
+import { Switch } from '../ui';
+import type { useRecovery } from '../use-recovery';
+import { ApiError, phoneNumber, type WebSession } from '../web-session.mjs';
+
+const clock = { hour: 'numeric', minute: '2-digit' } as const, shortDay = { day: 'numeric', month: 'long' } as const;
+/** The number once it is a whole one; people here type 11 digits. */
+const whole = (typed: string) => { try { const phone = phoneNumber(typed); return /^\+20\d{9}$/.test(phone) ? null : phone; } catch { return null; } };
+
+/** «ضيف مريض»: the phone finds who came before, the follow-up is worked out, and the turn is shown before it is taken. */
+export default function AddPatient({ session, clinicId, view, desk, reload, onClose, onExpired }: { session: WebSession; clinicId: string; view: QueueView; desk: ReturnType<typeof useRecovery>; reload: () => Promise<void>; onClose: () => void; onExpired: () => void }) {
+  const { t, money, date } = useI18n(), mode = view.clinic.queueMode, locked = desk.busy || desk.uncertain;
+  const [typed, setTyped] = useState(''), [found, setFound] = useState<Lookup | null>(null), [problem, setProblem] = useState(''), [round, setRound] = useState(0);
+  const [who, setWho] = useState('new'), [name, setName] = useState(''), [age, setAge] = useState(''), [visitType, setVisitType] = useState<VisitType>('EXAM'), [here, setHere] = useState(mode === 'WALK_IN');
+  const phone = whole(typed), chosen = useRef('');
+  const choose = (list: Lookup, id: string) => { const person = list.patients.find(row => row.id === id); chosen.current = id; setWho(id); setVisitType(person?.followUp.allowed ? 'FOLLOW_UP' : 'EXAM'); };
+  useEffect(() => {
+    setFound(null); setProblem('');
+    if (!phone) return;
+    let alive = true;
+    void session.request(`clinics/${clinicId}/patients/lookup`, { method: 'POST', body: { phone } }).then(answer => {
+      if (!alive) return;
+      const list = parseLookup(answer), keep = chosen.current && (chosen.current === 'new' || list.patients.some(row => row.id === chosen.current && !row.inQueue));
+      setFound(list); choose(list, keep ? chosen.current : list.patients.find(row => !row.inQueue)?.id ?? 'new');
+    }).catch(error => { if (!alive) return; if (error instanceof ApiError && error.status === 401) onExpired(); else setProblem(error instanceof ApiError ? error.message : t('تعذّر تحديث البيانات.')); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phone, round, session, clinicId]);
+  const person = found?.patients.find(row => row.id === who), follow = person?.followUp;
+  const send = () => {
+    setProblem('');
+    if (!phone) { setProblem(msg('رقم الموبايل مش مظبوط. اكتبه زي 01012345678.')); return; }
+    if (!found) return;
+    let body; try { body = appointmentBody({ phone, found, who, name, age, visitType, here, year: Number(view.day.slice(0, 4)) }); } catch (error) { setProblem(error instanceof ApiError ? error.message : t('البيانات مش صحيحة.')); return; }
+    // A refusal means something changed (the price, the last place), so the phone is looked up again beside the queue.
+    let added = false;
+    desk.send(`clinics/${clinicId}/appointments`, body, t('{name} اتضاف للدور.', { name: person?.name ?? name.trim() }), { done: () => { added = true; onClose(); }, reload: async () => { if (!added) setRound(count => count + 1); await reload(); } });
+  };
+  return <Sheet title={t('ضيف مريض')} onClose={onClose}><form noValidate onSubmit={event => { event.preventDefault(); send(); }}>
+    <label>{t('الموبايل')}<input value={typed} type="tel" inputMode="tel" dir="ltr" autoComplete="off" autoFocus maxLength={20} disabled={locked} placeholder="01012345678" onChange={event => { chosen.current = ''; setTyped(event.target.value); }} /></label>
+    {phone && !found && !problem && <p className="small-note" role="status">{t('بندوّر على الرقم…')}</p>}
+    {found && <>
+      {found.patients.length > 0 && <fieldset className="pick-list"><legend>{t('مين فيهم؟')}</legend>
+        {found.patients.map(row => <label key={row.id} className="pick-card"><input type="radio" name="who" checked={who === row.id} disabled={locked || row.inQueue} onChange={() => choose(found, row.id)} /><span><strong>{row.name}</strong><small>{[row.age !== null && t(ageText(row.age)), row.inQueue ? t('في الدور بالفعل') : row.lastExamDay ? t('آخر كشف {date}', { date: date(`${row.lastExamDay}T12:00:00Z`, shortDay) }) : t('مفيش كشف قبل كده هنا')].filter(Boolean).join(' • ')}</small></span></label>)}
+        <label className="pick-card"><input type="radio" name="who" checked={who === 'new'} disabled={locked} onChange={() => choose(found, 'new')} /><span><strong>{t('مريض تاني على نفس الرقم')}</strong><small>{t('زي ابنه أو والدته')}</small></span></label></fieldset>}
+      {who === 'new' && <div className="name-age"><label>{t('اسم المريض')}<input value={name} maxLength={80} autoComplete="off" disabled={locked} onChange={event => setName(event.target.value)} /></label><label>{t('السن (اختياري)')}<input value={age} inputMode="numeric" maxLength={3} autoComplete="off" disabled={locked} onChange={event => setAge(event.target.value)} /></label></div>}
+      <fieldset className="pick-list two"><legend>{t('الزيارة')}</legend>
+        <label className="pick-card"><input type="radio" name="visit" checked={visitType === 'EXAM'} disabled={locked} onChange={() => setVisitType('EXAM')} /><span><strong>{t(visitLabels.EXAM)}</strong><small>{money(found.examPricePiasters)}</small></span></label>
+        <label className="pick-card"><input type="radio" name="visit" checked={visitType === 'FOLLOW_UP'} disabled={locked || !follow?.allowed} onChange={() => setVisitType('FOLLOW_UP')} /><span><strong>{t(visitLabels.FOLLOW_UP)}</strong><small>{follow?.allowed ? t('{price} • لحد {date}', { price: found.followUpPricePiasters ? money(found.followUpPricePiasters) : t('مجانًا'), date: date(`${follow.until}T12:00:00Z`, shortDay) }) : t(followUpReasons[follow?.reason ?? 'NO_EXAM'])}</small></span></label></fieldset>
+      {mode === 'MIXED' && <Switch on={here} label={t('موجود في العيادة دلوقتي')} disabled={locked} onChange={setHere}>{t('موجود في العيادة دلوقتي')}</Switch>}
+      <p className="quiet-note">{found.expectedAt ? t('هياخد دور رقم {turn}، حوالي {time}', { turn: found.nextTurn, time: date(found.expectedAt, clock) }) : t('هياخد دور رقم {turn}', { turn: found.nextTurn })}</p></>}
+    {problem && <p role="alert" className="portal-error">{t(problem)}</p>}
+    <RecoveryStatus {...desk} done="" />
+    <div className="sheet-buttons"><button className="primary" disabled={locked || !found}>{t('ضيفه للدور')}</button><button type="button" disabled={locked} onClick={onClose}>{t('رجوع')}</button></div></form></Sheet>;
+}

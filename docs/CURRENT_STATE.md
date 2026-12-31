@@ -6,6 +6,10 @@ Updated 24 December 2026; each section keeps its own date. This is the checkpoin
 
 No real payment or SMS has happened, and no order from the public. Push is built for Android (PUSH.md); it is not recorded yet that a notice reached a real phone through Google. GitHub's checks have run on every pull request since 13 December 2026.
 
+## Clinics: the queue and the doctor's settings (31 December 2026)
+
+Asked for by the owner. Two portal screens for a clinic's reception and doctor, closed by default, with one additive migration, `20261231200000_clinics`. Booking from the app, notices to patients and a staff screen that adds clinics are not built: [CLINICS.md](production/CLINICS.md).
+
 ## What can be done with a chat message (29 December 2026)
 
 Asked for by the owner. Copy, share, call or copy the phone number in it, reply to it and react to it, in every conversation of the apps and in the shop's portal: [CHAT.md](production/CHAT.md#what-can-be-done-with-a-message). One additive migration, `20261229100000_chat_replies_reactions`. The service goes first: an app on an older service offers no reply and no reaction.
