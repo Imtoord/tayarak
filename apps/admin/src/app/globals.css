@@ -166,8 +166,8 @@ button:disabled, .file-button[aria-disabled=true] { opacity: .5; cursor: not-all
 :is(button, .button).primary:hover:not(:disabled) { background: var(--brand-strong); transition: background-color .15s; }
 /* A main step that is not ready yet is quiet grey, not a washed-out red. */
 button.primary:disabled { color: var(--muted); background: var(--tint-strong); opacity: 1; }
-:is(button, .button).outline { color: var(--red); background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--red); }
-:is(button, .button).outline:hover:not(:disabled) { background: var(--red-soft); }
+:is(button, .button, .file-button).outline { color: var(--red); background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--red); }
+:is(button, .button, .file-button).outline:hover:not(:disabled, [aria-disabled=true]) { background: var(--red-soft); }
 button.danger { color: var(--red-strong); background: var(--red-soft); }
 button.danger:hover:not(:disabled) { background: var(--red-soft); box-shadow: inset 0 0 0 1.5px var(--danger-border); }
 button.quiet { background: var(--tint); }
@@ -820,7 +820,7 @@ details > .table-card + .small-note { margin-block-start: 8px; }
 .receipt-photo { display: block; max-inline-size: 100%; max-block-size: 360px; border: 1px solid var(--border); border-radius: 12px; }
 .private-photo { display: block; object-fit: cover; border-radius: 12px; }
 .parcel-photos { display: grid; justify-items: start; gap: 8px; }
-.file-button { background: var(--tint); }
+.file-button:not(.outline) { background: var(--tint); }
 .quick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px 16px; }
 /* Adding products: the picture first, on its own side where there is room and on top on a phone. */
 .quick-product > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
@@ -1413,7 +1413,7 @@ select:disabled { cursor: not-allowed; opacity: .65; }
 .queue-notice[data-tone=warning] { color: var(--warning-ink); background: var(--warning-soft); }
 .queue-notice[data-tone=danger] { color: var(--error-ink); background: var(--red-soft); }
 .queue-notice p { color: inherit; }
-.queue-notice button { color: var(--ink); background: var(--surface); }
+.queue-notice :is(button, .button) { color: var(--ink); background: var(--surface); }
 .quiet-note { padding: 10px 14px; font-size: 14px; line-height: 1.7; color: var(--ink); background: var(--tint); border-radius: 12px; }
 .turn { display: grid; place-items: center; flex: none; inline-size: 40px; block-size: 40px; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--tint); border-radius: 12px; }
 .turn[data-here] { color: var(--success-ink); background: var(--success-soft); }
@@ -1533,5 +1533,56 @@ dialog.sheet[open] { position: fixed; inset: 0; display: grid; align-content: st
   .clinic-times { grid-area: 2 / 1 / 3 / 3; }
   .clinic-times:has(> .muted:only-child) { grid-area: 1 / 1; justify-self: end; }
   .clinic-day > .switch { grid-area: 1 / 2; }
+}
+/* The staff's pages about clinics: list, a new clinic, use and complaints. */
+.clinic-tabs { display: flex; flex-wrap: wrap; gap: 8px; min-inline-size: 0; }
+.clinic-tabs .chip { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; color: var(--ink); text-decoration: none; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
+.clinic-tabs .chip:hover { background: var(--canvas); }
+.clinic-tabs .chip[aria-current=page] { font-weight: 800; color: var(--red); background: var(--red-soft); box-shadow: inset 0 0 0 1.5px var(--red); }
+.clinic-mark { display: grid; place-items: center; flex: none; inline-size: 40px; block-size: 40px; font: 20px/1 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif; background: var(--tint); border-radius: 12px; }
+.clinic-mark[data-tone=info] { background: var(--info-soft); }
+.clinic-mark[data-tone=warning] { background: var(--warning-soft); }
+.clinic-mark[data-tone=success] { background: var(--success-soft); }
+.clinic-mark[data-tone=danger] { background: var(--red-soft); }
+.clinic-name { display: flex; align-items: center; gap: 12px; }
+.clinic-details { display: grid; gap: 14px; }
+.clinic-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.clinic-facts > p { display: grid; flex: 1 1 200px; gap: 2px; font-size: 14px; }
+.clinic-facts a { justify-self: start; }
+.clinic-picture { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.clinic-picture > img { object-fit: cover; border-radius: 14px; }
+.clinic-picture .no-picture { inline-size: 72px; block-size: 72px; }
+.clinic-doctors { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.clinic-doctors li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 14px; background: var(--surface); border-radius: 12px; }
+.clinic-doctors li > span:first-child { display: grid; flex: 1 1 160px; }
+.clinic-doctors bdi { justify-self: start; font-size: 13.5px; color: var(--muted); }
+.clinic-form { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: var(--gap); }
+.clinic-form > .clinic-form-end { grid-column: 1 / -1; }
+.clinic-form .panel { align-content: start; gap: 14px; }
+.clinic-form h2 { font-size: 17px; }
+.clinic-form-side { display: grid; gap: var(--gap); }
+.clinic-form .place-picker { padding: 0; background: none; }
+.clinic-form .place-picker > h4 { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.clinic-form .field-grid > .quiet-note { grid-column: 1 / -1; }
+.clinic-form-end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.clinic-form-end > .primary { min-inline-size: 200px; }
+.clinic-saved { justify-items: center; gap: 10px; padding-block: 28px; text-align: center; }
+.clinic-saved > .icon { inline-size: 44px; block-size: 44px; color: var(--green); }
+.visit-steps { display: grid; gap: 8px; margin: 0; padding: 0; font-size: 14px; list-style: none; }
+.visit-steps li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; }
+.visit-steps time { font-weight: 700; white-space: nowrap; color: var(--muted); }
+.reveal-form { display: grid; gap: 10px; }
+.side-panel h3 { font-size: 15px; }
+@media (max-width: 1000px) { .clinic-form { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .clinic-form-end > .primary { flex: 1 1 100%; }
+  /* Two lines for a clinic: its name with the switch and the arrow, then the facts. */
+  .data-table.stack.clinics-table tbody tr:has(> .cell-actions > .row-link:only-child) { gap: 6px 10px; padding-inline-end: 8px; font-size: 13.5px; }
+  .data-table.stack.clinics-table tr:not(.row-detail) > .cell-wide { flex: 1 1 calc(100% - 120px); font-size: 15px; }
+  .data-table.stack.clinics-table tr:not(.row-detail) > td { order: 3; }
+  .data-table.stack.clinics-table tr:not(.row-detail) > .cell-wide { order: 0; }
+  .data-table.stack.clinics-table tr:not(.row-detail) > .clinic-on { order: 1; }
+  .data-table.stack.clinics-table tr:not(.row-detail) > .cell-actions { position: static; order: 2; margin: 0; }
+  .data-table.stack.clinics-table td:has(> .badge) { margin-inline-start: auto; padding-inline-end: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }

@@ -12,6 +12,7 @@ export const inboxLabels = {
   supportOpen: 'طلبات مساعدة مستنية رد',
   chatReports: 'بلاغات محادثات جديدة',
   reviewAppeals: 'اعتراضات على تقييمات',
+  clinicComplaints: 'شكاوى من عيادات',
 };
 const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
 /** Only known kinds, whole counts and the portal's own pages. */

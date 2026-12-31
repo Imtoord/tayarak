@@ -27,9 +27,11 @@ const texts = {
   'This order is already finished': msg('الطلب ده خلص أو اتلغى بالفعل.'),
   // The queue of a clinic (docs/production/CLINICS.md).
   'The queue changed; refresh': msg('الدور اتغيّر من جهاز تاني. جبنا الجديد، راجعه وكمّل.'),
-  'The day is full': msg('العدد كمل النهارده.'),
-  'The clinic is closed today': msg('العيادة مقفولة النهارده.'),
-  'The clinic does not work today': msg('النهارده مش يوم شغل في مواعيد العيادة.'),
+  'The day is full': msg('العدد كمل في اليوم ده.'),
+  'The clinic is closed on this day': msg('العيادة مقفولة اليوم ده.'),
+  'The clinic does not work on this day': msg('اليوم ده مش يوم شغل في مواعيد العيادة.'),
+  'The clinic is done for today': msg('مواعيد النهارده خلصت.'),
+  'This day has not come yet': msg('اليوم ده لسه ماجاش.'),
   'This day is over': msg('اليوم ده خلص.'),
   'This day is closed already': msg('اليوم ده متسجل إجازة بالفعل.'),
   'This day is open already': msg('اليوم ده مفتوح بالفعل.'),
@@ -41,6 +43,17 @@ const texts = {
   'This clinic takes bookings only': msg('العيادة بالحجز بس. ضيفه كحجز وبعدها سجّل إنه وصل.'),
   'This clinic takes people in the order they come': msg('العيادة بأسبقية الحضور، فالمريض بيتضاف لما ييجي.'),
   'The settings changed; refresh': msg('الإعدادات اتغيّرت من جهاز تاني. اللي كتبته لسه هنا، راجعه واحفظ تاني.'),
+  // Clinics as staff see them, and a clinic's own people.
+  'The clinic is outside the region boundary': msg('المكان ده بره حدود المنطقة. حرّك العلامة لمكان العيادة، أو راجع حدود المنطقة.'),
+  'This phone already has a portal account': msg('الرقم ده عليه حساب على البوابة بالفعل. لو ده حساب الدكتور، علّم على «الدكتور عنده حساب» واحفظ تاني.'),
+  'No portal account has this phone': msg('مفيش حساب على البوابة بالرقم ده. شيل العلامة من «الدكتور عنده حساب»، أو راجع الرقم.'),
+  'This phone already has an account': msg('الرقم ده عليه حساب بالفعل. اكتب رقم تاني.'),
+  'Enable the account first': msg('الحساب ده مقفول. افتحه من صفحة الحسابات الأول.'),
+  'The clinic changed; refresh': msg('حد تاني غيّر بيانات العيادة قبلك. جبنا الجديد، راجعه واحفظ تاني.'),
+  'The doctor has not set prices and hours yet': msg('الدكتور لسه ما حطش الأسعار والمواعيد.'),
+  'The clinic has no picture': msg('الصورة اتشالت بالفعل.'),
+  'This complaint was answered already': msg('حد تاني رد على الشكوى دي.'),
+  'Too many people at this clinic': msg('العيادة عليها موظفين كتير. اقفل حساب حد الأول.'),
   'The cuisines changed; refresh': msg('حد تاني غيّر أنواع الأكل قبلك. جبنا اللي اتحفظ، راجعه واحفظ تاني.'),
 };
 /**

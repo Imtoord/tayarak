@@ -15,8 +15,8 @@ export type Fixture = {
   commission: { regionId: string; accountant: { phone: string; name: string } } & Record<'desktop' | 'mobile', { vendor: string; merchant: { phone: string; name: string } }>;
   /** For each browser: a shop with one question from a customer, in a region where shop chat is open. */
   chats: Record<'desktop' | 'mobile', { phone: string; name: string; customer: string }>;
-  /** For each browser: a clinic that works all day, its doctor and its desk, with a day in progress. */
-  clinics: Record<'desktop' | 'mobile', { name: string; doctor: string; reception: string; family: string }>;
+  /** For each browser: a clinic that works all day, its doctor and its desk, with a day in progress and a complaint about yesterday. `quiet` never used its queue. */
+  clinics: { region: string; quiet: string } & Record<'desktop' | 'mobile', { name: string; doctorName: string; doctor: string; reception: string; family: string; complaint: string; newDoctor: string }>;
   /** A region with a boundary (28.0–28.2 north, 30.65–30.85 east), and a new shop without products for each browser. */
   shops: { region: { id: string; name: string } } & Record<'desktop' | 'mobile', { phone: string; name: string; vendor: string; branch: string }>;
 };

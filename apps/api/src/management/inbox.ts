@@ -27,7 +27,7 @@ export const inboxAlertTitles: Record<string, string> = {
 /** The screen where the item is decided; the browser opens it from the alert. */
 export const inboxPages: Record<InboxKind, string> = {
   joinRequests: '/join-requests', riderPhotos: '/riders', shopImages: '/vendors', productsToReview: '/catalog', needsDispatch: '/operations',
-  cancellations: '/recovery', liveReturns: '/recovery', supportOpen: '/support', chatReports: '/support/reports', reviewAppeals: '/support/reviews', clinicComplaints: '/clinics',
+  cancellations: '/recovery', liveReturns: '/recovery', supportOpen: '/support', chatReports: '/support/reports', reviewAppeals: '/support/reviews', clinicComplaints: '/clinics/complaints',
 };
 
 type Waiting = { kind: InboxKind; id: string; regionIds: string[]; at: Date; title: string };

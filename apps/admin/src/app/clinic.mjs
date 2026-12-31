@@ -73,8 +73,8 @@ export function historyLine(row) {
   if (row.visitType === 'FOLLOW_UP' && row.examDaysAgo !== null) return row.examDaysAgo === 0 ? 'كشف النهارده' : counted(examAgo, row.examDaysAgo);
   return row.visitsBefore === 0 ? 'أول مرة' : fill('زيارات قبل كده: {count}', { count: row.visitsBefore });
 }
-/** +20 10… as people here read and dial it. */
-export const localPhone = phone => phone.replace(/^\+20(?=1\d{9}$)/, '0');
+/** +20 10… and +20 88… as people here read and dial them. */
+export const localPhone = phone => phone.replace(/^\+20(?=(?:1\d{9}|[2-9]\d{7,8})$)/, '0');
 
 export function parseLookup(body) {
   if (!body || !Array.isArray(body.patients)) bad();

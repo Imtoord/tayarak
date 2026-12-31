@@ -41,6 +41,11 @@ const screens = [
   { href: '/finance/settlements', label: msg('تسويات المندوبين'), short: msg('التسويات'), icon: 'settle', roles: [...staff, 'FINANCE'] },
   { href: '/finance/sales', label: msg('مبيعات المحلات'), short: msg('المبيعات'), icon: 'chart', roles: [...staff, 'FINANCE'] },
   { href: '/vendors', label: msg('المحلات'), icon: 'store', roles: staff },
+  // Clinics (docs/production/CLINICS.md): the pages share one row of chips (clinics/tabs.tsx), so none has a tab here.
+  { href: '/clinics', label: msg('العيادات'), icon: 'clinic', roles: staff },
+  { href: '/clinics/usage', label: msg('استخدام العيادات'), icon: 'chart', roles: staff, parent: '/clinics', merged: true },
+  { href: '/clinics/complaints', label: msg('شكاوى العيادات'), icon: 'chat', roles: staff, parent: '/clinics', merged: true },
+  { href: '/clinics/new', label: msg('عيادة جديدة'), icon: 'plus', roles: staff, parent: '/clinics', merged: true },
   { href: '/riders', label: msg('المندوبين'), icon: 'rider', roles: staff },
   { href: '/join-requests', label: msg('طلبات الانضمام'), icon: 'people', roles: [...staff, 'SUPPORT'] },
   { href: '/accounts', label: msg('الحسابات'), icon: 'people', roles: staff },
@@ -76,7 +81,7 @@ const sections = [
   { label: msg('التشغيل'), hrefs: ['/overview', '/search', '/operations', '/orders', '/anything', '/parcels', '/rides', '/clinic', '/merchant', '/merchant/returns'] },
   { label: msg('العملاء'), hrefs: ['/support', '/support/chats', '/support/reports', '/recovery', '/support/reviews', '/merchant/pharmacy-chats'] },
   { label: msg('الفلوس'), hrefs: ['/commission', '/finance', '/finance/payments', '/finance/live', '/finance/settlements', '/finance/sales', '/merchant/statement', '/merchant/sales'] },
-  { label: msg('الناس'), hrefs: ['/vendors', '/catalog', '/riders', '/join-requests', '/accounts', '/merchant/promotions', '/merchant/reviews'] },
+  { label: msg('الناس'), hrefs: ['/vendors', '/clinics', '/clinics/usage', '/clinics/complaints', '/clinics/new', '/catalog', '/riders', '/join-requests', '/accounts', '/merchant/promotions', '/merchant/reviews'] },
   { label: msg('الإعدادات'), hrefs: ['/regions', '/rollout', '/pricing', '/banners', '/promotions', '/home-rows', '/referrals', '/clinic/settings', '/merchant/hours', '/merchant/settings', '/merchant/help'] },
   { label: msg('النظام'), hrefs: ['/health', '/backups', '/audit'] },
 ];
@@ -195,7 +200,8 @@ export default function SessionGate({ title, roles, children }: { title: string;
   const mine = screens.filter(screen => screen.roles.includes(actor.role) && (!('pharmacy' in screen) || pharmacy) && ('clinic' in screen ? !!clinic && (screen.clinic === 'RECEPTION' || clinic.role === 'DOCTOR') : !clinic?.only)), allowed = roles.includes(actor.role);
   const help = shop ? mine.find(screen => screen.href === helpPage) : undefined;
   const name = (screen: typeof screens[number], brief = false, tab = false) => t(brief && 'short' in screen && screen.short ? screen.short : shop && 'shop' in screen && screen.shop ? screen.shop : !tab && !brief && 'nav' in screen && screen.nav ? screen.nav : brief && 'short' in screen && screen.short ? screen.short : screen.label);
-  const count = (href: string) => counts[href] ?? 0, realCash = mode?.tone === 'live' || mode?.tone === 'paused';
+  // What waits on a page without a link of its own counts on its parent's.
+  const count = (href: string) => (counts[href] ?? 0) + mine.reduce((sum, screen) => sum + ('merged' in screen && screen.parent === href ? counts[screen.href] ?? 0 : 0), 0), realCash = mode?.tone === 'live' || mode?.tone === 'paused';
   // The count is read after the name (aria-describedby), so the link keeps its plain name: «خدمة العملاء», not «خدمة العملاء 3».
   const link = (screen: typeof screens[number], where: string, brief = false) => { const waiting = count(screen.href), note = `${where}-count-${screen.href.replace(/\W+/g, '-')}`;
     return <Link key={screen.href} href={screen.href === '/finance' && realCash ? '/finance/live' : screen.href} className="nav-link" aria-current={pathname === screen.href ? 'page' : family[0]?.href === screen.href ? 'true' : undefined} aria-describedby={waiting > 0 ? note : undefined}><Icon name={screen.icon} /><span className="nav-label">{name(screen, brief)}</span>{waiting > 0 && <span className="nav-count" aria-hidden="true">{shownCount(waiting)}</span>}{waiting > 0 && <span id={note} hidden>{t('مستني {count}', { count: waiting })}</span>}</Link>; };

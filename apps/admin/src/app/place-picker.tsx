@@ -6,25 +6,27 @@
  * which is read in the browser. The form gets one hidden value (placeValue); the server checks the region again.
  */
 import { useT } from '../l10n/provider';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { mapProvider } from './basemap.mjs';
 import type PlaceMap from './place-map';
-import { distanceWords, fromReading, pastedPlace, type Place, placeValue, readingProblem } from './place.mjs';
+import { distanceWords, fromReading, pastedPlace, type Place, type PlaceKind, placeText, placeValue, readingProblem } from './place.mjs';
 import { type Boundary, parseBoundaryView } from './region-boundary.mjs';
 import { Icon } from './ui';
 import { ApiError, type WebSession } from './web-session.mjs';
 
 type State = { place: Place; metres: number | null; sure: boolean };
+/** The words of the picker, about a shop or about a clinic. Staff place a clinic from the office, so its map is open from the start. */
+function useWords(kind?: PlaceKind) { const t = useT(); return useCallback((text: string, args?: Parameters<typeof t>[1]) => t(placeText(text, kind), args), [t, kind]); }
 
-export default function PlacePicker({ saved = null, name = 'place', opened = false, ...rest }: { session: WebSession; regionId: string; saved?: Place | null; name?: string; opened?: boolean }) {
-  const t = useT(), [open, setOpen] = useState(opened || !saved);
+export default function PlacePicker({ saved = null, name = 'place', opened = false, ...rest }: { session: WebSession; regionId: string; saved?: Place | null; name?: string; opened?: boolean; kind?: PlaceKind }) {
+  const t = useWords(rest.kind), [open, setOpen] = useState(opened || !saved);
   // A saved place takes one line until somebody wants to change it.
   if (!open) return <div className="place-saved wide"><Icon name="map" /><span>{t('مكان المحل محفوظ على الخريطة')}</span><button type="button" onClick={() => setOpen(true)}>{t('غيّر المكان')}</button><input type="hidden" name={name} value="KEEP" /></div>;
   return <Picker saved={saved} name={name} {...rest} />;
 }
-function Picker({ session, regionId, saved, name }: { session: WebSession; regionId: string; saved: Place | null; name: string }) {
-  const t = useT(), title = useId(), staff = session.actor?.role !== 'MERCHANT';
-  const [state, setState] = useState<State | null>(null), [inside, setInside] = useState<boolean | null>(null), [reading, setReading] = useState(false), [problem, setProblem] = useState(''), [pasted, setPasted] = useState(''), [away, setAway] = useState(false), [area, setArea] = useState<{ boundary: Boundary | null } | null>(null), [mapFailed, setMapFailed] = useState(false);
+function Picker({ session, regionId, saved, name, kind }: { session: WebSession; regionId: string; saved: Place | null; name: string; kind?: PlaceKind }) {
+  const t = useWords(kind), title = useId(), staff = session.actor?.role !== 'MERCHANT';
+  const [state, setState] = useState<State | null>(null), [inside, setInside] = useState<boolean | null>(null), [reading, setReading] = useState(false), [problem, setProblem] = useState(''), [pasted, setPasted] = useState(''), [away, setAway] = useState(kind === 'clinic'), [area, setArea] = useState<{ boundary: Boundary | null } | null>(null), [mapFailed, setMapFailed] = useState(false);
   // The code of the map comes only when the map is shown. Without it the picker works as if there were no map, and the
   // next press asks for it again.
   const [StreetMap, setStreetMap] = useState<typeof PlaceMap | null>(null), [missing, setMissing] = useState(false);
@@ -80,14 +82,14 @@ function Picker({ session, regionId, saved, name }: { session: WebSession; regio
   }, [showMap, StreetMap]);
   return <section className="place-picker wide" aria-labelledby={title}>
     <h4 id={title}>{t('مكان المحل على الخريطة')}</h4>
-    <button type="button" className={state?.sure ? 'place-here outline' : 'place-here primary'} disabled={reading} onClick={here}><Icon name="target" />{reading ? t('بناخد المكان…') : state ? t('خد مكاني تاني') : t('خد مكاني الحالي')}</button>
+    <button type="button" className={state?.sure || kind === 'clinic' ? 'place-here outline' : 'place-here primary'} disabled={reading} onClick={here}><Icon name="target" />{reading ? t('بناخد المكان…') : state ? t('خد مكاني تاني') : t('خد مكاني الحالي')}</button>
     {!state && !problem && <p className="small-note">{saved ? t('المكان محفوظ. لو غلط، دوس الزرار وانت واقف في المحل.') : t('دوس الزرار وانت واقف في المحل، ووافق لما المتصفح يسألك على الموقع.')}</p>}
     <div role="status" className="place-status">{words && <p data-tone={inside === false || !state?.sure ? 'warning' : 'success'}><Icon name={inside === false || !state?.sure ? 'map' : 'check'} />{words}</p>}</div>
     {problem && <p role="alert" className="portal-error">{problem}</p>}
-    {showMap && <>{StreetMap ? <StreetMap place={place ?? saved} near={saved} boundary={area!.boundary} onMove={put} onFail={() => setMapFailed(true)} /> : <div className="map place-map" />}
+    {showMap && <>{StreetMap ? <StreetMap place={place ?? saved} near={saved} boundary={area!.boundary} onMove={put} onFail={() => setMapFailed(true)} say={t} /> : <div className="map place-map" />}
       <p className="small-note">{t('العلامة لازم تبقى على باب المحل. اسحبها، أو دوس على المكان الصح في الخريطة.')}</p></>}
     {state && !state.sure && StreetMap && inside !== false && <button type="button" onClick={() => setState({ ...state, sure: true })}><Icon name="tick" />{t('العلامة صح')}</button>}
-    <details onToggle={event => { setAway(event.currentTarget.open); if (event.currentTarget.open) setMissing(false); }}><summary>{t('أنا مش في المحل')}</summary>
+    <details onToggle={event => { setAway(kind === 'clinic' || event.currentTarget.open); if (event.currentTarget.open) setMissing(false); }}><summary>{t('أنا مش في المحل')}</summary>
       {hasMap && <p className="small-note">{t('دوس على مكان المحل في الخريطة، أو الصق مكانه من خرايط جوجل.')}</p>}
       <div className="button-row"><label>{t('المكان من خرايط جوجل')}<input value={pasted} dir="ltr" maxLength={2000} autoComplete="off" onChange={event => { setPasted(event.target.value); }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (pasted.trim()) paste(); } }} /></label><button type="button" disabled={!pasted.trim()} onClick={paste}>{t('حط العلامة')}</button></div>
       <p className="small-note">{t('في خرايط جوجل دوس مطوّل على المحل، وانسخ الرقمين اللي بيظهروا فوق.')}</p></details>
