@@ -260,11 +260,11 @@ The table counts the cases of the plan. The cases after number 35 (portal, and Â
 | 24 | P1 | Rider app | The Rider types the parcel code in Arabic digits and the handover is accepted | `packages/tayarak_api/test/rider_parcel_test.dart` |
 | 25 | P1 | API | Parcel photos: optional, limited in number, private to the parties, and cleared after the retention days | `apps/api/test/parcels.test.mjs` |
 | 26 | P1 | API | Receipt photo of a long-finished request is cleared while the amount and ledger stay | `apps/api/test/anything-orders.test.mjs` |
-| 27 | P0 | API | Personal ride: fare, search, accept, arrival, start code, exact cash fare, commission on the ledger | `apps/api/test/rides.test.mjs` |
+| 27 | P0 | API | Personal ride: fare, search, accept, arrival, start without a code, exact cash fare, commission on the ledger | `apps/api/test/rides.test.mjs` |
 | 28 | P0 | API | Personal ride: two Riders accept together and exactly one gets it | `apps/api/test/rides.test.mjs` |
 | 29 | P1 | API | A Rider holding a request gets no ride, and a Rider with a ride in hand cannot take a request | `apps/api/test/rides.test.mjs` |
 | 30 | P0 | customer app | Personal ride: an expired fare is asked for again and never sent | `apps/customer/test/customer_ride_test.dart` |
-| 31 | P1 | Rider app | Personal ride: a wrong start code keeps the ride as it was and tries are limited; Arabic digits are accepted | `apps/rider/test/rider_ride_test.dart`, `apps/api/test/rides.test.mjs` |
+| 31 | P0 | API, both apps | Personal ride: the price is agreed inside its limits; one Rider gets the ride when one accepts as the customer chooses another; the Rider sees the cash only | `apps/api/test/rides.test.mjs`, `apps/customer/test/customer_ride_test.dart`, `apps/rider/test/rider_ride_test.dart` |
 | 32 | P0 | API | Region switches close new requests, parcels and rides while open ones can finish | `apps/api/test/region-rollout.test.mjs`, `apps/api/test/parcels.test.mjs` |
 | 33 | P2 | portal | Staff assign and cancel a request: the Rider reads that a job was given to them, and the customer reads the staff reason | `apps/api/test/anything-orders.test.mjs`, `apps/customer/test/anything_test.dart` |
 | 34 | P1 | portal | Portal parcels: staff cancel only before pickup and unlock only a tried code | `apps/admin/test/parcels.test.mjs` |
@@ -384,8 +384,8 @@ The table counts the cases of the plan. The cases after number 35 (portal, and Â
 | 25 | P0 | both apps | Parcel handover code: wrong code explained, right code with the fee goes through | `packages/tayarak_api/test/rider_parcel_test.dart` |
 | 26 | P0 | Rider app | Order anything: a purchase needs a receipt photo and an amount within the limit | `apps/customer/test/anything_test.dart` |
 | 27 | P0 | Rider app | Order anything: the Rider sees the pinned shop and the destination on a map when no shop name was given | `apps/rider/test/anything_test.dart` |
-| 28 | P0 | both apps | Arabic-Indic digits are accepted in every code and amount field | `packages/tayarak_api/test/ui_test.dart`, `apps/rider/test/anything_test.dart`, `apps/rider/test/rider_ride_test.dart`, `packages/tayarak_api/test/rider_parcel_test.dart` |
-| 29 | P1 | Rider app | A wrong ride start code is named as a wrong code | `apps/rider/test/rider_ride_test.dart` |
+| 28 | P0 | both apps | Arabic-Indic digits are accepted in every code and amount field | `packages/tayarak_api/test/ui_test.dart`, `apps/rider/test/anything_test.dart`, `packages/tayarak_api/test/rider_parcel_test.dart` |
+| 29 | P1 | Rider app | A refused ride price says why and the offer stays | `apps/rider/test/rider_ride_test.dart` |
 | 30 | P0 | both apps | Chat: an uncertain send retries with the same key and text | `packages/tayarak_api/test/chat_test.dart` |
 | 31 | P1 | both apps | Chat: loaded older messages stay after the 5-second refresh | `packages/tayarak_api/test/chat_inbox_test.dart` |
 | 32 | P1 | Rider app | Tapping an offer notice or push from any tab or the open map lands on the offers | `apps/rider/test/resilience_test.dart` |
