@@ -19,6 +19,7 @@ import 'l10n/en_a.dart';
 import 'l10n/en_b.dart';
 import 'l10n/en_c.dart';
 import 'l10n/en_h.dart';
+import 'l10n/en_j.dart';
 import 'l10n/en_r.dart';
 
 enum AppLanguage { ar, en }
@@ -32,7 +33,7 @@ TextDirection get appTextDirection =>
     isEnglish ? TextDirection.ltr : TextDirection.rtl;
 const supportedAppLocales = [Locale('ar'), Locale('en')];
 
-final Map<String, String> _english = {...enA, ...enB, ...enC, ...enH, ...enR};
+final Map<String, String> _english = {...enA, ...enB, ...enC, ...enH, ...enJ, ...enR};
 
 /// Adds an app's own English texts (each app calls this once at start).
 void addEnglish(Map<String, String> texts) => _texts.addAll(texts);

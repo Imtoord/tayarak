@@ -20,11 +20,13 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'cart_store.dart';
+import 'clinics_here.dart';
 import 'customer_anything.dart';
 import 'customer_offers.dart';
 import 'connected_customer.dart';
 import 'customer_design.dart';
 import 'customer_ride.dart';
+import 'doctors_list.dart';
 import 'floating_cart.dart';
 import 'l10n_en.dart';
 import 'customer_search.dart';
@@ -192,6 +194,16 @@ class _CustomerHomeState extends State<CustomerHome> {
       region = name;
       areaMissing = false;
     });
+    unawaited(clinics.load());
+  }
+
+  /// Whether doctors can be booked in this area: their card and the words of the search show only then.
+  ClinicsHere get clinics => ClinicsHere.of(api);
+  Future<void> openDoctors() async {
+    await openPage(
+      DoctorsScreen(api: api, regionId: clinics.regionId!, first: clinics.list),
+    );
+    unawaited(clinics.load());
   }
 
   /// A returning customer sees their own region, not a request to choose one.
@@ -667,8 +679,18 @@ class _CustomerHomeState extends State<CustomerHome> {
                   login: true,
                 ),
         ),
-        _SearchBox(onTap: openSearch),
+        ListenableBuilder(
+          listenable: clinics,
+          builder: (context, _) =>
+              _SearchBox(onTap: openSearch, doctors: clinics.open),
+        ),
         _ServiceTiles(services: services(), opening: opening),
+        ListenableBuilder(
+          listenable: clinics,
+          builder: (context, _) => clinics.open
+              ? DoctorsCard(onTap: openDoctors)
+              : const SizedBox.shrink(),
+        ),
         // The one step that is left before the shops, on the first screen.
         if (sessionRead && !api.authenticated)
           _NextStep(
@@ -875,14 +897,19 @@ class _HomeTop extends StatelessWidget {
 
 /// The grey search field; it opens the search page.
 class _SearchBox extends StatelessWidget {
-  const _SearchBox({required this.onTap});
+  const _SearchBox({required this.onTap, this.doctors = false});
   final VoidCallback onTap;
+
+  /// Doctors are found here too.
+  final bool doctors;
+  String get words =>
+      doctors ? tr('دوّر على مطعم أو دكتور…') : tr('دوّر على مطعم أو أكلة…');
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
     child: Semantics(
       button: true,
-      label: tr('دوّر على مطعم أو أكلة…'),
+      label: words,
       excludeSemantics: true,
       child: Material(
         color: tayarakCanvas,
@@ -901,7 +928,7 @@ class _SearchBox extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      tr('دوّر على مطعم أو أكلة…'),
+                      words,
                       style: const TextStyle(
                         color: tayarakMuted,
                         fontSize: 14.5,

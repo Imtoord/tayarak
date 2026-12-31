@@ -22,7 +22,8 @@ class PushTarget {
   static PushTarget? from(Map<String, dynamic> data) {
     final kind = data['kind'], anything = data['anythingOrderId'];
     final pharmacy = data['pharmacyChatId'];
-    final id = data['orderId'] ?? anything ?? pharmacy;
+    final booking = data['doctorBookingId'];
+    final id = data['orderId'] ?? anything ?? pharmacy ?? booking;
     if (kind is! String || id is! String) return null;
     return PushTarget(
       kind: kind,
@@ -31,6 +32,8 @@ class PushTarget {
           ? anythingChatChannel
           : pharmacy is String
           ? pharmacyChatChannel
+          : booking is String
+          ? doctorBookingChannel
           : data['channel'] as String?,
       noticeId: data['noticeId'] as String?,
     );
@@ -47,6 +50,9 @@ class PushTarget {
 
   /// About an «اطلب أي حاجة» request itself, not a message in it.
   bool get isAnything => channel == anythingChatChannel && !isChat;
+
+  /// About a doctor's turn: [id] is the booking.
+  bool get isDoctorBooking => channel == doctorBookingChannel;
 }
 
 /// Firebase's side of push on this phone. Tests hand in their own.

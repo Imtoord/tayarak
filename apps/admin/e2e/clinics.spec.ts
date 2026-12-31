@@ -9,7 +9,7 @@ test('staff add a clinic, its doctor sets it up, and staff switch it on', async 
   const row = (text: string) => page.locator('.clinics-table tbody tr:not(.row-detail)').filter({ hasText: text });
 
   await page.goto(world.baseUrl + '/clinics'); await signIn(page, world.superAdmin.phone, world.password); await chooseRegion(page, world.clinics.region);
-  await expect(row(mine.doctorName)).toContainText('أطفال'); 
+  await expect(row(mine.doctorName)).toContainText('أطفال');
   // The other journey (clinic.spec.ts) raises this doctor's price from 150 to 200; nobody touches the quiet one's.
   await expect(row(mine.doctorName)).toContainText(/(150|200) \/ 75/); await expect(row(world.clinics.quiet)).toContainText(/200 \/ مجانًا/); await check('10-clinics');
 

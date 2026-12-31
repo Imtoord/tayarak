@@ -23,7 +23,7 @@ import { forgetPatients } from './clinic-leave';
 const DAYS_AHEAD = 14, MAX_PEOPLE = 15, MAX_OPEN = 6, COMPLAIN_DAYS = 30, page = 20;
 const shownClinic = { ...include, images: shownClinicImage } satisfies Prisma.ClinicInclude;
 type ShownClinic = Prisma.ClinicGetPayload<{ include: typeof shownClinic }>;
-const bookingSelect = { id: true, day: true, turnNumber: true, status: true, version: true, visitType: true, pricePiasters: true, cancelledByClosure: true, cancelledByPatient: true, createdAt: true, clinicId: true, bookedById: true, patientId: true, movedTo: { select: { id: true } }, patient: { select: { name: true, personId: true, person: { select: { id: true, name: true, relation: true, phone: true } } } }, clinic: { include: shownClinic },
+const bookingSelect = { id: true, day: true, turnNumber: true, status: true, version: true, visitType: true, pricePiasters: true, cancelledByClosure: true, cancelledByPatient: true, createdAt: true, clinicId: true, bookedById: true, patientId: true, movedTo: { select: { id: true } }, patient: { select: { name: true, personId: true, person: { select: { id: true, name: true, relation: true, sex: true, phone: true } } } }, clinic: { include: shownClinic },
   complaint: { select: { reason: true, body: true, answer: true, answeredAt: true, createdAt: true } } } satisfies Prisma.ClinicAppointmentSelect;
 type Booking = Prisma.ClinicAppointmentGetPayload<{ select: typeof bookingSelect }>;
 /** A turn is said as «حوالي 6:35» and «بين 6:30 و7:00»: never to the minute, because nobody can promise one. */
@@ -262,7 +262,7 @@ export class DoctorsService {
   private view(row: Booking, line: ReturnType<Awaited<ReturnType<DoctorsService['line']>>>, today: string, followUp: FollowUp | null) {
     const day = dayText(row.day), coming = COMING.includes(row.status) && day >= today, closed = row.status === 'CANCELLED' && row.cancelledByClosure && !row.movedTo, { person } = row.patient;
     return { id: row.id, code: bookingCode(row.id), day, turnNumber: row.turnNumber, status: row.status, version: row.version, visitType: row.visitType, pricePiasters: row.pricePiasters, closedByClinic: row.cancelledByClosure, cancelledByPatient: row.cancelledByPatient, moved: !!row.movedTo,
-      person: person ? { id: person.id, name: person.name, relation: person.relation, phone: person.phone } : { id: null, name: row.patient.name, relation: null, phone: null },
+      person: person ? { id: person.id, name: person.name, relation: person.relation, sex: person.sex, phone: person.phone } : { id: null, name: row.patient.name, relation: null, sex: null, phone: null },
       clinic: { ...this.card(row.clinic, null), phone: row.clinic.phone, latitude: row.clinic.latitude, longitude: row.clinic.longitude, bookable: row.clinic.isActive && row.clinic.queueMode !== 'WALK_IN' },
       line, canCancel: coming, canMove: !!row.patient.personId && (coming || closed), canComplain: this.mayComplain(row, today), complaint: row.complaint, followUp: followUp && follow(followUp) };
   }

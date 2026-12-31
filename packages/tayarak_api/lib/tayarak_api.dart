@@ -36,6 +36,7 @@ part 'rides.dart';
 part 'funnel.dart';
 part 'options.dart';
 part 'pharmacy_chat.dart';
+part 'clinics.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -162,7 +163,7 @@ String? _knownRefusal(http.Response response) {
       'Too many people are ordering this now; retry shortly' ||
       'The server is busy and nothing was saved; try again with the same idempotency key' =>
         tr('السيرفر مشغول دلوقتي ومفيش حاجة اتسجلت. جرّب تاني بعد شوية.'),
-      _ => _accountRefusal(message),
+      _ => _accountRefusal(message) ?? _clinicRefusal(message),
     };
   } catch (_) {
     return null;
@@ -1592,7 +1593,7 @@ class TayarakApi {
       return absolute;
     }
     return RegExp(
-          r'^(product|shop|banner)-images/[A-Za-z0-9_-]{1,64}(\?size=small)?$',
+          r'^(product|shop|banner|clinic)-images/[A-Za-z0-9_-]{1,64}(\?size=small)?$',
         ).hasMatch(link)
         ? base.resolve(link)
         : null;
@@ -2006,12 +2007,13 @@ class TayarakApi {
   Future<Json> myChats({String? orderId}) async =>
       jsonObject(await _request('GET', 'chats', query: {'orderId': ?orderId}));
 
-  /// `anything=1` adds the «اطلب أي حاجة» notices, which name a request instead of an order.
+  /// `anything=1` adds the «اطلب أي حاجة» notices, which name a request instead of an order, and `clinics=1` the ones
+  /// about a doctor's turn, which name a booking.
   Future<Json> notifications({String? before}) async => jsonObject(
     await _request(
       'GET',
       'notifications',
-      query: {'before': ?before, 'anything': '1'},
+      query: {'before': ?before, 'anything': '1', 'clinics': '1'},
     ),
   );
   Future<void> readNotification(String id) async {

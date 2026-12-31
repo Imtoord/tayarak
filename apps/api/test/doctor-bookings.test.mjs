@@ -56,7 +56,7 @@ describe('doctor bookings', { concurrency: false }, () => {
     const key = randomUUID(), sent = await Promise.all([C.tryBook(me, clinic, brother.id, {}, key), C.tryBook(me, clinic, brother.id, {}, key)]);
     assert.deepEqual(sent.map(row => row.status), [201, 201]); assert.deepEqual(sent[0].body, sent[1].body, 'one press counts once');
     const { id, turnNumber } = sent[0].body, seen = await mine(me, id);
-    assert.deepEqual([turnNumber, seen.status, seen.person.name, seen.person.relation, seen.pricePiasters, seen.canCancel, seen.canMove, seen.line.ahead], [1, 'CONFIRMED', 'Synthetic brother', 'SIBLING', 15000, true, true, 0]);
+    assert.deepEqual([turnNumber, seen.status, seen.person.name, seen.person.relation, seen.person.sex, seen.pricePiasters, seen.canCancel, seen.canMove, seen.line.ahead], [1, 'CONFIRMED', 'Synthetic brother', 'SIBLING', 'MALE', 15000, true, true, 0]);
     assert.equal(Date.parse(seen.line.expected.to) - Date.parse(seen.line.expected.from), 1_800_000);
     const row = (await C.queue(clinic)).items.find(item => item.id === id); assert.deepEqual([row.name, row.phone, row.source], ['Synthetic brother', me.phone, 'APP']);
     C.refused(await C.tryBook(me, clinic, brother.id), 409, /already has a booking/); C.refused(await C.tryBook(me, clinic, self.id, { expectedPricePiasters: 1 }), 409, /price changed/); C.refused(await C.tryBook(me, clinic, self.id, { visitType: 'FOLLOW_UP', expectedPricePiasters: 7500 }), 409, /not a follow-up/);
