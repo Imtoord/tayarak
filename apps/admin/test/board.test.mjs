@@ -76,3 +76,15 @@ test('a board that could not be read says so, and never that nothing is waiting'
   assert.match(screen.words(), /no connection/); assert.doesNotMatch(screen.words(), /مفيش طلبات/);
   screen.close();
 });
+test('a prescription’s order: the medicines come from the invoice, and it is ready only after both checks', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const order = waiting('aaaaaa', { status: 'PREPARING', items: [{ id: 'i1', productNameSnapshot: 'طلب صيدلية RX-482913', qty: 1, unitPricePiasters: 9000, totalPiasters: 9000, pharmacyInvoice: { id: 'inv1', number: 'RX-482913' } }] });
+  const invoice = { id: 'inv1', number: 'RX-482913', conversationId: 'c1', state: 'PREPARING', wasOrdered: true, version: 1, totalPiasters: 9000, note: null, createdAt: order.createdAt, lines: [{ name: 'دوا تجريبي', qty: 2, unitPricePiasters: 4500, totalPiasters: 9000, substitute: false, unavailable: false }] };
+  const session = service((path, options) => { if (path === 'custody-capabilities') throw new ApiError(404, 'closed'); return options.method === 'PATCH' ? {} : path === 'chats' ? { items: [] } : path === 'pharmacy-invoices/inv1' ? invoice : { items: path.includes('=PREPARING') ? [order] : [], pageInfo: { nextCursor: null } }; }, 'MERCHANT');
+  const screen = await open('app/merchant/page.tsx', { session, stubs: { opening: nothing, notifications: nothing, 'live-cash': nothing, 'pickup-desk': nothing, chat: nothing, substitutions: nothing } });
+  assert.match(screen.words(), /روشتة/); assert.match(screen.words(), /دوا تجريبي/); assert.doesNotMatch(screen.words(), /محتاج بديل/, 'an ordered invoice is not changed');
+  const tick = async label => { screen.field(label).props.onChange({ target: { checked: true } }); await screen.settle(); };
+  assert.equal(screen.button('الطلب جاهز').props.disabled, true); await tick('راجعت الأدوية'); assert.equal(screen.button('الطلب جاهز').props.disabled, true); await tick('الكيس مقفول');
+  await screen.press('الطلب جاهز'); assert.equal(session.sent('', 'PATCH')[0].body.status, 'READY');
+  screen.close();
+});

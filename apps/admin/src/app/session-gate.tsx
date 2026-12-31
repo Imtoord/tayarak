@@ -16,6 +16,7 @@ import { shownCount } from './inbox.mjs';
 import { moneyMode, readStatuses } from './money-mode.mjs';
 import { browserToken, onAlertTouched } from './browser-push.mjs';
 import { peopleWaiting, showsPharmacyMenu } from './pharmacy-chat.mjs';
+import { showsInvoices } from './pharmacy-invoice.mjs';
 
 const staff = ['ADMIN', 'SUPER_ADMIN'];
 const screens = [
@@ -59,6 +60,8 @@ const screens = [
   { href: '/merchant/returns', label: msg('مرتجعات الفروع'), shop: msg('المرتجعات'), icon: 'returns', roles: ['MERCHANT'] },
   // Only for staff of a pharmacy branch (docs/production/PHARMACY_CHAT.md).
   { href: '/merchant/pharmacy-chats', label: msg('محادثات العملاء'), shop: msg('رسايل العملاء'), icon: 'chat', roles: ['MERCHANT'], pharmacy: true },
+  // Only for a pharmacy's staff where invoices are open (docs/production/PHARMACY_INVOICES.md).
+  { href: '/merchant/invoices', label: msg('فواتير الروشتات'), icon: 'ledger', roles: ['MERCHANT'], invoices: true },
   { href: '/merchant/statement', label: msg('كشف البضاعة'), icon: 'wallet', roles: ['MERCHANT'] },
   { href: '/merchant/sales', label: msg('مبيعات الفروع'), short: msg('المبيعات'), shop: msg('المبيعات'), icon: 'chart', roles: ['MERCHANT'] },
   { href: '/merchant/reviews', label: msg('تقييمات الفروع'), shop: msg('التقييمات'), icon: 'star', roles: ['MERCHANT'] },
@@ -70,7 +73,7 @@ const screens = [
 /** The menu in sections; a screen is listed under one of them only. test/portal-menu.test.mjs checks that none is missing. */
 const sections = [
   { label: msg('التشغيل'), hrefs: ['/overview', '/search', '/operations', '/orders', '/anything', '/parcels', '/rides', '/merchant', '/merchant/returns'] },
-  { label: msg('العملاء'), hrefs: ['/support', '/support/chats', '/support/reports', '/recovery', '/support/reviews', '/merchant/pharmacy-chats'] },
+  { label: msg('العملاء'), hrefs: ['/support', '/support/chats', '/support/reports', '/recovery', '/support/reviews', '/merchant/pharmacy-chats', '/merchant/invoices'] },
   { label: msg('الفلوس'), hrefs: ['/commission', '/finance', '/finance/payments', '/finance/live', '/finance/settlements', '/finance/sales', '/merchant/statement', '/merchant/sales'] },
   { label: msg('الناس'), hrefs: ['/vendors', '/catalog', '/riders', '/join-requests', '/accounts', '/merchant/promotions', '/merchant/reviews'] },
   { label: msg('الإعدادات'), hrefs: ['/regions', '/rollout', '/pricing', '/banners', '/promotions', '/home-rows', '/referrals', '/merchant/hours', '/merchant/settings', '/merchant/help'] },
@@ -88,7 +91,7 @@ const staffQuick = ['/overview', '/orders', '/operations', '/support'];
 const briefMode: Record<string, string> = { live: msg('كاش حقيقي'), paused: msg('الكاش متوقف'), demo: msg('تجريبي') };
 const portalRoles = ['ADMIN', 'SUPER_ADMIN', 'SUPPORT', 'FINANCE', 'MERCHANT'];
 /** A shop's menu is short, so it is one list in the order of picture 5 (design v5); help sits at the bottom. */
-const shopMenu = ['/merchant', '/catalog', '/merchant/promotions', '/merchant/pharmacy-chats', '/merchant/reviews', '/merchant/returns', '/merchant/sales', '/merchant/statement', '/merchant/hours', '/merchant/settings'];
+const shopMenu = ['/merchant', '/catalog', '/merchant/promotions', '/merchant/pharmacy-chats', '/merchant/invoices', '/merchant/reviews', '/merchant/returns', '/merchant/sales', '/merchant/statement', '/merchant/hours', '/merchant/settings'];
 const helpPage = '/merchant/help';
 /** The part of the portal, under the brand. */
 const areas: Record<string, string> = { MERCHANT: msg('للمحلات'), ADMIN: msg('الإدارة'), SUPER_ADMIN: msg('الإدارة'), SUPPORT: msg('خدمة العملاء'), FINANCE: msg('المالية') };
@@ -126,16 +129,16 @@ const chatsPage = '/merchant/pharmacy-chats';
  * the red number beside it. Asked on every screen, then every 30 seconds while the tab is in front; on the chats screen
  * itself the screen's own list says the number. The last answer survives moving between screens.
  */
-let chatsCache: { key: string; shows: boolean; people: number } | null = null;
+let chatsCache: { key: string; shows: boolean; invoices: boolean; people: number } | null = null;
 function useShopChats(session: WebSession, actor: Actor | null, reading: boolean, onPeople: (href: string, count: number) => void) {
   const key = actor?.role === 'MERCHANT' ? actor.id : '';
-  const [shows, setShows] = useState(chatsCache?.key === key ? chatsCache.shows : false);
+  const cached = chatsCache?.key === key ? chatsCache : null, [shows, setShows] = useState(cached?.shows ?? false), [invoices, setInvoices] = useState(cached?.invoices ?? false);
   useEffect(() => {
     if (!key) return;
     let alive = true;
-    const show = () => { const known = chatsCache?.key === key ? chatsCache : null; setShows(known?.shows ?? false); onPeople(chatsPage, known?.people ?? 0); };
+    const show = () => { const known = chatsCache?.key === key ? chatsCache : null; setShows(known?.shows ?? false); setInvoices(known?.invoices ?? false); onPeople(chatsPage, known?.people ?? 0); };
     // A failed look keeps what is shown; the next one tries again.
-    const load = () => void session.request('pharmacy-chats').then(page => { if (alive) { chatsCache = { key, shows: showsPharmacyMenu(page), people: peopleWaiting(page) }; show(); } }, () => {});
+    const load = () => void session.request('pharmacy-chats').then(page => { if (alive) { chatsCache = { key, shows: showsPharmacyMenu(page), invoices: showsInvoices(page), people: peopleWaiting(page) }; show(); } }, () => {});
     const look = () => { if (document.visibilityState === 'visible') load(); };
     show();
     if (reading && chatsCache?.key === key) return () => { alive = false; };
@@ -145,7 +148,7 @@ function useShopChats(session: WebSession, actor: Actor | null, reading: boolean
     document.addEventListener('visibilitychange', look);
     return () => { alive = false; clearInterval(timer); document.removeEventListener('visibilitychange', look); };
   }, [session, key, reading, onPeople]);
-  return !!key && shows;
+  return { pharmacy: !!key && shows, invoices: !!key && invoices };
 }
 
 /** The staff's search in the top bar. What they type lives in this box alone: it goes when they sign out, and a letter draws nothing else again. */
@@ -170,7 +173,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
   useEffect(() => { for (const box of [tabs.current, menuBox.current]) box?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [pathname, actor]);
   // Shops and the team both get alerts in this browser, so every screen listens, not only the bell of the team.
   useEffect(() => onAlertTouched(url => router.push(url)), [router]);
-  const pharmacy = useShopChats(session, actor, pathname === chatsPage, setCount), mode = useMoneyMode(session, actor?.id ?? '');
+  const { pharmacy, invoices } = useShopChats(session, actor, pathname === chatsPage, setCount), mode = useMoneyMode(session, actor?.id ?? '');
   const enter = (current: Actor) => { setActor(current); if (!roles.includes(current.role)) router.replace(screens.find(screen => screen.roles.includes(current.role))!.href); };
   // Design v5: the sign-in on one side, and on the other the way a new shop joins (/join, reviewed by staff).
   if (!actor) return <main className="login">
@@ -183,7 +186,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
   // The service refuses everything else until this is done.
   if (actor.mustEnroll) return <main className="enrol"><Brand /><h1>{t('حساب الإدارة محتاج خطوة تانية للدخول')}</h1><SecondStep session={session} expired={expired} mfa={{ available: true, required: true, enabled: false, recoveryCodesLeft: 0 }} onChange={() => setActor(session.enrolled())} /><button onClick={() => { setActor(null); void session.logout(browserToken); }}>{t('تسجيل الخروج')}</button></main>;
   const shop = actor.role === 'MERCHANT', isStaff = staff.includes(actor.role);
-  const mine = screens.filter(screen => screen.roles.includes(actor.role) && (!('pharmacy' in screen) || pharmacy)), allowed = roles.includes(actor.role);
+  const mine = screens.filter(screen => screen.roles.includes(actor.role) && (!('pharmacy' in screen) || pharmacy) && (!('invoices' in screen) || invoices)), allowed = roles.includes(actor.role);
   const help = shop ? mine.find(screen => screen.href === helpPage) : undefined;
   const name = (screen: typeof screens[number], brief = false, tab = false) => t(brief && 'short' in screen && screen.short ? screen.short : shop && 'shop' in screen && screen.shop ? screen.shop : !tab && !brief && 'nav' in screen && screen.nav ? screen.nav : brief && 'short' in screen && screen.short ? screen.short : screen.label);
   const count = (href: string) => counts[href] ?? 0, realCash = mode?.tone === 'live' || mode?.tone === 'paused';

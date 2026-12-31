@@ -5,6 +5,7 @@ import { PrivatePhoto } from './private-photo';
 import type { WebSession } from './web-session.mjs';
 import { author, type ChatMessage, messageParts, type Quoted, reactionEmojis, type Reader, side, splitCairo } from './chat.mjs';
 import { plain } from './support.mjs';
+import { InvoiceDetails } from './invoice-view';
 import { Icon } from './ui';
 
 /** A message's words, with a phone number in them ready to call. */
@@ -40,7 +41,7 @@ export function MessageOptions({ row, busy, answer, onReply, onReact, onReport }
  * The messages of one conversation, oldest first, with a day heading when the day changes. A picture is read with the
  * session from `path`, the conversation's own address.
  */
-export function ChatMessages({ session, path, items, reader, peerRead = 0, reportedIds = [], action }: { session: WebSession; path: string; items: ChatMessage[]; reader: Reader; peerRead?: number; reportedIds?: string[]; action?: (row: ChatMessage) => ReactNode }) {
+export function ChatMessages({ session, path, items, reader, peerRead = 0, reportedIds = [], action, below }: { session: WebSession; path: string; items: ChatMessage[]; reader: Reader; peerRead?: number; reportedIds?: string[]; action?: (row: ChatMessage) => ReactNode; /** Under the message itself, such as an invoice's own buttons. */ below?: (row: ChatMessage) => ReactNode }) {
   const { t, date: format, locale } = useI18n();
   let day = '';
   return <ol className="chat-log" data-reader={reader} aria-label={t('الرسايل')}>{items.flatMap(row => {
@@ -50,7 +51,8 @@ export function ChatMessages({ session, path, items, reader, peerRead = 0, repor
     out.push(<li key={row.id} className="chat-bubble" data-side={where} data-reported={reportedIds.includes(row.id) || undefined}>
       {(where !== 'end' || reader === 'staff') && <strong>{t(author(row, reader))}</strong>}
       {row.replyTo && <Quote row={row.replyTo} reader={reader} />}
-      {row.photo ? <PrivatePhoto session={session} path={`${path}/photos/${encodeURIComponent(row.id)}`} label={t('صورة في المحادثة')} size={180} /> : <p><Words body={row.body} /></p>}
+      {row.photo ? <PrivatePhoto session={session} path={`${path}/photos/${encodeURIComponent(row.id)}`} label={t('صورة في المحادثة')} size={180} /> : row.invoice ? <InvoiceDetails invoice={row.invoice} /> : <p><Words body={row.body} /></p>}
+      {below?.(row)}
       {!!row.reactions?.length && <ul className="chat-reactions" aria-label={t('تفاعل')}>{row.reactions.map(r => <li key={r.emoji} data-mine={r.mine || undefined}>{r.emoji}{r.count > 1 && ` ${r.count}`}</li>)}</ul>}
       <footer><time dateTime={row.createdAt}>{time || row.createdAtCairo}</time>{reader === 'shop' && row.mine && <span className="chat-tick" data-read={read || undefined}>{read ? t('اتقرت ✓✓') : t('اتبعتت ✓')}</span>}{action?.(row)}</footer>
     </li>);
