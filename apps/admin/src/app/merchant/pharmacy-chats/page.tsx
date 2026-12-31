@@ -64,6 +64,7 @@ function Thread({ session, id, days, category, expired, onRead, onInvoice }: { s
     send: () => safety(() => session.request(`pharmacy-invoices/${encodeURIComponent(invoice.id)}/cancel`, { method: 'POST', key: crypto.randomUUID(), body: { expectedVersion: invoice.version } })) });
   return <section className="chat-panel" aria-label={t('المحادثة مع العميل')}>
     {error && <p role="alert" className="portal-error">{error}</p>}
+    {page && !page.closed && page.invoicesOpen && <button type="button" className="primary invoice-start" disabled={busy} onClick={() => onInvoice(null)}><Icon name="ledger" />{t('اعمل فاتورة')}</button>}
     {page?.nextBefore && <button disabled={busy} onClick={() => void work(() => load(page.nextBefore!))}>{t('رسايل أقدم')}</button>}
     {!page && !error && <Skeleton rows={2} />}
     {page && !page.items.length && <p className="chat-empty">{t('لسه مفيش رسايل.')}</p>}
@@ -73,7 +74,6 @@ function Thread({ session, id, days, category, expired, onRead, onInvoice }: { s
         <div className="button-row"><button disabled={busy} onClick={() => onInvoice(row.invoice)}>{t('عدّلها')}</button><button className="danger" disabled={busy} onClick={() => cancel(row.invoice!)}>{t('إلغاء الفاتورة')}</button></div><AskForm asking={asking} id={row.invoice.id} busy={busy} /></> : null} />}
     {page?.closed && <p className="chat-closed" role="status">{t(closedReason(page))}{page.blockedByMe && !page.moderated && <button disabled={busy} onClick={() => safety(() => session.request(`${path}/block`, { method: 'POST', body: { blocked: false } }))}>{t('رجّع الرسايل')}</button>}</p>}
     {page && !page.closed && <ChatComposer draft={draft} setDraft={setDraft} busy={busy} pending={!!pending.current} onSend={send} onPhoto={file => send('', file)} quote={replying} onUnquote={() => setReplying(null)} quick={chatTexts(category).quick.map(text => t(text))} note={t(chatTexts(category, page.invoicesOpen).note, { days })}>
-      {page.invoicesOpen && <button type="button" className="outline invoice-start" disabled={busy} onClick={() => onInvoice(null)}><Icon name="ledger" />{t('اعمل فاتورة')}</button>}
       <div className="button-row"><button type="button" className="link-button" disabled={busy} onClick={() => safety(() => session.request(`${path}/block`, { method: 'POST', body: { blocked: true } }))}>{t('وقّف الرسايل')}</button></div>
     </ChatComposer>}
   </section>;

@@ -66,7 +66,7 @@ export default function InvoiceForm({ session, expired, draft, onSent, onBack }:
     {closed && <p className="info-note" role="status">{t(closed)}</p>}
     <div className="invoice-desk"><Prescription session={session} conversationId={draft.conversationId} onClosed={setClosed} />
       <form className="panel invoice-form" noValidate onSubmit={submit}><h2>{t('الأدوية')}</h2>
-        <ol className="invoice-rows">{lines.map((line, i) => { const total = lineTotal(line), row = { n: i + 1 }; return <li key={i} role="group" aria-label={t('دوا رقم {n}', row)}>
+        <div className="invoice-rows">{lines.map((line, i) => { const total = lineTotal(line), row = { n: i + 1 }; return <div key={i} className="invoice-row" role="group" aria-label={t('دوا رقم {n}', row)}>
           <label className="invoice-name"><span>{t('اسم الدوا')}</span><input value={line.name} maxLength={120} disabled={locked} autoComplete="off" dir="auto" onChange={event => change(i, { name: event.target.value })} /></label>
           {line.unavailable ? <p className="invoice-none">{t('مش متوفر، ومش محسوب')}</p> : <>
             <label className="invoice-qty"><span>{t('الكمية')}</span><input value={line.qty} inputMode="numeric" maxLength={3} disabled={locked} autoComplete="off" onChange={event => change(i, { qty: event.target.value })} /></label>
@@ -76,7 +76,7 @@ export default function InvoiceForm({ session, expired, draft, onSent, onBack }:
             {!line.unavailable && <button type="button" className="chip" aria-pressed={line.substitute} disabled={locked} onClick={() => change(i, { substitute: !line.substitute })}>{t('بديل')}</button>}
             <button type="button" className="chip" aria-pressed={line.unavailable} disabled={locked} onClick={() => change(i, { unavailable: !line.unavailable, substitute: false })}>{t('مش متوفر')}</button>
             {lines.length > 1 && <button type="button" className="link-button" disabled={locked} aria-label={t('امسح دوا رقم {n}', row)} onClick={() => { setSure(false); setLines(old => old.filter((_, other) => other !== i)); }}>{t('امسح')}</button>}</div>
-        </li>; })}</ol>
+        </div>; })}</div>
         <button type="button" className="outline invoice-add" disabled={locked || lines.length >= 30} onClick={() => { setSure(false); setLines(old => [...old, emptyLine()]); }}><Icon name="plus" />{t('دوا تاني')}</button>
         <label>{t('ملاحظة للعميل (اختياري)')}<textarea rows={2} maxLength={300} value={note} disabled={locked} onChange={event => setNote(event.target.value)} /></label>
         <p className="case-total"><span>{t('ثمن الأدوية')} <small>{t('التوصيل بيتحسب عند العميل')}</small></span><bdi>{money(draftTotal(lines))}</bdi></p>
