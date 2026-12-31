@@ -34,6 +34,9 @@ export function parseConversations(page) {
 /** The menu shows «محادثات العملاء» to staff of a pharmacy branch, and of any shop where shop chat is open. */
 export const showsPharmacyMenu = page => !!page && Array.isArray(page.branches) && page.branches.length > 0;
 
+/** How many conversations have something this account has not read: customers, not messages (the list holds the newest 40). */
+export const peopleWaiting = page => Array.isArray(page?.items) ? page.items.filter(row => row?.unread > 0).length : 0;
+
 /** One line of the list: who (null: «عميل»), the branch, and the newest message as a text key and its values (no key: the
  * customer's own words, shown as they are). */
 export function conversationLine(row) {

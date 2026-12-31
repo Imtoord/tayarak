@@ -9,5 +9,6 @@ export function chatTexts(category: string): { note: string; quick: string[] };
 export function onlyPharmacies(page: PharmacyConversations): boolean;
 export function parseConversations(page: unknown): PharmacyConversations;
 export function showsPharmacyMenu(page: unknown): boolean;
+export function peopleWaiting(page: unknown): number;
 export function conversationLine(row: PharmacyConversation): { who: string | null; branch: string; preview: { key: string | null; params: Record<string, string> } };
 export function closedNotice(page: PharmacyConversations): string;

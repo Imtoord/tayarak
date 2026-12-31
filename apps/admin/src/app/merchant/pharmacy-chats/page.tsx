@@ -4,10 +4,10 @@ import { useT } from '../../../l10n/provider';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type ChatHistory, type ChatMessage, closedReason, parseHistory, refreshHistory, withReactions } from '../../chat.mjs';
 import { ChatComposer, ChatMessages, MessageOptions } from '../../chat-thread';
-import { chatTexts, closedNotice, conversationLine, onlyPharmacies, parseConversations, type PharmacyConversations } from '../../pharmacy-chat.mjs';
+import { chatTexts, closedNotice, conversationLine, onlyPharmacies, parseConversations, peopleWaiting, type PharmacyConversations } from '../../pharmacy-chat.mjs';
 import { preparePicture } from '../../picture.mjs';
 import SessionGate from '../../session-gate';
-import { Badge, Empty, Icon, PageHead, Refresh, Skeleton } from '../../ui';
+import { Badge, Empty, Icon, PageHead, Refresh, Skeleton, useNavCount } from '../../ui';
 import { Select } from '../../select';
 import { ApiError, type WebSession } from '../../web-session.mjs';
 
@@ -80,6 +80,7 @@ function PharmacyChats({ session, expired }: { session: WebSession; expired: () 
   }, [session, expired, t]);
   // The list every 15 seconds while the tab is in front.
   useEffect(() => { void load(); const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 15000); return () => clearInterval(timer); }, [load]);
+  useNavCount('/merchant/pharmacy-chats', data ? peopleWaiting(data) : null);
   const closed = data ? closedNotice(data) : '';
   return <><Refresh busy={false} onClick={() => void load()} />
     <PageHead title={t('محادثات العملاء')}>{data && !onlyPharmacies(data) ? t('عملاء بيسألوا المحل قبل ما يطلبوا، بالكلام والصور. الطلب نفسه بيتعمل من التطبيق.') : t('عملاء بيسألوا الصيدلية من غير طلب. للأسئلة بس: مفيش بيع أو حجز أو سعر دوا من هنا.')}</PageHead>

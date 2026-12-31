@@ -78,7 +78,9 @@ The customer's «محادثاتي» (`GET /api/chats`) lists pharmacy conversati
   «كلّم الصيدلية»; the conversation is the usual chat screen with the pharmacy line, pharmacy ready replies and photos.
   Conversations are also in «محادثاتي» and in the notices.
 - Portal: «محادثات العملاء» (`/merchant/pharmacy-chats`) for pharmacy staff: list with unread counts, thread, text and
-  photo, report and block. Staff decide reports in «البلاغات» (`/support/reports`), together with the reports of every
+  photo, report and block. A red number beside the menu's link, on every screen of the shop, says how many customers
+  wrote and were not read yet (customers, not messages, from the newest 40 conversations); on a phone it is
+  on «المزيد» too. It is read every 30 seconds while the tab is in front, and goes when the conversation is opened. Staff decide reports in «البلاغات» (`/support/reports`), together with the reports of every
   other conversation: the reported message or its photo, who wrote it, and pause or dismiss ([STAFF_INBOX.md](STAFF_INBOX.md)).
 
 ## Data
