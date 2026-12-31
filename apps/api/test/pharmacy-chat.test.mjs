@@ -49,7 +49,7 @@ describe('Pharmacy chat', { concurrency: false }, () => {
     const s = await service();
     assert.equal(s.closedByDefault, true); assert.equal(s.open, false); assert.equal(s.closedBy, 'STAFF_SWITCH');
     const customer = await L.user('CUSTOMER');
-    assert.deepEqual(await L.ok(customer, `/pharmacy-chats/pharmacies?regionId=${L.region.id}`), { open: false, retentionDays: 30, items: [] });
+    assert.deepEqual(await L.ok(customer, `/pharmacy-chats/pharmacies?regionId=${L.region.id}`), { open: false, invoicesOpen: false, retentionDays: 30, items: [] });
     const r = await L.api(customer, '/pharmacy-chats', 'POST', { branchId: pharmacy.id });
     assert.equal(r.status, 503); assert.match(r.body.message, /not open/);
     // Open in the switch but chat itself off on the server: still closed.
@@ -95,7 +95,7 @@ describe('Pharmacy chat', { concurrency: false }, () => {
     const theirs = await L.ok(pharmacist, '/pharmacy-chats');
     const row = theirs.items.find(i => i.id === c.id);
     assert.equal(row.unread, 2); assert.equal(row.customerName, customer.displayName); assert.equal(theirs.unreadTotal >= 2, true);
-    assert.deepEqual(theirs.branches, [{ id: pharmacy.id, label: pharmacy.label, pharmacyName: 'Synthetic pharmacy', category: 'PHARMACY', open: true }], 'the portal shows the screen to pharmacy staff');
+    assert.deepEqual(theirs.branches, [{ id: pharmacy.id, label: pharmacy.label, pharmacyName: 'Synthetic pharmacy', category: 'PHARMACY', open: true, invoicesOpen: false }], 'the portal shows the screen to pharmacy staff');
     assert.deepEqual((await L.ok(grocer, '/pharmacy-chats')).branches, [], 'and not to a grocery');
     const history = await L.ok(pharmacist, chat(c.id));
     assert.deepEqual(history.items.map(m => m.kind), ['TEXT', 'PHOTO']);
