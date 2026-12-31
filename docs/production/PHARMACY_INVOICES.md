@@ -19,7 +19,10 @@ available, docs/release/DATA_SAFETY.md point 10); and the period for keeping med
    «مش متوفر» for one that is missing (shown, not counted), and a note. They state that they read the prescription and
    that it has no controlled medicine.
 3. The invoice arrives in the conversation with a number, `RX-` and six digits.
-4. The customer puts it in the cart from the conversation, or by typing the number on «صيدليات».
+4. «اطلبها دلوقتي» on the invoice orders it without leaving the conversation: the normal cart and its confirmation open
+   on a sheet over the chat, and after «أكّد الطلب» the customer is back in the same conversation (owner, 31 December
+   2026). Anything else already in the cart shows there and goes in the same order. To go on shopping instead, they put
+   it in the cart, from the conversation or by typing the number on «صيدليات».
 5. The same cart takes products of any other shop. It is one order, one Rider, one delivery fee.
 6. The pharmacy accepts or refuses its part like any shop. If it refuses, the rest of the order goes on. Before «الطلب
    جاهز» it ticks that the medicines were checked and that the bag is closed with the invoice number on it.

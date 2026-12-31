@@ -38,7 +38,8 @@ Drawn after the owner's picture (31 December 2026). `GET /api/pharmacy-chats/pha
 - **«روشتة»** opens the same conversation and asks for the photo at once. It is not an order.
 - A shut pharmacy is grey, says when it opens, and offers only a conversation that already began.
 - A rating shows once somebody rated the shop. Pharmacy orders are off by default, so most have none.
-- The line that this is a conversation and not a medicine order stays under the list and in the conversation.
+- The line that this is a conversation and not a medicine order is in the conversation, not on the list
+  (owner, 31 December 2026).
 
 ## Who sees what
 

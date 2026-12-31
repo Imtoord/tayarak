@@ -112,7 +112,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('صيدلية تجريبية'), findsOneWidget);
-      expect(find.textContaining('ومش طلب دوا'), findsWidgets);
+      // Not on the list; the conversation says it.
+      expect(find.textContaining('ومش طلب دوا'), findsNothing);
       await tester.tap(find.text('كلّم الصيدلية'));
       await tester.pumpAndSettle();
       expect(calls, contains('POST /api/pharmacy-chats'));

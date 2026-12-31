@@ -12,6 +12,10 @@ abstract interface class InvoiceActions {
   /// Puts the whole invoice in the cart. Null when it is there; otherwise why not, in the customer's words.
   Future<String?> putInCart(PharmacyInvoice invoice);
   void openCart();
+
+  /// The cart and its confirmation on a sheet over this page, so the customer orders without leaving the chat. True when
+  /// the order was made.
+  Future<bool> orderHere();
   void openOrder(String orderId);
 }
 
@@ -81,7 +85,7 @@ class InvoiceCard extends StatefulWidget {
   });
   final PharmacyInvoice invoice;
 
-  /// After it went into the cart.
+  /// After it went into the cart, or was ordered.
   final VoidCallback? onChanged;
 
   /// «محتاج نفس الأدوية تاني»: asks the pharmacy; an invoice itself is ordered once only.
@@ -113,6 +117,34 @@ class _InvoiceCardState extends State<InvoiceCard> {
       added = problem == null;
     });
     if (problem == null) widget.onChanged?.call();
+  }
+
+  /// «اطلبها دلوقتي»: into the cart when it is not there yet, then the confirmation over this page. Closed without
+  /// ordering, it stays in the cart.
+  Future<void> orderNow(InvoiceActions actions, {required bool inCart}) async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    final problem = inCart ? null : await actions.putInCart(widget.invoice);
+    if (!mounted) return;
+    if (problem != null) {
+      setState(() {
+        busy = false;
+        error = problem;
+      });
+      return;
+    }
+    setState(() => added = true);
+    final placed = await actions.orderHere();
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (placed) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(tr('طلبك اتسجّل.'))));
+    }
+    widget.onChanged?.call();
   }
 
   @override
@@ -191,15 +223,22 @@ class _InvoiceCardState extends State<InvoiceCard> {
               ),
             if (actions != null && waiting) ...[
               const SizedBox(height: 8),
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () => orderNow(actions, inCart: inCart),
+                child: Text(busy ? tr('ثواني…') : tr('اطلبها دلوقتي')),
+              ),
+              const SizedBox(height: 8),
               inCart
                   ? OutlinedButton.icon(
-                      onPressed: actions.openCart,
+                      onPressed: busy ? null : actions.openCart,
                       icon: const Icon(Icons.check_circle_outline, size: 20),
                       label: Text(tr('في السلة • شوف السلة')),
                     )
-                  : FilledButton(
+                  : OutlinedButton(
                       onPressed: busy ? null : () => add(actions),
-                      child: Text(busy ? tr('ثواني…') : tr('ضيفها للسلة')),
+                      child: Text(tr('ضيفها للسلة')),
                     ),
               const SizedBox(height: 4),
               Text(
@@ -273,6 +312,16 @@ class _InvoiceNumberBoxState extends State<InvoiceNumberBox> {
     }
   }
 
+  /// The same invoice after a step on its card: in the cart, or ordered.
+  Future<void> reread(String id) async {
+    try {
+      final invoice = await widget.api.pharmacyInvoice(id);
+      if (mounted && found?.id == id) setState(() => found = invoice);
+    } catch (_) {
+      // The card keeps what it knows; the service checks again with every step.
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Panel(
     color: tayarakCanvas,
@@ -311,7 +360,11 @@ class _InvoiceNumberBoxState extends State<InvoiceNumberBox> {
         if (error case final error?) Notice(error),
         if (found case final invoice?) ...[
           const SizedBox(height: 10),
-          InvoiceCard(invoice: invoice, pharmacy: true),
+          InvoiceCard(
+            invoice: invoice,
+            pharmacy: true,
+            onChanged: () => unawaited(reread(invoice.id)),
+          ),
         ],
       ],
     ),

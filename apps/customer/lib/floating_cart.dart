@@ -112,6 +112,23 @@ class FloatingCartController extends NavigatorObserver
   @override
   void openCart() => unawaited(open());
   @override
+  Future<bool> orderHere() async {
+    final api = _api, context = navigator?.context;
+    if (api == null || context == null) return false;
+    final placed = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      clipBehavior: Clip.antiAlias,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: .94,
+        child: CustomerCart(api: api, onSheet: true),
+      ),
+    );
+    return placed != null;
+  }
+
+  @override
   void openOrder(String orderId) {
     final api = _api;
     if (api == null) return;

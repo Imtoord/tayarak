@@ -2664,12 +2664,17 @@ class CustomerCart extends StatefulWidget {
     super.key,
     required this.api,
     this.fromShops = false,
+    this.onSheet = false,
     this.onRegionSelected,
   });
   final TayarakApi api;
 
   /// Opened from a list of shops or products, so «تصفح المحلات» only has to go back there.
   final bool fromShops;
+
+  /// On a sheet over a conversation (a pharmacy's invoice ordered from its chat): the new order's id closes the sheet,
+  /// and the customer is back in the conversation.
+  final bool onSheet;
   final ValueChanged<String>? onRegionSelected;
   @override
   State<CustomerCart> createState() => _CustomerCartState();
@@ -2678,7 +2683,7 @@ class CustomerCart extends StatefulWidget {
 /// «السلة» (design v5, picture 5): each shop's lines with their counts. Where real orders are open it is one screen
 /// with the address, the cash payment, the bill and one red «أكّد الطلب».
 class _CustomerCartState extends State<CustomerCart> with ApiWork {
-  void browse() => widget.fromShops
+  void browse() => widget.fromShops || widget.onSheet
       ? Navigator.maybePop(context)
       : Navigator.pushReplacement(
           context,
@@ -2757,6 +2762,11 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
   /// The order just made takes this page's place, on its map. Its cart is empty now, and is read again behind it.
   void openPlaced(String id) {
     store.ordered();
+    if (widget.onSheet) {
+      Navigator.pop(context, id);
+      unawaited(store.load());
+      return;
+    }
     unawaited(
       Navigator.of(context).pushReplacement<void, void>(
         MaterialPageRoute(

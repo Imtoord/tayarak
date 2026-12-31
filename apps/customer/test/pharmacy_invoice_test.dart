@@ -184,6 +184,7 @@ class Service {
     }
     if (path.endsWith('live/orders')) {
       orders.add(jsonDecode(r.body) as Map);
+      if (inCart) state = 'PREPARING';
       food = inCart = false;
       version++;
       return response({'id': 'o1'}, 201);
@@ -333,6 +334,54 @@ void main() {
       final (api, _) = await shell(tester, other, chat);
       await CartStore.of(api).setInvoice('inv1', inCart: true, regionId: 'r1');
       expect(other.regions, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'an invoice is ordered from its chat, and the customer stays in the conversation',
+    (tester) async {
+      final service = Service()..food = false;
+      await shell(tester, service, chat);
+      await press(tester, find.text('اطلبها دلوقتي'));
+      expect(service.puts.single.$2, {'inCart': true, 'expectedVersion': 1});
+      expect(find.byType(CustomerCart), findsOneWidget);
+      expect(find.byType(ChatScreen), findsOneWidget);
+      // The medicines 135.50 and the delivery 15.00, before anything is confirmed.
+      expect(find.textContaining('150.50'), findsWidgets);
+      expect(service.orders, isEmpty);
+      await press(tester, find.text('أكّد الطلب'));
+      expect(service.orders, hasLength(1));
+      expect(find.byType(CustomerCart), findsNothing);
+      expect(find.byType(CustomerOrderTracking), findsNothing);
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(find.text('طلبك اتسجّل.'), findsOneWidget);
+      // The card says so, and offers the order instead of ordering again.
+      expect(find.text('اتطلبت'), findsOneWidget);
+      expect(find.text('اطلبها دلوقتي'), findsNothing);
+      expect(find.text('افتح الطلب'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'closing the confirmation orders nothing: the invoice waits in the cart and the chat goes on',
+    (tester) async {
+      final service = Service();
+      await shell(tester, service, chat);
+      await press(tester, find.text('اطلبها دلوقتي'));
+      // What was already in the cart is there to see: it goes in the same order.
+      expect(find.text('مطعم تجريبي'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(CustomerCart), findsNothing);
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(service.orders, isEmpty);
+      expect(find.text('في السلة • شوف السلة'), findsOneWidget);
+      await press(tester, find.text('اطلبها دلوقتي'));
+      expect(service.puts, hasLength(1));
+      await press(tester, find.text('أكّد الطلب'));
+      expect(service.orders, hasLength(1));
       await tester.pumpWidget(const SizedBox());
     },
   );

@@ -11,7 +11,7 @@ const enJ = <String, String>{
   'دوايين': '2 medicines',
   '{n} أدوية': '{n} medicines',
   '{n} دوا': '{n} medicines',
-  'ابعت صورة الروشتة، والصيدلية ترد بفاتورة تضيفها للسلة وتطلبها. الصيدلية بس اللي بتشوف الروشتة. الرسايل والصور بتتمسح بعد {days} يوم.': 'Send a photo of the prescription, and the pharmacy answers with an invoice you add to the cart and order. Only the pharmacy sees the prescription. Messages and photos are deleted after {days} days.',
+  'ابعت صورة الروشتة، والصيدلية ترد بفاتورة تطلبها من هنا أو تضيفها للسلة. الصيدلية بس اللي بتشوف الروشتة. الرسايل والصور بتتمسح بعد {days} يوم.': 'Send a photo of the prescription, and the pharmacy answers with an invoice you order here or add to the cart. Only the pharmacy sees the prescription. Messages and photos are deleted after {days} days.',
   'محتاج نفس أدوية الفاتورة {number} تاني.':
       'I need the same medicines as invoice {number} again.',
   'أسماء الأدوية اتمسحت بعد انتهاء مدة حفظها.':
@@ -32,6 +32,8 @@ const enJ = <String, String>{
       'The pharmacy sent invoice {number} instead.',
   'في السلة • شوف السلة': 'In the cart • View cart',
   'ضيفها للسلة': 'Add to cart',
+  'اطلبها دلوقتي': 'Order it now',
+  'طلبك اتسجّل.': 'Your order was placed.',
   'وكمّل من أي محل تاني في نفس الطلب.':
       'You can add things from any other shop to the same order.',
   'افتح الطلب': 'Open the order',
@@ -46,7 +48,6 @@ const enJ = <String, String>{
   'فاتورة رقم {number}': 'Invoice {number}',
   'شوف الأدوية': 'View medicines',
   'فاتورة {number} • {medicines}': 'Invoice {number} • {medicines}',
-  'ابعت صورة الروشتة للصيدلية. هترد عليك بفاتورة فيها الأدوية والسعر، وتطلبها من السلة مع أي حاجة تانية.': 'Send the pharmacy a photo of the prescription. It answers with an invoice of the medicines and the price, and you order it from the cart with anything else.',
   // The pharmacy list (owner's picture, 31 December 2026).
   'الصيدليات': 'Pharmacies',
   'صيدلية واحدة': '1 pharmacy',
