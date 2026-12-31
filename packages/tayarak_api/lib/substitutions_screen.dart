@@ -236,12 +236,16 @@ class OrderLinesList extends StatelessWidget {
     super.key,
     required this.lines,
     this.onRemove,
+    this.onInvoice,
     this.refused = false,
   });
   final List<OrderLine> lines;
 
   /// The shop refused its part: none of these come, and nothing is paid for them. They stay, struck out.
   final bool refused;
+
+  /// Opens the medicines of a pharmacy's invoice (its customer only); null leaves the line as it is.
+  final void Function(String invoiceId)? onInvoice;
 
   /// The customer's «شيل» action on each line still in the order (owner, 17 December 2026); null hides it.
   final void Function(OrderLine line)? onRemove;
@@ -267,7 +271,7 @@ class OrderLinesList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final l in lines)
+        for (final l in lines) ...[
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 5),
             child: Row(
@@ -379,7 +383,8 @@ class OrderLinesList extends StatelessWidget {
                     child: price(l),
                   ),
                 ],
-                if (onRemove != null && !l.gone)
+                // An invoice is ordered whole; the shop's own page has no way to take a part of it out either.
+                if (onRemove != null && !l.gone && l.invoiceId == null)
                   IconButton(
                     tooltip: tr('شيل {name} من الطلب', {'name': l.name}),
                     onPressed: () => onRemove!(l),
@@ -389,6 +394,15 @@ class OrderLinesList extends StatelessWidget {
               ],
             ),
           ),
+          if (l.invoiceId case final id? when onInvoice != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => onInvoice!(id),
+                child: Text(tr('شوف الأدوية')),
+              ),
+            ),
+        ],
       ],
     );
   }

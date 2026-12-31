@@ -26,7 +26,8 @@ export function invoiceView(row: Invoice, actor: Principal) {
     totalPiasters: row.totalPiasters, note: row.note, detailsDeleted: row.detailsDeletedAt !== null, createdAt: row.createdAt, createdAtCairo: cairo.format(row.createdAt),
     replacesNumber: row.replaces?.number ?? null, replacedByNumber: row.replacedBy?.number ?? null, orderId: row.orderItem?.vendorOrder.orderId ?? null, vendorOrderId: row.orderItem?.vendorOrder.id ?? null,
     // The pharmacy is told who the customer is by name, as in the conversation; never that the invoice waits in a cart.
-    ...(customer ? { inCart: row.cartId !== null } : { customerName: row.customer.displayName }),
+    // The region is for a customer whose cart is still empty: the cart is made in the pharmacy's own.
+    ...(customer ? { inCart: row.cartId !== null, regionId: row.branch.regionId } : { customerName: row.customer.displayName }),
     lines: row.lines.map(l => ({ name: l.name, qty: l.qty, unitPricePiasters: l.unitPricePiasters, totalPiasters: l.qty * l.unitPricePiasters, substitute: l.substitute, unavailable: l.unavailable })) };
 }
 
