@@ -19,10 +19,9 @@ available, docs/release/DATA_SAFETY.md point 10); and the period for keeping med
    «مش متوفر» for one that is missing (shown, not counted), and a note. They state that they read the prescription and
    that it has no controlled medicine.
 3. The invoice arrives in the conversation with a number, `RX-` and six digits.
-4. «اطلبها دلوقتي» on the invoice orders it without leaving the conversation: the normal cart and its confirmation open
-   on a sheet over the chat, and after «أكّد الطلب» the customer is back in the same conversation (owner, 31 December
-   2026). Anything else already in the cart shows there and goes in the same order. To go on shopping instead, they put
-   it in the cart, from the conversation or by typing the number on «صيدليات».
+4. In the conversation the customer presses «ضيفها للسلة»; the invoice says «تم إضافتها للسلة» and offers «شوف السلة».
+   That opens the normal cart on a sheet over the chat, and after «أكّد الطلب» the customer is back in the same
+   conversation (owner, 31 December 2026). The number is not typed anywhere in the app; the call below stays.
 5. The same cart takes products of any other shop. It is one order, one Rider, one delivery fee.
 6. The pharmacy accepts or refuses its part like any shop. If it refuses, the rest of the order goes on. Before «الطلب
    جاهز» it ticks that the medicines were checked and that the bag is closed with the invoice number on it.
@@ -86,7 +85,7 @@ cancels its waiting invoices.
 ## Screens
 
 - Portal: «رسايل العملاء» (the card and «اعمل فاتورة»), «فواتير الروشتات», and the order board (tag «روشتة»).
-- Customer app: the card in the conversation, the number box on «صيدليات», the cart, and «شوف الأدوية» on the order.
+- Customer app: the card in the conversation, the cart, and «شوف الأدوية» on the order.
 - Rider app: nothing new; the line and the amount to pay the pharmacy.
 
 ## Known limits

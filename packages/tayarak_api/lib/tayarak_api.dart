@@ -169,9 +169,6 @@ String? _knownRefusal(http.Response response) {
       'A pharmacy invoice in the cart is not available now; remove it' => tr(
         'في فاتورة صيدلية في السلة مش متاحة دلوقتي. شيلها من السلة وكمّل.',
       ),
-      'No invoice with this number' => tr(
-        'مفيش فاتورة بالرقم ده على حسابك. راجع الرقم في محادثة الصيدلية.',
-      ),
       // The service had no room for the request and saved nothing (identity/password.ts, management/mutations.ts).
       'Busy; try again' ||
       'Too many people are ordering this now; retry shortly' ||

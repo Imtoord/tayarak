@@ -4,14 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'chat_screen.dart';
 import 'l10n.dart';
-import 'pharmacy_invoice_screen.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
 /// The pharmacies of the customer's region, each with «كلّم الصيدلية» (owner, 17 December 2026;
 /// docs/production/PHARMACY_CHAT.md). A conversation only, and the chat screen says so (not this
 /// list: owner, 31 December 2026); where invoices are open too (closed by
-/// default, PHARMACY_INVOICES.md) the pharmacy's invoice is ordered from the cart, by its number or from the chat.
+/// default, PHARMACY_INVOICES.md) the pharmacy's invoice goes from the chat to the cart.
 class PharmacyListScreen extends StatefulWidget {
   const PharmacyListScreen({
     super.key,
@@ -196,7 +195,6 @@ class _PharmacyListScreenState extends State<PharmacyListScreen> {
               ],
             ),
           ],
-          if (rows?.invoicesOpen == true) InvoiceNumberBox(api: widget.api),
           if (error != null) Notice(error!),
           if (busy) const LinearProgressIndicator(minHeight: 2),
           if (rows == null && error == null) const LoadingState(),

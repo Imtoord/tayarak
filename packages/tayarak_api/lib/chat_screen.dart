@@ -66,7 +66,7 @@ String pharmacyChatNotice(int days) => tr(
 
 /// The same where the pharmacy also sends invoices (PHARMACY_INVOICES.md).
 String pharmacyInvoiceNotice(int days) => tr(
-  'ابعت صورة الروشتة، والصيدلية ترد بفاتورة تطلبها من هنا أو تضيفها للسلة. الصيدلية بس اللي بتشوف الروشتة. الرسايل والصور بتتمسح بعد {days} يوم.',
+  'ابعت صورة الروشتة، والصيدلية ترد بفاتورة تضيفها للسلة وتطلبها. الصيدلية بس اللي بتشوف الروشتة. الرسايل والصور بتتمسح بعد {days} يوم.',
   {'days': days},
 );
 
