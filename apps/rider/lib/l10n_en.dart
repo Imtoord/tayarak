@@ -226,12 +226,25 @@ const riderEnglish = <String, String>{
   'مشوار شخصي': "Personal ride",
   'لنقطة الركوب': "To the pickup",
   'طول المشوار': "Ride length",
-  'العميل هيدفعلك {fare} كاش في الآخر.':
-      "The customer pays you {fare} in cash at the end.",
-  'قبول المشوار': "Accept the ride",
   'رفض': "Decline",
+  'اقترح سعر على العميل': "Propose a price",
+  'العميل عارض {fare}. لو وافق على سعرك المشوار يبقى معاك.':
+      "The customer offers {fare}. If they take your price, the ride is yours.",
+  'ابعت السعر • {fare}': "Send the price • {fare}",
+  'هتستلم من العميل كاش': "Cash from the customer",
+  'عرضت {fare} • مستنيين رد العميل':
+      "You asked for {fare} • waiting for the customer",
+  'اقبل بـ {fare}': "Accept for {fare}",
+  'اقترح سعر تاني': "Propose another price",
+  'غيّر السعر اللي عرضته': "Change the price you asked for",
+  'أكّد إن العميل دفعلك {fare} كاش. هيتسجل في حسابك.': "Confirm the customer paid you {fare} in cash. It is recorded in your account.",
+  'استنى العميل يركب': "Wait for the customer to get in",
+  'أول ما يركب معاك ابدأ المشوار. العميل هيوصله إشعار.':
+      "Start the ride as soon as they are in. The customer gets a notice.",
+  'المشاوير اللي تخلّصها هتظهر هنا.': "The rides you finish show here.",
+  'كاش استلمته من العملاء. حسابك مع طيارك في «فلوسي».': "Cash you took from customers. Your account with Tayarak is in “My money”.",
+  'المشاوير الشخصية اللي خلّصتها': "The personal rides you finished",
   'استلمت الأجرة؟': "Did you get the fare?",
-  'أكّد إن العميل دفعلك {fare} كاش. هيتسجل في حسابك ومعاه عمولة طيارك {commission}.': "Confirm the customer paid you {fare} in cash. It is recorded in your account with Tayarak's commission of {commission}.",
   'استلمت {fare}': "I got {fare}",
   'العميل مجاش؟': "The customer did not come?",
   'المشوار هيتقفل من غير أي فلوس، والعميل هيتبلغ.':
@@ -240,15 +253,10 @@ const riderEnglish = <String, String>{
   'اقفل المشوار': "Close the ride",
   'روح لنقطة الركوب': "Go to the pickup point",
   'العميل مستنيك هناك.': "The customer is waiting for you there.",
-  'خد كود البدء من العميل': "Get the start code from the customer",
-  'اطلب منه الأربع أرقام اللي على موبايله، وابدأ بعدها.':
-      "Ask for the four digits on their phone, then start.",
   'وصّل العميل للوجهة': "Take the customer to the destination",
   'في الآخر خد الأجرة كاش وأكّدها هنا.':
       "At the end, take the fare in cash and confirm it here.",
-  'نصيبك: {amount}': "Your share: {amount}",
   'وصلت لنقطة الركوب': "I reached the pickup point",
-  'ابدأ المشوار بالكود': "Start the ride with the code",
   'وصلنا • استلمت {fare}': "We arrived • I got {fare}",
   'العميل مجاش': "The customer did not come",
   'لو العميل مجاش تقدر تقفل الساعة {time}':
@@ -258,9 +266,6 @@ const riderEnglish = <String, String>{
   'وصلت': "Arrived",
   'في الطريق': "On the way",
   'الخطوة {n} من {total}: {name}': "Step {n} of {total}: {name}",
-  'كود البدء': "Start code",
-  'اكتب الأربع أرقام اللي العميل هيقولهالك.':
-      "Enter the four digits the customer tells you.",
   'ابدأ المشوار': "Start the ride",
   'تعتذر عن المشوار؟': "Give the ride back?",
   'هندوّر للعميل على مندوب تاني، والمشوار ده مش هيتعرض عليك تاني.': "We will find the customer another Rider, and this ride will not be offered to you again.",
@@ -269,15 +274,9 @@ const riderEnglish = <String, String>{
   'مفيش اتصال. جرّب تاني.': "No connection. Try again.",
   'مشاويري': "My rides",
   'لسه مفيش مشاوير': "No rides yet",
-  'المشاوير اللي تخلّصها هتظهر هنا بنصيبك منها.':
-      "The rides you finish appear here with your share.",
   'آخر {n} مشوار': "Last {n} rides",
-  'عمولة طيارك عليها: {amount}': "Tayarak's commission on them: {amount}",
-  'نصيبك {amount}': "Your share {amount}",
   'من غير فلوس': "No money",
   'المشوار اللي معاك': "Your ride",
-  'المشاوير الشخصية اللي خلّصتها ونصيبك منها':
-      "Personal rides you finished and your share",
   'صورتي': "My photo",
   'الصورة اللي العميل بيشوفها وانت شايل طلبه':
       "The photo customers see while you carry their order",
@@ -447,8 +446,6 @@ const riderEnglish = <String, String>{
       "They will call your number, and you'll get an email once it's active",
   "ورسوم مخالفات: {amount}": "And fault charges: {amount}",
   "وشّك كله باين ومن قدام": "Your whole face, from the front",
-  "الأجرة كاش": "Cash fare",
-  "الأجرة كاش من العميل": "Cash fare from the customer",
   "الركوب • بعيد عنك {distance}": "Pickup • {distance} from you",
   "الوجهة • طول المشوار {distance}": "Destination • ride length {distance}",
   "هتكسب {amount}": "You'll earn {amount}",

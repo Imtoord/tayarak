@@ -1538,7 +1538,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
             KitRow(
               icon: Icons.hail,
               title: tr('مشاويري'),
-              subtitle: tr('المشاوير الشخصية اللي خلّصتها ونصيبك منها'),
+              subtitle: tr('المشاوير الشخصية اللي خلّصتها'),
               onTap: busy ? null : () => open(() => RiderRideHistory(api: api)),
             ),
           ],
@@ -1910,6 +1910,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
         () => rides?.ride?.id == offer.rideId,
       );
       if (mounted && rides?.ride != null && hasTrip) setState(openTrip);
+    }),
+    onPropose: (fare) => perform(() async {
+      await send(
+        'price-ride:${offer.id}:$fare',
+        (key) => api.proposeRidePrice(offer.id, fare, key),
+      );
+      await read();
     }),
     onReject: () => perform(() async {
       await send(

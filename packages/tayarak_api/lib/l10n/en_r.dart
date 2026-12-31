@@ -24,8 +24,25 @@ const enR = <String, String>{
   'نقطة الركوب': 'Pickup point',
   'مش قادرين نحسب الطريق دلوقتي. جرّب تاني بعد شوية.':
       "We can't work out the road right now. Try again in a little while.",
-  'كود البدء غلط. اتأكد منه مع العميل واكتبه تاني.':
-      'Wrong start code. Check it with the customer and type it again.',
+  'السعر اتغيّر. بص عليه تاني واختار.':
+      'The price changed. Look again and choose.',
+  'المندوب ده بقى مشغول. اختار مندوب تاني.':
+      'This Rider is busy now. Choose another one.',
+  'في مندوب قبل مشوارك وجايلك خلاص.':
+      'A Rider already took your ride and is coming.',
+  'السعر اتفقتوا عليه خلاص.': 'The price is already agreed.',
+  'العميل بقى يدفع المبلغ ده. اقبل المشوار على طول.':
+      'The customer now pays this much. Just accept the ride.',
+  'السعر ده بعيد عن السعر المقترح للمشوار.':
+      'This price is too far from the suggested one.',
+  'قلّل السعر': 'Lower the price',
+  'زوّد السعر': 'Raise the price',
+  'أقل سعر {fare}': 'Lowest {fare}',
+  'أعلى سعر {fare}': 'Highest {fare}',
+  'مندوب اقترح سعر لمشوارك • شوفه واختار':
+      'A Rider proposed a price for your ride • see it and choose',
+  'العميل وافق على سعرك • المشوار معاك':
+      'The customer took your price • the ride is yours',
   // live_screen.dart, rider_statement_screen.dart
   'طلباتي الشغالة': 'My active orders',
   'الحركات': 'Movements',

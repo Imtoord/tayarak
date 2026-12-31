@@ -155,8 +155,20 @@ String? _knownRefusal(http.Response response) {
       'Incomplete road matrix' => tr(
         'مش قادرين نحسب الطريق دلوقتي. جرّب تاني بعد شوية.',
       ),
-      'Wrong start code' => tr(
-        'كود البدء غلط. اتأكد منه مع العميل واكتبه تاني.',
+      // The price of a personal ride (ride_price.dart).
+      'The price changed; look at it again' => tr(
+        'السعر اتغيّر. بص عليه تاني واختار.',
+      ),
+      'This Rider is no longer free; choose another' => tr(
+        'المندوب ده بقى مشغول. اختار مندوب تاني.',
+      ),
+      'A Rider is coming already' => tr('في مندوب قبل مشوارك وجايلك خلاص.'),
+      'The price is agreed already' => tr('السعر اتفقتوا عليه خلاص.'),
+      'The customer already pays this much; take the ride' => tr(
+        'العميل بقى يدفع المبلغ ده. اقبل المشوار على طول.',
+      ),
+      'This price is too far from the suggested fare' => tr(
+        'السعر ده بعيد عن السعر المقترح للمشوار.',
       ),
       // A pharmacy's invoice (pharmacy_invoice.dart).
       'This invoice was already ordered' => tr('الفاتورة دي اتطلبت قبل كده.'),

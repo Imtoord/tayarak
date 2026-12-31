@@ -200,7 +200,8 @@ void main() {
     expect(seen.last.url.path, '/api/live/rides');
     expect(seen.body, {'quoteId': 'q1'});
     expect(seen.last.headers['Idempotency-Key'], 'key-12345678');
-    expect(made.startCode, '4821');
+    expect(made.maxFarePiasters, isNull, reason: 'agreed: nothing to raise');
+    expect(made.prices, isEmpty);
     expect(made.riderName, 'مندوب تجريبي');
     expect(made.riderPosition!.latitude, 27.001);
     expect(made.etaAt, DateTime.utc(2026, 12, 11, 10, 5));
@@ -222,6 +223,72 @@ void main() {
     expect(seen.body, {'reason': 'غيرت رأيي'});
     api.close();
   });
+
+  test(
+    'names a price, raises it and takes one Rider\'s price exactly as shown',
+    () async {
+      final seen = Seen();
+      final searching = ride({
+        'stage': 'SEARCHING',
+        'rider': null,
+        'maxFarePiasters': 4050,
+        'prices': [
+          {
+            'offerId': 'offer/1',
+            'riderName': 'محمود',
+            'vehicleType': 'MOTORCYCLE',
+            'farePiasters': 3000,
+            'pickupMeters': 650,
+            'pickupSeconds': 180,
+            'rating': 5,
+            'ratingCount': 12,
+          },
+          {
+            'offerId': 'offer-2',
+            'riderName': 'علي',
+            'vehicleType': 'MOTORCYCLE',
+            'farePiasters': 3200,
+            'pickupMeters': 90,
+            'pickupSeconds': 30,
+            'rating': null,
+            'ratingCount': 0,
+          },
+        ],
+      });
+      final api = await signedIn(seen, (_) => json(searching, 201));
+      final made = await api.requestRide(
+        'q1',
+        'key-12345678',
+        farePiasters: 2200,
+      );
+      expect(seen.body, {'quoteId': 'q1', 'farePiasters': 2200});
+      expect(made.maxFarePiasters, 4050);
+      expect(made.prices.map((p) => (p.riderName, p.farePiasters, p.rating)), [
+        ('محمود', 3000, 5.0),
+        ('علي', 3200, null),
+      ]);
+      await api.raiseRideFare('ride-1', 2500, 'key-12345678');
+      expect(seen.last.url.path, '/api/live/rides/ride-1/fare');
+      expect(seen.body, {'farePiasters': 2500});
+      await api.chooseRidePrice('ride-1', made.prices.first, 'key-12345678');
+      expect(
+        seen.last.url.path,
+        '/api/live/rides/ride-1/offers/offer%2F1/choose',
+      );
+      expect(seen.body, {'farePiasters': 3000});
+      expect(
+        () => CustomerRide.fromJson({
+          ...searching,
+          'prices': [
+            {'offerId': 'x', 'farePiasters': -1},
+          ],
+        }),
+        throwsA(isA<ApiException>()),
+        reason: 'a broken price is never shown as a number',
+      );
+      api.close();
+    },
+  );
 
   test('never shows an old position or a wild polling time', () {
     final stale = CustomerRide.fromJson(
@@ -245,7 +312,6 @@ void main() {
     final searching = CustomerRide.fromJson(
       ride({'stage': 'SEARCHING', 'startCode': null, 'rider': null}),
     );
-    expect(searching.startCode, isNull);
     expect(searching.riderName, isNull);
     expect(
       () => CustomerRide.fromJson(ride({'farePiasters': null})),
@@ -302,7 +368,8 @@ void main() {
                     'routeMeters': 2826,
                     'routeSeconds': 566,
                     'farePiasters': 2700,
-                    'earningsPiasters': 2295,
+                    'maxFarePiasters': 4050,
+                    'proposedPiasters': null,
                     'pickup': {'text': 'أ', 'lat': 27.002, 'lng': 31.002},
                     'destination': {'text': 'ب', 'lat': 27.02, 'lng': 31.02},
                   },
@@ -321,10 +388,12 @@ void main() {
             : json({'ok': true}, 201),
       );
       final home = await api.riderRides();
-      expect(home.ride!.earningsPiasters, 2295);
+      expect(home.ride!.farePiasters, 2700);
       expect(home.ride!.customerName, 'عميل تجريبي');
       expect(home.ride!.noShowFrom, DateTime.utc(2026, 12, 11, 10, 10));
-      expect(home.offers.single.earningsPiasters, 2295);
+      expect(home.offers.single.farePiasters, 2700);
+      expect(home.offers.single.maxFarePiasters, 4050);
+      expect(home.offers.single.proposedPiasters, isNull);
       expect(home.offers.single.expired, isFalse);
       expect((await api.riderRideHistory()).single.stage, 'COMPLETED');
 
@@ -335,9 +404,12 @@ void main() {
       expect(seen.last.url.path, '/api/live/rides/offers/offer-1/reject');
       await api.rideArrived('ride-1', 'key-12345678');
       expect(seen.last.url.path, '/api/live/rides/ride-1/arrived');
-      await api.startRide('ride-1', '4821', 'key-12345678');
+      await api.proposeRidePrice('offer/1', 3000, 'key-12345678');
+      expect(seen.last.url.path, '/api/live/rides/offers/offer%2F1/propose');
+      expect(seen.body, {'farePiasters': 3000});
+      await api.startRide('ride-1', 'key-12345678');
       expect(seen.last.url.path, '/api/live/rides/ride-1/start');
-      expect(seen.body, {'code': '4821'});
+      expect(seen.body, isEmpty);
       await api.completeRide('ride-1', 2700, 'key-12345678');
       expect(seen.last.url.path, '/api/live/rides/ride-1/complete');
       expect(seen.body, {'farePiasters': 2700});

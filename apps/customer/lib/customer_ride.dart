@@ -21,6 +21,7 @@ import 'package:tayarak_api/keep_fresh.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/map/place_pin.dart';
 import 'package:tayarak_api/reviews_screen.dart';
+import 'package:tayarak_api/ride_price.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/tracking_screen.dart'
     show FollowMap, FollowReads, OrderTrackingView, agoText;
@@ -294,9 +295,12 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
       : widget.status.vehicles.first;
   bool consent = false, pricing = false;
   RideQuote? quote;
+
+  /// What the customer offers to pay: the suggested fare until they move it.
+  int? offered;
   String? quoteError;
   int asked = 0;
-  String? requestKey, requestedQuote;
+  String? requestKey, requestedOffer;
   Timer? expiry;
 
   bool get maps => widget.showMap ?? basemapEnabled;
@@ -345,8 +349,20 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
     price();
   }
 
-  /// Asks the service for the fare of exactly what is on screen. A newer question replaces an older answer.
-  Future<void> price() async {
+  /// The prices this quote lets the customer offer; none from a service that does not take one.
+  static List<int> choices(RideQuote quote) =>
+      quote.minFarePiasters == null || quote.maxFarePiasters == null
+      ? const []
+      : fareSteps(
+          min: quote.minFarePiasters!,
+          max: quote.maxFarePiasters!,
+          also: quote.farePiasters,
+        );
+
+  /// Asks the service for the fare of exactly what is on screen. A newer question replaces an older answer. With
+  /// [keep] it is the same trip once more, and the customer's own price stays if it still fits.
+  Future<void> price({bool keep = false}) async {
+    final before = keep ? offered : null;
     expiry?.cancel();
     final mine = ++asked;
     if (!ready) {
@@ -371,7 +387,10 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
         key: mutationKey(),
       );
       if (!mounted || mine != asked) return;
-      setState(() => quote = next);
+      setState(() {
+        quote = next;
+        offered = choices(next).contains(before) ? before : next.farePiasters;
+      });
       // When the fare's time is over the button asks for it again instead of sending an old price.
       final left = next.expiresAt.difference(serviceNow());
       expiry = Timer(left.isNegative ? Duration.zero : left, () {
@@ -400,15 +419,21 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
   Future<void> confirm() async {
     final fare = quote;
     if (fare == null) return;
-    if (fare.expired) return price();
+    if (fare.expired) return price(keep: true);
+    final offer = choices(fare).isEmpty ? null : offered;
     CustomerRide? made;
     var refused = false;
     await work(() async {
-      // The same fare keeps its key, so a lost answer never asks for two rides.
-      if (requestedQuote != fare.id) requestKey = mutationKey();
-      requestedQuote = fare.id;
+      // The same fare and price keep their key, so a lost answer never asks for two rides.
+      final asking = '${fare.id}:$offer';
+      if (requestedOffer != asking) requestKey = mutationKey();
+      requestedOffer = asking;
       try {
-        made = await widget.api.requestRide(fare.id, requestKey!);
+        made = await widget.api.requestRide(
+          fare.id,
+          requestKey!,
+          farePiasters: offer,
+        );
       } on ApiException catch (e) {
         // A reason the customer can act on (a paused account, too many open orders) is shown, not priced again.
         if (e.status != 409 || e.known) rethrow;
@@ -425,7 +450,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
       if (!mounted) return;
       if (open != null) return _follow(open.id);
       setState(() => error = tr('السعر اتحدّث. راجعه واطلب تاني.'));
-      return price();
+      return price(keep: true);
     }
     if (made != null) _follow(made!.id);
   }
@@ -458,7 +483,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                   ),
                 ),
                 Text(
-                  tr('حدد النقطتين وهنقولك السعر قبل ما تطلب.'),
+                  tr('حدد النقطتين وهنقترح عليك سعر، وتقدر تعدّله.'),
                   style: const TextStyle(color: tayarakMuted),
                 ),
                 const SizedBox(height: 6),
@@ -542,7 +567,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                     action: Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: TextButton(
-                        onPressed: busy ? null : price,
+                        onPressed: busy ? null : () => price(keep: true),
                         child: Text(tr('جرّب تاني')),
                       ),
                     ),
@@ -571,7 +596,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                           : fare.expired
                           ? tr('حدّث السعر')
                           : tr('اطلب المشوار • {fare}', {
-                              'fare': egp(fare.farePiasters),
+                              'fare': egp(offered ?? fare.farePiasters),
                             }),
                     ),
                   ),
@@ -585,41 +610,46 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
     child: Padding(
       padding: const EdgeInsets.all(18),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
+          Row(
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(rideVehicleIcon(fare.vehicleType), color: tayarakRed),
-                  const SizedBox(width: 8),
-                  Text(
-                    rideVehicleLabel(fare.vehicleType),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ],
-              ),
-              Text(
-                egp(fare.farePiasters),
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w900,
+              Icon(rideVehicleIcon(fare.vehicleType), color: tayarakRed),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  tr('{vehicle} • {distance} • {time}', {
+                    'vehicle': rideVehicleLabel(fare.vehicleType),
+                    'distance': distanceText(fare.routeMeters),
+                    'time': rideMinutes(fare.routeSeconds),
+                  }),
+                  style: const TextStyle(color: tayarakMuted),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            tr('{distance} • {time}', {
-              'distance': distanceText(fare.routeMeters),
-              'time': rideMinutes(fare.routeSeconds),
-            }),
-            style: const TextStyle(color: tayarakMuted),
-          ),
+          const SizedBox(height: 14),
+          if (choices(fare) case final fares when fares.isNotEmpty) ...[
+            Text(
+              tr('هتدفع كام في المشوار؟'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+            ),
+            const SizedBox(height: 6),
+            FareStepper(
+              fares: fares,
+              value: offered ?? fare.farePiasters,
+              onChanged: busy || fare.expired
+                  ? null
+                  : (next) => setState(() => offered = next),
+              note: _meaning(offered ?? fare.farePiasters, fare.farePiasters),
+            ),
+          ] else
+            Text(
+              egp(fare.farePiasters),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
+            ),
           const Divider(height: 22),
           Row(
             children: [
@@ -644,7 +674,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                 child: Text(
                   fare.expired
                       ? tr('وقت السعر خلص. حدّثه قبل ما تطلب.')
-                      : tr('السعر ثابت لحد الساعة {time}.', {
+                      : tr('السعر المقترح ثابت لحد الساعة {time}.', {
                           'time': hourText(fare.expiresAt),
                         }),
                 ),
@@ -656,6 +686,15 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
     ),
   );
 }
+
+/// What the customer's price means beside the suggested one.
+String _meaning(int offered, int suggested) => offered == suggested
+    ? tr('ده السعر المقترح للمشوار.')
+    : offered < suggested
+    ? tr('أقل من المقترح ({fare}). ممكن تستنى أكتر.', {'fare': egp(suggested)})
+    : tr('أعلى من المقترح ({fare}). ممكن تلاقي مندوب أسرع.', {
+        'fare': egp(suggested),
+      });
 
 // ---- Choosing one point -------------------------------------------------------------------------------------
 
@@ -974,6 +1013,9 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
   bool loading = false, working = false;
   late final FollowReads reads;
   String? cancelKey;
+
+  /// One key for each price sent or taken, kept until the service answers.
+  final keys = <String, String>{};
   late final String? actor = widget.api.identity?.id;
   late final int revision = widget.api.sessionRevision;
 
@@ -1047,6 +1089,61 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
     } finally {
       if (mounted) setState(() => loading = false);
     }
+  }
+
+  /// Sends an answer about the price once, says what the service refused, and shows the ride as it is now.
+  Future<void> settle(
+    String step,
+    Future<void> Function(String key) call,
+  ) async {
+    if (working) return;
+    setState(() {
+      working = true;
+      error = null;
+    });
+    String? refused;
+    try {
+      await call(keys[step] ??= mutationKey());
+      keys.remove(step);
+    } on ApiException catch (e) {
+      if (e.status >= 400 && e.status < 500) keys.remove(step);
+      refused = e.message;
+    } catch (_) {
+      refused = tr('مفيش اتصال. جرّب تاني.');
+    } finally {
+      if (mounted) setState(() => working = false);
+    }
+    await load();
+    // Reading the ride again clears the error line; the refusal is what the customer needs to see.
+    if (mounted && refused != null) setState(() => error = refused);
+  }
+
+  List<int> higher(CustomerRide value) => value.maxFarePiasters == null
+      ? const []
+      : fareSteps(
+          min: value.farePiasters + 1,
+          max: value.maxFarePiasters!,
+          also: value.farePiasters,
+        );
+
+  Future<void> raise(CustomerRide value) async {
+    final fares = higher(value);
+    final fare = await pickFare(
+      context,
+      title: tr('زوّد السعر'),
+      about: tr(
+        'عارض دلوقتي {fare}. السعر الجديد هيوصل لكل المناديب القريبين.',
+        {'fare': egp(value.farePiasters)},
+      ),
+      fares: fares,
+      start: fares.first,
+      send: (fare) => tr('اعرض {fare}', {'fare': fare}),
+    );
+    if (fare == null || !mounted) return;
+    await settle(
+      'raise:$fare',
+      (key) => widget.api.raiseRideFare(value.id, fare, key),
+    );
   }
 
   Future<void> cancel() async {
@@ -1124,7 +1221,22 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
           if (value != null) ...[
             _hero(value),
             if (value.open) RideSteps(stage: value.stage),
-            if (value.startCode != null) _code(value.startCode!, value.stage),
+            if (value.prices.isNotEmpty) ...[
+              GroupTitle(tr('مناديب عارضين أسعار')),
+              for (final price in value.prices)
+                RidePriceCard(
+                  key: ValueKey('price-${price.offerId}'),
+                  price: price,
+                  onChoose: working
+                      ? null
+                      : () => settle(
+                          'choose:${price.offerId}:${price.farePiasters}',
+                          (key) =>
+                              widget.api.chooseRidePrice(value.id, price, key),
+                        ),
+                ),
+            ],
+            if (value.maxFarePiasters != null) _offer(value),
             if (value.riderName != null) _rider(value),
             if ((widget.showMap ?? basemapEnabled) && value.open) ...[
               Padding(
@@ -1155,7 +1267,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                 ),
             ],
             RideRouteCard(pickup: value.pickup, destination: value.destination),
-            _money(value),
+            if (value.maxFarePiasters == null) _money(value),
             if (value.canCancel) ...[
               const SizedBox(height: 6),
               OutlinedButton.icon(
@@ -1168,7 +1280,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
               Padding(
                 padding: _apart,
                 child: Text(
-                  tr('المشوار بدأ. لو في مشكلة كلّم الدعم من حسابك.'),
+                  tr('لو مركبتش مع المندوب أو في مشكلة، كلّم الدعم من حسابك.'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: tayarakMuted, fontSize: 13),
                 ),
@@ -1216,7 +1328,9 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
     final (icon, detail) = switch (value.stage) {
       'SEARCHING' => (
         Icons.radar,
-        value.searchSlow
+        value.prices.isNotEmpty
+            ? tr('اختار سعر من اللي وصلوك، أو استنى مندوب يقبل سعرك.')
+            : value.searchSlow
             ? tr(
                 'البحث واخد وقت أطول من المعتاد. لسه بنحاول، وتقدر تلغي من غير رسوم.',
               )
@@ -1230,7 +1344,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                 'time': minutes,
               }),
       ),
-      'ARRIVED' => (Icons.emoji_people, tr('اركب وقوله كود البدء.')),
+      'ARRIVED' => (Icons.emoji_people, tr('المندوب مستنيك. اركب وهو هيبدأ.')),
       'STARTED' => (
         Icons.navigation_outlined,
         minutes == null
@@ -1306,60 +1420,38 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
     );
   }
 
-  Widget _code(String code, String stage) => Card(
+  /// The customer's own price while nobody took it, and the way to raise it.
+  Widget _offer(CustomerRide value) => Card(
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            tr('كود البدء'),
-            style: const TextStyle(
-              color: tayarakMuted,
-              fontWeight: FontWeight.w700,
+          MergeSemantics(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              children: [
+                Text(tr('السعر اللي عارضه')),
+                Text(
+                  egp(value.farePiasters),
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 4),
-          Semantics(
-            label: tr('كود البدء {code}', {'code': code.split('').join(' ')}),
-            excludeSemantics: true,
-            child: Directionality(
-              // Digits read left to right in both languages.
-              textDirection: TextDirection.ltr,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (final digit in code.split(''))
-                    Container(
-                      width: 52,
-                      height: 60,
-                      margin: const EdgeInsets.symmetric(horizontal: 5),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: tayarakCanvas,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: tayarakLine),
-                      ),
-                      child: Text(
-                        digit,
-                        style: const TextStyle(
-                          fontSize: 30,
-                          height: 1.1,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+          if (higher(value).isNotEmpty) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: working ? null : () => raise(value),
+              icon: const Icon(Icons.add),
+              label: Text(tr('زوّد السعر')),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            stage == 'ARRIVED'
-                ? tr('قول الكود ده للمندوب دلوقتي علشان المشوار يبدأ.')
-                : tr('قول الكود للمندوب لما تركب معاه بس، مش قبل كده.'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13.5),
-          ),
+          ],
         ],
       ),
     ),
@@ -1438,6 +1530,108 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                   ),
                 ),
               ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// One Rider's price for the ride: who, how good, how soon and how much. The button is the agreement.
+class RidePriceCard extends StatelessWidget {
+  const RidePriceCard({super.key, required this.price, required this.onChoose});
+  final RidePrice price;
+  final VoidCallback? onChoose;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: tayarakTint,
+                  shape: BoxShape.circle,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Icon(
+                    rideVehicleIcon(price.vehicleType),
+                    color: tayarakInk,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      children: [
+                        Text(
+                          isolate(price.riderName),
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        if (price.rating case final stars?)
+                          Semantics(
+                            label: tr('تقييمه {stars} من 5', {'stars': stars}),
+                            excludeSemantics: true,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.star_rounded,
+                                  size: 20,
+                                  color: tayarakGold,
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  '$stars (${price.ratingCount})',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        else
+                          Text(
+                            tr('لسه من غير تقييم'),
+                            style: const TextStyle(
+                              color: tayarakMuted,
+                              fontSize: 13,
+                            ),
+                          ),
+                      ],
+                    ),
+                    Text(
+                      tr('يوصلك في {time} تقريبًا • {distance}', {
+                        'time': rideMinutes(price.pickupSeconds),
+                        'distance': distanceText(price.pickupMeters),
+                      }),
+                      style: const TextStyle(color: tayarakMuted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: onChoose,
+            child: Text(
+              tr('وافق على {fare}', {'fare': egp(price.farePiasters)}),
             ),
           ),
         ],

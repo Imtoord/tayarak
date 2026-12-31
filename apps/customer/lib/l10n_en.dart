@@ -520,8 +520,6 @@ const customerEnglish = <String, String>{
   'السعر اتحدّث. راجعه واطلب تاني.':
       "The fare was updated. Check it and ask again.",
   'رايح فين؟': "Where are you going?",
-  'حدد النقطتين وهنقولك السعر قبل ما تطلب.':
-      "Choose the two points and you will see the fare before you ask.",
   'موافق إن المندوب اللي يقبل المشوار يشوف النقطتين دول.':
       "I agree that the Rider who accepts the ride sees these two points.",
   'بنحسب السعر': "Working out the fare",
@@ -538,7 +536,6 @@ const customerEnglish = <String, String>{
       "You pay the Rider in cash at the end of the ride.",
   'وقت السعر خلص. حدّثه قبل ما تطلب.':
       "This fare has expired. Update it before you ask.",
-  'السعر ثابت لحد الساعة {time}.': "The fare is fixed until {time}.",
   'من غير إذن الموقع، حط الدبوس على الخريطة أو اختار عنوان محفوظ.': "Without location permission, put the pin on the map or choose a saved address.",
   'حدد المكان على الخريطة أو اختار عنوان محفوظ.':
       "Choose the place on the map or pick a saved address.",
@@ -563,7 +560,6 @@ const customerEnglish = <String, String>{
   'المشوار بدأ أو خلص خلاص، فمش هينفع يتلغي من هنا.':
       "The ride has started or is over, so it cannot be cancelled here.",
   'مشوارك': "Your ride",
-  'المشوار بدأ. لو في مشكلة كلّم الدعم من حسابك.': "The ride has started. If something is wrong, contact support from your account.",
   'قيّم المندوب': "Rate the Rider",
   'قولنا رأيك في المندوب اللي جابلك طلبك':
       "Tell us about the Rider who brought your request",
@@ -574,7 +570,6 @@ const customerEnglish = <String, String>{
       "A Rider will be found in a moment. Keep this screen open.",
   'استناه عند نقطة الركوب.': "Wait at the pickup point.",
   'المندوب وصل ومستنيك': "The Rider has arrived and is waiting",
-  'اركب وقوله كود البدء.': "Get on and tell them the start code.",
   'في الطريق للوجهة': "On the way to the destination",
   'رحلة سعيدة.': "Have a good trip.",
   'وصلت بالسلامة': "You have arrived",
@@ -586,16 +581,35 @@ const customerEnglish = <String, String>{
       "No Rider was free at that time. Try again in a while.",
   'خدمة العملاء لغت المشوار. مفيش أي رسوم.':
       "Customer service cancelled the ride. There is no charge.",
-  'كود البدء': "Start code",
-  'كود البدء {code}': "Start code {code}",
-  'قول الكود ده للمندوب دلوقتي علشان المشوار يبدأ.':
-      "Tell the Rider this code now to start the ride.",
-  'قول الكود للمندوب لما تركب معاه بس، مش قبل كده.':
-      "Tell the Rider the code only when you get on, not before.",
   'المندوب • {vehicle}': "Rider • {vehicle}",
   'دفعت كاش للمندوب': "You paid the Rider in cash",
   'سعر المشوار (ما اتدفعش)': "Ride fare (not paid)",
   'هتدفع كاش للمندوب في الآخر': "You pay the Rider in cash at the end",
+  'حدد النقطتين وهنقترح عليك سعر، وتقدر تعدّله.':
+      "Choose the two points. We suggest a price and you can change it.",
+  '{vehicle} • {distance} • {time}': "{vehicle} • {distance} • {time}",
+  'هتدفع كام في المشوار؟': "How much will you pay for the ride?",
+  'ده السعر المقترح للمشوار.': "This is the suggested price for the ride.",
+  'أقل من المقترح ({fare}). ممكن تستنى أكتر.':
+      "Lower than suggested ({fare}). You may wait longer.",
+  'أعلى من المقترح ({fare}). ممكن تلاقي مندوب أسرع.':
+      "Higher than suggested ({fare}). You may find a Rider sooner.",
+  'السعر المقترح ثابت لحد الساعة {time}.':
+      "The suggested price is fixed until {time}.",
+  'عارض دلوقتي {fare}. السعر الجديد هيوصل لكل المناديب القريبين.':
+      "You offer {fare} now. The new price goes to every Rider nearby.",
+  'اعرض {fare}': "Offer {fare}",
+  'مناديب عارضين أسعار': "Prices from Riders",
+  'اختار سعر من اللي وصلوك، أو استنى مندوب يقبل سعرك.':
+      "Choose one of the prices below, or wait for a Rider to take yours.",
+  'المندوب مستنيك. اركب وهو هيبدأ.':
+      "The Rider is waiting. Get in and they will start.",
+  'السعر اللي عارضه': "The price you offer",
+  'تقييمه {stars} من 5': "Rated {stars} out of 5",
+  'لسه من غير تقييم': "No ratings yet",
+  'يوصلك في {time} تقريبًا • {distance}': "About {time} away • {distance}",
+  'وافق على {fare}': "Take {fare}",
+  'لو مركبتش مع المندوب أو في مشكلة، كلّم الدعم من حسابك.': "If you are not in the ride, or something is wrong, contact support from your account.",
   'بحث': "Search",
   'جايلك': "Coming",
   'الخطوة {n} من {total}: {name}': "Step {n} of {total}: {name}",
