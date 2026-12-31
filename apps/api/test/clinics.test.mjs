@@ -50,24 +50,30 @@ describe('clinics', { concurrency: false }, () => {
     const strangers = [L.admin, L.support, await L.user('FINANCE'), L.merchants[0], otherDoctor, other.desk, await L.user('CUSTOMER'), await L.user('RIDER'), await L.user('SUPER_ADMIN')];
     const row = await add(), body = { expectedVersion: 0 }, at = `/clinics/${clinic.id}`;
     const calls = [[`${at}/queue`], [`${at}/settings`], [`${at}/settings`, 'PUT', { ...await settingsBody() }], [`${at}/patients/lookup`, 'POST', { phone: phone() }], [`${at}/appointments`, 'POST', adding()], [`${at}/appointments/${row.id}/arrive`, 'POST', body],
-      [`${at}/queue/next`, 'POST', { currentId: null, nextId: row.id }], [`${at}/delay`, 'POST', { minutes: 15 }], [`${at}/days/${today()}/closure`, 'POST', {}], [`${at}/days/${today()}/closure`, 'DELETE']];
+      [`${at}/queue/next`, 'POST', { currentId: null, nextId: row.id }], [`${at}/delay`, 'POST', { minutes: 15 }], [`${at}/days`], [`${at}/patients/search`, 'POST', {}], [`${at}/patients/none`], [`${at}/report`], [`${at}/staff`], [`${at}/staff`, 'POST', { phone: phone(), displayName: 'Synthetic' }], [`${at}/staff/none`, 'PATCH', { isActive: false }], [`${at}/staff/none/code`, 'POST'], [`${at}/days/${today()}/closure`, 'POST', {}], [`${at}/days/${today()}/closure`, 'DELETE']];
     for (const stranger of strangers) for (const [path, method, sent] of calls) { const answer = await L.api(stranger, path, method, sent); assert.equal(answer.status, 404, `${stranger.role} ${method} ${path} ${JSON.stringify(answer.body)}`); }
     for (const [path, method, sent] of calls) assert.equal((await L.api(null, path, method, sent)).status, 401);
     // Another clinic's own desk cannot reach this appointment through its own address either.
     refused(await L.api(other.desk, `/clinics/${other.id}/appointments/${row.id}/arrive`, 'POST', body), 404);
     refused(await L.api(other.desk, `/clinics/${other.id}/queue/next`, 'POST', { currentId: null, nextId: row.id }), 409);
-    assert.deepEqual((await L.ok(desk, '/clinics')), { clinics: [{ id: clinic.id, name: clinic.name, doctorName: clinic.doctorName, role: 'RECEPTION' }], hasShop: false });
+    assert.deepEqual((await L.ok(desk, '/clinics')), { clinics: [{ id: clinic.id, name: clinic.name, doctorName: clinic.doctorName, addressText: clinic.addressText, role: 'RECEPTION' }], hasShop: false });
     assert.deepEqual(await L.ok(L.merchants[0], '/clinics'), { clinics: [], hasShop: true });
     for (const actor of [L.admin, await L.user('CUSTOMER')]) refused(await L.api(actor, '/clinics'), 403);
     assert.equal((await item(row.id)).status, 'CONFIRMED');
-    // Someone who left the clinic, and a clinic that was stopped.
+    // Someone who left the clinic.
     const left = await L.user('MERCHANT', 'left'); await L.db.clinicMember.create({ data: { clinicId: clinic.id, userId: left.id, role: 'DOCTOR', isActive: false } });
     refused(await L.api(left, `${at}/queue`), 404);
-    await L.db.clinic.update({ where: { id: other.id }, data: { isActive: false } }); refused(await L.api(otherDoctor, `/clinics/${other.id}/queue`), 404);
-    await L.db.clinic.update({ where: { id: other.id }, data: { isActive: true } });
     assert.equal((await step(row.id, 'cancel')).status, 200);
   });
-  async function settingsBody() { const { clinicId, name, doctorName, today: _, daysOff, version, ...rest } = await L.ok(doctor, `/clinics/${clinic.id}/settings`); return { ...rest, expectedVersion: version }; }
+  it('lets a clinic that Tayarak switched off finish its queue, and take nobody new', async () => {
+    const c = await makeClinic('off'), here = await add({ here: true }, c.desk, c.id);
+    await L.db.clinic.update({ where: { id: c.id }, data: { isActive: false } });
+    refused(await L.api(c.desk, `/clinics/${c.id}/appointments`, 'POST', adding()), 503, /not switched this clinic on/);
+    const seen = await queue(c.desk, c.id); assert.deepEqual([seen.isActive, seen.takesPatients], [false, false]);
+    assert.equal((await next(null, here.id, c.desk, c.id)).status, 200); assert.equal((await next(here.id, null, c.desk, c.id)).status, 200);
+    assert.equal((await L.ok(c.doctor, `/clinics/${c.id}/settings`)).isActive, false, 'the doctor can still prepare it');
+  });
+  async function settingsBody() { const { clinicId, name, doctorName, today: _, daysOff, version, isActive, ready, ...rest } = await L.ok(doctor, `/clinics/${clinic.id}/settings`); return { ...rest, expectedVersion: version }; }
 
   it('gives the doctor the money and the settings, and the desk neither', async () => {
     refused(await L.api(desk, `/clinics/${clinic.id}/settings`), 403);
@@ -177,11 +183,11 @@ describe('clinics', { concurrency: false }, () => {
   it('closes a day: those on their way are cancelled to be called, whoever is here stays, and nobody is moved', async () => {
     const c = await makeClinic('close'), coming = await add({}, c.desk, c.id), here = await add({ here: true }, c.desk, c.id), gone = await add({}, c.desk, c.id); await step(gone.id, 'cancel', c.desk, c.id);
     const path = `/clinics/${c.id}/days/${today()}/closure`;
-    assert.deepEqual(await L.ok(c.desk, path, 'POST', { reason: 'Synthetic reason' }), { day: today(), cancelled: 1 });
+    assert.deepEqual(await L.ok(c.desk, path, 'POST', { reason: 'Synthetic reason' }), { day: today(), cancelled: 1, told: 0 });
     refused(await L.api(c.desk, path, 'POST', {}), 409, /closed already/);
     const seen = await queue(c.desk, c.id); assert.deepEqual(seen.closed, { reason: 'Synthetic reason' });
     assert.deepEqual(seen.items.map(row => [row.status, row.cancelledByClosure]), [['CANCELLED', true], ['ARRIVED', false], ['CANCELLED', false]]);
-    for (const [answer, words] of [[await L.api(c.desk, `/clinics/${c.id}/appointments`, 'POST', adding()), /closed today/], [await step(coming.id, 'restore', c.desk, c.id), /closed today/], [await L.api(c.desk, `/clinics/${c.id}/delay`, 'POST', { minutes: 15 }), /closed today/]]) refused(answer, 409, words);
+    for (const [answer, words] of [[await L.api(c.desk, `/clinics/${c.id}/appointments`, 'POST', adding()), /closed on this day/], [await step(coming.id, 'restore', c.desk, c.id), /closed on this day/], [await L.api(c.desk, `/clinics/${c.id}/delay`, 'POST', { minutes: 15 }), /closed on this day/]]) refused(answer, 409, words);
     assert.equal((await next(null, here.id, c.desk, c.id)).status, 200, 'the queue that started can finish');
     assert.equal((await L.api(c.desk, path, 'DELETE')).status, 200); refused(await L.api(c.desk, path, 'DELETE'), 409, /open already/);
     assert.equal((await item(coming.id, c.desk, c.id)).status, 'CANCELLED', 'opening again brings nobody back by itself');
@@ -195,7 +201,7 @@ describe('clinics', { concurrency: false }, () => {
 
   it('refuses a day without hours', async () => {
     const c = await makeClinic('idle', { hours: { create: [] } });
-    refused(await L.api(c.desk, `/clinics/${c.id}/appointments`, 'POST', adding()), 409, /does not work today/); refused(await L.api(c.desk, `/clinics/${c.id}/delay`, 'POST', { minutes: 15 }), 409, /does not work today/);
+    refused(await L.api(c.desk, `/clinics/${c.id}/appointments`, 'POST', adding()), 409, /does not work on this day/); refused(await L.api(c.desk, `/clinics/${c.id}/delay`, 'POST', { minutes: 15 }), 409, /does not work on this day/);
     assert.equal((await queue(c.desk, c.id)).opensAt, null);
   });
 

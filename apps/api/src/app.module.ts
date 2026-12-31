@@ -48,7 +48,7 @@ import { ParcelModule } from './parcels/parcels';
 import { MediaModule } from './media/media';
 import { RegionRolloutModule } from './management/region-services';
 import { FunnelModule } from './management/funnel';
-import { ClinicModule } from './clinics/clinics';
+import { ClinicModule } from './clinics/clinic.module';
 
 @Module({ imports: [LiveSignalsModule, RegionRolloutModule, FunnelModule, ClinicModule, MediaModule, RidesModule, ParcelModule, MapTilesModule, SalesReportModule, RiderPerformanceModule, ReviewModule, ClientErrorModule, LiveCodModule, AnythingOrdersModule, LiveReturnModule, OrderPhotoModule, MoneyGapModule, EmailAccountModule, LiveReportModule, ShopCommissionModule, DeviceModule, CatalogImportModule, ServiceHealthModule, GlobalSearchModule, JoinRequestModule, TariffPreviewModule, RiderMapModule, PromotionsModule, ReferralsModule, SettlementModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, AccountAdministrationModule, ManagementModule, CommerceModule, ChatModule, SupportModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
 export class AppModule implements NestModule {

@@ -192,6 +192,7 @@ services:
       RETENTION_ORDER_PHOTOS_DAYS: ${RETENTION_ORDER_PHOTOS_DAYS:-}
       RETENTION_PARCEL_PHOTOS_DAYS: ${RETENTION_PARCEL_PHOTOS_DAYS:-}
       RETENTION_PHARMACY_CHAT_DAYS: ${RETENTION_PHARMACY_CHAT_DAYS:-}
+      RETENTION_CLINIC_DAYS: ${RETENTION_CLINIC_DAYS:-}
     networks: [db]
     depends_on:
       db-grants: { condition: service_completed_successfully }

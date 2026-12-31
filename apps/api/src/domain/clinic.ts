@@ -32,10 +32,35 @@ export function instantOf(day: string, minute: number): Date {
   // The next morning is read on its own date, so a night when the clocks change still ends at the hour that is written.
   return new Date(minute < 1440 ? cairoInstant(y, m, d, minute) : cairoInstant(y, m, d + 1, minute - 1440));
 }
+/** The working periods of this day as instants, in order; empty on a weekday without hours. */
+export type Period = { from: Date; to: Date };
+export function periodsOf(day: string, hours: readonly ClinicPeriod[]): Period[] {
+  return hours.filter(row => row.weekday === weekdayOf(day)).sort((a, b) => a.openMinute - b.openMinute).map(row => ({ from: instantOf(day, row.openMinute), to: instantOf(day, row.closeMinute) }));
+}
 /** When the clinic opens first and closes last on this day; null on a weekday without hours. */
 export function openingOf(day: string, hours: readonly ClinicPeriod[]): { opensAt: Date; closesAt: Date } | null {
-  const rows = hours.filter(row => row.weekday === weekdayOf(day));
-  return rows.length ? { opensAt: instantOf(day, Math.min(...rows.map(r => r.openMinute))), closesAt: instantOf(day, Math.max(...rows.map(r => r.closeMinute))) } : null;
+  const rows = periodsOf(day, hours);
+  return rows.length ? { opensAt: rows[0].from, closesAt: rows[rows.length - 1].to } : null;
+}
+
+/** What kind of doctor it is. A fixed list, so patients can filter by it; the apps hold the names. */
+export const SPECIALTIES = ['INTERNAL', 'PEDIATRICS', 'DENTAL', 'WOMEN', 'BONES', 'SKIN', 'EYES', 'EAR_NOSE', 'HEART', 'CHEST', 'KIDNEY', 'NERVES', 'MIND', 'SURGERY', 'PHYSIO', 'NUTRITION', 'GENERAL', 'OTHER'];
+
+/**
+ * How a clinic stands right now, one word for every screen that lists clinics:
+ * SETUP the doctor has not set prices and hours yet; OFF Tayarak switched it off; CLOSED it closed today; DAY_OFF no hours
+ * today; LATE the doctor said so; SOON it opens later today; OPEN; DONE its hours of today are over.
+ */
+export type ClinicState = 'SETUP' | 'OFF' | 'CLOSED' | 'DAY_OFF' | 'LATE' | 'SOON' | 'OPEN' | 'DONE';
+export function clinicState(input: { ready: boolean; active: boolean; now: Date; periods: readonly Period[]; closed: boolean; delayUntil: Date | null }): ClinicState {
+  const { now, periods } = input;
+  if (!input.ready) return 'SETUP';
+  if (!input.active) return 'OFF';
+  if (input.closed) return 'CLOSED';
+  if (!periods.length) return 'DAY_OFF';
+  if (input.delayUntil && input.delayUntil > now) return 'LATE';
+  if (now >= periods[periods.length - 1].to) return 'DONE';
+  return periods.some(p => p.from <= now && now < p.to) ? 'OPEN' : 'SOON';
 }
 
 /** Checks a week as the database does and returns it sorted; null when it is not one. */
@@ -63,7 +88,17 @@ export function followUpOn(day: string, exam: { id: string; day: string } | null
   return used >= rules.maxFollowUps ? { allowed: false, reason: 'USED', until } : { allowed: true, examId: exam.id, until };
 }
 
-/** About when someone joining the queue now goes in. An estimate only: nobody is promised an hour. */
-export function expectedTime(input: { now: Date; opensAt: Date; delayUntil: Date | null; ahead: number; averageMinutes: number }): Date {
-  return new Date(Math.max(input.now.getTime(), input.opensAt.getTime(), input.delayUntil?.getTime() ?? 0) + input.ahead * input.averageMinutes * 60_000);
+/**
+ * About when someone goes in with `ahead` people before them. An estimate only: nobody is promised an hour. It counts the
+ * clinic's own working time, so a turn that does not fit before the afternoon break is in the evening.
+ */
+export function expectedTime(input: { now: Date; periods: readonly Period[]; delayUntil: Date | null; ahead: number; averageMinutes: number }): Date | null {
+  const { periods } = input, start = Math.max(input.now.getTime(), input.delayUntil?.getTime() ?? 0);
+  let left = input.ahead * input.averageMinutes * 60_000;
+  for (const [i, period] of periods.entries()) {
+    const from = Math.max(start, period.from.getTime()), room = period.to.getTime() - from, last = i === periods.length - 1;
+    if (last || left < room) return new Date(from + left);
+    left -= Math.max(0, room);
+  }
+  return null;
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 // The module is TypeScript; the build puts it in dist (the test script builds first).
-import { clinicDay, clinicWeek, expectedTime, followUpOn, instantOf, openingOf } from '../../dist/domain/clinic.js';
+import { clinicDay, clinicState, clinicWeek, expectedTime, followUpOn, instantOf, openingOf } from '../../dist/domain/clinic.js';
 
 const at = iso => new Date(iso);
 
@@ -34,8 +34,34 @@ test('a follow-up needs a finished examination, inside its days and its count', 
   assert.equal(followUpOn('2026-12-31', null, 0, rules).reason, 'NO_EXAM');
 });
 test('the expected time counts from the latest of now, the opening and an announced delay', () => {
-  const base = { now: at('2026-12-31T10:00:00Z'), opensAt: at('2026-12-31T15:00:00Z'), delayUntil: null, ahead: 3, averageMinutes: 10 };
+  const evening = { from: at('2026-12-31T15:00:00Z'), to: at('2026-12-31T20:00:00Z') };
+  const base = { now: at('2026-12-31T10:00:00Z'), periods: [evening], delayUntil: null, ahead: 3, averageMinutes: 10 };
   assert.equal(expectedTime(base).toISOString(), '2026-12-31T15:30:00.000Z');
   assert.equal(expectedTime({ ...base, delayUntil: at('2026-12-31T15:30:00Z') }).toISOString(), '2026-12-31T16:00:00.000Z');
   assert.equal(expectedTime({ ...base, now: at('2026-12-31T17:00:00Z'), ahead: 0 }).toISOString(), '2026-12-31T17:00:00.000Z');
+  assert.equal(expectedTime({ ...base, periods: [] }), null);
+  // Later than the last hour: the doctor is still there, so it goes on from now.
+  assert.equal(expectedTime({ ...base, now: at('2026-12-31T21:00:00Z') }).toISOString(), '2026-12-31T21:30:00.000Z');
+});
+test('a turn that does not fit before the break is after it', () => {
+  const periods = [{ from: at('2026-12-31T08:00:00Z'), to: at('2026-12-31T09:00:00Z') }, { from: at('2026-12-31T15:00:00Z'), to: at('2026-12-31T20:00:00Z') }];
+  const base = { now: at('2026-12-31T05:00:00Z'), periods, delayUntil: null, averageMinutes: 10 };
+  assert.equal(expectedTime({ ...base, ahead: 5 }).toISOString(), '2026-12-31T08:50:00.000Z');
+  assert.equal(expectedTime({ ...base, ahead: 6 }).toISOString(), '2026-12-31T15:00:00.000Z');
+  assert.equal(expectedTime({ ...base, ahead: 8 }).toISOString(), '2026-12-31T15:20:00.000Z');
+  assert.equal(expectedTime({ ...base, now: at('2026-12-31T12:00:00Z'), ahead: 2 }).toISOString(), '2026-12-31T15:20:00.000Z');
+});
+test('a clinic stands in one state at a time', () => {
+  const periods = [{ from: at('2026-12-31T08:00:00Z'), to: at('2026-12-31T09:00:00Z') }, { from: at('2026-12-31T15:00:00Z'), to: at('2026-12-31T20:00:00Z') }];
+  const base = { ready: true, active: true, now: at('2026-12-31T08:30:00Z'), periods, closed: false, delayUntil: null }, state = extra => clinicState({ ...base, ...extra });
+  assert.equal(state({}), 'OPEN');
+  assert.equal(state({ now: at('2026-12-31T07:00:00Z') }), 'SOON');
+  assert.equal(state({ now: at('2026-12-31T12:00:00Z') }), 'SOON'); // the break
+  assert.equal(state({ now: at('2026-12-31T20:00:00Z') }), 'DONE');
+  assert.equal(state({ delayUntil: at('2026-12-31T09:00:00Z') }), 'LATE');
+  assert.equal(state({ delayUntil: at('2026-12-31T08:00:00Z') }), 'OPEN'); // a delay that is over
+  assert.equal(state({ closed: true, delayUntil: at('2026-12-31T09:00:00Z') }), 'CLOSED');
+  assert.equal(state({ periods: [] }), 'DAY_OFF');
+  assert.equal(state({ active: false }), 'OFF');
+  assert.equal(state({ ready: false, active: false }), 'SETUP');
 });

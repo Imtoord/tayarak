@@ -34,7 +34,7 @@ const root = fileURLToPath(new URL('../../..', import.meta.url));
 const api = fileURLToPath(new URL('..', import.meta.url));
 const psql = process.env.PSQL ?? 'psql';
 
-const DELETABLE = ['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'BranchMembership', 'CartItem', 'ChatHold', 'ClientErrorReport', 'ClinicHours', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'EmailChallenge', 'Favorite', 'FunnelDaySalt', 'FunnelSeen', 'IdentityChallenge', 'MfaRecoveryCode', 'ProductOption', 'ProductOptionGroup', 'RegionMembership', 'RideQuote', 'StaffAlert', 'UserMfa'];
+const DELETABLE = ['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'BranchMembership', 'CartItem', 'ChatHold', 'ClientErrorReport', 'ClinicHours', 'ClinicNotice', 'ClinicPatient', 'CustomerAddress', 'CustomerPerson', 'DeliveryQuote', 'DeviceToken', 'EmailChallenge', 'Favorite', 'FunnelDaySalt', 'FunnelSeen', 'IdentityChallenge', 'MfaRecoveryCode', 'ProductOption', 'ProductOptionGroup', 'RegionMembership', 'RideQuote', 'StaffAlert', 'UserMfa'];
 const APPEND_ONLY = ['AnythingOrderEvent', 'AnythingReceiptImage', 'AnythingRefusal', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'ClinicAppointmentEvent', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'OrderPhoto', 'ParcelPhoto', 'PromotionEvent', 'ReferralAlert', 'ReferralEvent', 'RegionBoundaryVersion', 'ReviewModerationEvent', 'ReviewReport', 'RideEvent', 'ShopCommissionAnswer', 'ShopCommissionEntry', 'ShopCommissionRate', 'SubstitutionEvent'];
 const RETIRED = ['DeliveryStop', 'DeliveryTrip', 'MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
 // Written only by the backup service's login (INSERT only); the app reads them.
@@ -133,10 +133,19 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
 
     // The retention login runs every purge (scripts/retention.mjs) with only its grants, and may not change a private
     // photo other than by clearing its picture, nor remove one.
-    const periods = { RETENTION_RIDER_LOCATION_HOURS: '24', RETENTION_CHAT_DAYS: '90', RETENTION_PHARMACY_CHAT_DAYS: '30', RETENTION_SUPPORT_DAYS: '365', RETENTION_RECEIPTS_DAYS: '30', RETENTION_CHALLENGES_DAYS: '30', RETENTION_JOIN_REQUESTS_DAYS: '365', RETENTION_ANYTHING_RECEIPTS_DAYS: '90', RETENTION_PARCEL_PHOTOS_DAYS: '90', RETENTION_ORDER_PHOTOS_DAYS: '90' };
+    const periods = { RETENTION_RIDER_LOCATION_HOURS: '24', RETENTION_CHAT_DAYS: '90', RETENTION_PHARMACY_CHAT_DAYS: '30', RETENTION_SUPPORT_DAYS: '365', RETENTION_RECEIPTS_DAYS: '30', RETENTION_CHALLENGES_DAYS: '30', RETENTION_JOIN_REQUESTS_DAYS: '365', RETENTION_ANYTHING_RECEIPTS_DAYS: '90', RETENTION_PARCEL_PHOTOS_DAYS: '90', RETENTION_ORDER_PHOTOS_DAYS: '90', RETENTION_CLINIC_DAYS: '365' };
+    // One patient of a clinic, last there two years ago: clearing them signals the queue, and that trigger runs with the
+    // same few grants.
+    const old = days => new Date(Date.now() - days * 86_400_000), region = await owner.region.create({ data: { name: 'Synthetic', slug: 'synthetic' } });
+    const booker = await owner.user.create({ data: { phone: '+201000000001', displayName: 'Synthetic', role: 'CUSTOMER', passwordHash: 'NO_LOGIN_SYNTHETIC' } });
+    const clinic = await owner.clinic.create({ data: { regionId: region.id, name: 'Synthetic', doctorName: 'Synthetic', specialty: 'GENERAL', addressText: 'Synthetic', examPricePiasters: 100, followUpPricePiasters: 0 } });
+    const patient = await owner.clinicPatient.create({ data: { clinicId: clinic.id, name: 'Synthetic', phone: '+201000000002', customerId: booker.id, createdAt: old(730) } });
+    await owner.clinicAppointment.create({ data: { clinicId: clinic.id, patientId: patient.id, day: old(700), turnNumber: 1, visitType: 'EXAM', pricePiasters: 100, source: 'APP', status: 'COMPLETED', bookedById: booker.id } });
     const purge = spawnSync(process.execPath, [`${api}/scripts/retention.mjs`], { cwd: api, env: { ...process.env, ...periods, DATABASE_URL: asRole(target.href, 'tayarak_retention') }, encoding: 'utf8', windowsHide: true });
     assert.equal(purge.status, 0, `${purge.stdout}${purge.stderr}`);
-    assert.equal((purge.stdout.match(/: 0 rows/g) ?? []).length, Object.keys(periods).length, purge.stdout);
+    assert.equal((purge.stdout.match(/: 0 rows/g) ?? []).length, Object.keys(periods).length - 1, purge.stdout);
+    assert.match(purge.stdout, /RETENTION_CLINIC_DAYS=365 days: 1 rows/);
+    assert.deepEqual(await owner.$queryRawUnsafe(`SELECT p.name, p.phone, p."customerId", a."bookedById", a."pricePiasters" FROM "ClinicPatient" p JOIN "ClinicAppointment" a ON a."patientId" = p.id`), [{ name: 'مريض محذوف', phone: '', customerId: null, bookedById: null, pricePiasters: 100 }]);
     const retention = new PrismaClient({ datasources: { db: { url: asRole(target.href, 'tayarak_retention') } } });
     try {
       for (const t of ['AnythingReceiptImage', 'ParcelPhoto', 'OrderPhoto']) {
@@ -145,6 +154,8 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
       }
       await denied(retention.$executeRawUnsafe('UPDATE "AnythingOrder" SET "receiptPiasters" = NULL WHERE false'), 'retention UPDATE AnythingOrder');
       await denied(retention.$queryRawUnsafe('SELECT bytes FROM "ParcelPhoto" LIMIT 1'), 'retention cannot read a picture');
+      await denied(retention.$queryRawUnsafe('SELECT name FROM "ClinicPatient" LIMIT 1'), 'retention cannot read a patient');
+      await denied(retention.$executeRawUnsafe('DELETE FROM "ClinicPatient" WHERE false'), 'retention DELETE ClinicPatient');
     } finally { await retention.$disconnect(); }
   } finally {
     await app?.$disconnect(); await owner?.$disconnect(); await backupDb?.$disconnect();
