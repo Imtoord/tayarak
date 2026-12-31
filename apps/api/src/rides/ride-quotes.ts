@@ -22,6 +22,13 @@ export const rideFare = (tariff: { basePiasters: number; perStartedKmPiasters: n
   return { fare: fee, commission };
 };
 
+/**
+ * What a customer and a Rider may agree on for a trip quoted at `fare`: from 20% below to 50% above it (owner, 31 December
+ * 2026), never above the region's cash limit. The database refuses a fare outside the same limits (ride_fare_allowed).
+ */
+export const rideFareLimits = (fare: number, maxOrderPiasters: number) => ({ min: Math.ceil(fare * 80 / 100), max: Math.min(Math.floor(fare * 150 / 100), maxOrderPiasters) });
+export const rideCommission = (fare: number, bps: number) => Number(BigInt(fare) * BigInt(bps) / 10000n);
+
 export const currentRideTariff = (db: Db, regionId: string, vehicleType: VehicleType) =>
   db.rideTariff.findFirst({ where: { regionId, vehicleType, effectiveFrom: { lte: new Date() } }, orderBy: { version: 'desc' } });
 
@@ -84,7 +91,8 @@ export class RideQuotes {
         routeMeters: meters, routeSeconds: seconds, farePiasters: fare, commissionBps: tariff.commissionBps, commissionPiasters: commission, provider: road.provider, profile: road.profile, isMock: road.isMock, consentAt: new Date(now), expiresAt } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'RIDE_QUOTE_CREATED', entityKind: 'RideQuote', entityId: quote.id, detailJson: { vehicleType: kind, provider: quote.provider, isMock: quote.isMock } } });
       // The customer sees the fare, never the platform's share of it.
-      return { id: quote.id, regionId, vehicleType: kind, currency: 'EGP', farePiasters: fare, routeMeters: meters, routeSeconds: seconds, expiresAt, paymentMethod: 'CASH',
+      const limits = rideFareLimits(fare, rules.maxOrderPiasters);
+      return { id: quote.id, regionId, vehicleType: kind, currency: 'EGP', farePiasters: fare, minFarePiasters: limits.min, maxFarePiasters: limits.max, routeMeters: meters, routeSeconds: seconds, expiresAt, paymentMethod: 'CASH',
         pickup: { text: pickup.text, lat: pickup.lat, lng: pickup.lng }, destination: { text: destination.text, lat: destination.lat, lng: destination.lng } };
     }, { ownRows: true });
   }

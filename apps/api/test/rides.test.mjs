@@ -57,9 +57,9 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     return { ...made, rider, offer };
   };
   const started = async () => {
-    const made = await assigned(), code = (await row(made.id)).startCode;
+    const made = await assigned();
     await L.ok(made.rider, `/live/rides/${made.id}/arrived`, 'POST', {});
-    await L.ok(made.rider, `/live/rides/${made.id}/start`, 'POST', { code });
+    await L.ok(made.rider, `/live/rides/${made.id}/start`, 'POST', {});
     return made;
   };
   /** A synthetic shop order, which is priced and dispatched on the fixture's mock roads. */
@@ -117,7 +117,7 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     assert.equal((await L.ok(customer, '/live/rides/active')).ride.id, ride.id);
     assert.deepEqual((await L.ok(customer, '/live/rides')).items.map(i => [i.id, i.stage]), [[ride.id, 'SEARCHING']]);
     // PostgreSQL itself keeps the fare, the points and the code as they were quoted.
-    await assert.rejects(L.db.ride.update({ where: { orderId: ride.id }, data: { farePiasters: 1, version: { increment: 1 } } }), /immutable/);
+    await assert.rejects(L.db.ride.update({ where: { orderId: ride.id }, data: { farePiasters: 1, version: { increment: 1 } } }), /near the suggested/);
     await assert.rejects(L.db.ride.update({ where: { orderId: ride.id }, data: { startCode: '0000', version: { increment: 1 } } }), /immutable/);
     await assert.rejects(L.db.ride.update({ where: { orderId: ride.id }, data: { stage: 'STARTED', version: { increment: 1 } } }), /stage|Ride_stage_valid/);
     await assert.rejects(L.db.ride.update({ where: { orderId: ride.id }, data: { searchRound: 1 } }), /version/);
@@ -269,9 +269,9 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     assert.equal((await L.api(loser, `/live/rides/offers/${(winner === a ? offerB : offerA).id}/accept`, 'POST', {})).body.message, 'Another Rider already took this order');
     assert.equal((await home(loser)).offers.length, 0); assert.equal((await home(loser)).ride, null);
     assert.equal((await L.db.order.findUniqueOrThrow({ where: { id } })).status, 'PICKING_UP');
-    // The customer now sees who is coming, where they are, when, and the code to read to them.
+    // The customer now sees who is coming, where they are, and when.
     const seen = await view(customer, id);
-    assert.equal(seen.stage, 'ASSIGNED'); assert.deepEqual(seen.rider, { name: 'Synthetic RIDER', vehicleType: 'MOTORCYCLE' }); assert.equal(seen.startCode, stored.startCode);
+    assert.equal(seen.stage, 'ASSIGNED'); assert.deepEqual(seen.rider, { name: 'Synthetic RIDER', vehicleType: 'MOTORCYCLE' });
     assert.ok(seen.riderPosition && Math.abs(seen.riderPosition.lat - 27.004) < 0.002); assert.ok(new Date(seen.etaAt) > new Date()); assert.equal(seen.chatAvailable, false);
     assert.ok(!JSON.stringify(seen).includes('+1997'), 'no phone');
     // The Rider's side: the ride in hand with their share, and the ordinary route screen with two named stops.
@@ -303,22 +303,19 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     assert.equal((await step(loser, id, 'arrived')).status, 404, 'somebody else\'s ride does not exist');
   });
 
-  it('runs the trip: arrival, the start code, the exact cash fare, one fee row and one commission row', async () => {
-    const { customer, rider, id } = await assigned(), code = (await row(id)).startCode, wrong = code === '0000' ? '0001' : '0000';
-    assert.equal((await step(rider, id, 'start', { code })).status, 409, 'not before arriving');
+  it('runs the trip: arrival, the start with no code, the exact cash fare, one fee row and one commission row', async () => {
+    const { customer, rider, id } = await assigned();
+    assert.equal((await step(rider, id, 'start')).status, 409, 'not before arriving');
     assert.equal((await step(rider, id, 'complete', { farePiasters: FARE })).status, 409, 'not before starting');
     const key = randomUUID(), arrived = await L.ok(rider, `/live/rides/${id}/arrived`, 'POST', {}, key);
     assert.equal(arrived.stage, 'ARRIVED');
     assert.deepEqual(await L.ok(rider, `/live/rides/${id}/arrived`, 'POST', {}, key), arrived);
     assert.equal((await step(rider, id, 'arrived')).status, 409);
-    assert.equal((await view(customer, id)).startCode, code); assert.equal((await view(customer, id)).etaAt, null);
-    for (const bad of ['123', '12345', 'abcd', 1234]) assert.equal((await step(rider, id, 'start', { code: bad })).status, 400);
-    assert.equal((await step(rider, id, 'start', { code: wrong })).status, 409);
-    assert.equal((await row(id)).stage, 'ARRIVED', 'a wrong code changes nothing');
-    const startKey = randomUUID(), begun = await L.ok(rider, `/live/rides/${id}/start`, 'POST', { code }, startKey);
+    assert.equal((await view(customer, id)).etaAt, null);
+    const startKey = randomUUID(), begun = await L.ok(rider, `/live/rides/${id}/start`, 'POST', {}, startKey);
     assert.equal(begun.stage, 'STARTED');
-    assert.deepEqual(await L.ok(rider, `/live/rides/${id}/start`, 'POST', { code }, startKey), begun);
-    assert.equal((await step(rider, id, 'start', { code })).status, 409);
+    assert.deepEqual(await L.ok(rider, `/live/rides/${id}/start`, 'POST', {}, startKey), begun);
+    assert.equal((await step(rider, id, 'start')).status, 409);
     assert.equal((await L.db.order.findUniqueOrThrow({ where: { id } })).status, 'OUT_FOR_DELIVERY');
     assert.deepEqual((await L.ok(rider, '/rider/route')).route.stops.map(s => s.kind), ['DROPOFF'], 'the pickup point is behind them');
     const moving = await view(customer, id);
@@ -378,14 +375,111 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     assert.deepEqual([none.open, none.items], [false, []]);
   });
 
-  it('limits wrong start codes', async () => {
-    const { rider, id } = await assigned(), code = (await row(id)).startCode, wrong = code === '0000' ? '0001' : '0000';
+  it('still serves the apps from before: an old customer app shows a code, an old Rider app sends any four digits', async () => {
+    const { customer, rider, id } = await assigned();
+    assert.match((await view(customer, id)).startCode, /^\d{4}$/);
     await L.ok(rider, `/live/rides/${id}/arrived`, 'POST', {});
-    const answers = [];
-    for (let i = 0; i < 7; i++) answers.push((await step(rider, id, 'start', { code: wrong })).status);
-    assert.deepEqual(answers, [409, 409, 409, 409, 409, 429, 429]);
-    assert.equal((await step(rider, id, 'start', { code })).status, 429, 'even the right code waits out the minute');
-    assert.equal((await row(id)).stage, 'ARRIVED');
+    const wrong = (await row(id)).startCode === '0000' ? '0001' : '0000';
+    assert.equal((await L.ok(rider, `/live/rides/${id}/start`, 'POST', { code: wrong })).stage, 'STARTED', 'nobody is held up by a code the customer cannot see');
+    // That app asked for the ride without a price: nobody may propose one it cannot answer.
+    await L.ok(rider, `/live/rides/${id}/complete`, 'POST', { farePiasters: FARE });
+    await L.ok(rider, '/rider/location', 'POST', { latitude: 27.001, longitude: 31.001 });
+    const plain = await request(), [offer] = (await home(rider)).offers;
+    assert.equal((await row(plain.id)).askedPiasters, null); assert.equal(offer.maxFarePiasters, null); assert.equal((await view(plain.customer, plain.id)).maxFarePiasters, null);
+    assert.equal((await L.api(rider, `/live/rides/offers/${offer.id}/propose`, 'POST', { farePiasters: 3000 })).status, 409);
+  });
+
+  // ---- Agreeing on the price. FARE is 2700: a customer may ask from 2160 to 4050; the commission is 15% of what they agree on.
+  const askAt = async farePiasters => { const customer = await L.user('CUSTOMER'), q = await quote(customer), r = await L.api(customer, '/live/rides', 'POST', { quoteId: q.id, farePiasters }); return { customer, id: r.body.id, status: r.status, body: r.body, quote: q }; };
+  const offerOf = async (rider, id) => (await home(rider)).offers.find(o => o.rideId === id);
+  const propose = async (rider, id, farePiasters, key) => L.api(rider, `/live/rides/offers/${(await offerOf(rider, id)).id}/propose`, 'POST', { farePiasters }, key);
+  const choose = (customer, id, price, key) => L.api(customer, `/live/rides/${id}/offers/${price.offerId}/choose`, 'POST', { farePiasters: price.farePiasters }, key);
+  const money = async id => { const [ride, order] = [await row(id), await L.db.order.findUniqueOrThrow({ where: { id } })]; assert.deepEqual([order.deliveryFeePiasters, order.commissionPiasters], [ride.farePiasters, ride.commissionPiasters], 'the ride and its order say the same'); return [ride.farePiasters, ride.commissionPiasters]; };
+
+  it('lets the customer name a fare near the suggested one, and a Rider who takes it has the ride at once', async () => {
+    const rider = await riderAt(27.001, 31.001);
+    for (const far of [2159, 4051, 1]) { const refused = await askAt(far); assert.equal(refused.status, 409, String(far)); assert.equal(refused.body.message, 'This price is too far from the suggested fare'); }
+    for (const bad of [0, -5, 2500.5, '2500']) assert.equal((await askAt(bad)).status, 400, String(bad));
+    const { customer, id, status, body, quote: q } = await askAt(2160);
+    assert.equal(status, 201, JSON.stringify(body)); assert.deepEqual([q.minFarePiasters, q.maxFarePiasters], [2160, 4050]);
+    assert.deepEqual([body.farePiasters, body.suggestedFarePiasters, body.maxFarePiasters, body.prices], [2160, FARE, 4050, []]);
+    assert.deepEqual(await money(id), [2160, 324]);
+    const offer = await offerOf(rider, id);
+    assert.deepEqual([offer.farePiasters, offer.maxFarePiasters, offer.proposedPiasters], [2160, 4050, null]);
+    await L.ok(rider, `/live/rides/offers/${offer.id}/accept`, 'POST', {});
+    const seen = await view(customer, id);
+    assert.deepEqual([seen.stage, seen.farePiasters, seen.maxFarePiasters], ['ASSIGNED', 2160, null]);
+    // The price is fixed now, for the API and for PostgreSQL.
+    assert.equal((await L.api(customer, `/live/rides/${id}/fare`, 'POST', { farePiasters: 3000 })).status, 409);
+    await assert.rejects(L.db.ride.update({ where: { orderId: id }, data: { farePiasters: 3000, commissionPiasters: 450, version: { increment: 1 } } }), /agreed ride fare/);
+    await assert.rejects(L.db.order.update({ where: { id }, data: { deliveryFeePiasters: 3000, commissionPiasters: 450 } }), /agreed fare/);
+    await L.ok(rider, `/live/rides/${id}/arrived`, 'POST', {}); await L.ok(rider, `/live/rides/${id}/start`, 'POST', {});
+    assert.equal((await step(rider, id, 'complete', { farePiasters: FARE })).status, 409, 'the agreed fare, not the suggested one');
+    await L.ok(rider, `/live/rides/${id}/complete`, 'POST', { farePiasters: 2160 });
+    assert.deepEqual((await L.db.cashLedgerEntry.findMany({ where: { orderId: id }, orderBy: { kind: 'asc' } })).map(e => e.amountPiasters), [2160, 324]);
+  });
+
+  it('shows the customer the prices of the Riders, and the one they choose has the ride at that price', async () => {
+    const near = await riderAt(27.003, 31.003), far = await riderAt(27.006, 31.006), { customer, id } = await askAt(2200);
+    await tick();
+    const key = randomUUID(), first = await propose(near, id, 3000, key);
+    assert.equal(first.status, 201, JSON.stringify(first.body)); assert.deepEqual((await propose(near, id, 3000, key)).body, first.body, 'a double tap replays');
+    assert.equal((await propose(near, id, 2200)).status, 409, 'the customer pays this already'); assert.equal((await propose(near, id, 4051)).status, 409);
+    assert.equal((await propose(far, id, 2500)).status, 201);
+    assert.equal((await offerOf(near, id)).proposedPiasters, 3000);
+    const seen = await view(customer, id);
+    assert.equal(seen.stage, 'SEARCHING', 'a price alone agrees nothing'); assert.deepEqual(await money(id), [2200, 330]);
+    assert.deepEqual(seen.prices.map(p => [p.riderName, p.vehicleType, p.farePiasters, p.pickupMeters, p.rating, p.ratingCount]), [['Synthetic', 'MOTORCYCLE', 2500, metres({ lat: 27.006, lng: 31.006 }, { lat: A.pickupLat, lng: A.pickupLng }), null, 0], ['Synthetic', 'MOTORCYCLE', 3000, metres({ lat: 27.003, lng: 31.003 }, { lat: A.pickupLat, lng: A.pickupLng }), null, 0]], 'the cheapest first, with a first name only');
+    assert.ok(!JSON.stringify(seen).includes('+1997') && !JSON.stringify(seen).toLowerCase().includes('commission') && !JSON.stringify(seen).includes(far.profileId));
+    assert.deepEqual((await notices(customer)).map(n => [n.kind, n.resourceType]), [['RIDE_PRICE_PROPOSED', 'RIDE'], ['RIDE_PRICE_PROPOSED', 'RIDE']]);
+    const [cheap, dear] = seen.prices;
+    // Only what the customer saw, only their own ride, only the customer.
+    assert.equal((await choose(customer, id, { ...dear, farePiasters: 2999 })).status, 409);
+    assert.equal((await propose(near, id, 3200)).status, 201);
+    const moved = await choose(customer, id, dear); assert.equal(moved.status, 409); assert.equal(moved.body.message, 'The price changed; look at it again');
+    assert.equal((await choose(await L.user('CUSTOMER'), id, cheap)).status, 404); assert.equal((await choose(near, id, cheap)).status, 403);
+    // A Rider who went away is not offered to the customer, and cannot be chosen.
+    await L.db.rider.update({ where: { id: far.profileId }, data: { online: false } });
+    assert.deepEqual((await view(customer, id)).prices.map(p => p.farePiasters), [3200]);
+    const gone = await choose(customer, id, cheap); assert.equal(gone.status, 409); assert.equal(gone.body.message, 'This Rider is no longer free; choose another');
+    const pick = randomUUID(), done = await choose(customer, id, { ...dear, farePiasters: 3200 }, pick);
+    assert.deepEqual([done.status, done.body], [201, { rideId: id, stage: 'ASSIGNED' }]); assert.deepEqual((await choose(customer, id, { ...dear, farePiasters: 3200 }, pick)).body, done.body);
+    assert.deepEqual(await money(id), [3200, 480]); assert.equal((await row(id)).riderId, near.profileId);
+    assert.equal((await home(near)).ride.farePiasters, 3200); assert.equal((await L.ok(near, '/rider/route')).route.stops.length, 2);
+    assert.deepEqual((await view(customer, id)).prices, []);
+    assert.equal((await notices(near))[0].kind, 'RIDE_PRICE_AGREED'); assert.equal((await notices(far))[0].kind, 'RIDE_OFFER_TAKEN');
+    assert.equal((await L.api(far, `/live/rides/offers/${cheap.offerId}/accept`, 'POST', {})).body.message, 'Another Rider already took this order');
+    // Given back: the search starts again at the customer's own price.
+    await L.ok(near, `/live/rides/${id}/release`, 'POST', { reason: 'Synthetic flat tyre' });
+    assert.deepEqual(await money(id), [2200, 330]);
+  });
+
+  it('lets the customer raise the price while nobody took the ride, and asks again the Riders who said no', async () => {
+    const holds = await riderAt(27.001, 31.001), refuses = await riderAt(27.003, 31.003), { customer, id } = await askAt(2200);
+    await tick();
+    assert.equal((await propose(holds, id, 3000)).status, 201);
+    await L.ok(refuses, `/live/rides/offers/${(await offerOf(refuses, id)).id}/reject`, 'POST', {});
+    await tick(); assert.equal(await offerOf(refuses, id), undefined);
+    const raise = (farePiasters, who = customer, key) => L.api(who, `/live/rides/${id}/fare`, 'POST', { farePiasters }, key);
+    for (const no of [2200, 2100, 4051]) assert.equal((await raise(no)).status, 409, String(no));
+    assert.equal((await raise(2600, await L.user('CUSTOMER'))).status, 404); assert.equal((await raise(2600, holds)).status, 403);
+    const key = randomUUID(); assert.deepEqual([(await raise(2600, customer, key)).body, (await raise(2600, customer, key)).body], [{ rideId: id, farePiasters: 2600 }, { rideId: id, farePiasters: 2600 }]);
+    assert.deepEqual(await money(id), [2600, 390]); assert.equal((await row(id)).askedPiasters, 2600);
+    assert.deepEqual([(await offerOf(holds, id)).farePiasters, (await offerOf(holds, id)).proposedPiasters], [2600, 3000], 'a price stays for the customer to choose');
+    assert.equal((await offerOf(refuses, id)).farePiasters, 2600, 'asked again at the better price');
+    await L.ok(refuses, `/live/rides/offers/${(await offerOf(refuses, id)).id}/accept`, 'POST', {});
+    assert.deepEqual(await money(id), [2600, 390]);
+    assert.equal((await raise(3000)).status, 409, 'agreed');
+  });
+
+  it('gives the ride to one Rider when one takes it as the customer chooses another', async () => {
+    const a = await riderAt(27.001, 31.001), b = await riderAt(27.003, 31.003), { customer, id } = await askAt(2700);
+    await tick(); assert.equal((await propose(a, id, 3500)).status, 201);
+    const [price] = (await view(customer, id)).prices, offer = await offerOf(b, id);
+    const answers = await Promise.all([choose(customer, id, price), L.api(b, `/live/rides/offers/${offer.id}/accept`, 'POST', {})]);
+    assert.deepEqual(answers.map(r => r.status).sort(), [201, 409], JSON.stringify(answers.map(r => r.body)));
+    const won = answers[0].status === 201; assert.equal((await row(id)).riderId, won ? a.profileId : b.profileId); assert.deepEqual(await money(id), won ? [3500, 525] : [2700, 405]);
+    assert.equal(await L.db.rideOffer.count({ where: { rideId: id, state: 'OFFERED' } }), 0);
   });
 
   it('lets the customer cancel free of charge before the trip starts, and tells the Rider', async () => {
@@ -412,7 +506,7 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     await L.ok(two.customer, `/live/rides/${two.id}/cancel`, 'POST', {});
     assert.equal((await row(two.id)).cancelReason, 'Cancelled by the customer');
     assert.equal((await L.ok(two.rider, '/rider/route')).route, null); assert.equal((await home(two.rider)).ride, null);
-    assert.equal((await step(two.rider, two.id, 'start', { code: (await row(two.id)).startCode })).status, 409);
+    assert.equal((await step(two.rider, two.id, 'start')).status, 409);
     assert.deepEqual((await notices(two.rider)).map(n => [n.kind, n.resourceType]), [['RIDE_CANCELLED', 'RIDER_RIDE'], ['RIDE_OFFER', 'RIDER_RIDE']]);
     assert.equal((await view(two.customer, two.id)).rider, null, 'a cancelled ride names nobody');
     assert.equal(await L.db.cashLedgerEntry.count({ where: { orderId: { in: [one.id, two.id] } } }), 0, 'a cancellation moves no money');
@@ -442,10 +536,9 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     const other = await riderAt(27.004, 31.004);
     await tick();
     assert.equal((await home(rider)).offers.length, 0); assert.equal((await home(other)).offers.length, 1);
-    // The same start code still opens the trip with the new Rider.
     await L.ok(other, `/live/rides/offers/${(await home(other)).offers[0].id}/accept`, 'POST', {}); assert.deepEqual(await desk(), ['RIDE', await nameOf(other), true]);
     await L.ok(other, `/live/rides/${id}/arrived`, 'POST', {});
-    await L.ok(other, `/live/rides/${id}/start`, 'POST', { code: back.startCode });
+    await L.ok(other, `/live/rides/${id}/start`, 'POST', {});
     await L.ok(other, `/live/rides/${id}/complete`, 'POST', { farePiasters: FARE });
     assert.deepEqual((await L.db.cashLedgerEntry.findMany({ where: { orderId: id } })).map(e => e.riderId), [other.profileId, other.profileId]);
     assert.deepEqual((await L.db.rideOffer.findMany({ where: { rideId: id }, orderBy: { createdAt: 'asc' } })).map(o => [o.state, o.searchNo]), [['RELEASED', 1], ['ACCEPTED', 2]]);
@@ -565,7 +658,7 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     assert.equal((await L.api(L.admin, `/admin/rides/${id}/offers`, 'POST', { riderId: rider.profileId, reason: 'again' })).status, 409, 'not while a Rider has it');
     // Staff may stop a ride even after the trip started; no money row is written.
     await L.ok(rider, `/live/rides/${id}/arrived`, 'POST', {});
-    await L.ok(rider, `/live/rides/${id}/start`, 'POST', { code: (await row(id)).startCode });
+    await L.ok(rider, `/live/rides/${id}/start`, 'POST', {});
     assert.equal((await L.api(L.admin, `/admin/rides/${id}/cancel`, 'POST', {})).status, 400, 'a reason is required');
     assert.deepEqual(await L.ok(L.admin, `/admin/rides/${id}/cancel`, 'POST', { reason: 'Synthetic safety report' }), { rideId: id, stage: 'CANCELLED' });
     assert.equal((await L.api(L.admin, `/admin/rides/${id}/cancel`, 'POST', { reason: 'again' })).status, 409);

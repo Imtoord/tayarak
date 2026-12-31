@@ -3249,9 +3249,14 @@ model Ride {
   pickupText String
   pickupLat Decimal @db.Decimal(10, 7)
   pickupLng Decimal @db.Decimal(10, 7)
+  /// While searching: what the customer offers to pay now. Once a Rider has the ride: the agreed fare. The commission is
+  /// always this fare's, at the quote's rate.
   farePiasters Int
   commissionPiasters Int
-  /// Four digits the customer reads to the Rider at the pickup point; the trip starts only with it.
+  /// What the customer last asked to pay, so a ride given back by its Rider searches at that price again. Null: the
+  /// customer's app is from before the bargaining, and Riders are not offered to propose a price.
+  askedPiasters Int?
+  /// Four digits that apps from before 1 January 2027 still show. Nothing asks for them any more.
   startCode String
   riderId String?
   rider Rider? @relation(fields: [riderId], references: [id], onDelete: Restrict)
@@ -3288,6 +3293,8 @@ model RideOffer {
   byStaff Boolean @default(false)
   pickupMeters Int
   pickupSeconds Int
+  /// The price this Rider asks for instead of the customer's; the customer may take it while the offer is open.
+  proposedPiasters Int?
   expiresAt DateTime @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)

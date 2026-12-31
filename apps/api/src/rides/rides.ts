@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
-import { Prisma, RideStage, UserRole, VehicleType } from '@prisma/client';
-import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+import { Prisma, Rider, RideStage, UserRole, VehiclePolicy, VehicleType } from '@prisma/client';
+import { createHash, randomInt } from 'node:crypto';
 import { liveChatEnabled } from '../chat/chat';
 import { commissionDue } from '../cod/commission-due';
 import { assertOrderingOpen, currentCustomer } from '../commerce/access';
@@ -17,7 +17,9 @@ import { growMarginMs, growthMs, metersBetween, openOfferMs, searchRadius } from
 import { Mutations } from '../management/mutations';
 import { requestOrigin } from '../request-context';
 import { integer, object, text } from '../validation';
+import { ratings } from '../reviews/reviews';
 import { assertRideRegion, isRideRegion, ridePickupWaitMinutes, rideSearchMinutes } from './ride-config';
+import { rideCommission, rideFareLimits } from './ride-quotes';
 import { assertSwitchedOn, switchedOff, withRegionChat } from '../management/region-services';
 
 /**
@@ -34,7 +36,9 @@ import { assertSwitchedOn, switchedOff, withRegionChat } from '../management/reg
  *   search goes on.
  * - Accepting gives the Rider an ordinary route and assignment, so the map, the live position, the chat and the
  *   reviews work as for an order, and the shop dispatch gives that Rider nothing else until the ride ends.
- * - The trip starts only with the four digits the customer reads to the Rider at the pickup point.
+ * - The price is agreed while searching: the customer names it near the suggested fare and may raise it; a Rider takes
+ *   it, which gives them the ride at once, or proposes a higher one that the customer may choose. Then it is fixed.
+ * - The Rider starts the trip when the customer is in; the customer is told, in case they are not.
  * - Ending it records the cash fare and the commission in the cash ledger, exactly as a delivery fee is recorded.
  * - A cancellation before the trip starts costs nothing (owner decision D18). After it started only staff cancel.
  */
@@ -49,10 +53,14 @@ const dispatchOn = () => process.env.LOGISTICS_DISPATCH_ENABLED === 'true';
 const ledgerKey = (user: Principal, key: unknown, operation: string) => createHash('sha256').update(`${user.id}:${String(key)}:${operation}`).digest('hex');
 const round = (value: number) => Math.round(value * 10000) / 10000;
 const shortCode = (id: string) => id.slice(-6).toUpperCase();
+const firstName = (name: string) => name.trim().split(/\s+/)[0];
+/** Prices shown to a customer at once; the cheapest first. */
+const shownPrices = 10;
+const priceMoved = 'The price changed; look at it again', riderBusy = 'This Rider is no longer free; choose another', farOff = 'This price is too far from the suggested fare';
 
 const rideInclude = {
   order: { select: { id: true, regionId: true, status: true, destinationText: true, destinationLat: true, destinationLng: true, chosenVehicleType: true, routeMeters: true, commissionBpsSnapshot: true, pricingRuleVersion: true } },
-  quote: { select: { routeSeconds: true } },
+  quote: { select: { routeSeconds: true, farePiasters: true } },
   customer: { select: { displayName: true } },
 } satisfies Prisma.RideInclude;
 type RideRow = Prisma.RideGetPayload<{ include: typeof rideInclude }>;
@@ -103,7 +111,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger('Rides');
   private readonly creates = new AttemptLimit('ride:create', 6, 'Too many ride requests; retry in a minute');
   private readonly views = new AttemptLimit('ride:view', 90, 'Too many requests; retry shortly');
-  private readonly codes = new AttemptLimit('ride:start-code', 5, 'Too many tries; wait a minute');
+  private readonly prices = new AttemptLimit('ride:price', 12, 'Too many prices in a minute; wait a little');
   constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations, private readonly arrivals: LiveArrivals) {}
 
   onModuleInit() { if (process.env.NODE_ENV !== 'test' && process.env.DISPATCH_WORKER_ENABLED === 'true') this.startWorker(); }
@@ -168,20 +176,38 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
         }
       }
     }
-    return { ...base(r), startCode: r.stage === 'ASSIGNED' || r.stage === 'ARRIVED' ? r.startCode : null, canCancel: ['SEARCHING', 'ASSIGNED', 'ARRIVED'].includes(r.stage),
+    const bargain = await this.bargain(db, r);
+    return { ...base(r), ...bargain, startCode: r.stage === 'ASSIGNED' || r.stage === 'ARRIVED' ? r.startCode : null, canCancel: ['SEARCHING', 'ASSIGNED', 'ARRIVED'].includes(r.stage),
       searchSlow: r.stage === 'SEARCHING' && r.searchRound === 3, rider, riderPosition, etaAt, chatAvailable: liveChatEnabled() && inHand.includes(r.stage) && !await switchedOff(db, r.order.regionId, 'CHAT'), pollAfterSeconds: ridePollSeconds };
+  }
+
+  /** While searching: the suggested fare, how high the customer may go, and the prices the Riders ask for. */
+  private async bargain(db: Tx, r: RideRow) {
+    const none = { suggestedFarePiasters: r.quote.farePiasters, maxFarePiasters: null as number | null, prices: [] as object[] };
+    if (r.stage !== 'SEARCHING' || r.askedPiasters === null || !isRideRegion(r.order.regionId)) return none;
+    const regionId = r.order.regionId, kind = r.order.chosenVehicleType!;
+    const [policy, offers] = [await db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId, vehicleType: kind } }, select: { locationMaxAgeSeconds: true } }),
+      await db.rideOffer.findMany({ where: { rideId: r.orderId, state: 'OFFERED', expiresAt: { gt: new Date() }, proposedPiasters: { not: null } }, orderBy: [{ proposedPiasters: 'asc' }, { pickupSeconds: 'asc' }, { id: 'asc' }], take: shownPrices * 2, include: { rider: { select: { vehicleType: true, user: { select: { displayName: true } } } } } })];
+    // A Rider who took other work or went offline since is not shown: choosing them would only be refused.
+    const free: typeof offers = [];
+    for (const o of offers) if (policy && free.length < shownPrices && await this.eligible(db, o.riderId, regionId, kind, policy.locationMaxAgeSeconds)) free.push(o);
+    const stars = await ratings(db, 'RIDER', free.map(o => o.riderId));
+    return { ...none, maxFarePiasters: rideFareLimits(r.quote.farePiasters, assertRideRegion(regionId).maxOrderPiasters).max,
+      prices: free.map(o => ({ offerId: o.id, riderName: firstName(o.rider.user.displayName), vehicleType: o.rider.vehicleType, farePiasters: o.proposedPiasters, pickupMeters: o.pickupMeters, pickupSeconds: o.pickupSeconds, rating: stars.get(o.riderId)!.average, ratingCount: stars.get(o.riderId)!.count })) };
   }
 
   async create(user: Principal, key: unknown, body: unknown) {
     await currentCustomer(this.db, user);
-    const input = object(body, ['quoteId']);
+    const input = object(body, ['quoteId', 'farePiasters']);
     if (typeof input.quoteId !== 'string' || !/^[a-z0-9]{20,40}$/.test(input.quoteId)) throw new BadRequestException('Invalid quoteId');
-    const quoteId = input.quoteId;
+    const quoteId = input.quoteId, asked = input.farePiasters === undefined ? null : integer(input.farePiasters, 'farePiasters', 1);
     const replay = await this.mutations.replay(user, key, 'ride:create', body);
     if (replay) return replay;
     const quote = await this.db.rideQuote.findFirst({ where: { id: quoteId, customerId: user.id } });
     if (!quote) throw new NotFoundException();
-    assertRideRegion(quote.regionId);
+    const rules = assertRideRegion(quote.regionId), limits = rideFareLimits(quote.farePiasters, rules.maxOrderPiasters);
+    if (asked !== null && (asked < limits.min || asked > limits.max)) throw new ConflictException(farOff);
+    const farePiasters = asked ?? quote.farePiasters, commissionPiasters = rideCommission(farePiasters, quote.commissionBps);
     await assertOrderingOpen(this.db, user.id);
     if (!dispatchOn()) throw new ServiceUnavailableException('Rides are not being dispatched now');
     await this.creates.hit(this.db, user.id);
@@ -197,12 +223,12 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       if (await tx.ride.count({ where: { customerId: user.id, stage: { in: open } } })) throw new ConflictException('Finish your current ride first');
       const order = await tx.order.create({ data: { customerId: user.id, regionId: quote.regionId, status: 'CONFIRMED', isSandbox: false, productsTotalPiasters: 0,
         destinationText: quote.destinationText, destinationLat: quote.destinationLat, destinationLng: quote.destinationLng, locationConsentAt: quote.consentAt,
-        chosenVehicleType: quote.vehicleType, routeMeters: quote.routeMeters, pricingRuleVersion: quote.tariffVersion, deliveryFeePiasters: quote.farePiasters, commissionBpsSnapshot: quote.commissionBps, commissionPiasters: quote.commissionPiasters,
+        chosenVehicleType: quote.vehicleType, routeMeters: quote.routeMeters, pricingRuleVersion: quote.tariffVersion, deliveryFeePiasters: farePiasters, commissionBpsSnapshot: quote.commissionBps, commissionPiasters,
         idempotencyKey: createHash('sha256').update(`${user.id}:${String(key)}:ride`).digest('hex') }, select: { id: true } });
       await tx.ride.create({ data: { orderId: order.id, quoteId, customerId: user.id, pickupText: quote.pickupText, pickupLat: quote.pickupLat, pickupLng: quote.pickupLng,
-        farePiasters: quote.farePiasters, commissionPiasters: quote.commissionPiasters, startCode: String(randomInt(0, 10_000)).padStart(4, '0') } });
-      await rideEvent(tx, order.id, 'REQUESTED', user.id, { quoteId, vehicleType: quote.vehicleType });
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'RIDE_REQUESTED', entityKind: 'Order', entityId: order.id, detailJson: { quoteId, farePiasters: quote.farePiasters, vehicleType: quote.vehicleType } } });
+        farePiasters, commissionPiasters, askedPiasters: asked, startCode: String(randomInt(0, 10_000)).padStart(4, '0') } });
+      await rideEvent(tx, order.id, 'REQUESTED', user.id, { quoteId, vehicleType: quote.vehicleType, farePiasters });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'RIDE_REQUESTED', entityKind: 'Order', entityId: order.id, detailJson: { quoteId, farePiasters, suggestedPiasters: quote.farePiasters, vehicleType: quote.vehicleType } } });
       return this.customerView(tx, (await this.load(tx, order.id))!);
     }) as { id: string };
     // The first Rider is asked at once; if that fails the round asks within seconds.
@@ -240,6 +266,59 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       if (ride.stage === 'STARTED') throw new ConflictException('The trip has started; contact support to stop it');
       await this.close(tx, ride, 'CUSTOMER', reason, user.id);
       return { rideId: id, stage: 'CANCELLED' };
+    });
+  }
+
+  /** While nobody took the ride the customer may offer more. Riders who hold it see the new price; those who said no are asked again. */
+  async raise(user: Principal, rawId: string, key: unknown, body: unknown) {
+    await currentCustomer(this.db, user);
+    const id = text(rawId, 'rideId', 64), input = object(body, ['farePiasters']), fare = integer(input.farePiasters, 'farePiasters', 1), operation = `ride:${id}:fare`;
+    const replay = await this.mutations.replay(user, key, operation, body);
+    if (replay) return replay;
+    await this.prices.hit(this.db, user.id);
+    const result = await this.mutations.run(user, key, operation, body, async tx => {
+      await currentCustomer(tx, user);
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`;
+      const ride = await this.load(tx, id);
+      if (!ride || ride.customerId !== user.id) throw new NotFoundException();
+      const rules = assertRideRegion(ride.order.regionId);
+      if (ride.stage !== 'SEARCHING') throw new ConflictException('The price is agreed already');
+      if (fare <= ride.farePiasters) throw new ConflictException('A new price must be higher than the one you offered');
+      if (fare > rideFareLimits(ride.quote.farePiasters, rules.maxOrderPiasters).max) throw new ConflictException(farOff);
+      const commissionPiasters = rideCommission(fare, ride.order.commissionBpsSnapshot ?? 0);
+      await tx.order.update({ where: { id }, data: { deliveryFeePiasters: fare, commissionPiasters, version: { increment: 1 } } });
+      await tx.ride.update({ where: { orderId: id }, data: { farePiasters: fare, commissionPiasters, askedPiasters: fare, version: { increment: 1 } } });
+      await tx.rideOffer.updateMany({ where: { rideId: id, state: 'REJECTED' }, data: { state: 'EXPIRED' } });
+      await rideEvent(tx, id, 'FARE_RAISED', user.id, { from: ride.farePiasters, farePiasters: fare });
+      return { rideId: id, farePiasters: fare };
+    });
+    await this.advance(id).catch(error => this.logger.debug({ event: 'ride.advance.failed', rideId: id, ...errorSummary(error) }));
+    return result;
+  }
+
+  /** The customer takes one Rider's price: the ride is that Rider's at once, for exactly the price the customer saw. */
+  async choose(user: Principal, rawId: string, rawOffer: string, key: unknown, body: unknown) {
+    await currentCustomer(this.db, user);
+    const orderId = text(rawId, 'rideId', 64), offerId = text(rawOffer, 'offerId', 64), input = object(body, ['farePiasters']), fare = integer(input.farePiasters, 'farePiasters', 1);
+    const operation = `ride:${orderId}:choose:${offerId}`;
+    const offer = await this.db.rideOffer.findFirst({ where: { id: offerId, rideId: orderId, ride: { customerId: user.id } }, include: { ride: { include: rideInclude } } });
+    if (!offer) throw new NotFoundException();
+    const replay = await this.mutations.replay(user, key, operation, body);
+    if (replay) return replay;
+    const regionId = offer.ride.order.regionId, kind = offer.ride.order.chosenVehicleType!;
+    assertRideRegion(regionId);
+    if (!dispatchOn()) throw new ServiceUnavailableException('Rides are not being dispatched now');
+    const refuse = (stage: RideStage) => new ConflictException(inHand.includes(stage) ? 'A Rider is coming already' : riderBusy);
+    if (offer.ride.stage !== 'SEARCHING' || offer.state !== 'OFFERED') throw refuse(offer.ride.stage);
+    if (offer.proposedPiasters !== fare) throw new ConflictException(priceMoved);
+    const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId, vehicleType: kind } } });
+    const me = policy && await this.eligible(this.db, offer.riderId, regionId, kind, policy.locationMaxAgeSeconds);
+    if (!policy || !me) throw new ConflictException(riderBusy);
+    const plan = await this.planFor(offer.ride, me, kind, policy);
+    return this.mutations.run(user, key, operation, body, async tx => {
+      await currentCustomer(tx, user);
+      await this.lockPair(tx, orderId, me.id);
+      return this.settle(tx, { offerId, orderId, me, policy, plan, regionId, kind, actorId: user.id, chosen: fare, refuse });
     });
   }
 
@@ -363,7 +442,9 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
     return { pollAfterSeconds: ridePollSeconds, ride: current ? await withRegionChat(this.db, current.order.regionId, riderView(current)) : null,
       offers: offers.filter(o => dispatchOn() && isRideRegion(o.ride.order.regionId)).map(o => ({ id: o.id, rideId: o.rideId, expiresAt: o.expiresAt, pickupMeters: o.pickupMeters, pickupSeconds: o.pickupSeconds, vehicleType: o.ride.order.chosenVehicleType, currency: 'EGP', paymentMethod: 'CASH',
         pickup: { text: o.ride.pickupText, lat: Number(o.ride.pickupLat), lng: Number(o.ride.pickupLng) }, destination: { text: o.ride.order.destinationText, lat: Number(o.ride.order.destinationLat), lng: Number(o.ride.order.destinationLng) },
-        routeMeters: o.ride.order.routeMeters, routeSeconds: o.ride.quote.routeSeconds, farePiasters: o.ride.farePiasters, earningsPiasters: o.ride.farePiasters - o.ride.commissionPiasters })) };
+        routeMeters: o.ride.order.routeMeters, routeSeconds: o.ride.quote.routeSeconds, farePiasters: o.ride.farePiasters, earningsPiasters: o.ride.farePiasters - o.ride.commissionPiasters,
+        // How high this Rider may ask; null while the customer's app cannot answer a price.
+        maxFarePiasters: o.ride.askedPiasters === null ? null : rideFareLimits(o.ride.quote.farePiasters, assertRideRegion(o.ride.order.regionId).maxOrderPiasters).max, proposedPiasters: o.proposedPiasters })) };
   }
   async riderHistory(user: Principal) {
     const rider = await riderSelf(this.db, user);
@@ -399,7 +480,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
     };
     const held = await mine(this.db);
     if (held) return held;
-    const regionId = offer.ride.order.regionId, kind = offer.ride.order.chosenVehicleType!;
+    const orderId = offer.rideId, regionId = offer.ride.order.regionId, kind = offer.ride.order.chosenVehicleType!;
     assertRideRegion(regionId);
     if (!dispatchOn()) throw new ServiceUnavailableException('Rides are not being dispatched now');
     const closed = () => new ConflictException('Offer expired or closed');
@@ -412,39 +493,89 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       if (taken) return taken;
       throw new ConflictException('You cannot take a ride now');
     }
-    // The Rider's route for this ride: to the pickup point, then to the destination. Timed on real roads, or refused.
-    const now = Date.now(), far = now + 86_400_000, orderId = offer.rideId;
-    const stops: Stop[] = [
-      { key: ridePickupKey(orderId), orderId, kind: 'PICKUP', lat: Number(offer.ride.pickupLat), lng: Number(offer.ride.pickupLng), weightGrams: 0, volumeCm3: 0, readyAt: now, deadline: far },
-      { key: orderId, orderId, kind: 'DROPOFF', lat: Number(offer.ride.order.destinationLat), lng: Number(offer.ride.order.destinationLng), weightGrams: 0, volumeCm3: 0, readyAt: now, deadline: far },
-    ];
-    const plan = await roadPlan(this.routing, stops, kind, { maxWeightGrams: policy.maxWeightGrams, maxVolumeCm3: policy.maxVolumeCm3, maxReadyWaitSeconds: policy.maxReadyWaitSeconds }, now, { lat: Number(me.latitude), lng: Number(me.longitude) });
+    const plan = await this.planFor(offer.ride, me, kind, policy);
     return this.mutations.run(user, key, operation, body, async tx => {
-      // One trusted database instant for the assignment and the ride, as the shop dispatch does.
-      const [{ acceptedAt }] = await tx.$queryRaw<{ acceptedAt: Date }[]>`SELECT transaction_timestamp()::timestamptz(3) AS "acceptedAt"`;
-      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
-      await tx.$queryRaw`SELECT id FROM "Rider" WHERE id = ${me.id} FOR UPDATE`;
-      const own = await mine(tx);
+      const own = await this.lockPair(tx, orderId, me.id).then(() => mine(tx));
       if (own) return own;
-      const [current, ride, order] = [await tx.rideOffer.findUniqueOrThrow({ where: { id } }), await tx.ride.findUniqueOrThrow({ where: { orderId } }), await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true, customerId: true } })];
-      if (current.state !== 'OFFERED' || current.expiresAt <= new Date() || ride.stage !== 'SEARCHING' || order.status !== 'CONFIRMED') throw lost(ride.stage, current.state);
-      const rider = await this.eligible(tx, me.id, regionId, kind, policy.locationMaxAgeSeconds);
-      if (!rider || rider.userId !== user.id || rider.operationVersion !== me.operationVersion) throw new ConflictException('You cannot take a ride now');
-      const currentPolicy = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId, vehicleType: kind } }, select: { version: true } });
-      if (currentPolicy?.version !== policy.version || Date.now() - plan.road.obtainedAt > policy.routeMaxAgeSeconds * 1000) throw new ConflictException('The route changed; open the offer again');
-      const route = await tx.dispatchRoute.upsert({ where: { riderId: rider.id }, create: { riderId: rider.id, plan: JSON.parse(JSON.stringify(plan)) }, update: { plan: JSON.parse(JSON.stringify(plan)), version: { increment: 1 } } });
-      await tx.dispatchAssignment.upsert({ where: { orderId }, create: { orderId, routeId: route.id, acceptedAt }, update: { routeId: route.id, active: true, acceptedAt } });
-      await tx.rideOffer.update({ where: { id }, data: { state: 'ACCEPTED' } });
-      // Everyone else's offer of this ride closes, and they are told; this Rider's other ride offers close too.
-      const others = await tx.rideOffer.findMany({ where: { rideId: orderId, state: 'OFFERED', id: { not: id } }, select: { rider: { select: { userId: true } } } });
-      await tx.rideOffer.updateMany({ where: { state: 'OFFERED', id: { not: id }, OR: [{ rideId: orderId }, { riderId: rider.id }] }, data: { state: 'REVOKED' } });
-      await rideNotice(tx, orderId, 'RIDE_OFFER_TAKEN', `ride-taken:${id}`, { riderUserIds: others.map(o => o.rider.userId) });
-      await tx.order.update({ where: { id: orderId }, data: { status: 'PICKING_UP', version: { increment: 1 } } });
-      await tx.ride.update({ where: { orderId }, data: { stage: 'ASSIGNED', riderId: rider.id, acceptedAt, version: { increment: 1 } } });
-      await rideEvent(tx, orderId, 'RIDER_ACCEPTED', user.id, { offerId: id, riderId: rider.id, routeId: route.id });
-      await rideNotice(tx, orderId, 'RIDE_ACCEPTED', `ride-accepted:${id}`, { customerId: order.customerId });
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'RIDE_ACCEPTED', entityKind: 'Order', entityId: orderId, detailJson: { offerId: id, riderId: rider.id } } });
-      return { rideId: orderId, stage: 'ASSIGNED' as const };
+      return this.settle(tx, { offerId: id, orderId, me, policy, plan, regionId, kind, actorId: user.id, refuse: lost });
+    });
+  }
+
+  private async lockPair(tx: Tx, orderId: string, riderId: string) {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM "Rider" WHERE id = ${riderId} FOR UPDATE`;
+  }
+  /** The Rider's route for this ride: to the pickup point, then to the destination. Timed on real roads, or refused. */
+  private planFor(ride: { orderId: string; pickupLat: Prisma.Decimal; pickupLng: Prisma.Decimal; order: { destinationLat: Prisma.Decimal; destinationLng: Prisma.Decimal } }, rider: Rider, kind: VehicleType, policy: VehiclePolicy) {
+    const now = Date.now(), far = now + 86_400_000, orderId = ride.orderId;
+    const stops: Stop[] = [
+      { key: ridePickupKey(orderId), orderId, kind: 'PICKUP', lat: Number(ride.pickupLat), lng: Number(ride.pickupLng), weightGrams: 0, volumeCm3: 0, readyAt: now, deadline: far },
+      { key: orderId, orderId, kind: 'DROPOFF', lat: Number(ride.order.destinationLat), lng: Number(ride.order.destinationLng), weightGrams: 0, volumeCm3: 0, readyAt: now, deadline: far },
+    ];
+    return roadPlan(this.routing, stops, kind, { maxWeightGrams: policy.maxWeightGrams, maxVolumeCm3: policy.maxVolumeCm3, maxReadyWaitSeconds: policy.maxReadyWaitSeconds }, now, { lat: Number(rider.latitude), lng: Number(rider.longitude) });
+  }
+
+  /**
+   * Gives a searching ride to the Rider of one offer, with the order and the Rider locked already. The Rider took the
+   * customer's price, or `chosen`: the customer took theirs, which becomes the fare. Everything is checked again here.
+   */
+  private async settle(tx: Tx, { offerId: id, orderId, me, policy, plan, regionId, kind, actorId, chosen, refuse }: { offerId: string; orderId: string; me: Rider; policy: VehiclePolicy; plan: Awaited<ReturnType<typeof roadPlan>>; regionId: string; kind: VehicleType; actorId: string; chosen?: number; refuse: (stage: RideStage, state: string) => Error }) {
+    // One trusted database instant for the assignment and the ride, as the shop dispatch does.
+    const [{ acceptedAt }] = await tx.$queryRaw<{ acceptedAt: Date }[]>`SELECT transaction_timestamp()::timestamptz(3) AS "acceptedAt"`;
+    const [current, ride, order] = [await tx.rideOffer.findUniqueOrThrow({ where: { id } }), await tx.ride.findUniqueOrThrow({ where: { orderId } }), await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true, customerId: true, commissionBpsSnapshot: true } })];
+    if (current.state !== 'OFFERED' || current.expiresAt <= new Date() || ride.stage !== 'SEARCHING' || order.status !== 'CONFIRMED') throw refuse(ride.stage, current.state);
+    if (chosen !== undefined && current.proposedPiasters !== chosen) throw new ConflictException(priceMoved);
+    const rider = await this.eligible(tx, me.id, regionId, kind, policy.locationMaxAgeSeconds);
+    if (!rider || rider.userId !== me.userId || rider.operationVersion !== me.operationVersion) throw new ConflictException(chosen === undefined ? 'You cannot take a ride now' : riderBusy);
+    const currentPolicy = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId, vehicleType: kind } }, select: { version: true } });
+    if (currentPolicy?.version !== policy.version || Date.now() - plan.road.obtainedAt > policy.routeMaxAgeSeconds * 1000) throw new ConflictException('The route changed; open the offer again');
+    const route = await tx.dispatchRoute.upsert({ where: { riderId: rider.id }, create: { riderId: rider.id, plan: JSON.parse(JSON.stringify(plan)) }, update: { plan: JSON.parse(JSON.stringify(plan)), version: { increment: 1 } } });
+    await tx.dispatchAssignment.upsert({ where: { orderId }, create: { orderId, routeId: route.id, acceptedAt }, update: { routeId: route.id, active: true, acceptedAt } });
+    await tx.rideOffer.update({ where: { id }, data: { state: 'ACCEPTED' } });
+    // Everyone else's offer of this ride closes, and they are told; this Rider's other ride offers close too.
+    const others = await tx.rideOffer.findMany({ where: { rideId: orderId, state: 'OFFERED', id: { not: id } }, select: { rider: { select: { userId: true } } } });
+    await tx.rideOffer.updateMany({ where: { state: 'OFFERED', id: { not: id }, OR: [{ rideId: orderId }, { riderId: rider.id }] }, data: { state: 'REVOKED' } });
+    await rideNotice(tx, orderId, 'RIDE_OFFER_TAKEN', `ride-taken:${id}`, { riderUserIds: others.map(o => o.rider.userId) });
+    const farePiasters = chosen ?? ride.farePiasters, money = chosen === undefined ? null : { farePiasters, commissionPiasters: rideCommission(farePiasters, order.commissionBpsSnapshot ?? 0) };
+    await tx.order.update({ where: { id: orderId }, data: { status: 'PICKING_UP', ...(money && { deliveryFeePiasters: money.farePiasters, commissionPiasters: money.commissionPiasters }), version: { increment: 1 } } });
+    await tx.ride.update({ where: { orderId }, data: { stage: 'ASSIGNED', riderId: rider.id, acceptedAt, ...money, version: { increment: 1 } } });
+    await rideEvent(tx, orderId, chosen === undefined ? 'RIDER_ACCEPTED' : 'CUSTOMER_CHOSE_RIDER', actorId, { offerId: id, riderId: rider.id, routeId: route.id, farePiasters });
+    // Whoever did not press is told.
+    if (chosen === undefined) await rideNotice(tx, orderId, 'RIDE_ACCEPTED', `ride-accepted:${id}`, { customerId: order.customerId });
+    else await rideNotice(tx, orderId, 'RIDE_PRICE_AGREED', `ride-agreed:${id}`, { riderUserIds: [rider.userId] });
+    await tx.auditLog.create({ data: { ...requestOrigin(), actorId, action: 'RIDE_ACCEPTED', entityKind: 'Order', entityId: orderId, detailJson: { offerId: id, riderId: rider.id, farePiasters, chosenByCustomer: chosen !== undefined } } });
+    return { rideId: orderId, stage: 'ASSIGNED' as const };
+  }
+
+  /** The Rider asks for a higher price than the customer's. Nothing is agreed until the customer takes it; a new price replaces the old one. */
+  async propose(user: Principal, rawId: string, key: unknown, body: unknown) {
+    const rider = await riderSelf(this.db, user), id = text(rawId, 'offerId', 64), input = object(body, ['farePiasters']), fare = integer(input.farePiasters, 'farePiasters', 1);
+    const operation = `ride-offer:${id}:propose`;
+    const offer = await this.db.rideOffer.findFirst({ where: { id, riderId: rider.id }, include: { ride: { include: rideInclude } } });
+    if (!offer) throw new NotFoundException();
+    const replay = await this.mutations.replay(user, key, operation, body);
+    if (replay) return replay;
+    const regionId = offer.ride.order.regionId, kind = offer.ride.order.chosenVehicleType!, rules = assertRideRegion(regionId);
+    if (!dispatchOn()) throw new ServiceUnavailableException('Rides are not being dispatched now');
+    if (offer.ride.askedPiasters === null) throw new ConflictException('This customer cannot answer another price; take their price or leave it');
+    await this.prices.hit(this.db, user.id);
+    const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId, vehicleType: kind } } });
+    const now = policy && await this.eligible(this.db, rider.id, regionId, kind, policy.locationMaxAgeSeconds);
+    if (!now) throw new ConflictException('You cannot take a ride now');
+    // The customer chooses by how soon the Rider comes, so the road is timed from where the Rider is now.
+    const road = await this.routing.matrix([{ lat: Number(offer.ride.pickupLat), lng: Number(offer.ride.pickupLng) }, { lat: Number(now.latitude), lng: Number(now.longitude) }], kind).catch(() => null);
+    return this.mutations.run(user, key, operation, body, async tx => {
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${offer.rideId} FOR UPDATE`;
+      const [current, ride] = [await tx.rideOffer.findUniqueOrThrow({ where: { id } }), (await this.load(tx, offer.rideId))!];
+      if (current.state !== 'OFFERED' || current.expiresAt <= new Date() || ride.stage !== 'SEARCHING') throw current.state === 'REVOKED' && inHand.includes(ride.stage) ? new ConflictException(takenByAnother) : new ConflictException('Offer expired or closed');
+      const { max } = rideFareLimits(ride.quote.farePiasters, rules.maxOrderPiasters);
+      if (fare <= ride.farePiasters) throw new ConflictException('The customer already pays this much; take the ride');
+      if (fare > max) throw new ConflictException(farOff);
+      // An offer by staff runs out in seconds; one with a price waits for the customer like any other.
+      await tx.rideOffer.update({ where: { id }, data: { proposedPiasters: fare, expiresAt: new Date(Date.now() + openOfferMs), ...(road && { pickupMeters: road.meters[1][0], pickupSeconds: road.seconds[1][0] }) } });
+      await rideEvent(tx, offer.rideId, 'PRICE_PROPOSED', user.id, { offerId: id, riderId: rider.id, farePiasters: fare });
+      await rideNotice(tx, offer.rideId, 'RIDE_PRICE_PROPOSED', `ride-price:${id}:${fare}`, { customerId: ride.customerId });
+      return { offerId: id, proposedPiasters: fare };
     });
   }
 
@@ -472,19 +603,13 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  /** The customer is in: the Rider enters the four digits the customer reads out. A wrong code changes nothing. */
+  /** The customer is in, and the Rider says so. Apps from before 1 January 2027 still send a code; it is not looked at. */
   async start(user: Principal, rawId: string, key: unknown, body: unknown) {
-    await riderSelf(this.db, user); const id = text(rawId, 'rideId', 64), input = object(body, ['code']);
-    if (typeof input.code !== 'string' || !/^\d{4}$/.test(input.code)) throw new BadRequestException('The start code is four digits');
-    const code = input.code, operation = `ride:${id}:start`;
-    const replay = await this.mutations.replay(user, key, operation, body);
-    if (replay) return replay;
-    await this.codes.hit(this.db, `${user.id}:${id}`);
-    return this.mutations.run(user, key, operation, body, async tx => {
+    await riderSelf(this.db, user); const id = text(rawId, 'rideId', 64); object(body, ['code']);
+    return this.mutations.run(user, key, `ride:${id}:start`, body, async tx => {
       const { ride } = await this.riderRide(tx, user, id);
       assertRideRegion(ride.order.regionId);
       if (ride.stage !== 'ARRIVED') throw new ConflictException(ride.stage === 'ASSIGNED' ? 'Record that you reached the pickup point first' : 'The trip already started');
-      if (!timingSafeEqual(Buffer.from(code), Buffer.from(ride.startCode))) throw new ConflictException('Wrong start code');
       const startedAt = new Date();
       // The pickup point is done: the route now leads to the destination only.
       const assignment = await tx.dispatchAssignment.findUnique({ where: { orderId: id }, include: { route: true } });
@@ -530,8 +655,10 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       if (ride.stage === 'STARTED') throw new ConflictException('The trip has started; finish it or contact support');
       await unassign(tx, id);
       await tx.rideOffer.updateMany({ where: { rideId: id, riderId: rider.id, state: 'ACCEPTED' }, data: { state: 'RELEASED' } });
-      await tx.order.update({ where: { id }, data: { status: 'CONFIRMED', version: { increment: 1 } } });
-      await tx.ride.update({ where: { orderId: id }, data: { stage: 'SEARCHING', riderId: null, acceptedAt: null, arrivedAt: null, searchNo: { increment: 1 }, searchRound: 0, searchStartedAt: new Date(), version: { increment: 1 } } });
+      // The next search is at the price the customer asked for, not the one agreed with this Rider.
+      const farePiasters = ride.askedPiasters ?? ride.farePiasters, commissionPiasters = rideCommission(farePiasters, ride.order.commissionBpsSnapshot ?? 0);
+      await tx.order.update({ where: { id }, data: { status: 'CONFIRMED', deliveryFeePiasters: farePiasters, commissionPiasters, version: { increment: 1 } } });
+      await tx.ride.update({ where: { orderId: id }, data: { stage: 'SEARCHING', farePiasters, commissionPiasters, riderId: null, acceptedAt: null, arrivedAt: null, searchNo: { increment: 1 }, searchRound: 0, searchStartedAt: new Date(), version: { increment: 1 } } });
       await rideEvent(tx, id, 'RIDER_RELEASED', user.id, { riderId: rider.id, stageBefore: ride.stage, reason });
       await rideNotice(tx, id, 'RIDE_RIDER_LEFT', `ride-released:${id}:${ride.searchNo}`, { customerId: ride.customerId });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'RIDE_RELEASED', entityKind: 'Order', entityId: id, detailJson: { riderId: rider.id, stageBefore: ride.stage, reason } } });
@@ -564,7 +691,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
     if (user.role !== 'SUPER_ADMIN' && !await db.regionMembership.findFirst({ where: { userId: user.id, regionId } })) throw new NotFoundException();
   }
   private staffView(r: RideRow & { rider: { user: { displayName: string } } | null }) {
-    return { ...base(r), regionId: r.order.regionId, commissionPiasters: r.commissionPiasters, customerName: r.customer.displayName, riderId: r.riderId, riderName: r.rider?.user.displayName ?? null,
+    return { ...base(r), regionId: r.order.regionId, suggestedFarePiasters: r.quote.farePiasters, commissionPiasters: r.commissionPiasters, customerName: r.customer.displayName, riderId: r.riderId, riderName: r.rider?.user.displayName ?? null,
       searchRound: r.searchRound, searchNo: r.searchNo, needsStaff: r.stage === 'SEARCHING' && r.searchRound === 3, cancelReason: r.cancelReason };
   }
 
@@ -589,7 +716,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
   async staffOne(user: Principal, rawId: string) {
     const id = text(rawId, 'rideId', 64);
     const ride = await this.db.ride.findUnique({ where: { orderId: id }, include: { ...rideInclude, rider: { select: { user: { select: { displayName: true } } } },
-      offers: { orderBy: { createdAt: 'asc' }, select: { id: true, riderId: true, state: true, searchNo: true, byStaff: true, pickupMeters: true, pickupSeconds: true, expiresAt: true, createdAt: true, rider: { select: { user: { select: { displayName: true } } } } } },
+      offers: { orderBy: { createdAt: 'asc' }, select: { id: true, riderId: true, state: true, searchNo: true, byStaff: true, pickupMeters: true, pickupSeconds: true, proposedPiasters: true, expiresAt: true, createdAt: true, rider: { select: { user: { select: { displayName: true } } } } } },
       events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, action: true, actorId: true, detail: true, createdAt: true } } } });
     if (!ride) throw new NotFoundException();
     await this.staffRead(this.db, user, ride.order.regionId);

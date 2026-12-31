@@ -19,6 +19,7 @@ class RidesController {
   @Get('live/rides/rider') @Header('Cache-Control', 'no-store') riderHome(@Req() r: AuthRequest) { return this.rides.riderHome(r.principal); }
   @Get('live/rides/rider/history') @Header('Cache-Control', 'no-store') riderHistory(@Req() r: AuthRequest) { return this.rides.riderHistory(r.principal); }
   @Post('live/rides/offers/:id/accept') accept(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.accept(r.principal, id, r.headers['idempotency-key'], b); }
+  @Post('live/rides/offers/:id/propose') propose(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.propose(r.principal, id, r.headers['idempotency-key'], b); }
   @Post('live/rides/offers/:id/reject') reject(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.reject(r.principal, id, r.headers['idempotency-key'], b); }
   @Post('live/rides/:id/arrived') arrived(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.arrived(r.principal, id, r.headers['idempotency-key'], b); }
   @Post('live/rides/:id/start') start(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.start(r.principal, id, r.headers['idempotency-key'], b); }
@@ -31,6 +32,8 @@ class RidesController {
   @Get('live/rides') @Header('Cache-Control', 'no-store') mine(@Req() r: AuthRequest) { return this.rides.mine(r.principal); }
   @Get('live/rides/active') @Header('Cache-Control', 'no-store') active(@Req() r: AuthRequest) { return this.rides.active(r.principal); }
   @Get('live/rides/:id') @Header('Cache-Control', 'no-store') one(@Req() r: AuthRequest, @Param('id') id: string) { return this.rides.one(r.principal, id); }
+  @Post('live/rides/:id/fare') raise(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.raise(r.principal, id, r.headers['idempotency-key'], b); }
+  @Post('live/rides/:id/offers/:offer/choose') choose(@Req() r: AuthRequest, @Param('id') id: string, @Param('offer') offer: string, @Body() b: unknown) { return this.rides.choose(r.principal, id, offer, r.headers['idempotency-key'], b); }
   @Post('live/rides/:id/cancel') cancel(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.cancel(r.principal, id, r.headers['idempotency-key'], b); }
 
   // Staff.
