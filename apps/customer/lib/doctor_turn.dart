@@ -343,7 +343,8 @@ class _DoctorTurnScreenState extends State<DoctorTurnScreen> with ApiWork {
           })
         : tr('يفضل الوصول على {time}.', {'time': hourText(arrive!)});
     return [
-      if (justBooked)
+      // Old news once the patient is there.
+      if (justBooked && const ['REQUESTED', 'CONFIRMED'].contains(one.status))
         Notice(
           one.status == 'REQUESTED'
               ? tr('الحجز اتبعت للعيادة، وهنبلغك أول ما تأكّده.')

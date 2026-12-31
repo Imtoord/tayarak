@@ -344,6 +344,13 @@ void main() {
       });
       expect(find.byType(MoveTurnScreen), findsNothing);
       expect(find.text('مستني تأكيد العيادة'), findsOneWidget);
+      expect(says('الحجز اتبعت للعيادة'), findsOneWidget);
+      // That news is old once the patient is there.
+      world.bookings.last['status'] = 'ARRIVED';
+      await t.pump(const Duration(seconds: 16));
+      await t.pumpAndSettle();
+      expect(find.text('في العيادة'), findsOneWidget);
+      expect(says('الحجز اتأكد'), findsNothing);
       await leave(t);
     });
 
