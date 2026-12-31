@@ -565,6 +565,8 @@ caption { padding: 14px 16px 6px; font-weight: 800; text-align: start; }
 .health-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; gap: 16px; }
 .health-list > li[data-tone=success] > .figure-icon { color: var(--success-ink); background: var(--success-soft); }
 .health-list > li > .button { min-height: 36px; padding: 4px 12px; font-size: 13px; }
+/* The name of the last change to the tables is one long word. */
+.health-list small bdi { white-space: normal; }
 .audit-rows { display: grid; margin: 0; padding: 0; list-style: none; }
 .audit-rows > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 4px 12px; padding-block: 12px; border-block-end: 1px solid var(--divider); }
 .audit-rows > li:last-child { border-block-end: 0; }
@@ -1533,6 +1535,36 @@ dialog.sheet[open] { position: fixed; inset: 0; display: grid; align-content: st
   .clinic-times { grid-area: 2 / 1 / 3 / 3; }
   .clinic-times:has(> .muted:only-child) { grid-area: 1 / 1; justify-self: end; }
   .clinic-day > .switch { grid-area: 1 / 2; }
+}
+/* The clinic's other pages: the days to come, the patients, the revenue and the staff. */
+.side-panel > header.person { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.side-panel > header.person .icon-button { margin: 0; }
+.side-panel > header.person small { color: var(--muted); }
+.side-panel .call { border-radius: 50%; color: var(--success-ink); }
+.day-facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 14px; }
+.booking-list, .visit-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.booking-list > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding-block: 10px; border-block-start: 1px solid var(--divider); }
+.booking-list > li > span:nth-child(2), .visit-list > li > span:first-child { display: grid; justify-items: start; min-inline-size: 0; }
+.booking-list small, .visit-list small { font-size: 13px; color: var(--muted); }
+.booking-list .turn { inline-size: 40px; block-size: 40px; font-size: 16px; }
+.booking-list form { grid-column: 1 / -1; }
+.booking-steps { display: flex; align-items: center; gap: 6px; }
+.booking-steps .outline { min-height: 40px; padding-inline: 12px; }
+.visit-list > li { display: flex; align-items: center; gap: 10px; padding-block: 10px; border-block-end: 1px solid var(--divider); }
+.visit-list > li > span:first-child { margin-inline-end: auto; }
+.patients { display: grid; justify-items: start; gap: 12px; min-inline-size: 0; }
+.patients > .table-card { inline-size: 100%; }
+.report-figures { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.report-days { display: grid; gap: 10px; }
+.report-days h2, .desk-sees h2 { font-size: 17px; }
+.desk-sees ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px 24px; margin: 0; padding: 0; list-style: none; }
+.desk-sees li { display: flex; align-items: center; gap: 10px; font-size: 14.5px; color: var(--muted); }
+.desk-sees li[data-on] { color: var(--ink); }
+.desk-sees li[data-on] .icon { color: var(--green); }
+.name-age > .chip-field { grid-column: 1 / -1; }
+@media (max-width: 740px) {
+  .data-table.stack:is(.days-table, .patients-table, .report-table) tr { padding-block: 12px; }
+  .report-figures { grid-template-columns: 1fr 1fr; }
 }
 /* The staff's pages about clinics: list, a new clinic, use and complaints. */
 .clinic-tabs { display: flex; flex-wrap: wrap; gap: 8px; min-inline-size: 0; }

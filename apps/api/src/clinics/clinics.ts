@@ -64,7 +64,7 @@ export class ClinicService {
     const { clinic, role } = await this.open(this.db, user, clinicId), now = new Date(), today = clinicDay(now), day = this.dayAhead(object(query ?? {}, ['day']).day, today), doctor = role === 'DOCTOR';
     const [row, takesPatients, items] = await Promise.all([dayRow(this.db, clinic.id, day), this.takesPatients(clinic),
       this.db.clinicAppointment.findMany({ where: { clinicId: clinic.id, day: dateOf(day) }, orderBy: { turnNumber: 'asc' }, take: 1000,
-        select: { id: true, turnNumber: true, status: true, version: true, visitType: true, pricePiasters: true, source: true, arrivedAt: true, startedAt: true, cancelledByClosure: true, patientId: true, patient: { select: { name: true, phone: true, ownPhone: true } }, follows: { select: { day: true } } } })]);
+        select: { id: true, turnNumber: true, status: true, version: true, visitType: true, pricePiasters: true, source: true, arrivedAt: true, startedAt: true, cancelledByClosure: true, cancelledByPatient: true, movedTo: { select: { id: true } }, patientId: true, patient: { select: { name: true, phone: true, ownPhone: true } }, follows: { select: { day: true } } } })]);
     // What the doctor reads beside a name: the first visit, how many before it, or how old the examination is.
     const before = doctor ? new Map((await this.db.clinicAppointment.groupBy({ by: ['patientId'], where: { clinicId: clinic.id, patientId: { in: items.map(i => i.patientId) }, status: 'COMPLETED', day: { lt: dateOf(day) } }, _count: true })).map(r => [r.patientId, r._count])) : null;
     const opening = openingOf(day, clinic.hours), count = (...states: Status[]) => items.filter(item => states.includes(item.status)).length;
@@ -73,7 +73,7 @@ export class ClinicService {
       opensAt: opening?.opensAt ?? null, closesAt: opening?.closesAt ?? null, closed: row?.closedAt ? { reason: row.closedReason } : null,
       delay: row?.delayUntil && row.delayUntil > now ? { minutes: row.delayMinutes, until: row.delayUntil } : null,
       counts: { waiting: count('ARRIVED'), coming: count(...COMING), done: count('COMPLETED'), noShow: count('NO_SHOW'), cancelled: count('CANCELLED'), booked: items.length - count('CANCELLED') },
-      items: items.map(({ patient, patientId, follows, ...item }) => ({ ...item, name: patient.name, phone: patient.ownPhone ?? patient.phone,
+      items: items.map(({ patient, patientId, follows, movedTo, ...item }) => ({ ...item, moved: !!movedTo, name: patient.name, phone: patient.ownPhone ?? patient.phone,
         ...(before ? { visitsBefore: before.get(patientId) ?? 0, examDaysAgo: follows ? daysBetween(dayText(follows.day), day) : null } : {}) })),
       ...(doctor ? { revenuePiasters: items.filter(item => item.status === 'COMPLETED').reduce((sum, item) => sum + item.pricePiasters, 0) } : {}),
     };
@@ -102,7 +102,7 @@ export class ClinicService {
     return {
       patients: people.map(({ birthYear, ...person }) => {
         const { lastExamDay, followUp } = exams.get(person.id)!;
-        return { ...person, age: ageOn(day, birthYear), inQueue: inQueue.has(person.id), lastExamDay, followUp: followUp.allowed ? { allowed: true, until: followUp.until } : followUp };
+        return { ...person, age: ageOn(clinicDay(now), birthYear), inQueue: inQueue.has(person.id), lastExamDay, followUp: followUp.allowed ? { allowed: true, until: followUp.until } : followUp };
       }),
       examPricePiasters: clinic.examPricePiasters, followUpPricePiasters: clinic.followUpPricePiasters, nextTurn: (row?.lastTurn ?? 0) + 1,
       expectedAt: expectedTime({ now, periods: periodsOf(day, clinic.hours), delayUntil: row?.delayUntil ?? null, ahead, averageMinutes: clinic.averageMinutes }),

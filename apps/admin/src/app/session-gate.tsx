@@ -63,7 +63,12 @@ const screens = [
   { href: '/merchant', label: msg('طلبات الفروع'), short: msg('الطلبات'), shop: msg('الطلبات'), icon: 'orders', roles: ['MERCHANT'] },
   // Only for people who work at a clinic (docs/production/CLINICS.md); [clinic] says who of them. After «/merchant», the first page of a shop.
   { href: '/clinic', label: msg('الدور النهارده'), short: msg('الدور'), icon: 'queue', roles: ['MERCHANT'], clinic: 'RECEPTION' },
+  { href: '/clinic/days', label: msg('الأيام الجاية'), icon: 'calendar', roles: ['MERCHANT'], clinic: 'RECEPTION' },
+  { href: '/clinic/patients', label: msg('المرضى'), icon: 'people', roles: ['MERCHANT'], clinic: 'DOCTOR' },
+  { href: '/clinic/report', label: msg('الإيرادات والتقرير'), short: msg('الإيرادات'), icon: 'wallet', roles: ['MERCHANT'], clinic: 'DOCTOR' },
   { href: '/clinic/settings', label: msg('الأسعار والمواعيد'), icon: 'gear', roles: ['MERCHANT'], clinic: 'DOCTOR' },
+  { href: '/clinic/staff', label: msg('موظفين العيادة'), icon: 'badge', roles: ['MERCHANT'], clinic: 'DOCTOR' },
+  { href: '/clinic/help', label: msg('المساعدة'), shop: msg('مساعدة'), icon: 'help', roles: ['MERCHANT'], clinic: 'RECEPTION' },
   { href: '/catalog', label: msg('المنتجات'), shop: msg('المنيو'), icon: 'food', roles: [...staff, 'MERCHANT'], parent: '/vendors' },
   { href: '/merchant/returns', label: msg('مرتجعات الفروع'), shop: msg('المرتجعات'), icon: 'returns', roles: ['MERCHANT'] },
   // Only for staff of a pharmacy branch (docs/production/PHARMACY_CHAT.md).
@@ -78,11 +83,11 @@ const screens = [
 ];
 /** The menu in sections; a screen is listed under one of them only. test/portal-menu.test.mjs checks that none is missing. */
 const sections = [
-  { label: msg('التشغيل'), hrefs: ['/overview', '/search', '/operations', '/orders', '/anything', '/parcels', '/rides', '/clinic', '/merchant', '/merchant/returns'] },
+  { label: msg('التشغيل'), hrefs: ['/overview', '/search', '/operations', '/orders', '/anything', '/parcels', '/rides', '/clinic', '/clinic/days', '/merchant', '/merchant/returns'] },
   { label: msg('العملاء'), hrefs: ['/support', '/support/chats', '/support/reports', '/recovery', '/support/reviews', '/merchant/pharmacy-chats'] },
-  { label: msg('الفلوس'), hrefs: ['/commission', '/finance', '/finance/payments', '/finance/live', '/finance/settlements', '/finance/sales', '/merchant/statement', '/merchant/sales'] },
-  { label: msg('الناس'), hrefs: ['/vendors', '/clinics', '/clinics/usage', '/clinics/complaints', '/clinics/new', '/catalog', '/riders', '/join-requests', '/accounts', '/merchant/promotions', '/merchant/reviews'] },
-  { label: msg('الإعدادات'), hrefs: ['/regions', '/rollout', '/pricing', '/banners', '/promotions', '/home-rows', '/referrals', '/clinic/settings', '/merchant/hours', '/merchant/settings', '/merchant/help'] },
+  { label: msg('الفلوس'), hrefs: ['/commission', '/finance', '/finance/payments', '/finance/live', '/finance/settlements', '/finance/sales', '/clinic/report', '/merchant/statement', '/merchant/sales'] },
+  { label: msg('الناس'), hrefs: ['/vendors', '/clinics', '/clinics/usage', '/clinics/complaints', '/clinics/new', '/catalog', '/riders', '/join-requests', '/accounts', '/clinic/patients', '/clinic/staff', '/merchant/promotions', '/merchant/reviews'] },
+  { label: msg('الإعدادات'), hrefs: ['/regions', '/rollout', '/pricing', '/banners', '/promotions', '/home-rows', '/referrals', '/clinic/settings', '/clinic/help', '/merchant/hours', '/merchant/settings', '/merchant/help'] },
   { label: msg('النظام'), hrefs: ['/health', '/backups', '/audit'] },
 ];
 /** Four screens within a thumb's reach on a phone, by role. */
@@ -97,9 +102,11 @@ const staffQuick = ['/overview', '/orders', '/operations', '/support'];
 const briefMode: Record<string, string> = { live: msg('كاش حقيقي'), paused: msg('الكاش متوقف'), demo: msg('تجريبي') };
 const portalRoles = ['ADMIN', 'SUPER_ADMIN', 'SUPPORT', 'FINANCE', 'MERCHANT'];
 /** A shop's menu is short, so it is one list in the order of picture 5 (design v5); help sits at the bottom. */
-const clinicMenu = ['/clinic', '/clinic/settings'];
+const clinicMenu = ['/clinic', '/clinic/days', '/clinic/patients', '/clinic/report', '/clinic/settings', '/clinic/staff'];
+/** On a phone; the desk has the first two only. */
+const clinicQuick = ['/clinic', '/clinic/days', '/clinic/report'];
 const shopMenu = [...clinicMenu, '/merchant', '/catalog', '/merchant/promotions', '/merchant/pharmacy-chats', '/merchant/reviews', '/merchant/returns', '/merchant/sales', '/merchant/statement', '/merchant/hours', '/merchant/settings'];
-const helpPage = '/merchant/help';
+const helpPage = '/merchant/help', clinicHelp = '/clinic/help';
 /** The part of the portal, under the brand. */
 const areas: Record<string, string> = { MERCHANT: msg('للمحلات'), ADMIN: msg('الإدارة'), SUPER_ADMIN: msg('الإدارة'), SUPPORT: msg('خدمة العملاء'), FINANCE: msg('المالية') };
 
@@ -198,7 +205,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
   if (actor.mustEnroll) return <main className="enrol"><Brand /><h1>{t('حساب الإدارة محتاج خطوة تانية للدخول')}</h1><SecondStep session={session} expired={expired} mfa={{ available: true, required: true, enabled: false, recoveryCodesLeft: 0 }} onChange={() => setActor(session.enrolled())} /><button onClick={() => { setActor(null); void session.logout(browserToken); }}>{t('تسجيل الخروج')}</button></main>;
   const shop = actor.role === 'MERCHANT', isStaff = staff.includes(actor.role);
   const mine = screens.filter(screen => screen.roles.includes(actor.role) && (!('pharmacy' in screen) || pharmacy) && ('clinic' in screen ? !!clinic && (screen.clinic === 'RECEPTION' || clinic.role === 'DOCTOR') : !clinic?.only)), allowed = roles.includes(actor.role);
-  const help = shop ? mine.find(screen => screen.href === helpPage) : undefined;
+  const help = shop ? mine.find(screen => screen.href === (clinic?.only ? clinicHelp : helpPage)) : undefined;
   const name = (screen: typeof screens[number], brief = false, tab = false) => t(brief && 'short' in screen && screen.short ? screen.short : shop && 'shop' in screen && screen.shop ? screen.shop : !tab && !brief && 'nav' in screen && screen.nav ? screen.nav : brief && 'short' in screen && screen.short ? screen.short : screen.label);
   // What waits on a page without a link of its own counts on its parent's.
   const count = (href: string) => (counts[href] ?? 0) + mine.reduce((sum, screen) => sum + ('merged' in screen && screen.parent === href ? counts[screen.href] ?? 0 : 0), 0), realCash = mode?.tone === 'live' || mode?.tone === 'paused';
@@ -218,7 +225,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
     <div className="account-row"><Link href="/account" className="nav-link account-link" aria-current={pathname === '/account' ? 'page' : undefined}><span className="avatar" aria-hidden="true">{[...actor.displayName.trim()][0] ?? ''}</span><span className="sidebar-name"><strong>{actor.displayName}</strong><span>{t('{role} • حسابي', { role: clinic?.only ? memberLabels[clinic.role] : roleLabels[actor.role] ?? actor.role })}</span></span></Link>
       <button type="button" className="sign-out" title={t('تسجيل الخروج')} onClick={signOut}><Icon name="logout" /><span className="sign-out-label">{t('تسجيل الخروج')}</span></button></div>
     <Preferences /></div>;
-  const quickLinks = (actor.role === 'FINANCE' && realCash ? realCashQuick : clinic?.only ? clinicMenu : quick[actor.role] ?? staffQuick).flatMap(href => mine.filter(screen => screen.href === href));
+  const quickLinks = (actor.role === 'FINANCE' && realCash ? realCashQuick : clinic?.only ? clinicQuick : quick[actor.role] ?? staffQuick).flatMap(href => mine.filter(screen => screen.href === href));
   const area = clinic?.only ? msg('للعيادات') : areas[actor.role];
   const searching = actor.role === 'ADMIN' || actor.role === 'SUPER_ADMIN';
   return <NavCounts.Provider value={setCount}><div className="portal" data-area={shop ? 'shop' : 'staff'}>

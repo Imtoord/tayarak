@@ -3,14 +3,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { msg } from '../../../l10n/text.mjs';
 import { useI18n } from '../../../l10n/provider';
 import { weekdayNames, weekdayOrder } from '../../branch-hours.mjs';
-import { maxPeriods, type Mine, nextMorning, parseMine, parseSettings, type Period, queueModes, settingsBody, settingsForm, type SettingsForm, type SettingsView, usualPeriod, windows, windowText } from '../../clinic.mjs';
+import { maxPeriods, nextMorning, parseSettings, type Period, queueModes, settingsBody, settingsForm, type SettingsForm, type SettingsView, usualPeriod, windows, windowText } from '../../clinic.mjs';
 import { accepted } from '../../management.mjs';
 import RecoveryStatus from '../../recovery-status';
-import { Select } from '../../select';
 import SessionGate from '../../session-gate';
 import { Empty, Icon, Switch, TopBar } from '../../ui';
 import { useRecovery } from '../../use-recovery';
 import { ApiError, type WebSession } from '../../web-session.mjs';
+import { useClinics } from '../use-clinics';
 
 const longDay = { weekday: 'long', day: 'numeric', month: 'long' } as const;
 /** «الأسعار والمواعيد»: every number of the clinic is the doctor's own (docs/production/CLINICS.md). */
@@ -20,12 +20,12 @@ export default function Page() {
 
 function Settings({ session, expired }: { session: WebSession; expired: () => void }) {
   const { t, date } = useI18n(), desk = useRecovery(session, expired, accepted), { read } = desk, locked = desk.busy || desk.uncertain;
-  const [clinics, setClinics] = useState<Mine['clinics'] | null>(null), [clinicId, setClinicId] = useState(''), [view, setView] = useState<SettingsView | null>(null);
+  const { clinics, clinicId, find, picker } = useClinics(session, true), [view, setView] = useState<SettingsView | null>(null);
   // What the doctor typed stays with the version it started from, so settings changed elsewhere are never saved over unseen.
   const [form, setForm] = useState<SettingsForm | null>(null), [version, setVersion] = useState(0), [typed, setTyped] = useState(false), [problem, setProblem] = useState(''), [off, setOff] = useState<{ day: string; reason: string } | null>(null);
   const show = (next: SettingsView) => { setView(next); setForm(settingsForm(next)); setVersion(next.version); setTyped(false); };
   const load = useCallback(async (id: string) => parseSettings(await session.request(`clinics/${id}/settings`)), [session]);
-  const first = useCallback(async () => { const mine = parseMine(await session.request('clinics')).clinics.filter(row => row.role === 'DOCTOR'), id = mine[0]?.id ?? ''; setClinics(mine); setClinicId(id); if (id) show(await load(id)); }, [session, load]);
+  const first = useCallback(async () => { const id = await find(); if (id) show(await load(id)); }, [find, load]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(first); }, [first]);
   if (!clinics || (clinicId && (!form || !view))) return <RecoveryStatus {...desk} />;
@@ -33,7 +33,7 @@ function Settings({ session, expired }: { session: WebSession; expired: () => vo
 
   const edit = (change: Partial<SettingsForm>) => { setProblem(''); setTyped(true); setForm({ ...form, ...change }); };
   const setDay = (day: number, periods: Period[]) => edit({ week: { ...form.week, [day]: periods } });
-  const choose = (id: string) => { setForm(null); setView(null); setClinicId(id); read(async () => show(await load(id))); };
+  const choose = (id: string) => { setForm(null); setView(null); read(async () => show(await load(id))); };
   const save = () => {
     let body; try { body = settingsBody(form, version); } catch (error) { setProblem(error instanceof ApiError ? error.message : t('البيانات مش صحيحة.')); return; }
     setProblem(''); let saved = false;
@@ -41,12 +41,13 @@ function Settings({ session, expired }: { session: WebSession; expired: () => vo
     desk.send(`clinics/${clinicId}/settings`, body, t('اتحفظ. الحجوزات اللي اتاخدت قبل كده بسعرها القديم.'), { done: () => { saved = true; setTyped(false); }, reload: async () => { const next = await load(clinicId); if (saved) show(next); else { setView(next); setVersion(next.version); } } }, 'PUT');
   };
   const daysOff = (day: string, method: 'POST' | 'DELETE', reason?: string) => { setProblem(''); desk.send(`clinics/${clinicId}/days/${day}/closure`, reason ? { reason } : {}, method === 'POST' ? t('الإجازة اتسجلت.') : t('الإجازة اتشالت.'), { done: () => setOff(null), reload: async () => setView(await load(clinicId)) }, method); };
-  const saveButton = (where: string) => <button type="button" className={`primary ${where}`} disabled={locked || !typed} onClick={save}>{t('احفظ')}</button>;
+  const saveButton = (where: string) => <button type="button" className={`primary ${where}`} disabled={locked || (!typed && view.ready)} onClick={save}>{t('احفظ')}</button>;
   const chips = <T extends string | number>(label: string, value: T, options: { value: T; label: string }[], set: (value: T) => void) => <div className="chip-field" role="group" aria-label={label}><span>{label}</span><div>{options.map(option => <button type="button" className="chip" key={option.value} aria-pressed={option.value === value} disabled={locked} onClick={() => set(option.value)}>{option.label}</button>)}</div></div>;
   const unit = (label: string, key: 'exam' | 'followUp' | 'capacity' | 'minutes', word: string, mode: 'decimal' | 'numeric') => <label>{label}<span className="unit-field"><input value={form[key]} inputMode={mode} maxLength={9} disabled={locked} onChange={event => edit({ [key]: event.target.value })} /><span aria-hidden="true">{word}</span></span></label>;
 
-  return <><TopBar>{clinics.length > 1 && <Select className="topbar-select" aria-label={t('العيادة')} value={clinicId} disabled={typed || locked} onChange={event => choose(event.target.value)}>{clinics.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</Select>}{saveButton('only-wide')}</TopBar>
+  return <><TopBar>{picker(choose, typed || locked)}{saveButton('only-wide')}</TopBar>
     <RecoveryStatus {...desk} error={problem || desk.error} done={problem || typed ? '' : desk.done} />
+    {!view.ready ? <p className="quiet-note">{t('حط الأسعار والمواعيد واحفظ، وبعدها طيارك تشغّل العيادة.')}</p> : !view.isActive && <p className="quiet-note">{t('العيادة جاهزة، ومستنية طيارك تشغّلها.')}</p>}
     <div className="clinic-settings">
       <section className="panel" aria-labelledby="prices"><h2 id="prices">{t('الأسعار')}</h2>
         <div className="field-pair">{unit(t('الكشف'), 'exam', t('ج.م'), 'decimal')}{unit(t('الإعادة'), 'followUp', t('ج.م'), 'decimal')}</div>
@@ -71,6 +72,6 @@ function Settings({ session, expired }: { session: WebSession; expired: () => vo
           <div className="field-pair"><label>{t('اليوم')}<input type="date" value={off.day} min={view.today} disabled={locked} onChange={event => setOff({ ...off, day: event.target.value })} /></label><label>{t('السبب (اختياري)')}<input value={off.reason} maxLength={100} disabled={locked} onChange={event => setOff({ ...off, reason: event.target.value })} /></label></div>
           <div className="button-row"><button className="primary" disabled={locked}>{t('سجّل الإجازة')}</button><button type="button" disabled={locked} onClick={() => setOff(null)}>{t('رجوع')}</button></div></form>}
         {view.daysOff.length === 0 ? !off && <p className="muted">{t('مفيش إجازات متسجلة.')}</p> : <ul className="days-off">{view.daysOff.map(row => <li key={row.day}><Icon name="calendarOff" /><span><strong>{date(`${row.day}T12:00:00Z`, longDay)}</strong>{row.reason && <small>{row.reason}</small>}</span><button type="button" className="link-button" disabled={locked} aria-label={t('شيل إجازة {day}', { day: date(`${row.day}T12:00:00Z`, longDay) })} onClick={() => daysOff(row.day, 'DELETE')}>{t('شيلها')}</button></li>)}</ul>}
-        <p className="quiet-note">{t('لو فيه حجوزات في يوم الإجازة هتتلغي، والاستقبال يكلّم أصحابها.')}</p></section></div>
+        <p className="quiet-note">{t('الحجوزات اللي في يوم الإجازة هتتلغي. اللي حجز من طيارك هيوصله إشعار، والاستقبال يكلّم الباقي.')}</p></section></div>
     {saveButton('only-phone wide')}</>;
 }

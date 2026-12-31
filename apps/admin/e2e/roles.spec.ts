@@ -90,7 +90,7 @@ test('two-step sign-in: set up, then an app code or an emergency code opens the 
   console.assertClean();
 });
 
-for (const [who, first, least] of [['superAdmin', '/overview', 30], ['merchant', '/merchant', 8], ['doctor', '/clinic', 2]] as const) test(`${who}: every screen fits 320 px in both languages, and text at 200%`, async ({ page }) => {
+for (const [who, first, least] of [['superAdmin', '/overview', 30], ['merchant', '/merchant', 8], ['doctor', '/clinic', 8]] as const) test(`${who}: every screen fits 320 px in both languages, and text at 200%`, async ({ page }) => {
   test.setTimeout(240_000);
   const world = fixture(), console = watchConsole(page), problems: string[] = [];
   await page.setViewportSize({ width: 320, height: 640 });

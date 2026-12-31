@@ -58,3 +58,6 @@ export const shelfSelect = { id: true, branchId: true, name: true, section: true
 export function shelfProduct({ images, wasPricePiasters, offerEndsAt, ...row }: Prisma.ProductGetPayload<{ select: typeof shelfSelect }>, now = new Date()) {
   return { ...row, ...(row.optionGroups.some(g => g.kind === 'SIZE') ? null : liveOffer({ pricePiasters: row.pricePiasters, wasPricePiasters, offerEndsAt }, now)), ...productPicture(images[0]) };
 }
+
+/** The regions where a MERCHANT account works: at a shop's branch, or at a clinic (docs/production/CLINICS.md). */
+export const workplaces = (userId: string): Prisma.RegionWhereInput => ({ OR: [{ branches: { some: { members: { some: { userId } } } } }, { clinics: { some: { members: { some: { userId, isActive: true } } } } }] });

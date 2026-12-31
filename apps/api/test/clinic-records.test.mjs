@@ -25,6 +25,20 @@ describe('clinic records', { concurrency: false }, () => {
     C.refused(await L.api(clinic.desk, at('/appointments'), 'POST', { ...body, here: true, day: tomorrow }), 400); C.refused(await L.api(clinic.desk, at('/appointments'), 'POST', { ...body, day: C.day(-1) }), 409); C.refused(await L.api(clinic.desk, at('/appointments'), 'POST', { ...body, day: C.day(400) }), 400); C.refused(await L.api(clinic.desk, at(`/queue?day=${C.day(-1)}`)), 409);
     await L.ok(clinic.doctor, at(`/days/${tomorrow}/closure`), 'POST', { reason: 'Synthetic holiday' }); ({ days } = await L.ok(clinic.desk, at('/days'))); assert.deepEqual([days[0].closed, days[0].booked], [{ reason: 'Synthetic holiday' }, 0]);
     await L.ok(clinic.doctor, at(`/days/${tomorrow}/closure`), 'DELETE'); assert.equal((await L.ok(clinic.desk, at('/patients/lookup'), 'POST', { phone: C.phone(), day: tomorrow })).nextTurn, 2, 'a turn is never given again');
+    // The age is the one of today, also for a booking in the next year.
+    const number = C.phone(), born = new Date().getUTCFullYear() - 40; await C.add(clinic, { phone: number, birthYear: born, day: C.day(40) });
+    assert.deepEqual((await L.ok(clinic.desk, at('/patients/lookup'), 'POST', { phone: number, day: C.day(41) })).patients.map(row => row.age), [Number(C.today().slice(0, 4)) - born]);
+  });
+
+  it('tells the desk who cancelled, and lets a clinic ask Tayarak for help', async () => {
+    const own = await C.makeClinic('help'), customer = await C.makeCustomer('Synthetic caller'), [stays, goes] = [await C.person(customer, 'Synthetic one'), await C.person(customer, 'Synthetic two')], ahead = { day: C.day(1) };
+    const cancelled = await C.book(customer, own, stays.id, ahead), moved = await C.book(customer, own, goes.id, ahead);
+    await L.ok(customer, `/doctor-bookings/${cancelled.id}/cancel`, 'POST', { expectedVersion: 0 }); await L.ok(customer, `/doctor-bookings/${moved.id}/move`, 'POST', { expectedVersion: 0, day: C.day(2) });
+    const { items } = await C.queue(own, own.desk, C.day(1)); assert.deepEqual(items.map(row => [row.id, row.cancelledByPatient, row.moved]), [[cancelled.id, true, false], [moved.id, true, true]], 'moving is the patient’s own step too');
+    assert.deepEqual((await L.ok(own.desk, '/regions')).map(row => row.id), [L.region.id]);
+    const asked = await L.ok(own.desk, '/support/tickets', 'POST', { topic: 'OTHER', message: 'Synthetic question of a clinic' });
+    const seen = (await L.ok(L.admin, `/support/desk?regionId=${L.region.id}`)).items.find(row => row.id === asked.id); assert.deepEqual([seen.openerRole, seen.openerClinic], ['MERCHANT', true]);
+    await L.db.clinicMember.updateMany({ where: { userId: own.desk.id }, data: { isActive: false } }); assert.deepEqual(await L.ok(own.desk, '/regions'), []); C.refused(await L.api(own.desk, '/support/tickets', 'POST', { topic: 'OTHER', message: 'Synthetic again' }), 404);
   });
 
   it('finds a patient by part of a name or a number, and shows the visits without a word of medicine', async () => {

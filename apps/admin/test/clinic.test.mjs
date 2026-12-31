@@ -5,10 +5,10 @@ import { ApiError } from '../src/app/web-session.mjs';
 import { open, service } from './screen.mjs';
 
 const row = (turnNumber, status, extra = {}) => ({ id: `a${turnNumber}`, turnNumber, status, version: 3, visitType: 'EXAM', pricePiasters: 15000, source: 'PHONE', arrivedAt: '2026-12-31T16:00:00.000Z', startedAt: status === 'IN_PROGRESS' ? '2026-12-31T16:12:00.000Z' : null, cancelledByClosure: false, name: `مريض ${turnNumber}`, phone: `+20100000000${turnNumber}`, ...extra });
-const queue = (items, extra = {}) => { const n = (...s) => items.filter(i => s.includes(i.status)).length; return { clinic: { id: 'c1', name: 'عيادة تجريبية', doctorName: 'د. تجريبي', queueMode: 'MIXED', capacity: 30 }, role: 'RECEPTION', day: '2026-12-31', now: '2026-12-31T16:20:00.000Z', takesPatients: true, opensAt: '2026-12-31T15:00:00.000Z', closesAt: '2026-12-31T20:00:00.000Z', closed: null, delay: null,
+const queue = (items, extra = {}) => { const n = (...s) => items.filter(i => s.includes(i.status)).length; return { clinic: { id: 'c1', name: 'عيادة تجريبية', doctorName: 'د. تجريبي', queueMode: 'MIXED', capacity: 30 }, role: 'RECEPTION', isActive: true, day: '2026-12-31', today: '2026-12-31', now: '2026-12-31T16:20:00.000Z', takesPatients: true, opensAt: '2026-12-31T15:00:00.000Z', closesAt: '2026-12-31T20:00:00.000Z', closed: null, delay: null,
   counts: { waiting: n('ARRIVED'), coming: n('CONFIRMED', 'REQUESTED'), done: n('COMPLETED'), noShow: n('NO_SHOW'), cancelled: n('CANCELLED'), booked: items.length - n('CANCELLED') }, items, ...extra }; };
 const mine = (role = 'RECEPTION', hasShop = false) => ({ clinics: [{ id: 'c1', name: 'عيادة تجريبية', doctorName: 'د. تجريبي', role }], hasShop });
-const settings = () => ({ clinicId: 'c1', name: 'x', doctorName: 'y', today: '2026-12-31', version: 4, examPricePiasters: 15000, followUpPricePiasters: 7550, followUpWindowDays: 14, maxFollowUps: 1, queueMode: 'MIXED', dailyCapacity: 30, averageMinutes: 12, autoConfirm: true, hours: [{ weekday: 6, openMinute: 1020, closeMinute: 1500 }, { weekday: 0, openMinute: 600, closeMinute: 780 }, { weekday: 0, openMinute: 1020, closeMinute: 1320 }], daysOff: [{ day: '2027-01-07', reason: null }] });
+const settings = () => ({ clinicId: 'c1', name: 'x', doctorName: 'y', today: '2026-12-31', isActive: true, ready: true, version: 4, examPricePiasters: 15000, followUpPricePiasters: 7550, followUpWindowDays: 14, maxFollowUps: 1, queueMode: 'MIXED', dailyCapacity: 30, averageMinutes: 12, autoConfirm: true, hours: [{ weekday: 6, openMinute: 1020, closeMinute: 1500 }, { weekday: 0, openMinute: 600, closeMinute: 780 }, { weekday: 0, openMinute: 1020, closeMinute: 1320 }], daysOff: [{ day: '2027-01-07', reason: null }] });
 const found = (extra = {}) => ({ patients: [{ id: 'p1', name: 'كمال', age: 34, inQueue: false, lastExamDay: '2026-12-26', followUp: { allowed: true, until: '2027-01-09' } }, { id: 'p2', name: 'سلمى', age: null, inQueue: false, lastExamDay: null, followUp: { allowed: false, reason: 'NO_EXAM', until: null } }], examPricePiasters: 15000, followUpPricePiasters: 7500, nextTurn: 15, expectedAt: '2026-12-31T18:10:00.000Z', ...extra });
 
 test('answers of the service are read strictly', () => {
@@ -34,7 +34,7 @@ test('says the state, the history and the phone as people read them', () => {
 });
 test('settings come back as they were shown, and the night hour belongs to the evening before', () => {
   const form = settingsForm(settings()); assert.deepEqual(form.week[6], [{ open: '17:00', close: '01:00' }]); assert.deepEqual([form.exam, form.followUp], ['150', '75.50']); assert.equal(nextMorning(form.week[6][0]), true); assert.equal(nextMorning(form.week[0][0]), false);
-  const { hours, daysOff, today, clinicId, name, doctorName, version, ...rest } = settings(); assert.deepEqual(settingsBody(form, version), { expectedVersion: 4, ...rest, hours });
+  const { hours, daysOff, today, clinicId, name, doctorName, version, isActive, ready, ...rest } = settings(); assert.deepEqual(settingsBody(form, version), { expectedVersion: 4, ...rest, hours });
   assert.equal(settingsBody({ ...form, exam: '١٥٠', followUp: '0' }, 4).followUpPricePiasters, 0, 'a free follow-up, and Arabic digits');
   const says = (change, words) => assert.throws(() => settingsBody({ ...form, ...change }, 4), error => error instanceof ApiError && words.test(error.message));
   says({ exam: '' }, /سعر الكشف/); says({ exam: '50' }, /أكبر من سعر الكشف/); says({ exam: '999999' }, /كبير زيادة/); says({ capacity: '0' }, /من 1 لـ 200/); says({ minutes: 'x' }, /من 3 لـ 120/);
@@ -48,10 +48,12 @@ test('a new appointment carries the price that was shown', () => {
   assert.throws(() => appointmentBody({ ...base, who: 'new' }), /اسم/); assert.throws(() => appointmentBody({ ...base, who: 'new', name: 'x', age: '200' }), /السن/);
 });
 
+// The alerts have their own timer and their own tests (docs/production/PUSH.md).
+const stubs = { notifications: { default: () => null } };
 const desk = (view, role = 'RECEPTION', more = () => ({})) => service((path, request) => path === 'clinics' ? mine(role) : path.endsWith('/queue') ? view() : more(path, request), 'MERCHANT');
 test('one press finishes the one inside and lets the next in, and names both', async () => {
   let items = [row(5, 'IN_PROGRESS', { name: 'أمينة' }), row(6, 'ARRIVED', { name: 'هدى' }), row(8, 'CONFIRMED', { name: 'سعاد' })];
-  const session = desk(() => queue(items)), screen = await open('app/clinic/page.tsx', { session });
+  const session = desk(() => queue(items)), screen = await open('app/clinic/page.tsx', { stubs, session });
   assert.match(screen.words(), /أمينة/); assert.match(screen.words(), /6 • هدى/); assert.equal(screen.button('ضيف مريض').props.disabled, false);
   await screen.press('خلصت، دخّل اللي بعده');
   assert.deepEqual(session.sent('queue/next')[0].body, { currentId: 'a5', nextId: 'a6' }); assert.match(screen.words(), /هدى دخل للدكتور/);
@@ -62,12 +64,12 @@ test('one press finishes the one inside and lets the next in, and names both', a
 });
 test('the desk sees no revenue, and the doctor sees it with the history', async () => {
   const items = [row(1, 'COMPLETED', { visitsBefore: 0, examDaysAgo: null }), row(2, 'ARRIVED', { visitsBefore: 3, examDaysAgo: null })];
-  let screen = await open('app/clinic/page.tsx', { session: desk(() => queue(items.map(({ visitsBefore, examDaysAgo, ...rest }) => rest))) }); assert.doesNotMatch(screen.words(), /إيراد/); screen.close();
-  screen = await open('app/clinic/page.tsx', { session: desk(() => queue(items, { role: 'DOCTOR', revenuePiasters: 15000 }), 'DOCTOR') });
+  let screen = await open('app/clinic/page.tsx', { stubs, session: desk(() => queue(items.map(({ visitsBefore, examDaysAgo, ...rest }) => rest))) }); assert.doesNotMatch(screen.words(), /إيراد/); screen.close();
+  screen = await open('app/clinic/page.tsx', { stubs, session: desk(() => queue(items, { role: 'DOCTOR', revenuePiasters: 15000 }), 'DOCTOR') });
   assert.match(screen.words(), /إيراد النهارده 150\.00/); assert.match(screen.words(), /زيارات قبل كده: 3/); assert.match(screen.words(), /مفيش حد عند الدكتور/); screen.close();
 });
 test('a closed day takes nobody and can be opened again', async () => {
-  const session = desk(() => queue([row(1, 'CANCELLED', { cancelledByClosure: true })], { closed: { reason: 'ظرف طارئ' } })), screen = await open('app/clinic/page.tsx', { session });
+  const session = desk(() => queue([row(1, 'CANCELLED', { cancelledByClosure: true })], { closed: { reason: 'ظرف طارئ' } })), screen = await open('app/clinic/page.tsx', { stubs, session });
   for (const name of ['ضيف مريض', 'الدكتور متأخر', 'اقفل النهارده']) assert.equal(screen.button(name).props.disabled, true, name);
   await screen.press('اتلغوا'); assert.throws(() => { if (!screen.button('رجّعه للدور')) throw new Error('none'); }); // only once the day is open
   await screen.press('افتح تاني'); assert.equal(session.sent('days/2026-12-31/closure', 'DELETE').length, 1); screen.close();
@@ -75,7 +77,7 @@ test('a closed day takes nobody and can be opened again', async () => {
 test('adding a patient: the phone finds the family and the follow-up, and a refusal reads the price again', async () => {
   let price = 15000, refuse = true;
   const session = desk(() => queue([]), 'RECEPTION', (path, { body }) => { if (path.endsWith('lookup')) return found({ examPricePiasters: price }); if (path.endsWith('appointments') && refuse) { refuse = false; price = 20000; throw new ApiError(409, 'الدكتور غيّر السعر. راجع السعر الجديد وضيفه تاني.', true); } return { id: 'n', turnNumber: 15 }; });
-  const screen = await open('app/clinic/page.tsx', { session }); await screen.press('ضيف مريض');
+  const screen = await open('app/clinic/page.tsx', { stubs, session }); await screen.press('ضيف مريض');
   await screen.type('الموبايل', '0100000001'); assert.equal(session.sent('lookup').length, 0, 'not a whole number yet');
   await screen.type('الموبايل', '01000000012'); assert.deepEqual(session.sent('lookup')[0].body, { phone: '+201000000012' });
   assert.match(screen.words(), /كمال 34 سنة • آخر كشف/); assert.match(screen.words(), /هياخد دور رقم 15/);

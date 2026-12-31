@@ -21,15 +21,15 @@ export const windows = [7, 10, 14, 30], delays = [15, 30, 60], maxPeriods = 3;
 /** What the signed-in account may open: its clinics, and whether it has a shop beside them. */
 export function parseMine(body) {
   if (!body || !Array.isArray(body.clinics) || typeof body.hasShop !== 'boolean') bad();
-  return { hasShop: body.hasShop, clinics: body.clinics.map(row => ({ id: word(row?.id), name: word(row.name), doctorName: word(row.doctorName), role: Object.hasOwn(memberLabels, row.role) ? row.role : bad() })) };
+  return { hasShop: body.hasShop, clinics: body.clinics.map(row => ({ id: word(row?.id), name: word(row.name), doctorName: word(row.doctorName), address: maybe(row.addressText, word) ?? '', role: Object.hasOwn(memberLabels, row.role) ? row.role : bad() })) };
 }
 /** For the menu: nobody, the desk, or the doctor of at least one clinic; `only` when there is no shop beside it. */
 export const clinicAccess = mine => mine.clinics.length ? { role: mine.clinics.some(row => row.role === 'DOCTOR') ? 'DOCTOR' : 'RECEPTION', only: !mine.hasShop } : null;
 
 export function parseQueue(body) {
-  if (!body || !body.clinic || !Object.hasOwn(memberLabels, body.role) || typeof body.takesPatients !== 'boolean' || !Array.isArray(body.items) || !body.counts) bad();
+  if (!body || !body.clinic || !Object.hasOwn(memberLabels, body.role) || typeof body.takesPatients !== 'boolean' || typeof body.isActive !== 'boolean' || !Array.isArray(body.items) || !body.counts) bad();
   for (const name of ['waiting', 'coming', 'done', 'noShow', 'cancelled', 'booked']) count(body.counts[name]);
-  word(body.day); word(body.clinic.id); word(body.clinic.doctorName); count(body.clinic.capacity);
+  word(body.day); word(body.today); word(body.clinic.id); word(body.clinic.doctorName); count(body.clinic.capacity);
   if (!queueModes.some(mode => mode.value === body.clinic.queueMode)) bad();
   for (const row of body.items) {
     word(row?.id); word(row.name); word(row.phone); count(row.turnNumber); count(row.version); count(row.pricePiasters);
@@ -46,6 +46,10 @@ export function lineUp(view) {
   if (view.clinic.queueMode === 'WALK_IN') waiting.sort((a, b) => Date.parse(a.arrivedAt) - Date.parse(b.arrivedAt) || byTurn(a, b));
   return { inside: of('IN_PROGRESS')[0] ?? null, waiting, coming: of('REQUESTED', 'CONFIRMED'), done: of('COMPLETED'), noShow: of('NO_SHOW'), cancelled: of('CANCELLED') };
 }
+/** Of those still on the way, how many Tayarak tells by itself (they booked in the app) and how many the desk has to call. */
+export const toTell = coming => { const told = coming.filter(row => row.source === 'APP').length; return { told, call: coming.length - told }; };
+/** The patient's own cancelling and moving are theirs: the desk does not bring those back. */
+export const canRestore = row => row.status === 'CANCELLED' && !row.cancelledByPatient && !row.moved;
 /** What the desk may do beside the row's main button. */
 export const rowActions = { REQUESTED: ['arrive', 'cancel'], CONFIRMED: ['no-show', 'cancel'], ARRIVED: ['cancel'], NO_SHOW: [], CANCELLED: [], COMPLETED: [], IN_PROGRESS: [] };
 export const mainAction = { REQUESTED: 'confirm', CONFIRMED: 'arrive', NO_SHOW: 'arrive', CANCELLED: 'restore' };
@@ -59,7 +63,9 @@ export function stateOf(row) {
     case 'IN_PROGRESS': return { text: msg('عند الدكتور'), tone: 'danger' };
     case 'COMPLETED': return { text: msg('خلص'), tone: 'success' };
     case 'NO_SHOW': return { text: msg('ماحضرش'), tone: 'warning' };
-    default: return row.cancelledByClosure ? { text: msg('اتلغى علشان العيادة قفلت'), tone: 'danger' } : { text: msg('اتلغى'), tone: 'neutral' };
+    default: if (row.moved) return { text: msg('أجّل ليوم تاني'), tone: 'neutral' };
+      if (row.cancelledByPatient) return { text: msg('المريض لغى'), tone: 'neutral' };
+      return row.cancelledByClosure ? { text: msg('اتلغى علشان العيادة قفلت'), tone: 'danger' } : { text: msg('اتلغى'), tone: 'neutral' };
   }
 }
 const examAgo = { one: 'كشف امبارح', two: 'كشف من يومين', few: 'كشف من {count} أيام', many: 'كشف من {count} يوم' };
@@ -85,19 +91,20 @@ export function parseLookup(body) {
 /** Why this visit is not a follow-up; the price beside it is the examination's. */
 export const followUpReasons = { NO_EXAM: msg('مفيش كشف قبل كده هنا'), EXPIRED: msg('مدة الإعادة خلصت'), USED: msg('الإعادة اتاخدت') };
 /** The new appointment as the service takes it. [who] is a patient's id, or 'new' with a typed name and age. */
-export function appointmentBody({ phone, found, who, name, age, visitType, here, year }) {
+export function appointmentBody({ phone, found, who, name, age, sex, visitType, here, year, day }) {
   const known = found.patients.find(row => row.id === who), person = {};
   if (known) person.patientId = known.id;
   else {
     person.name = String(name ?? '').trim(); if (!person.name) fail('اكتب اسم المريض.');
     const years = digits(age);
     if (years) { if (!/^\d{1,3}$/.test(years) || Number(years) > 120) fail('السن مش مكتوب صح.'); person.birthYear = year - Number(years); }
+    if (sex) person.sex = sex;
   }
-  return { phone, ...person, visitType, here, expectedPricePiasters: visitType === 'EXAM' ? found.examPricePiasters : found.followUpPricePiasters };
+  return { phone, ...person, visitType, here, ...(day ? { day } : {}), expectedPricePiasters: visitType === 'EXAM' ? found.examPricePiasters : found.followUpPricePiasters };
 }
 
 export function parseSettings(body) {
-  if (!body || !Array.isArray(body.hours) || !Array.isArray(body.daysOff) || typeof body.autoConfirm !== 'boolean') bad();
+  if (!body || !Array.isArray(body.hours) || !Array.isArray(body.daysOff) || typeof body.autoConfirm !== 'boolean' || typeof body.isActive !== 'boolean' || typeof body.ready !== 'boolean') bad();
   for (const name of ['version', 'examPricePiasters', 'followUpPricePiasters', 'followUpWindowDays', 'maxFollowUps', 'dailyCapacity', 'averageMinutes']) count(body[name]);
   for (const row of body.hours) if (![row?.weekday, row?.openMinute, row?.closeMinute].every(Number.isSafeInteger)) bad();
   for (const row of body.daysOff) { word(row?.day); maybe(row.reason, word); }
@@ -147,3 +154,65 @@ export function usualPeriod(week, weekday) {
   for (let i = 1; i < 7; i++) { const rows = week[weekdayOrder[(at - i + 7) % 7]]; if (rows.length) return rows.map(row => ({ ...row })); }
   return [{ open: '17:00', close: '22:00' }];
 }
+
+/** The days to come: how full each is, and whether it takes a booking. */
+export function parseDays(body) {
+  if (!body || !Array.isArray(body.days) || !queueModes.some(mode => mode.value === body.queueMode)) bad();
+  word(body.today); count(body.capacity);
+  for (const row of body.days) { word(row?.day); count(row.booked); count(row.requested); maybe(row.opensAt, word); maybe(row.closesAt, word); if (row.closed) maybe(row.closed.reason, word); }
+  return body;
+}
+export function dayState(row, capacity) {
+  if (row.closed) return { text: msg('مقفولة'), tone: 'danger' };
+  if (!row.opensAt) return { text: msg('مش يوم شغل'), tone: 'neutral' };
+  if (row.requested) return { text: fill('مستنيين تأكيد: {count}', { count: row.requested }), tone: 'warning' };
+  return row.booked >= capacity ? { text: msg('العدد كمل'), tone: 'warning' } : { text: msg('فيه أماكن'), tone: 'success' };
+}
+/** Open round the clock: «4:00 ص – 4:00 ص» says nothing. */
+export const roundTheClock = row => !!row.opensAt && !!row.closesAt && Date.parse(row.closesAt) - Date.parse(row.opensAt) >= 86_400_000 - 60_000;
+export const takesBooking = (row, view) => view.queueMode !== 'WALK_IN' && !row.closed && !!row.opensAt && row.booked < view.capacity;
+
+export const sexLabels = { MALE: msg('ذكر'), FEMALE: msg('أنثى') };
+const followUp = value => typeof value?.allowed === 'boolean' && (!value.allowed || typeof value.until === 'string') ? value : bad();
+export function parsePatients(body) {
+  if (!body || !Array.isArray(body.items)) bad();
+  for (const row of body.items) { word(row?.id); word(row.name); word(row.phone); count(row.visits); maybe(row.age, count); maybe(row.lastVisit, word); followUp(row.followUp); }
+  return { items: body.items, nextPage: maybe(body.nextPage, count) };
+}
+export function parsePatient(body) {
+  if (!body || !Array.isArray(body.visits)) bad();
+  word(body.id); word(body.name); word(body.phone); maybe(body.ownPhone, word); maybe(body.age, count); followUp(body.followUp);
+  if (body.sex && !Object.hasOwn(sexLabels, body.sex)) bad();
+  for (const row of body.visits) { word(row?.id); word(row.day); count(row.pricePiasters); if (!statuses.includes(row.status) || !Object.hasOwn(visitLabels, row.visitType)) bad(); }
+  return body;
+}
+
+export const ranges = ['TODAY', 'WEEK', 'MONTH', 'LAST_MONTH'];
+const numbers = ['revenuePiasters', 'exams', 'followUps', 'noShow', 'booked', 'fromApp'];
+export function parseReport(body) {
+  if (!body || !ranges.includes(body.range) || !Array.isArray(body.days) || !body.total) bad();
+  for (const row of [body.total, ...body.days]) for (const name of numbers) count(row?.[name]);
+  for (const row of body.days) word(row.day);
+  word(body.months?.current); word(body.months.last);
+  return body;
+}
+const share = (part, whole) => whole ? Math.round(part * 100 / whole) : null;
+/** Who came is counted out of those whose turn has passed: whoever is still on the way has not missed it. */
+export function reportFigures(total) {
+  const came = total.exams + total.followUps;
+  return { came, average: came ? Math.round(total.revenuePiasters / came) : 0, cameShare: share(came, came + total.noShow), appShare: share(total.fromApp, total.booked) };
+}
+
+export function parseStaff(body) {
+  if (!body || !Array.isArray(body.items)) bad();
+  for (const row of body.items) { word(row?.id); word(row.displayName); word(row.phone); maybe(row.lastSeenAt, word); if (typeof row.isActive !== 'boolean' || typeof row.activated !== 'boolean') bad(); }
+  return body.items;
+}
+export function staffBody({ name, phone, email }) {
+  const displayName = String(name ?? '').trim(), mail = String(email ?? '').trim();
+  if (!displayName) fail('اكتب اسم الموظف.');
+  if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) fail('الإيميل مش مكتوب صح.');
+  return { displayName, phone, ...(mail ? { email: mail } : {}) };
+}
+/** The moment as somebody would say it: today by its hour, any other day by its date. [day] is the clinic's today. */
+export const sameDay = (at, day) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date(at)) === day;

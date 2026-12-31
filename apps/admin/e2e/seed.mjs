@@ -143,13 +143,18 @@ try {
     await visit(1, 'محمود السيد', 'COMPLETED'); await visit(2, 'نهى فتحي', 'COMPLETED', { source: 'APP' }); await visit(3, 'رضا حسن', 'NO_SHOW'); await visit(4, 'أمينة عبد الله', 'IN_PROGRESS');
     await visit(5, 'هدى مصطفى', 'ARRIVED', { source: 'WALK_IN' }); await visit(6, 'كريم عادل', 'ARRIVED'); await visit(7, 'سعاد إبراهيم', 'CONFIRMED', { source: 'APP' }); await visit(8, 'ياسين طارق', 'CONFIRMED');
     await visit(1, 'مروة علي', 'COMPLETED', { day: before(5), arrivedAt: null, startedAt: null, finishedAt: null }, { phone: family, birthYear: 1990 });
+    // Whose follow-up the doctor books from the patients' page.
+    await visit(2, 'رانيا فوزي', 'COMPLETED', { day: before(5), arrivedAt: null, startedAt: null, finishedAt: null }, { birthYear: 1985 });
     await db.clinicPatient.create({ data: { clinicId: clinic.id, name: 'عمر علي', phone: family, birthYear: 2018 } });
     await db.clinicDay.create({ data: { clinicId: clinic.id, day: today, lastTurn: 8 } });
+    // The next working day has somebody who waits for an answer, and somebody the desk booked.
+    const next = [1, 2].find(days => clinicWeek.some(row => row.weekday === before(-days).getUTCDay())), ahead = before(-next);
+    await visit(1, 'ليلى سمير', 'REQUESTED', { day: ahead, source: 'APP' }); await visit(2, 'طارق فؤاد', 'CONFIRMED', { day: ahead }); await db.clinicDay.create({ data: { clinicId: clinic.id, day: ahead, lastTurn: 2 } });
     // A visit of yesterday that its customer complained about.
     const waited = await visit(6, 'مريض الشكوى', 'COMPLETED', { day: before(1), source: 'APP', arrivedAt: null, startedAt: null, finishedAt: null });
     for (const [action, toStatus, actorId, minutes] of [['book', 'CONFIRMED', customer.id, 300], ['arrive', 'ARRIVED', reception.id, 180], ['start', 'IN_PROGRESS', reception.id, 90], ['finish', 'COMPLETED', doctor.id, 80]]) await db.clinicAppointmentEvent.create({ data: { appointmentId: waited.id, action, toStatus, actorId, createdAt: new Date(Date.now() - 86_400_000 - minutes * 60_000) } });
     await db.clinicComplaint.create({ data: { clinicId: clinic.id, appointmentId: waited.id, customerId: customer.id, reason: 'LONG_WAIT', body: `وصلنا في ميعادنا واستنينا ساعة ونص ${viewport}` } });
-    clinics[viewport] = { name: clinic.name, doctorName: clinic.doctorName, doctor: doctor.phone, reception: reception.phone, family, complaint: waited.id.slice(-6).toUpperCase(), newDoctor: phone() };
+    clinics[viewport] = { name: clinic.name, doctorName: clinic.doctorName, doctor: doctor.phone, reception: reception.phone, family, ahead: ahead.toISOString().slice(0, 10), complaint: waited.id.slice(-6).toUpperCase(), newDoctor: phone(), newStaff: phone() };
   }
   // A clinic that has been switched on for weeks and never used the queue.
   const quietClinic = await db.clinic.create({ data: { regionId: clinicRegion.id, name: 'د. تجريبي هادي', doctorName: 'د. تجريبي هادي', specialty: 'DENTAL', phone: phone(), latitude: 28.11, longitude: 30.76, readyAt: new Date(), createdAt: new Date(Date.now() - 20 * 86_400_000), addressText: 'عنوان مصطنع للاختبار', examPricePiasters: 20000, followUpPricePiasters: 0, hours: { create: [0, 1, 2, 3, 4, 5, 6].map(weekday => ({ weekday, openMinute: 1020, closeMinute: 1320 })) } } });

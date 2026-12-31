@@ -4,7 +4,7 @@ import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, isAdmin, Principal } from '../identity/identity';
 import { coordinate, integer, object, text } from '../validation';
 import { Mutations } from './mutations';
-import { branchScope, masterOrderScope } from '../commerce/access';
+import { branchScope, masterOrderScope, workplaces } from '../commerce/access';
 import { billedView, cancelling, canRequestCancellation } from '../commerce/substitution-rules';
 import { customerMayCancelPickup, pickupView } from '../commerce/pickup';
 import { OrderDiscoveryController, OrderDiscoveryService } from './order-discovery';
@@ -51,7 +51,7 @@ export class ManagementService {
         ...region, center: s === null || w === null || n === null || e === null ? null : { lat: Math.round((s + n) * 5e5) / 1e6, lng: Math.round((w + e) * 5e5) / 1e6 },
       }));
     }
-    const where: Prisma.RegionWhereInput = user.role === UserRole.SUPER_ADMIN ? {} : user.role === UserRole.MERCHANT ? { branches: { some: { members: { some: { userId: user.id } } } } } : { members: { some: { userId: user.id } } };
+    const where: Prisma.RegionWhereInput = user.role === UserRole.SUPER_ADMIN ? {} : user.role === UserRole.MERCHANT ? workplaces(user.id) : { members: { some: { userId: user.id } } };
     return this.db.region.findMany({ where, select: { id: true, name: true, slug: true, isActive: true }, take: 1000, orderBy: { id: 'asc' } });
   }
   async createRegion(user: Principal, key: unknown, body: unknown) {
