@@ -38,6 +38,7 @@ x-api-environment: &api-environment
   # Only Caddy can reach the API, and it replaces any X-Forwarded-For the caller sent: trust exactly one hop.
   TRUST_PROXY: "1"
   IDENTITY_MFA_KEY: ${IDENTITY_MFA_KEY:?set IDENTITY_MFA_KEY}
+  IDENTITY_STAFF_MFA_REQUIRED: ${IDENTITY_STAFF_MFA_REQUIRED:-false}
   DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
   LOG_LEVEL: ${LOG_LEVEL:-log}
   # Off unless set in deploy/.env.prod (docs/production/LIVE_COD.md, docs/production/ROUTING.md).

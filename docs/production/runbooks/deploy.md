@@ -39,7 +39,7 @@ Only after the owner approves this specific release, and with CI green on `main`
    `$compose ps` must show the new tag on `api`, `worker`, `retention` and `portal`. Then write `TAYARAK_VERSION=<sha>` in `deploy/.env.prod`, so that a later command, such as a password rotation, starts this release again.
 5. Smoke checks:
    - `curl -fsS https://<api domain>/api/ready` returns `ready`;
-   - staff sign-in with two-step works in the portal;
+   - staff sign-in works in the portal;
    - one read in each role works;
    - a cart in the customer app gets a delivery price (`POST /api/quotes` answers 201). A 503 means the routing file was left out or an OSRM server is not healthy;
    - the portal's `/health` page shows the new version, and a dispatch round less than a minute old.

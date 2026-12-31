@@ -75,8 +75,11 @@ Owner, 18 December 2026: no SMS. Every code goes by email (`EMAIL_PROVIDER`, `ap
 
 It uses an authenticator app (TOTP: SHA-1, 6 digits, 30 seconds). The portal draws the QR code itself.
 
-- **Required** for support, finance and both administrator roles. In staging and production it cannot be turned off: the API refuses to start with `IDENTITY_STAFF_MFA_REQUIRED=false`. In development it is on unless `.env` says `IDENTITY_STAFF_MFA_REQUIRED=false`. In tests it is off unless a test sets it to `true`. Until they enrol, their session opens only the enrolment screen. Shops can turn it on. The phone apps do not have it.
-- `IDENTITY_MFA_KEY` (64 lowercase hex characters) encrypts the secrets. While two-step sign-in is required, the API refuses to start without a valid key. If it is lost, everybody enrols again.
+- **Staff sign in with the phone number and the password alone** (support, finance and both administrator roles; owner, 31 December 2026), in every environment. Somebody who had set up a code before is not asked for it either, and «حسابي» does not offer it to them.
+- `IDENTITY_STAFF_MFA_REQUIRED=true` brings the code back for all staff. Those who had one use it as before; the others get a session that opens only the enrolment screen until they enrol. A session opened without a code while the switch was off opens nothing more: sign in again.
+- What protects a staff account while the switch is off: a password of at least 15 characters, the limits on guesses (10 a minute from one address and for one number, 50 a day for one number), the sign-out after 30 minutes without a request, and the audit log.
+- Shops can turn it on for themselves, and are then asked at every sign-in. `SHOP_MFA_REQUIRED=true` requires it. The phone apps do not have it.
+- `IDENTITY_MFA_KEY` (64 lowercase hex characters) encrypts the secrets. In staging and production, and wherever two-step sign-in is required, the API refuses to start without a valid key. If it is lost, everybody enrols again.
 - A code is never accepted twice. Ten wrong codes in 15 minutes stop the second step for that account, also from other addresses.
 - Eight recovery codes are shown once and stored as hashes. If someone loses the phone and the codes, the person who manages the account checks them in person and resets the second step.
 
