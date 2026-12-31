@@ -133,6 +133,15 @@ String productsText(int n) => counted(
   few: tr('{n} منتجات', {'n': n}),
   many: tr('{n} منتج', {'n': n}),
 );
+
+/// Single things in the cart, whatever they are: two of one product are two pieces.
+String piecesText(int n) => counted(
+  n,
+  one: tr('قطعة واحدة'),
+  two: tr('قطعتين'),
+  few: tr('{n} قطع', {'n': n}),
+  many: tr('{n} قطعة', {'n': n}),
+);
 String medicinesText(int n) => counted(
   n,
   one: tr('دوا واحد'),

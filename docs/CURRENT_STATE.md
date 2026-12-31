@@ -6,6 +6,10 @@ Updated 24 December 2026; each section keeps its own date. This is the checkpoin
 
 No real payment or SMS has happened, and no order from the public. Push is built for Android (PUSH.md); it is not recorded yet that a notice reached a real phone through Google. GitHub's checks have run on every pull request since 13 December 2026.
 
+## The cart page, redrawn (31 December 2026)
+
+Asked for by the owner, who approved the pictures first. Three cards («طلبك», «التوصيل», «الحساب»), a sheet behind each decision, and one red button that says the next step. Only the app changed: prices, orders, idempotency and the API are as they were, and there is no migration. Rules and a picture: [design/v5](design/v5/README.md#the-cart-page-31-december-2026).
+
 ## Pharmacy invoices, closed by default (31 December 2026)
 
 Asked for by the owner, who changed the earlier decision that medicine ends at the chat. One migration, `20261231100000_pharmacy_invoices`. Released to staging the same evening with #288 (`577fc0d`; the way back is `22ea0c8`), closed there: the server setting is not set and no area has the switch. Before anyone presses that switch read "Going back to an older version" in the document below.

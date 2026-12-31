@@ -15,79 +15,50 @@ class SubstitutionPreferencePicker extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.enabled = true,
-    this.compact = false,
   });
   final String value;
   final ValueChanged<String> onChanged;
   final bool enabled;
 
-  /// One drop-down instead of three long choices, for the short checkout.
-  final bool compact;
-
   @override
-  Widget build(BuildContext context) => compact
-      ? TayarakSelect<String>(
-          initialValue: value,
-          decoration: InputDecoration(
-            labelText: tr('لو منتج ناقص عند المحل؟'),
-            helperText: substitutionPreferenceHints[value],
-            helperMaxLines: 3,
-          ),
-          options: [
-            for (final e in substitutionPreferenceLabels.entries)
-              SelectOption(
-                e.key,
-                e.value,
-                subtitle: substitutionPreferenceHints[e.key],
-              ),
-          ],
-          onChanged: enabled
-              ? (v) {
-                  if (v != null) onChanged(v);
-                }
-              : null,
-        )
-      : Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      GroupTitle(tr('لو منتج ناقص عند المحل؟')),
+      RadioGroup<String>(
+        groupValue: value,
+        onChanged: (v) {
+          if (enabled && v != null) onChanged(v);
+        },
+        child: Column(
           children: [
-            GroupTitle(tr('لو منتج ناقص عند المحل؟')),
-            RadioGroup<String>(
-              groupValue: value,
-              onChanged: (v) {
-                if (enabled && v != null) onChanged(v);
-              },
-              child: Column(
-                children: [
-                  for (final e in substitutionPreferenceLabels.entries) ...[
-                    if (e.key != substitutionPreferenceLabels.keys.first)
-                      const Divider(height: 1),
-                    RadioListTile<String>(
-                      value: e.key,
-                      enabled: enabled,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        e.value,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: e.key == value
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                        ),
-                      ),
-                      subtitle: Text(
-                        substitutionPreferenceHints[e.key]!,
-                        style: const TextStyle(
-                          color: tayarakMuted,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+            for (final e in substitutionPreferenceLabels.entries) ...[
+              if (e.key != substitutionPreferenceLabels.keys.first)
+                const Divider(height: 1),
+              RadioListTile<String>(
+                value: e.key,
+                enabled: enabled,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  e.value,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: e.key == value
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                  ),
+                ),
+                subtitle: Text(
+                  substitutionPreferenceHints[e.key]!,
+                  style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+                ),
               ),
-            ),
+            ],
           ],
-        );
+        ),
+      ),
+    ],
+  );
 }
 
 /// A change waiting for the customer: the old and the new item, the price difference, the new total, and the answer.

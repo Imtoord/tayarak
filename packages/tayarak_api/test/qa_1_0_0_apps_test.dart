@@ -208,7 +208,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('ضيف عنوان الأول من «عناويني».'), findsNothing);
-      final add = find.widgetWithText(FilledButton, 'ضيف عنوان');
+      expect(answer(tester, 'هنوصّل فين'), 'ضيف عنوانك');
+      final add = find.widgetWithText(FilledButton, 'ضيف عنوان وكمّل');
       expect(add, findsOneWidget);
       expect(tester.getSize(add).height, greaterThanOrEqualTo(48));
       await tester.tap(add);
@@ -223,7 +224,8 @@ void main() {
         find.widgetWithText(FilledButton, 'احسب سعر التوصيل'),
       );
       expect(price.onPressed, isNotNull);
-      expect(find.text('عنوان جديد'), findsOneWidget);
+      await openRow(tester, 'هنوصّل فين');
+      expect(find.text('ضيف عنوان جديد'), findsOneWidget);
     },
   );
 
@@ -319,7 +321,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('ضيف عنوان'), findsOneWidget);
+    expect(find.text('ضيف عنوان وكمّل'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

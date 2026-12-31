@@ -361,14 +361,12 @@ const customerEnglish = <String, String>{
   'شلنا {name} من السلة': "Removed {name} from the cart",
   'تراجع': "Undo",
   'تصفح المحلات': "Browse shops",
-  '{products} من محل واحد': '{products} from one shop',
-  '{products} من {shops}، في طلب واحد ومندوب واحد':
-      '{products} from {shops}, one order and one Rider',
+  '{pieces} من {shops}': '{pieces} from {shops}',
+  'ضيف منتجات تانية': 'Add more products',
   '{shops} بتوصيل لحد عندك': '{shops} delivering to you',
   'طلب من {shops}': 'Order from {shops}',
   'الطلب الحقيقي لسه مش متاح في منطقتك. تقدر تشوف سعر التوصيل بس.': "Real orders are not open in your area yet. You can only see the delivery price.",
   'كمّل الطلب • {amount}': "Continue • {amount}",
-  '{price} × {qty}': "{price} × {qty}",
   'مقفول دلوقتي': "Closed now",
   'رسايلك مع المندوب والمحلات والصيدليات':
       'Your messages with the Rider, shops and pharmacies',
@@ -681,7 +679,6 @@ const customerEnglish = <String, String>{
       "Rated {average} of 5, {count} ratings",
   'توصيل {amount}': "Delivery {amount}",
   // Design v5 (19 December 2026).
-  '+ ضيف أصناف': "+ Add items",
   '4.5 وأعلى': "4.5 and up",
   '~{n} د': "~{n} min",
   'اختار وضيف {name}': "Choose and add {name}",

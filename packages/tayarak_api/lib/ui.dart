@@ -841,9 +841,13 @@ class PageBody extends StatelessWidget {
     required this.children,
     this.onRefresh,
     this.controller,
+    this.side = 16,
   });
   final ScrollController? controller;
   final List<Widget> children;
+
+  /// The margin at both sides; a little less where the page is made of cards with their own padding.
+  final double side;
   final Future<void> Function()? onRefresh;
   @override
   Widget build(BuildContext context) {
@@ -854,7 +858,7 @@ class PageBody extends StatelessWidget {
       controller: controller,
       padding:
           EdgeInsets.symmetric(
-            horizontal: 16 + ((width - 720) / 2).clamp(0.0, double.infinity),
+            horizontal: side + ((width - 720) / 2).clamp(0.0, double.infinity),
             vertical: 10,
           ) +
           EdgeInsets.only(bottom: FootBarScope.roomOf(context)),
