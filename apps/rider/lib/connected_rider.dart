@@ -1384,7 +1384,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Text(
-            tr('لو مش هتقدر، دوس «مش هقدر» علشان العرض يروح لطيار تاني.'),
+            tr('لو مش هتقدر، ارفض العرض علشان يروح لطيار تاني.'),
             textAlign: TextAlign.center,
             style: const TextStyle(color: tayarakMuted, fontSize: 13),
           ),

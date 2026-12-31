@@ -299,6 +299,9 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
   /// What the customer offers to pay: the suggested fare until they move it.
   int? offered;
   String? quoteError;
+
+  /// The fare card: brought into view when a fare arrives, since it lies under the map on a phone.
+  final fareCard = GlobalKey();
   int asked = 0;
   String? requestKey, requestedOffer;
   Timer? expiry;
@@ -391,6 +394,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
         quote = next;
         offered = choices(next).contains(before) ? before : next.farePiasters;
       });
+      showFare();
       // When the fare's time is over the button asks for it again instead of sending an old price.
       final left = next.expiresAt.difference(serviceNow());
       expiry = Timer(left.isNegative ? Duration.zero : left, () {
@@ -415,6 +419,19 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
       if (mounted && mine == asked) setState(() => pricing = false);
     }
   }
+
+  void showFare() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final card = fareCard.currentContext;
+    if (!mounted || card == null) return;
+    Scrollable.ensureVisible(
+      card,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  });
 
   Future<void> confirm() async {
     final fare = quote;
@@ -572,7 +589,8 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                       ),
                     ),
                   ),
-                if (fare != null) _fareCard(fare),
+                if (fare != null)
+                  KeyedSubtree(key: fareCard, child: _fareCard(fare)),
               ],
             ),
       bottomNavigationBar: !widget.api.authenticated

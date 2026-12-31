@@ -283,6 +283,44 @@ void main() {
     },
   );
 
+  testWidgets('the fare comes into view by itself on a short phone', (t) async {
+    phone(t);
+    final api = await logged((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/customer/addresses')) return response(addresses);
+      if (path.endsWith('/live/rides/quotes')) return response(quote(), 201);
+      return response({'items': []});
+    });
+    await t.pumpWidget(
+      app(
+        CustomerRideRequest(
+          api: api,
+          regionId: 'r1',
+          status: open,
+          showMap: false,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await choose(t, 'حدد نقطة الركوب', 'البيت');
+    await choose(t, 'حدد الوجهة', 'الشغل');
+    t.view.physicalSize = const Size(400, 640);
+    await t.pumpAndSettle();
+    await t.tap(find.byType(Checkbox));
+    await t.pumpAndSettle();
+    final button = t.getRect(askButton);
+    expect(
+      t.getRect(find.byTooltip('زوّد السعر')).bottom,
+      lessThan(button.top),
+    );
+    expect(
+      t.getRect(find.text('هتدفع كاش للمندوب في آخر المشوار.')).bottom,
+      lessThan(button.top),
+    );
+    expect(t.takeException(), isNull);
+    await close(t, api);
+  });
+
   testWidgets('a service that takes no price keeps the plain fare', (t) async {
     phone(t);
     Object? asked;

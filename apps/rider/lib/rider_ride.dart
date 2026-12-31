@@ -118,7 +118,10 @@ class RideOfferCard extends StatelessWidget {
             children: [
               SoftTag(tr('مشوار شخصي'), color: infoInk, background: infoSoft),
               if (offer.untilAnswered)
-                StatusChip(tr('مستني ردك'), tone: Tone.info)
+                StatusChip(
+                  asked == null ? tr('مستني ردك') : tr('مستني العميل'),
+                  tone: Tone.info,
+                )
               else if (left > 0)
                 OfferCountdown(seconds: left)
               else

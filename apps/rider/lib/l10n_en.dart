@@ -72,6 +72,7 @@ const riderEnglish = <String, String>{
   'مش متصل': "Offline",
   'الإدارة موقفة حسابك عن استقبال العروض. كلّمهم.': "The admin team has stopped your account from receiving offers. Contact them.",
   'مستني ردك': "Waiting for your answer",
+  'مستني العميل': "Waiting for the customer",
   'العرض انتهى • حدّث القائمة': "Offer expired • Refresh the list",
   'نصيبك': "Your share",
   'من أول محل للعميل': "From the first shop to the customer",
@@ -374,8 +375,8 @@ const riderEnglish = <String, String>{
   "طلباتي الشغالة": "My active orders",
   "فيه مشكلة في الطلب؟": "A problem with the order?",
   "كشف حسابي": "My statement",
-  "لو مش هتقدر، دوس «مش هقدر» علشان العرض يروح لطيار تاني.":
-      "If you can't, tap “I can't” so the offer goes to another Rider.",
+  "لو مش هتقدر، ارفض العرض علشان يروح لطيار تاني.":
+      "If you can't, decline the offer so it goes to another Rider.",
   "متصل": "Online",
   "متصل • مستني طلبات": "Online • waiting for orders",
   "مش هقدر": "I can't",

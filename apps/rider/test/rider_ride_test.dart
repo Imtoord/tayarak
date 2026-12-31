@@ -667,7 +667,14 @@ void main() {
     (t) async {
       final service = await open(t);
       service.offers = [
-        offer({'maxFarePiasters': 5250, 'proposedPiasters': null}),
+        offer({
+          'maxFarePiasters': 5250,
+          'proposedPiasters': null,
+          'expiresAt': DateTime.now()
+              .add(const Duration(days: 30))
+              .toUtc()
+              .toIso8601String(),
+        }),
       ];
       await start(t, service);
       await t.tap(find.text('اقترح سعر تاني'));
@@ -687,6 +694,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(take), findsOneWidget, reason: 'still open to take');
+      expect(find.text('مستني العميل'), findsOneWidget);
+      expect(find.text('مستني ردك'), findsNothing);
       // The same price again is nothing to send; another one is.
       await t.tap(find.text('غيّر السعر اللي عرضته'));
       await t.pumpAndSettle();
