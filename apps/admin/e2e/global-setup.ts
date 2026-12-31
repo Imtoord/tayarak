@@ -1,6 +1,6 @@
 // Starts the built API and the portal on free loopback ports, seeds a synthetic world, and stops both afterwards.
 // The API runs in development mode against the worktree's own development database (see e2e/seed.mjs for the
-// guards). Staff two-step sign-in is switched off for these runs only, as development mode allows.
+// guards). Staff sign in with the password alone, as they do everywhere (docs/ACCOUNTS.md).
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
