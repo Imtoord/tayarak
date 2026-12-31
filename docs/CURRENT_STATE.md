@@ -8,7 +8,7 @@ No real payment or SMS has happened, and no order from the public. Push is built
 
 ## Pharmacy invoices, closed by default (31 December 2026)
 
-Asked for by the owner, who changed the earlier decision that medicine ends at the chat. One migration, `20261231100000_pharmacy_invoices`. Closed on staging.
+Asked for by the owner, who changed the earlier decision that medicine ends at the chat. One migration, `20261231100000_pharmacy_invoices`. Released to staging the same evening with #288 (`577fc0d`; the way back is `22ea0c8`), closed there: the server setting is not set and no area has the switch. Before anyone presses that switch read "Going back to an older version" in the document below.
 
 - A customer photographs the prescription in the pharmacy chat, the pharmacy answers with a numbered, priced invoice, and the customer puts it in the normal cart from its card or by its number, with other shops in the same order: one order, one Rider, one delivery fee. Rules and data: [PHARMACY_INVOICES.md](production/PHARMACY_INVOICES.md).
 - Only its customer opens an invoice, it is ordered once, and it has no time limit. The Rider, the other shops and the staff see a number and a total, never a medicine.

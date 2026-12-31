@@ -63,6 +63,17 @@ All of these must be open; `pharmacyInvoicesOpen` in `src/commerce/invoice-cart.
 
 Closing one stops new invoices and new orders of old ones. An order already placed goes on.
 
+## Going back to an older version
+
+The versions before this one run on the new schema: on 31 December 2026 the browser journeys of `22ea0c8` passed on it. That
+holds only while no `RegionServiceSwitch` row has the service `PHARMACY_INVOICES`. Pressing that switch once writes such a
+row, whether it opens or closes the service, and an older version cannot read it: its Prisma client refuses the value, and
+every page that asks which services are open answers 500. So:
+
+- Do not press the switch in an area before invoices are really wanted there.
+- After it was pressed, going back needs those rows removed first, with the API stopped, and a note of what they said. The
+  newer version reads a missing row as closed.
+
 ## Keeping
 
 `RETENTION_PHARMACY_INVOICE_DAYS` has **no default**: until the owner sets it nothing is deleted. After that many days
