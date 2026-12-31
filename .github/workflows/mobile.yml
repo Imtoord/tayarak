@@ -72,3 +72,44 @@ jobs:
           if grep -q 'android:debuggable="true"' "$manifest"; then echo "::error::debuggable release"; exit 1; fi
           test -s build/app/outputs/mapping/release/mapping.txt # R8 ran
           ls -l "$bundle"
+
+  # Roadmap: the iPhone build of both apps, unsigned, on GitHub's macOS runners. Signing and the App Store
+  # upload happen from the owner's Apple Developer account, never here.
+  ios:
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        app: [customer, rider]
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.0'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      # CocoaPods, not Swift Package Manager: the plugins here are all pods, and the owner signs and archives
+      # the same way from Xcode.
+      - name: Use CocoaPods for the plugins
+        run: flutter config --no-enable-swift-package-manager
+      - name: Build the app without signing (this also writes the Podfile and installs the pods)
+        run: flutter build ios --release --no-codesign --dart-define=API_BASE_URL=https://api.example.invalid/api/
+      - name: Install the CocoaPods dependencies
+        working-directory: apps/${{ matrix.app }}/ios
+        run: pod install
+      - name: Check the build produced an app bundle
+        run: |
+          app=build/ios/iphoneos/Runner.app
+          test -d "$app" || { echo "::error::no Runner.app"; exit 1; }
+          test -s "$app/Runner" || { echo "::error::no executable in Runner.app"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist"
+          du -sh "$app"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tayarak-${{ matrix.app }}-ios-unsigned
+          path: apps/${{ matrix.app }}/build/ios/iphoneos/Runner.app
+          if-no-files-found: error
+          retention-days: 14
