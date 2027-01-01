@@ -138,6 +138,96 @@ void main() {
     api.close();
   });
 
+  test('a trip is read for every vehicle, without words or a key, and a line that cannot be read is no line', () async {
+    final seen = Seen();
+    Json way(String kind, int fare) => {
+      'vehicleType': kind,
+      'farePiasters': fare,
+      'minFarePiasters': fare - 500,
+      'maxFarePiasters': fare + 500,
+      'routeMeters': 2826,
+      'routeSeconds': 566,
+    };
+    Object? line = [
+      [31.002, 27.002],
+      [31.02, 27.02],
+    ];
+    Object? ways = [way('MOTORCYCLE', 2700), way('CAR', 5000)];
+    final api = await signedIn(
+      seen,
+      (_) => json({'regionId': 'r1', 'line': line, 'vehicles': ways}),
+    );
+    Future<RidePlan> read() => api.ridePlan(
+      regionId: 'r1',
+      pickup: const RidePoint('أ', 27.002, 31.002),
+      destination: const RidePoint('ب', 27.02, 31.02),
+    );
+    final plan = await read();
+    expect(seen.last.method, 'POST');
+    expect(seen.last.url.path, '/api/live/rides/plan');
+    expect(seen.last.headers.keys, isNot(contains('Idempotency-Key')));
+    expect(seen.body, {
+      'regionId': 'r1',
+      'pickupLat': 27.002,
+      'pickupLng': 31.002,
+      'destinationLat': 27.02,
+      'destinationLng': 31.02,
+    });
+    expect(plan.line!.last.latitude, 27.02);
+    expect(plan['CAR']!.farePiasters, 5000);
+    expect(plan['TUKTUK'], isNull);
+    // A newer quote changes its own vehicle only. One without limits leaves one price.
+    final after = plan.after(
+      RideQuote.fromJson({
+        'id': 'q1',
+        'vehicleType': 'CAR',
+        'farePiasters': 5500,
+        'routeMeters': 2900,
+        'routeSeconds': 600,
+        'expiresAt': '2099-01-01T00:00:00.000Z',
+        'pickup': {'text': 'أ', 'lat': 27.002, 'lng': 31.002},
+        'destination': {'text': 'ب', 'lat': 27.02, 'lng': 31.02},
+      }),
+    );
+    expect(after.vehicles.map((w) => w.farePiasters), [2700, 5500]);
+    expect(after['CAR']!.minFarePiasters, after['CAR']!.maxFarePiasters);
+    expect(after.line, plan.line);
+    for (final odd in [
+      null,
+      'line',
+      [
+        [31.0, 27.0],
+      ],
+      [
+        [31.0, 27.0],
+        [31.0, 127.0],
+      ],
+      [
+        [31.0, 27.0],
+        [31.0],
+      ],
+      [
+        [31.0, 27.0],
+        ['31', 27.0],
+      ],
+    ]) {
+      line = odd;
+      expect((await read()).line, isNull, reason: '$odd');
+    }
+    for (final odd in [
+      null,
+      [],
+      [way('CAR', -1)],
+      [
+        {...way('CAR', 5000), 'routeSeconds': 'long'},
+      ],
+    ]) {
+      ways = odd;
+      await expectLater(read(), throwsA(isA<ApiException>()), reason: '$odd');
+    }
+    api.close();
+  });
+
   test('a fare with a broken amount, point or time is refused', () async {
     final seen = Seen();
     Json good() => {

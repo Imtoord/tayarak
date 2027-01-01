@@ -6,6 +6,10 @@ Updated 24 December 2026; each section keeps its own date. This is the checkpoin
 
 No real payment or SMS has happened, and no order from the public. Push is built for Android (PUSH.md); it is not recorded yet that a notice reached a real phone through Google. GitHub's checks have run on every pull request since 13 December 2026.
 
+## The page that asks for a ride (1 January 2027)
+
+The owner's picture, built as it is: the map on the whole screen, «رايح فين؟», then «تحب تروح بإيه؟» with a price on every vehicle. The service has one new read, `POST /api/live/rides/plan`, so **the service goes first**: on an older one the page shows no road and no fares. No migration. Details: [PERSONAL_RIDE.md](production/PERSONAL_RIDE.md#customer-app).
+
 ## Pharmacy invoices, closed by default (31 December 2026)
 
 Asked for by the owner, who changed the earlier decision that medicine ends at the chat. One migration, `20261231100000_pharmacy_invoices`. Closed on staging.

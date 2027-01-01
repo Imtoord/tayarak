@@ -4,7 +4,8 @@ import 'l10n.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
-/// Which vehicle comes: motorcycle, tuk-tuk, car. The same choice for a ride, a parcel, «اطلب أي حاجة» and a shop order.
+/// Which vehicle comes: motorcycle, tuk-tuk, car. The same choice for a parcel, «اطلب أي حاجة» and a shop order; a ride
+/// has its own list with the price of each (ride_request.dart).
 /// The request goes only to Riders with the chosen kind, so when none of them is online the person reads it here, before
 /// they wait. Only kinds the region has a price for are offered.
 class VehicleChoice extends StatelessWidget {

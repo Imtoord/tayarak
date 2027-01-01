@@ -23,3 +23,12 @@ Rules every screen follows:
 - Pictures are big and rounded; a «+» on the product picture adds it; a red bar at the bottom opens the cart. The bar stays off every page with a button or a message box of its own at the bottom (`BottomBar` and `OwnsFoot` tell it), and away while the keyboard is open; a page that only scrolls ends clear of it, and a short message shows above it.
 - Four tabs in the customer app: الرئيسية، عروض، طلباتي، حسابي. Support lives in حسابي and inside each order.
 - Food types come from `packages/tayarak_api/lib/cuisines.dart` (API: `apps/api/src/commerce/cuisines.ts`).
+
+## The page that asks for a ride (1 January 2027)
+
+`ride-2027-01-01.jpg`: the owner's own picture («نفذ الديزاين دا»). Built in `apps/customer/lib/ride_request.dart`.
+The app differs from it in three things: a time says «حوالي», because it is an estimate; it is the time of the trip,
+not of the arrival, because nobody knows yet how long a Rider takes to come; and with both places set a small button
+beside «رايح فين؟» turns them round.
+
+`vehicles/*.svg`: the four vehicles, drawn for Tayarak; the app carries them as PNG in `apps/customer/assets/vehicles`.

@@ -9,6 +9,7 @@ import 'package:tayarak_customer/customer_addresses.dart';
 import 'package:tayarak_customer/customer_anything.dart';
 import 'package:tayarak_customer/customer_quote_preview.dart';
 import 'package:tayarak_customer/customer_ride.dart';
+import 'package:tayarak_customer/ride_request.dart';
 import 'package:tayarak_customer/customer_search.dart';
 import 'package:tayarak_customer/customer_help.dart';
 import 'package:tayarak_customer/customer_offers.dart';

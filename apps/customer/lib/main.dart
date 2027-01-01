@@ -31,6 +31,7 @@ import 'customer_search.dart';
 import 'home_banners.dart';
 import 'home_discovery.dart';
 import 'home_live.dart';
+import 'ride_request.dart';
 import 'saved_area.dart';
 
 Future<void> main() async {

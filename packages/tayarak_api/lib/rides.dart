@@ -84,6 +84,70 @@ class RideQuote {
   bool get expired => !serviceNow().isBefore(expiresAt);
 }
 
+/// One vehicle for a trip: its time on the road, and the fare the service suggests for it.
+class RideWay {
+  RideWay.fromJson(Json v)
+    : vehicleType = text(v['vehicleType']),
+      farePiasters = _piasters(v['farePiasters']),
+      minFarePiasters = _piasters(v['minFarePiasters']),
+      maxFarePiasters = _piasters(v['maxFarePiasters']),
+      routeMeters = integer(v['routeMeters']),
+      routeSeconds = integer(v['routeSeconds']);
+
+  /// What a quote says about its vehicle. Without limits in it the suggested fare is the only price.
+  RideWay.of(RideQuote quote)
+    : vehicleType = quote.vehicleType,
+      farePiasters = quote.farePiasters,
+      minFarePiasters = quote.minFarePiasters ?? quote.farePiasters,
+      maxFarePiasters = quote.maxFarePiasters ?? quote.farePiasters,
+      routeMeters = quote.routeMeters,
+      routeSeconds = quote.routeSeconds;
+  final String vehicleType;
+  final int farePiasters, minFarePiasters, maxFarePiasters;
+  final int routeMeters, routeSeconds;
+}
+
+/// A trip before it is asked for: the road and every vehicle that can do it. Nothing is stored and no Rider is told. No
+/// price is held either: that is a [RideQuote].
+class RidePlan {
+  RidePlan(this.vehicles, {this.line});
+  factory RidePlan.fromJson(Json v) {
+    final ways = objects(v['vehicles']).map(RideWay.fromJson).toList();
+    if (ways.isEmpty) _badRide();
+    return RidePlan(ways, line: _road(v['line']));
+  }
+
+  /// A line that cannot be read is no line; the fares do not depend on it.
+  static List<Coordinate>? _road(Object? value) {
+    if (value is! List || value.length < 2) return null;
+    final road = <Coordinate>[];
+    for (final at in value) {
+      if (at is! List || at.length != 2) return null;
+      final [lng, lat] = at;
+      if (lat is! num || lng is! num || lat.abs() > 90 || lng.abs() > 180) {
+        return null;
+      }
+      road.add(Coordinate(lat.toDouble(), lng.toDouble()));
+    }
+    return road;
+  }
+
+  /// In the order the service sends them, the motorcycle first. Never empty.
+  final List<RideWay> vehicles;
+
+  /// The road from the pickup to the destination; null when the service has none to show.
+  final List<Coordinate>? line;
+
+  RideWay? operator [](String vehicle) =>
+      vehicles.where((way) => way.vehicleType == vehicle).firstOrNull;
+
+  /// The same trip, with what a newer [quote] says about its vehicle.
+  RidePlan after(RideQuote quote) => RidePlan([
+    for (final way in vehicles)
+      way.vehicleType == quote.vehicleType ? RideWay.of(quote) : way,
+  ], line: line);
+}
+
 /// A ride as every party may see it. The customer's and the Rider's own extras are in [CustomerRide] and
 /// [RiderRide].
 class RideSummary {
@@ -274,7 +338,30 @@ extension RideCalls on TayarakApi {
     }
   }
 
-  /// The fare for one trip. The customer agreed to share the two points before this is called.
+  /// The road, the time and the suggested fare of a trip for every vehicle, while the customer still chooses. The two
+  /// places go to the service only, without words; no Rider is told.
+  Future<RidePlan> ridePlan({
+    required String regionId,
+    required DeliveryPlace pickup,
+    required DeliveryPlace destination,
+  }) async => RidePlan.fromJson(
+    jsonObject(
+      await _request(
+        'POST',
+        'live/rides/plan',
+        body: {
+          'regionId': regionId,
+          'pickupLat': pickup.latitude,
+          'pickupLng': pickup.longitude,
+          'destinationLat': destination.latitude,
+          'destinationLng': destination.longitude,
+        },
+      ),
+    ),
+  );
+
+  /// The fare that counts for one trip, asked for when the customer presses the button that sends the two places to the
+  /// Riders nearby: that press is their agreement (`locationConsent`).
   Future<RideQuote> rideQuote({
     required String regionId,
     required String vehicle,
