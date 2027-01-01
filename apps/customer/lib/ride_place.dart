@@ -94,6 +94,10 @@ class _RidePointPickerState extends State<RidePointPicker> with ApiWork {
   final query = TextEditingController(), note = TextEditingController();
   final field = FocusNode();
 
+  /// The field changes its place on the page when the keyboard takes the height of a phone on its side. It has to stay the
+  /// same field: a new one would close the keyboard, and the page would go back and forth.
+  final fieldHome = GlobalKey();
+
   /// The list comes first where a place is asked for, and the map where one only has to be put right: where a ride
   /// starts is mostly where the phone is.
   late final bool listFirst = !widget.isPickup || widget.current == null;
@@ -296,9 +300,9 @@ class _RidePointPickerState extends State<RidePointPicker> with ApiWork {
       ),
     );
     if (!mounted) return;
-    // The name of another place does not belong to this one.
+    // The name of another place does not belong to this one. What the customer called it themselves does.
     nameAt = null;
-    nameReach = 0;
+    if (writing || nameReach != null) nameReach = 0;
     mark(at.at, rough: at.rough);
     if (writing) openMap();
   });
@@ -431,6 +435,7 @@ class _RidePointPickerState extends State<RidePointPicker> with ApiWork {
   );
 
   Widget _field() => Semantics(
+    key: fieldHome,
     label: widget.isPickup ? tr('من فين؟') : tr('على فين؟'),
     child: TextField(
       key: const ValueKey('ride-place'),
