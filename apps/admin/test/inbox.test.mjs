@@ -10,7 +10,7 @@ test('the bell reads only known kinds, whole counts and the portal’s own pages
   assert.deepEqual(inbox.items.map(i => i.key), ['joinRequests', 'supportOpen']);
   for (const bad of [null, {}, { items: [row('somethingElse', 1)] }, { items: [row('joinRequests', 0)] }, { items: [row('joinRequests', 1.5)] }, { items: [row('joinRequests', 1, null, 'https://evil.example')] }, { items: [row('joinRequests', 1, null, '//evil.example')] }])
     assert.throws(() => parseInbox(bad), undefined, JSON.stringify(bad));
-  assert.equal(Object.keys(inboxLabels).length, 10);
+  assert.equal(Object.keys(inboxLabels).length, 11);
 });
 
 test('opening the portal does not ring; more of a kind or a newer one does', () => {

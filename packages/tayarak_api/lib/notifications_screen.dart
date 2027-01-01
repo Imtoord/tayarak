@@ -18,6 +18,7 @@ class NotificationsScreen extends StatefulWidget {
     this.onLiveOrder,
     this.onRide,
     this.onAnything,
+    this.onDoctorBooking,
     this.first,
   });
 
@@ -34,6 +35,9 @@ class NotificationsScreen extends StatefulWidget {
 
   /// Opens an «اطلب أي حاجة» request. Without it such a notice is only read.
   final Future<void> Function(BuildContext, String)? onAnything;
+
+  /// Opens a doctor's turn. Without it such a notice is only read.
+  final Future<void> Function(BuildContext, String)? onDoctorBooking;
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
@@ -52,16 +56,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> start() async {
-    final target = widget.first, anything = widget.onAnything;
-    final request = target != null && target.isAnything && anything != null;
-    if (target != null && (target.isChat || request)) {
-      // Straight to the conversation or the request; the list is there on the way back.
+    final target = widget.first;
+    final direct = target == null
+        ? null
+        : target.isAnything
+        ? widget.onAnything
+        : target.isDoctorBooking
+        ? widget.onDoctorBooking
+        : null;
+    if (target != null && (target.isChat || direct != null)) {
+      // Straight to the conversation, the request or the turn; the list is there on the way back.
       final id = target.noticeId;
       if (id != null) {
         unawaited(widget.api.readNotification(id).catchError((_) {}));
       }
-      if (request) {
-        await anything(context, target.id);
+      if (direct != null) {
+        await direct(context, target.id);
       } else {
         await openChat(target.id, target.channel!);
       }
@@ -70,7 +80,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (!mounted) return;
     setState(() => allowed = may);
     await load();
-    if (target == null || target.isChat || request || !mounted) return;
+    if (target == null || target.isChat || direct != null || !mounted) return;
     final row = rows.where((row) => row['id'] == target.noticeId).firstOrNull;
     if (row != null && canOpen(row)) await open(row);
   }
@@ -158,6 +168,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     'RIDER_ROUTE' || 'RIDER_WORK' => widget.onRoute != null,
     'RIDE' || 'RIDER_RIDE' => widget.onRide != null,
     'ANYTHING' => widget.onAnything != null,
+    'CLINIC' =>
+      widget.onDoctorBooking != null && row['doctorBookingId'] != null,
     _ => false,
   };
   Future<void> open(Json row) async {
@@ -174,7 +186,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<void> _open(Json row) async {
     // An «اطلب أي حاجة» notice names its request, never an order.
     final request = row['anythingOrderId'];
-    final id = text(request ?? row['orderId']);
+    final id = text(request ?? row['doctorBookingId'] ?? row['orderId']);
     if (row['read'] != true) {
       // Opening it is reading it. A failure here must not hide the order.
       try {
@@ -194,6 +206,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         await widget.onRide!(context, id);
       case 'ANYTHING':
         await widget.onAnything!(context, id);
+      case 'CLINIC':
+        await widget.onDoctorBooking!(context, id);
       case 'RIDER_RETURN':
         await Navigator.push(
           context,
@@ -317,6 +331,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         warningInk,
         tayarakGoldSoft,
       ),
+      'CLINIC' => (Icons.medical_services_outlined, infoInk, infoSoft),
       _ => (Icons.delivery_dining_outlined, tayarakDeepRed, tayarakRedSoft),
     };
     return Padding(
@@ -372,7 +387,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             ),
                             if (at != null)
                               Text(
-                                cairoMoment(at),
+                                // Whose turn it is stands here only, never on the phone's own alert.
+                                switch (row['personName']) {
+                                  final String name =>
+                                    '${isolate(name)} • ${cairoMoment(at)}',
+                                  _ => cairoMoment(at),
+                                },
                                 style: const TextStyle(
                                   color: tayarakMuted,
                                   fontSize: 12.5,

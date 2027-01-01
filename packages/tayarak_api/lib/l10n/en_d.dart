@@ -61,9 +61,10 @@ const enD = <String, String>{
   'عندك طلب مشوار جديد • راجعه وقرّر':
       'New ride request • look at it and decide',
   'مندوب قبل مشوارك وجايلك': 'A Rider accepted your ride and is coming',
-  'المندوب وصل نقطة الركوب • قولّه كود البدء':
-      'The Rider is at the pickup point • give them the start code',
-  'مشوارك بدأ': 'Your ride started',
+  'المندوب وصل ومستنيك عند نقطة الركوب':
+      'The Rider is waiting for you at the pickup point',
+  'مشوارك بدأ • لو مركبتش كلّم الدعم':
+      'Your ride started • if you are not in it, contact support',
   'مشوارك خلص • قيّم المندوب': 'Your ride is over • rate the Rider',
   'المشوار اتلغى': 'Ride cancelled',
   'المندوب اعتذر عن المشوار • بندوّرلك على مندوب تاني':

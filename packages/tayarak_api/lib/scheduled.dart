@@ -59,6 +59,67 @@ String slotDayLabel(String day) {
   return '${_slotWeekdays[date.weekday - 1]} ${date.day}/${date.month}';
 }
 
+DateTime? _slotNoon(String day) {
+  final parts = day.split('-').map(int.tryParse).toList();
+  return parts.length != 3 || parts.contains(null)
+      ? null
+      : DateTime.utc(parts[0]!, parts[1]!, parts[2]!, 12);
+}
+
+/// How far a Cairo date is from today in Cairo; null when it cannot be read.
+int? _slotDaysAway(String day, DateTime? now) {
+  final at = _slotNoon(day), today = cairoClock(now ?? serviceNow());
+  return at
+      ?.difference(DateTime.utc(today.year, today.month, today.day, 12))
+      .inDays;
+}
+
+/// A slot's day the way people say it: «النهاردة», «بكرة», «السبت». It starts a line, so in English it has a capital.
+String slotDayName(String day, {DateTime? now}) {
+  final name = switch (_slotDaysAway(day, now)) {
+    null => day,
+    0 => tr('النهاردة'),
+    1 => tr('بكرة'),
+    _ => _slotWeekdays[_slotNoon(day)!.weekday - 1],
+  };
+  return name.replaceRange(0, 1, name[0].toUpperCase());
+}
+
+/// «2 يناير» for a Cairo date.
+String slotDayDate(String day) {
+  final at = _slotNoon(day);
+  return at == null ? day : cairoDay(at).replaceFirst(' ${at.year}', '');
+}
+
+/// «2:00 لـ 3:00 م», and «11:00 ص لـ 12:00 م» where the hours cross noon.
+String slotHours(String from, String to) {
+  final (a, b) = (_twelve(from), _twelve(to));
+  if (a == null || b == null) return '$from – $to';
+  return tr('{from} لـ {to}', {
+    'from': a.half == b.half ? a.time : '${a.time} ${a.half}',
+    'to': '${b.time} ${b.half}',
+  });
+}
+
+({String time, String half})? _twelve(String clock) {
+  final parts = clock.split(':'), hour = int.tryParse(parts.first);
+  if (hour == null || parts.length < 2) return null;
+  return (
+    time: '${hour % 12 == 0 ? 12 : hour % 12}:${parts[1]}',
+    half: hour % 24 < 12 ? tr('ص') : tr('م'),
+  );
+}
+
+/// The whole of a slot in a few words: «بكرة من 2:00 لـ 3:00 م», «السبت 2 يناير من 2:00 لـ 3:00 م».
+String slotText(DeliverySlot slot, {DateTime? now}) {
+  final away = _slotDaysAway(slot.day, now),
+      name = slotDayName(slot.day, now: now);
+  return tr('{day} من {time}', {
+    'day': away == 0 || away == 1 ? name : '$name ${slotDayDate(slot.day)}',
+    'time': slotHours(slot.from, slot.to),
+  });
+}
+
 /// "مجدول لـ الخميس 10/12 الساعة 14:00".
 String scheduledLabel(String day, String time) => tr(
   'مجدول لـ {day} الساعة {time}',

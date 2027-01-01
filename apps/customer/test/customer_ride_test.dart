@@ -10,14 +10,16 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_signals.dart';
 import 'package:tayarak_api/map/moving_marker.dart';
 import 'package:tayarak_api/recently_viewed.dart' show MemoryRecentStorage;
-import 'package:tayarak_api/reviews_screen.dart';
+import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/tracking_screen.dart' show FollowMap;
 import 'package:tayarak_api/ui.dart';
-import 'package:tayarak_api/vehicle_choice.dart';
 import 'package:tayarak_customer/connected_customer.dart';
 import 'package:tayarak_customer/customer_ride.dart';
 import 'package:tayarak_customer/l10n_en.dart';
 import 'package:tayarak_customer/main.dart';
+import 'package:tayarak_customer/ride_follow.dart' show RidePriceRow;
+import 'package:tayarak_customer/ride_request.dart';
 import 'package:tayarak_customer/saved_area.dart';
 
 import 'accessibility_test.dart' show rideAnswer;
@@ -52,22 +54,6 @@ final addresses = {
     },
   ],
 };
-Map<String, Object?> quote({String id = 'quote-1', DateTime? expiresAt}) => {
-  'id': id,
-  'regionId': 'r1',
-  'vehicleType': 'MOTORCYCLE',
-  'currency': 'EGP',
-  'farePiasters': 3500,
-  'routeMeters': 4200,
-  'routeSeconds': 600,
-  'expiresAt': (expiresAt ?? DateTime.now().add(const Duration(minutes: 5)))
-      .toUtc()
-      .toIso8601String(),
-  'paymentMethod': 'CASH',
-  'pickup': {'text': 'البيت • شارع تجريبي 1', 'lat': 27.002, 'lng': 31.002},
-  'destination': {'text': 'الشغل • شارع تجريبي 2', 'lat': 27.02, 'lng': 31.02},
-};
-
 Widget app(Widget home) => MaterialApp(
   theme: tayarakTheme(),
   locale: const Locale('ar'),
@@ -88,300 +74,131 @@ Future<void> close(WidgetTester t, TayarakApi api) async {
   api.close();
 }
 
-/// Chooses a saved address for one of the two points.
-Future<void> choose(WidgetTester t, String hint, String address) async {
-  await t.tap(find.text(hint));
-  await t.pumpAndSettle();
-  await t.tap(find.text(address));
-  await t.pump();
-  await t.tap(find.byType(FilledButton).last);
-  await t.pumpAndSettle();
-}
-
-final askButton = find.ancestor(
-  of: find.textContaining('اطلب المشوار •'),
-  matching: find.byType(FilledButton),
-);
+/// The quiet way out at the foot of the ride.
+final giveUp = find.widgetWithText(TextButton, 'إلغاء المشوار');
 
 void main() {
   setUpAll(() => addEnglish(customerEnglish));
   tearDown(() => appLanguage.value = AppLanguage.ar);
 
   testWidgets(
-    'shows the fare only after both points and the consent, then asks for the ride once',
+    'while searching the customer sees the Riders\' prices, takes one, or raises their own',
     (t) async {
       phone(t);
-      final quotes = <Map<String, dynamic>>[], asks = <http.Request>[];
-      final api = await logged((request) async {
-        final path = request.url.path;
-        if (path.endsWith('/customer/addresses')) return response(addresses);
-        if (path.endsWith('/live/rides/quotes')) {
-          quotes.add(jsonDecode(request.body) as Map<String, dynamic>);
-          return response(quote(), 201);
-        }
-        if (path.endsWith('/live/rides') && request.method == 'POST') {
-          asks.add(request);
-          return response(rideAnswer(), 201);
-        }
-        if (path.endsWith('/live/rides/ride-1')) return response(rideAnswer());
-        return response({'items': []});
-      });
-      await t.pumpWidget(
-        app(
-          CustomerRideRequest(
-            api: api,
-            regionId: 'r1',
-            status: open,
-            showMap: false,
-          ),
-        ),
-      );
-      await t.pumpAndSettle();
-      FilledButton button() => t.widget(find.byType(FilledButton).last);
-      expect(button().onPressed, isNull, reason: 'nothing to ask for yet');
-      expect(
-        find.text('حدد نقطة الركوب والوجهة علشان السعر يظهر.'),
-        findsOneWidget,
-      );
-
-      await choose(t, 'حدد نقطة الركوب', 'البيت');
-      await choose(t, 'حدد الوجهة', 'الشغل');
-      expect(
-        quotes,
-        isEmpty,
-        reason: 'no fare is asked for before the consent',
-      );
-      expect(
-        find.text('وافق على مشاركة النقطتين علشان السعر يظهر.'),
-        findsOneWidget,
-      );
-      expect(find.byTooltip('بدّل النقطتين'), findsOneWidget);
-
-      await t.tap(find.byType(Checkbox));
-      await t.pumpAndSettle();
-      expect(quotes.single, {
-        'regionId': 'r1',
+      Map<String, Object?> price(
+        String id,
+        String name,
+        int fare, {
+        double? rating,
+      }) => {
+        'offerId': id,
+        'riderName': name,
         'vehicleType': 'MOTORCYCLE',
-        'pickupText': 'البيت • شارع تجريبي 1',
-        'pickupLat': 27.002,
-        'pickupLng': 31.002,
-        'destinationText': 'الشغل • شارع تجريبي 2',
-        'destinationLat': 27.02,
-        'destinationLng': 31.02,
-        'locationConsent': true,
+        'farePiasters': fare,
+        'pickupMeters': 650,
+        'pickupSeconds': 170,
+        'rating': rating,
+        'ratingCount': rating == null ? 0 : 12,
+      };
+      Map<String, Object?> searching([int fare = 2500]) => rideAnswer({
+        'stage': 'SEARCHING',
+        'rider': null,
+        'etaAt': null,
+        'chatAvailable': false,
+        'farePiasters': fare,
+        'maxFarePiasters': 3750,
+        'prices': [
+          price('offer-1', 'محمود', 3000, rating: 4.8),
+          price('offer-2', 'علي', 3200),
+        ],
       });
-      expect(
-        find.textContaining('35.00'),
-        findsNWidgets(2),
-        reason: 'the card and the button',
-      );
-      expect(find.textContaining('4.2'), findsOneWidget);
-      expect(find.text('هتدفع كاش للمندوب في آخر المشوار.'), findsOneWidget);
-
-      // Another vehicle is another fare.
-      await t.tap(find.text('عربية'));
-      await t.pumpAndSettle();
-      expect(quotes.last['vehicleType'], 'CAR');
-      // Swapping the points asks again with the points the other way round.
-      await t.tap(find.byTooltip('بدّل النقطتين'));
-      await t.pumpAndSettle();
-      expect(quotes.last['pickupText'], 'الشغل • شارع تجريبي 2');
-      expect(quotes.length, 3);
-
-      await t.tap(askButton);
-      await t.pumpAndSettle();
-      expect(asks.single.headers['Idempotency-Key'], isNotEmpty);
-      expect(jsonDecode(asks.single.body), {'quoteId': 'quote-1'});
-      // The ride screen replaced the request: going back never asks twice.
-      expect(find.text('مشوارك'), findsOneWidget);
-      expect(find.text('المندوب جايلك'), findsWidgets);
-      expect(find.byType(CustomerRideRequest), findsNothing);
-      expect(t.takeException(), isNull);
-      await close(t, api);
-    },
-  );
-
-  testWidgets('an expired fare is asked for again, never sent', (t) async {
-    phone(t);
-    var quotes = 0, asks = 0;
-    final api = await logged((request) async {
-      final path = request.url.path;
-      if (path.endsWith('/customer/addresses')) return response(addresses);
-      if (path.endsWith('/live/rides/quotes')) {
-        quotes++;
-        return response(
-          quote(
-            id: 'quote-$quotes',
-            expiresAt: quotes == 1
-                ? DateTime.now().subtract(const Duration(seconds: 5))
-                : null,
-          ),
-          201,
-        );
-      }
-      if (path.endsWith('/live/rides') && request.method == 'POST') asks++;
-      return response({'items': []});
-    });
-    await t.pumpWidget(
-      app(
-        CustomerRideRequest(
-          api: api,
-          regionId: 'r1',
-          status: open,
-          showMap: false,
-        ),
-      ),
-    );
-    await t.pumpAndSettle();
-    await choose(t, 'حدد نقطة الركوب', 'البيت');
-    await choose(t, 'حدد الوجهة', 'الشغل');
-    await t.tap(find.byType(Checkbox));
-    await t.pumpAndSettle();
-    expect(find.text('وقت السعر خلص. حدّثه قبل ما تطلب.'), findsOneWidget);
-    await t.tap(find.widgetWithText(FilledButton, 'حدّث السعر'));
-    await t.pumpAndSettle();
-    expect(quotes, 2);
-    expect(asks, 0);
-    expect(askButton, findsOneWidget);
-    await close(t, api);
-  });
-
-  testWidgets(
-    'a refused request opens the ride that is already open, or asks for the fare again',
-    (t) async {
-      phone(t);
-      var quotes = 0;
-      Map<String, Object?>? active = rideAnswer({'stage': 'ARRIVED'});
+      final semantics = t.ensureSemantics();
+      var current = searching();
+      final posts = <http.Request>[];
       final api = await logged((request) async {
-        final path = request.url.path;
-        if (path.endsWith('/customer/addresses')) return response(addresses);
-        if (path.endsWith('/live/rides/quotes')) {
-          quotes++;
-          return response(quote(id: 'quote-$quotes'), 201);
+        if (request.method == 'POST') {
+          posts.add(request);
+          if (request.url.path.endsWith('/fare')) {
+            current = searching(2600);
+            return response({'rideId': 'ride-1', 'farePiasters': 2600}, 201);
+          }
+          if (request.url.path.contains('/offer-1/')) {
+            return response({
+              'message': 'This Rider is no longer free; choose another',
+            }, 409);
+          }
+          current = rideAnswer({'farePiasters': 3200});
+          return response({'rideId': 'ride-1', 'stage': 'ASSIGNED'}, 201);
         }
-        if (path.endsWith('/live/rides') && request.method == 'POST') {
-          return response({'message': 'Finish your current ride first'}, 409);
-        }
-        if (path.endsWith('/live/rides/active')) {
-          return response({'ride': active});
-        }
-        if (path.endsWith('/live/rides/ride-1')) return response(active);
-        return response({'items': []});
+        return response(current);
       });
-      Future<void> start() async {
-        await t.pumpWidget(
-          app(
-            CustomerRideRequest(
-              key: UniqueKey(),
-              api: api,
-              regionId: 'r1',
-              status: open,
-              showMap: false,
-            ),
-          ),
-        );
-        await t.pumpAndSettle();
-        await choose(t, 'حدد نقطة الركوب', 'البيت');
-        await choose(t, 'حدد الوجهة', 'الشغل');
-        await t.tap(find.byType(Checkbox));
-        await t.pumpAndSettle();
-        await t.tap(askButton);
-        await t.pumpAndSettle();
+      // Searching animates for as long as it lasts, so the screen never settles.
+      Future<void> settle() async {
+        for (var i = 0; i < 6; i++) {
+          await t.pump(const Duration(milliseconds: 200));
+        }
       }
 
-      await start();
-      expect(
-        find.text('المندوب وصل ومستنيك'),
-        findsOneWidget,
-        reason: 'the open ride is shown',
+      await t.pumpWidget(
+        app(CustomerRideScreen(api: api, rideId: 'ride-1', showMap: false)),
       );
-      // No open ride: the fare was the problem, so a new one is fetched and the customer is told.
-      active = null;
-      await t.pumpWidget(const SizedBox());
-      quotes = 0;
-      await start();
-      expect(find.text('السعر اتحدّث. راجعه واطلب تاني.'), findsOneWidget);
-      expect(quotes, 2);
-      expect(find.byType(CustomerRideRequest), findsOneWidget);
+      await settle();
+      expect(find.text('مندوبين عرضوا سعر'), findsOneWidget);
+      expect(find.byType(RidePriceRow), findsNWidgets(2));
+      expect(find.text('4.8'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('علي, لسه من غير تقييم, .*32 جنيه')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('يوصلك في'), findsNWidgets(2));
+      expect(
+        find.text('كاش في الآخر'),
+        findsNothing,
+        reason: 'one amount of their own at a time',
+      );
+      expect(find.text('لسه بنعرضه'), findsOneWidget);
+      // Looking at a higher price tells nobody; «−» brings the first one back, and there is nothing under it.
+      await t.tap(find.byTooltip('زوّد السعر'));
+      await settle();
+      expect(find.text('كان 25 جنيه'), findsOneWidget);
+      await t.tap(find.byTooltip('قلّل السعر'));
+      await settle();
+      expect(find.textContaining('اعرض'), findsNothing);
+      await t.tap(find.byTooltip('زوّد السعر'));
+      await settle();
+      expect(posts, isEmpty);
+      await t.tap(find.text('اعرض 26 جنيه'));
+      await settle();
+      expect(posts.single.url.path, '/api/live/rides/ride-1/fare');
+      expect(jsonDecode(posts.last.body), {'farePiasters': 2600});
+      expect(find.textContaining('26 جنيه', findRichText: true), findsOne);
+      expect(find.textContaining('اعرض'), findsNothing);
+      // A Rider who is busy by now: the reason, and the others are still there.
+      await t.tap(find.bySemanticsLabel('وافق على 30 جنيه من محمود'));
+      await settle();
+      expect(
+        find.text('المندوب ده بقى مشغول. اختار مندوب تاني.'),
+        findsOneWidget,
+      );
+      await t.tap(find.bySemanticsLabel('وافق على 32 جنيه من علي'));
+      await settle();
+      expect(
+        posts.last.url.path,
+        '/api/live/rides/ride-1/offers/offer-2/choose',
+      );
+      expect(jsonDecode(posts.last.body), {'farePiasters': 3200});
+      expect(find.textContaining('جايلك في'), findsWidgets);
+      expect(find.byType(RidePriceRow), findsNothing);
+      expect(find.byTooltip('زوّد السعر'), findsNothing);
+      expect(find.textContaining('32 جنيه', findRichText: true), findsOne);
+      expect(t.takeException(), isNull);
+      semantics.dispose();
       await close(t, api);
     },
   );
 
-  testWidgets('a point needs a place; the words for the Rider are optional', (
-    t,
-  ) async {
-    phone(t);
-    final api = await logged(
-      (request) async => request.url.path.endsWith('/customer/addresses')
-          ? response(addresses)
-          : response({'items': []}),
-    );
-    RidePoint? result;
-    await t.pumpWidget(
-      app(
-        Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () async => result = await Navigator.push<RidePoint>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => RidePointPicker(
-                    api: api,
-                    isPickup: false,
-                    showMap: true,
-                    current: result,
-                  ),
-                ),
-              ),
-              child: const Text('open'),
-            ),
-          ),
-        ),
-      ),
-    );
-    await t.tap(find.text('open'));
-    await t.pumpAndSettle();
-    expect(find.text('الوجهة'), findsOneWidget);
-    await t.tap(find.text('تأكيد الوجهة'));
-    await t.pumpAndSettle();
-    expect(
-      find.text('حدد المكان على الخريطة أو اختار عنوان محفوظ.'),
-      findsOneWidget,
-    );
-    // A saved address brings its own words, and they can be changed.
-    await t.tap(find.text('الشغل'));
-    await t.pump();
-    expect(find.text('الشغل • شارع تجريبي 2'), findsOneWidget);
-    await t.enterText(find.byType(TextField), 'قدام البوابة الرئيسية');
-    await t.tap(find.text('تأكيد الوجهة'));
-    await t.pumpAndSettle();
-    expect(result!.text, 'قدام البوابة الرئيسية');
-    expect(result!.latitude, 27.02);
-    expect(result!.longitude, 31.02);
-
-    // Another place on the map: the words of the saved address do not go with it, and a pin alone is enough.
-    await t.tap(find.text('open'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('الشغل'));
-    await t.pump();
-    await t.tapAt(t.getCenter(find.byType(FlutterMap)) + const Offset(60, 40));
-    // The map waits a moment to tell a tap from a double tap.
-    await t.pumpAndSettle(const Duration(milliseconds: 400));
-    expect(find.text('الشغل • شارع تجريبي 2'), findsNothing);
-    await t.tap(find.text('تأكيد الوجهة'));
-    await t.pumpAndSettle();
-    expect(result!.text, 'المكان المحدد على الخريطة');
-    expect(result!.latitude, isNot(27.02));
-
-    // Opened again, the field is empty: those are not the customer's words.
-    await t.tap(find.text('open'));
-    await t.pumpAndSettle();
-    expect(t.widget<TextField>(find.byType(TextField)).controller!.text, '');
-    await close(t, api);
-  });
-
   testWidgets(
-    'follows the ride: code, Rider, polling, and a cancellation the customer confirms',
+    'follows the ride: no code, the Rider, polling, and a cancellation the customer confirms',
     (t) async {
       phone(t);
       var reads = 0;
@@ -413,54 +230,53 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(reads, 1);
-      expect(find.text('#RD42XZ'), findsOneWidget);
-      expect(find.text('المندوب جايلك'), findsWidgets);
-      for (final digit in ['4', '8', '2', '1']) {
-        expect(find.text(digit), findsOneWidget);
-      }
       expect(
-        find.text('قول الكود للمندوب لما تركب معاه بس، مش قبل كده.'),
-        findsOneWidget,
+        find.textContaining('#RD42XZ'),
+        findsNothing,
+        reason: 'owner, 1 January 2027: a number nobody needs here',
       );
+      expect(find.textContaining('جايلك في'), findsWidgets);
+      // The service still sends a code for older apps; nobody is asked for it.
+      expect(find.text('4'), findsNothing);
+      expect(find.textContaining('كود'), findsNothing);
       expect(
         find.textContaining('مندوب تجريبي باسم طويل شوية'),
         findsOneWidget,
       );
       expect(find.byTooltip('كلّم المندوب'), findsOneWidget);
-      expect(find.textContaining('123,456.75'), findsOneWidget);
+      expect(
+        find.textContaining('123456.75 جنيه', findRichText: true),
+        findsOne,
+      );
       // It reads again by itself, at the pace the service asked for.
       await t.pump(const Duration(seconds: 5));
       await t.pumpAndSettle();
       expect(reads, 2);
-      // The Rider arrives: the code is asked for now.
+      // The Rider arrives and starts the trip themselves.
       current = rideAnswer({'stage': 'ARRIVED', 'etaAt': null});
       await t.pump(const Duration(seconds: 5));
       await t.pumpAndSettle();
       expect(find.text('المندوب وصل ومستنيك'), findsOneWidget);
       expect(
-        find.text('قول الكود ده للمندوب دلوقتي علشان المشوار يبدأ.'),
+        find.text('روح لنقطة الركوب، وهو هيبدأ المشوار لما تركب.'),
         findsOneWidget,
       );
 
-      await t.tap(find.widgetWithText(OutlinedButton, 'إلغاء المشوار'));
+      await t.tap(giveUp);
       await t.pumpAndSettle();
       expect(find.text('تلغي المشوار؟'), findsOneWidget);
       await t.tap(find.text('خلّي المشوار'));
       await t.pumpAndSettle();
       expect(cancels, isEmpty, reason: 'nothing is cancelled without a yes');
-      await t.tap(find.widgetWithText(OutlinedButton, 'إلغاء المشوار'));
+      await t.tap(giveUp);
       await t.pumpAndSettle();
       await t.tap(find.widgetWithText(FilledButton, 'إلغاء المشوار'));
       await t.pumpAndSettle();
       expect(cancels.single.headers['Idempotency-Key'], isNotEmpty);
       expect(find.text('المشوار اتلغى'), findsOneWidget);
       expect(find.text('إنت لغيت المشوار. مفيش أي رسوم.'), findsOneWidget);
-      expect(find.text('كود البدء'), findsNothing);
-      expect(
-        find.widgetWithText(OutlinedButton, 'إلغاء المشوار'),
-        findsNothing,
-      );
-      expect(find.text('سعر المشوار (ما اتدفعش)'), findsOneWidget);
+      expect(giveUp, findsNothing);
+      expect(find.text('ما اتدفعش'), findsOneWidget);
       // A finished ride is not read again.
       final after = reads;
       await t.pump(const Duration(minutes: 2));
@@ -487,30 +303,27 @@ void main() {
             ? response(current)
             : response({'items': []}),
       );
-      var again = 0;
+      final again = <CustomerRide?>[];
       await t.pumpWidget(
         app(
           CustomerRideScreen(
             api: api,
             rideId: 'ride-1',
             showMap: false,
-            onAgain: () => again++,
+            onAgain: (_, {same}) => again.add(same),
           ),
         ),
       );
       // Searching animates for as long as it lasts, so the screen never settles.
       await t.pump();
       await t.pump(const Duration(milliseconds: 100));
-      expect(find.text('بندوّر على أقرب مندوب'), findsOneWidget);
+      expect(find.text('لسه بندوّر لك'), findsOneWidget);
       expect(
-        find.textContaining('البحث واخد وقت أطول من المعتاد'),
+        find.text('البحث طوّل شوية، ولسه بنحاول.'),
         findsOneWidget,
+        reason: 'no word about a price that cannot be raised',
       );
-      expect(find.text('كود البدء'), findsNothing);
-      expect(
-        find.widgetWithText(OutlinedButton, 'إلغاء المشوار'),
-        findsOneWidget,
-      );
+      expect(giveUp, findsOneWidget);
       expect(find.text('اطلب مشوار تاني'), findsNothing);
 
       current = rideAnswer({
@@ -521,16 +334,20 @@ void main() {
       });
       await t.pump(const Duration(seconds: 5));
       await t.pumpAndSettle();
-      expect(find.text('في الطريق للوجهة'), findsOneWidget);
-      expect(find.text('كود البدء'), findsNothing);
-      expect(
-        find.widgetWithText(OutlinedButton, 'إلغاء المشوار'),
-        findsNothing,
+      expect(find.textContaining('هتوصل في'), findsOneWidget);
+      expect(giveUp, findsNothing);
+      await t.tap(
+        find.textContaining('في مشكلة؟ كلّم الدعم', findRichText: true),
       );
+      await t.pumpAndSettle();
       expect(
-        find.text('المشوار بدأ. لو في مشكلة كلّم الدعم من حسابك.'),
-        findsOneWidget,
+        t
+            .widget<SupportRequestScreen>(find.byType(SupportRequestScreen))
+            .orderId,
+        'ride-1',
       );
+      Navigator.of(t.element(find.byType(SupportRequestScreen))).pop();
+      await t.pumpAndSettle();
 
       current = rideAnswer({
         'stage': 'COMPLETED',
@@ -545,16 +362,8 @@ void main() {
       expect(find.text('وصلت بالسلامة'), findsOneWidget);
       expect(find.text('دفعت كاش للمندوب'), findsOneWidget);
       expect(find.byTooltip('كلّم المندوب'), findsNothing);
-      expect(find.byType(RideSteps), findsNothing);
       await t.tap(find.text('اطلب مشوار تاني'));
-      expect(again, 1);
-      await t.tap(find.text('قيّم المندوب'));
-      await t.pumpAndSettle();
-      expect(find.byType(ReviewOrderScreen), findsOneWidget);
-      expect(
-        t.widget<ReviewOrderScreen>(find.byType(ReviewOrderScreen)).orderId,
-        'ride-1',
-      );
+      expect(again, [null]);
       await close(t, api);
     },
   );
@@ -577,7 +386,10 @@ void main() {
     );
     for (final (who, words) in [
       ('RIDER', 'المندوب قفل المشوار لأنه ملقاكش عند نقطة الركوب.'),
-      ('SYSTEM', 'ملقيناش مندوب متاح في الوقت ده. جرّب تاني كمان شوية.'),
+      (
+        'SYSTEM',
+        'المشوار اتقفل ومدفعتش حاجة. جرّب تاني بسعر أعلى شوية، أو بوسيلة تانية.',
+      ),
       ('STAFF', 'خدمة العملاء لغت المشوار. مفيش أي رسوم.'),
     ]) {
       by = who;
@@ -611,16 +423,15 @@ void main() {
         app(CustomerRideScreen(api: api, rideId: 'ride-1', showMap: false)),
       );
       await t.pumpAndSettle();
-      expect(find.text('كود البدء'), findsOneWidget);
+      expect(find.textContaining('جايلك في'), findsWidgets);
       gone = true;
       await t.pump(const Duration(seconds: 5));
       await t.pumpAndSettle();
       expect(
-        find.text('كود البدء'),
+        find.textContaining('جايلك في'),
         findsNothing,
-        reason: 'an old code is not left on screen',
+        reason: 'an old state is not left on screen',
       );
-      expect(find.text('4'), findsNothing);
       expect(find.byType(Notice), findsOneWidget);
       await close(t, api);
     },
@@ -645,8 +456,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(Notice), findsOneWidget);
     expect(
-      find.text('كود البدء'),
-      findsOneWidget,
+      find.textContaining('جايلك في'),
+      findsWidgets,
       reason: 'the ride is still there',
     );
     final before = reads;
@@ -657,81 +468,6 @@ void main() {
     expect(find.byType(Notice), findsNothing);
     await close(t, api);
   });
-
-  testWidgets(
-    'the vehicle is always named, a kind with no Rider online says so, and another choice asks for its own fare',
-    (t) async {
-      t.view.physicalSize = const Size(320, 1600);
-      t.view.devicePixelRatio = 1;
-      t.platformDispatcher.textScaleFactorTestValue = 2;
-      addTearDown(t.view.reset);
-      addTearDown(t.platformDispatcher.clearAllTestValues);
-      final asked = <Object?>[];
-      var online = ['MOTORCYCLE', 'CAR'];
-      final api = await logged((request) async {
-        final path = request.url.path;
-        if (path.endsWith('/customer/addresses')) return response(addresses);
-        if (path.endsWith('/live/rides/quotes')) {
-          asked.add((jsonDecode(request.body) as Map)['vehicleType']);
-          return response(quote(), 201);
-        }
-        if (path.endsWith('/live/rides/regions/r1/status')) {
-          return response({
-            'personalRide': true,
-            'vehicles': ['MOTORCYCLE', 'TUKTUK', 'CAR'],
-            'onlineVehicles': online,
-          });
-        }
-        return response({'items': []});
-      });
-      await t.pumpWidget(
-        app(
-          CustomerRideRequest(
-            api: api,
-            regionId: 'r1',
-            status: const RideRegionStatus(
-              open: true,
-              paused: false,
-              vehicles: ['MOTORCYCLE', 'TUKTUK', 'CAR'],
-              online: {'MOTORCYCLE', 'CAR'},
-            ),
-            showMap: false,
-          ),
-        ),
-      );
-      await t.pumpAndSettle();
-      expect(find.text('تحب تروح بإيه؟'), findsOneWidget);
-      expect(find.byType(VehicleChoice), findsOneWidget);
-      expect(find.byType(ChoicePill), findsNWidgets(3));
-      for (final pill in find.byType(ChoicePill).evaluate()) {
-        expect(pill.size!.shortestSide, greaterThanOrEqualTo(48));
-      }
-      expect(find.textContaining('متصل دلوقتي'), findsNothing);
-      await t.tap(find.widgetWithText(ChoicePill, 'توك توك'));
-      await t.pumpAndSettle();
-      expect(find.textContaining('مفيش توك توك متصل دلوقتي'), findsOneWidget);
-      // A tuk-tuk came online while the form is open.
-      online = ['MOTORCYCLE', 'TUKTUK', 'CAR'];
-      await t.pump(const Duration(minutes: 1));
-      await t.pumpAndSettle();
-      expect(find.textContaining('متصل دلوقتي'), findsNothing);
-      await t.tap(find.widgetWithText(ChoicePill, 'عربية'));
-      await t.pumpAndSettle();
-      expect(find.textContaining('متصل دلوقتي'), findsNothing);
-      expect(t.takeException(), isNull);
-      t.platformDispatcher.clearAllTestValues();
-      await t.pumpAndSettle();
-      await choose(t, 'حدد نقطة الركوب', 'البيت');
-      await choose(t, 'حدد الوجهة', 'الشغل');
-      await t.tap(find.byType(Checkbox));
-      await t.pumpAndSettle();
-      expect(asked, ['CAR']);
-      await t.tap(find.widgetWithText(ChoicePill, 'توك توك'));
-      await t.pumpAndSettle();
-      expect(asked, ['CAR', 'TUKTUK']);
-      await close(t, api);
-    },
-  );
 
   group('the map of a ride', () {
     const pickup = LatLng(27.01, 31.01), destination = LatLng(27.03, 31.03);
@@ -756,6 +492,8 @@ void main() {
 
     Future<TayarakApi> open(WidgetTester t) async {
       phone(t);
+      // The map fills the screen, so its height is a real one: the closest it comes is fixed.
+      t.view.physicalSize = const Size(400, 844);
       reads = 0;
       down = false;
       now = DateTime.utc(2026, 12, 3, 13);
@@ -833,7 +571,7 @@ void main() {
         now = DateTime.utc(2026, 12, 3, 13);
         change = place(27.0190, 31.0090);
         final api = await open(t);
-        await t.drag(find.byType(FlutterMap), const Offset(-330, 0));
+        await t.dragFrom(const Offset(365, 200), const Offset(-330, 0));
         await t.pump();
         await t.pump(const Duration(seconds: 1));
         final view = (camera(t).center, camera(t).zoom);
@@ -845,58 +583,6 @@ void main() {
         await t.pump();
         await t.pump();
         expect(shows(t, const LatLng(27.0170, 31.0092)), isTrue);
-        expect(find.byTooltip('رجّع الخريطة للمندوب'), findsNothing);
-        await close(t, api);
-      },
-    );
-
-    testWidgets('fills the screen, and the back button ends that first', (
-      t,
-    ) async {
-      now = DateTime.utc(2026, 12, 3, 13);
-      change = place(27.0190, 31.0090);
-      final api = await open(t);
-      final map = find.byType(FlutterMap), small = t.getSize(map);
-      await t.tap(find.byTooltip('الخريطة على الشاشة كلها'));
-      await t.pump();
-      await t.pump();
-      expect(t.getSize(map), const Size(400, 2400));
-      await t.binding.handlePopRoute();
-      await t.pump();
-      expect(t.getSize(map), small);
-      expect(find.byType(CustomerRideScreen), findsOneWidget);
-      await close(t, api);
-    });
-
-    testWidgets(
-      'the whole screen stays the map when something new shows above it, and everything is in view after a turn',
-      (t) async {
-        now = DateTime.utc(2026, 12, 3, 13);
-        change = place(27.0190, 31.0090);
-        final api = await open(t);
-        final map = find.byType(FlutterMap), element = t.element(map);
-        await t.tap(find.byTooltip('الخريطة على الشاشة كلها'));
-        await t.pump();
-        await t.pump();
-        down = true;
-        await wait(t, const Duration(seconds: 5));
-        expect(t.element(map), same(element));
-        expect(t.getSize(map), const Size(400, 2400));
-        down = false;
-        await wait(t, const Duration(seconds: 5));
-        expect(t.element(map), same(element));
-        t.view.physicalSize = const Size(800, 360);
-        await t.pump();
-        await t.pump();
-        await t.pump();
-        // Its place in the page is out of sight now, and the finder leaves that out with all in it.
-        final turned = find.byType(FlutterMap, skipOffstage: false);
-        expect(t.element(turned), same(element));
-        expect(t.getRect(turned), const Rect.fromLTWH(0, 0, 800, 360));
-        final smaller = find.byTooltip('صغّر الخريطة', skipOffstage: false);
-        expect(smaller.hitTestable(), findsOneWidget);
-        expect(shows(t, pickup), isTrue);
-        expect(shows(t, const LatLng(27.0190, 31.0090)), isTrue);
         await close(t, api);
       },
     );
@@ -916,20 +602,31 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(MovingMarker), findsNothing);
-      expect(shows(t, pickup) && shows(t, destination), isTrue);
+      expect(shows(t, pickup), isTrue);
 
-      // The same without a network: the last place stays for two minutes, and with it the arrival.
-      change = place(27.0190, 31.0090);
+      // Without a network it says so at once. The last place stays, and after two minutes it is grey and has no arrival.
+      change = {
+        ...place(27.0190, 31.0090),
+        'etaAt': now.add(const Duration(minutes: 9)).toIso8601String(),
+      };
       await wait(t, const Duration(seconds: 5));
       expect(lost, findsNothing);
+      FollowMap map() => t.widget<FollowMap>(find.byType(FollowMap));
       down = true;
       await wait(t, const Duration(seconds: 5));
-      expect(find.byType(MovingMarker), findsOneWidget);
-      expect(find.textContaining('هيوصلك خلال'), findsOneWidget);
+      expect(find.text('مفيش نت. بنحاول نتصل تاني.'), findsOneWidget);
+      expect(find.textContaining('جايلك في'), findsOneWidget);
+      expect(map().stale, isFalse);
       await wait(t, const Duration(seconds: 115));
-      expect(find.byType(MovingMarker), findsNothing);
-      expect(find.textContaining('هيوصلك خلال'), findsNothing);
-      expect(lost, findsOneWidget);
+      expect(find.byType(MovingMarker), findsOneWidget);
+      expect(map().stale, isTrue);
+      expect(find.textContaining('جايلك في'), findsNothing);
+      expect(
+        find.text(
+          'مفيش نت. ده آخر مكان للمندوب من دقيقتين، وبنحاول نتصل تاني.',
+        ),
+        findsOneWidget,
+      );
       // While a Rider is looked for there is no place to miss.
       down = false;
       change = {'stage': 'SEARCHING', 'rider': null, 'etaAt': null};
@@ -943,21 +640,12 @@ void main() {
     ) async {
       change = const {'etaAt': '2026-12-03T13:07:20.000Z'};
       final api = await open(t);
-      expect(
-        find.text('هيوصلك خلال 8 دقايق تقريبًا (تقدير، مش وعد).'),
-        findsOneWidget,
-      );
+      expect(find.text('جايلك في 8 دقايق'), findsOneWidget);
       await wait(t, const Duration(minutes: 8));
-      expect(
-        find.text('هيوصلك خلال دقيقة تقريبًا (تقدير، مش وعد).'),
-        findsOneWidget,
-      );
+      expect(find.text('جايلك في دقيقة'), findsOneWidget);
       change = const {'etaAt': '2026-12-03T13:20:00.000Z', 'stage': 'STARTED'};
       await wait(t, const Duration(seconds: 5));
-      expect(
-        find.text('هتوصل خلال 12 دقيقة تقريبًا (تقدير، مش وعد).'),
-        findsOneWidget,
-      );
+      expect(find.text('هتوصل في 12 دقيقة'), findsOneWidget);
       await close(t, api);
     });
 
@@ -1226,13 +914,6 @@ void main() {
         await tapTile(t);
         expect(find.byType(CustomerRideRequest), findsOneWidget);
         expect(find.text('رايح فين؟'), findsOneWidget);
-        // Also one vehicle is named, already chosen.
-        expect(
-          t.widget<ChoicePill>(find.byType(ChoicePill)),
-          isA<ChoicePill>()
-              .having((pill) => pill.label, 'label', 'موتوسيكل')
-              .having((pill) => pill.selected, 'selected', isTrue),
-        );
         t.state<NavigatorState>(find.byType(Navigator).first).pop();
         await t.pumpAndSettle();
         // Paused: no new request, with the reason.
@@ -1248,7 +929,6 @@ void main() {
         active = rideAnswer();
         await tapTile(t);
         expect(find.byType(CustomerRideScreen), findsOneWidget);
-        expect(find.text('كود البدء'), findsOneWidget);
         t.state<NavigatorState>(find.byType(Navigator).first).pop();
         await t.pumpAndSettle();
         // Back on the home page the shortcut to the open ride appears.
@@ -1302,7 +982,6 @@ void main() {
     final api = await logged((request) async {
       final path = request.url.path;
       if (path.endsWith('/customer/addresses')) return response(addresses);
-      if (path.endsWith('/live/rides/quotes')) return response(quote(), 201);
       if (path.endsWith('/live/rides/ride-1')) return response(rideAnswer());
       if (path.endsWith('/live/rides')) {
         return response({
@@ -1331,6 +1010,7 @@ void main() {
           (text) =>
               !fromServer.contains(text) &&
               !text.contains('مندوب تجريبي') &&
+              text != 'م' &&
               !text.contains('صيدلية') &&
               !text.contains('موقف'),
         )
@@ -1338,10 +1018,10 @@ void main() {
 
     await t.pumpWidget(
       english(
-        CustomerRideRequest(
+        RidePointPicker(
           api: api,
           regionId: 'r1',
-          status: open,
+          isPickup: true,
           showMap: false,
         ),
       ),
@@ -1351,85 +1031,21 @@ void main() {
       Directionality.of(t.element(find.byType(Scaffold).first)),
       TextDirection.ltr,
     );
-    expect(find.text('Where are you going?'), findsOneWidget);
-    expect(left(), isEmpty);
-    await t.tap(find.text('Choose the pickup point'));
-    await t.pumpAndSettle();
-    expect(find.text('Confirm the pickup point'), findsOneWidget);
-    expect(left(), isEmpty);
-    await t.tap(find.text('البيت'));
-    await t.pump();
-    await t.tap(find.text('Confirm the pickup point'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Choose the destination'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('الشغل'));
-    await t.pump();
-    await t.tap(find.text('Confirm the destination'));
-    await t.pumpAndSettle();
-    await t.tap(find.byType(Checkbox));
-    await t.pumpAndSettle();
-    expect(find.textContaining('35.00'), findsWidgets);
-    expect(find.text('4.2 km • about 10 min'), findsOneWidget);
+    expect(find.text('Type an address or a place'), findsOneWidget);
     expect(left(), isEmpty);
 
     await t.pumpWidget(
       english(CustomerRideScreen(api: api, rideId: 'ride-1', showMap: false)),
     );
     await t.pumpAndSettle();
-    expect(find.text('The Rider is coming'), findsWidgets);
-    expect(find.text('Start code'), findsOneWidget);
+    expect(find.textContaining('Arriving in'), findsWidgets);
+    expect(find.textContaining('code'), findsNothing);
     expect(left(), isEmpty);
 
     await t.pumpWidget(english(CustomerOrders(api: api)));
     await t.pumpAndSettle();
     expect(find.text('Rides'), findsOneWidget);
     expect(left(), isEmpty);
-    await close(t, api);
-  });
-
-  testWidgets('a paused account is told so, and no new fare is asked for', (
-    t,
-  ) async {
-    phone(t);
-    var quotes = 0;
-    final api = await logged((request) async {
-      final path = request.url.path;
-      if (path.endsWith('/customer/addresses')) return response(addresses);
-      if (path.endsWith('/live/rides/quotes')) {
-        quotes++;
-        return response(quote(), 201);
-      }
-      if (path.endsWith('/live/rides') && request.method == 'POST') {
-        return response({
-          'message': 'New orders are paused on this account; contact support',
-        }, 409);
-      }
-      return response({'items': []});
-    });
-    await t.pumpWidget(
-      app(
-        CustomerRideRequest(
-          api: api,
-          regionId: 'r1',
-          status: open,
-          showMap: false,
-        ),
-      ),
-    );
-    await t.pumpAndSettle();
-    await choose(t, 'حدد نقطة الركوب', 'البيت');
-    await choose(t, 'حدد الوجهة', 'الشغل');
-    await t.tap(find.byType(Checkbox));
-    await t.pumpAndSettle();
-    await t.tap(askButton);
-    await t.pumpAndSettle();
-    expect(
-      find.text('الطلبات الجديدة موقوفة على حسابك. كلّم خدمة العملاء.'),
-      findsOneWidget,
-    );
-    expect(find.text('السعر اتحدّث. راجعه واطلب تاني.'), findsNothing);
-    expect(quotes, 1);
     await close(t, api);
   });
 }

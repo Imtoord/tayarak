@@ -4,7 +4,7 @@ import { PrismaService } from '../database/prisma.service';
 import { Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, object, text } from '../validation';
-import { activeBranch, branchScope, customer, managedBranch, productSelect, shelfProduct, shelfSelect } from './access';
+import { activeBranch, branchScope, customer, lightCargo, managedBranch, productSelect, shelfProduct, shelfSelect, waitsForStaff } from './access';
 import { hoursInclude, withOpen } from './hours';
 import { productView } from './images';
 import { Cuisine } from './cuisines';
@@ -36,11 +36,11 @@ export function checkOffer(row: { pricePiasters: number; wasPricePiasters: numbe
 @Injectable()
 export class CatalogService {
   constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
-  async branches(user: Principal, regionId: string, cursor?: string, cuisine?: Cuisine) {
+  async branches(user: Principal, regionId: string, cursor?: string, cuisine?: Cuisine, kindId?: string) {
     customer(user);
     const now = new Date();
     // A shop that is shut by its hours or a closure stays in the list, marked, so that the customer sees when it opens.
-    const rows = await this.db.vendorBranch.findMany({ where: { ...activeBranch, regionId, ...(cuisine ? { vendor: { ...activeBranch.vendor, cuisines: { has: cuisine } } } : {}), products: { some: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } } }, ...(cursor ? { id: { gt: cursor } } : {}) },
+    const rows = await this.db.vendorBranch.findMany({ where: { ...activeBranch, regionId, vendor: { ...activeBranch.vendor, ...(cuisine ? { cuisines: { has: cuisine } } : {}), ...(kindId ? { kindId } : {}) }, products: { some: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } } }, ...(cursor ? { id: { gt: cursor } } : {}) },
       select: { id: true, regionId: true, isActive: true, label: true, addressText: true, readyInSeconds: true, vendor: { select: { id: true, name: true, category: true, cuisines: true, images: shownShopImages } }, ...hoursInclude }, take: 50, orderBy: { id: 'asc' } });
     const stars = await ratings(this.db, 'SHOP', rows.map(row => row.id));
     const deliveryFromPiasters = await this.deliveryFrom(regionId, now);
@@ -72,9 +72,11 @@ export class CatalogService {
       wasPricePiasters: input.wasPricePiasters === undefined ? null : wasPrice(input.wasPricePiasters), offerEndsAt: input.offerEndsAt === undefined ? null : offerEnd(input.offerEndsAt) };
     checkOffer(data);
     const reason = text(input.reason, 'reason', 500);
+    const merchant = user.role === UserRole.MERCHANT;
     return this.mutations.run(user, key, `product:create:${branchId}`, body, async tx => {
       await managedBranch(tx, user, branchId);
-      const product = await tx.product.create({ data: { ...data, branchId }, select: productSelect });
+      const shop = merchant ? { isApproved: !await waitsForStaff(tx, user, branchId), weightGrams: data.weightGrams ?? lightCargo.weightGrams, volumeCm3: data.volumeCm3 ?? lightCargo.volumeCm3, cargoClass: data.cargoClass ?? lightCargo.cargoClass } : {};
+      const product = await tx.product.create({ data: { ...data, ...shop, branchId }, select: productSelect });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PRODUCT_CREATED', entityKind: 'Product', entityId: product.id, detailJson: { reason } } });
       return productView(product);
     });
@@ -91,15 +93,9 @@ export class CatalogService {
     if (input.weightGrams !== undefined) data.weightGrams = integer(input.weightGrams,'weightGrams',1);
     if (input.volumeCm3 !== undefined) data.volumeCm3 = integer(input.volumeCm3,'volumeCm3',1);
     if (input.cargoClass !== undefined) data.cargoClass = text(input.cargoClass,'cargoClass',40);
-    if (user.role === UserRole.MERCHANT && ['weightGrams','volumeCm3','cargoClass'].some(f => input[f] !== undefined)) data.isApproved = false;
-    if (input.name !== undefined) {
-      data.name = text(input.name, 'name');
-      // Merchant content changes require review again; merchants cannot self-approve.
-      if (user.role === UserRole.MERCHANT) data.isApproved = false;
-    }
+    if (input.name !== undefined) data.name = text(input.name, 'name');
     for (const [field, max] of [['section', 60], ['description', 1000]] as const) if (input[field] !== undefined) {
       data[field] = optionalText(input[field], field, max);
-      if (user.role === UserRole.MERCHANT) data.isApproved = false;
     }
     if (input.pricePiasters !== undefined) data.pricePiasters = price(input.pricePiasters);
     if (input.wasPricePiasters !== undefined) data.wasPricePiasters = wasPrice(input.wasPricePiasters);
@@ -113,6 +109,7 @@ export class CatalogService {
     await managedBranch(this.db, user, product.branchId);
     return this.mutations.run(user, key, `product:update:${id}`, body, async tx => {
       await managedBranch(tx, user, product.branchId);
+      if (['name', 'section', 'description', 'weightGrams', 'volumeCm3', 'cargoClass'].some(field => input[field] !== undefined) && await waitsForStaff(tx, user, product.branchId)) data.isApproved = false;
       if (['pricePiasters', 'wasPricePiasters', 'offerEndsAt'].some(field => input[field] !== undefined)) {
         // Checked on the row as it will be saved, so a price edit alone cannot leave the price before the offer at or under
         // the price. The version below refuses a row that changed after this read.

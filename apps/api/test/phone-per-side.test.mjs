@@ -126,7 +126,7 @@ describe('One phone number holds a customer and a Rider account', { concurrency:
     const p = await both(); await L.db.user.updateMany({ where: { phone: p.phone, role: 'RIDER' }, data: { isActive: false } });
     await later(p.email); const count = fakeInbox.filter(m => m.to === p.email).length;
     assert.equal((await call('auth/email/recovery/code', { email: p.email, role: 'RIDER' })).status, 200);
-    const note = (await inbox(p.email, count + 1)).at(-1); assert.match(note.text, /كلّم إدارة طيارك/); assert.doesNotMatch(note.subject + note.text, /\d{6}|حساب مندوب جديد/);
+    const note = (await inbox(p.email, count + 1)).at(-1); assert.match(note.text, /كلّم إدارة طيارك/); assert.doesNotMatch(note.subject + note.text, /\d{6}|حساب مندوب جديد|سجّل حساب مندوب/);
   });
 
   it('a phone typed as +20 010… is the same phone as 010…', async () => {

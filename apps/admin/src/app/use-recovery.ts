@@ -13,13 +13,14 @@ export function useRecovery(session: WebSession, expired: () => void, check?: <T
   const [failures, setFailures] = useState(0), [preparing, setPreparing] = useState<string[]>([]);
   const finish = useCallback(async (action: () => Promise<unknown>) => {
     setDone('');
-    try { await action(); } catch (e) {
+    let answer: unknown;
+    try { answer = await action(); } catch (e) {
       setFailures(n => n + 1); setUncertain(!!commands.pending);
       // The refusal means the screen is stale, so refresh it and still show why.
       if (e instanceof ApiError && e.status === 409 && !commands.pending) await followUp(after.current, false);
       throw e;
     }
-    setFailures(0); setUncertain(false); setDone(message.current); await followUp(after.current, true);
+    setFailures(0); setUncertain(false); setDone(message.current); await followUp(after.current, true, answer);
   }, [commands]);
   // Everything a step changes is changed once it has started. A step that is not confirmed yet keeps its words and its follow-up for the retry.
   const send = (path: string, body: Record<string, unknown>, success: string, next: After, method = 'POST', picture?: Blob, wait = false) => void task(() => {

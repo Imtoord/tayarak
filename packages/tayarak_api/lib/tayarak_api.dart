@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 import 'basemap.dart' show configuredApiBase;
 import 'counts.dart';
 import 'l10n.dart';
-import 'ui.dart' show cairoClock, serverDay, serverMoment, Tone;
+import 'ui.dart' show cairoClock, cairoDay, serverDay, serverMoment, Tone;
 
 export 'counts.dart';
 
@@ -33,9 +33,11 @@ part 'devices.dart';
 part 'anything.dart';
 part 'parcels.dart';
 part 'rides.dart';
+part 'places.dart';
 part 'funnel.dart';
 part 'options.dart';
 part 'pharmacy_chat.dart';
+part 'clinics.dart';
 part 'pharmacy_invoice.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -155,8 +157,20 @@ String? _knownRefusal(http.Response response) {
       'Incomplete road matrix' => tr(
         'مش قادرين نحسب الطريق دلوقتي. جرّب تاني بعد شوية.',
       ),
-      'Wrong start code' => tr(
-        'كود البدء غلط. اتأكد منه مع العميل واكتبه تاني.',
+      // The price of a personal ride (ride_price.dart).
+      'The price changed; look at it again' => tr(
+        'السعر اتغيّر. بص عليه تاني واختار.',
+      ),
+      'This Rider is no longer free; choose another' => tr(
+        'المندوب ده بقى مشغول. اختار مندوب تاني.',
+      ),
+      'A Rider is coming already' => tr('في مندوب قبل مشوارك وجايلك خلاص.'),
+      'The price is agreed already' => tr('السعر اتفقتوا عليه خلاص.'),
+      'The customer already pays this much; take the ride' => tr(
+        'العميل بقى يدفع المبلغ ده. اقبل المشوار على طول.',
+      ),
+      'This price is too far from the suggested fare' => tr(
+        'السعر ده بعيد عن السعر المقترح للمشوار.',
       ),
       // A pharmacy's invoice (pharmacy_invoice.dart).
       'This invoice was already ordered' => tr('الفاتورة دي اتطلبت قبل كده.'),
@@ -169,15 +183,12 @@ String? _knownRefusal(http.Response response) {
       'A pharmacy invoice in the cart is not available now; remove it' => tr(
         'في فاتورة صيدلية في السلة مش متاحة دلوقتي. شيلها من السلة وكمّل.',
       ),
-      'No invoice with this number' => tr(
-        'مفيش فاتورة بالرقم ده على حسابك. راجع الرقم في محادثة الصيدلية.',
-      ),
       // The service had no room for the request and saved nothing (identity/password.ts, management/mutations.ts).
       'Busy; try again' ||
       'Too many people are ordering this now; retry shortly' ||
       'The server is busy and nothing was saved; try again with the same idempotency key' =>
         tr('السيرفر مشغول دلوقتي ومفيش حاجة اتسجلت. جرّب تاني بعد شوية.'),
-      _ => _accountRefusal(message),
+      _ => _accountRefusal(message) ?? _clinicRefusal(message),
     };
   } catch (_) {
     return null;
@@ -300,6 +311,10 @@ String plainMessage(String value) =>
 /// Pounds and piasters with thousands separators, kept left-to-right inside Arabic text: `-1,234.50 ج.م`.
 String egp(int piasters) =>
     tr('{amount} ج.م', {'amount': '\u2066${_pounds(piasters)}\u2069'});
+
+/// The same amount without «.00» when it is whole pounds («194 ج.م», «22.50 ج.م»). For the cart page, where many
+/// amounts stand together; a receipt keeps [egp].
+String egpShort(int piasters) => egp(piasters).replaceFirst('.00', '');
 
 String _pounds(int piasters) {
   final whole = (piasters.abs() ~/ 100).toString().replaceAllMapped(
@@ -1542,7 +1557,7 @@ class TayarakApi {
         e.status,
         requiredRole == 'RIDER'
             ? tr(
-                'ده حساب عميل، مش حساب مندوب. اختار «حساب مندوب جديد»، وينفع بنفس الرقم والإيميل.',
+                'ده حساب عميل، مش حساب مندوب. اختار «سجّل كمندوب»، وينفع بنفس الرقم والإيميل.',
               )
             : tr(
                 'ده حساب تاني في طيارك (مندوب أو محل)، مش حساب عميل. اختار «حساب جديد»، وينفع بنفس الرقم والإيميل.',
@@ -1651,7 +1666,7 @@ class TayarakApi {
       return absolute;
     }
     return RegExp(
-          r'^(product|shop|banner)-images/[A-Za-z0-9_-]{1,64}(\?size=small)?$',
+          r'^(product|shop|banner|clinic)-images/[A-Za-z0-9_-]{1,64}(\?size=small)?$',
         ).hasMatch(link)
         ? base.resolve(link)
         : null;
@@ -1726,13 +1741,24 @@ class TayarakApi {
     String region, {
     String? cursor,
     String? cuisine,
+    String? kind,
   }) async => objects(
     await _request(
       'GET',
       'catalog/branches',
-      query: {'regionId': region, 'cursor': ?cursor, 'cuisine': ?cuisine},
+      query: {
+        'regionId': region,
+        'cursor': ?cursor,
+        'cuisine': ?cuisine,
+        'kind': ?kind,
+      },
     ),
   ).map(Branch.fromJson).toList();
+
+  /// The kinds of shop the staff added that have a shop to order from in the region.
+  Future<List<ShopKind>> shopKinds(String region) async => objects(
+    await _request('GET', 'catalog/shop-kinds', query: {'regionId': region}),
+  ).map(ShopKind.fromJson).toList();
   Future<List<Product>> products(String branch, {String? cursor}) async =>
       objects(
         await _request(
@@ -2065,12 +2091,13 @@ class TayarakApi {
   Future<Json> myChats({String? orderId}) async =>
       jsonObject(await _request('GET', 'chats', query: {'orderId': ?orderId}));
 
-  /// `anything=1` adds the «اطلب أي حاجة» notices, which name a request instead of an order.
+  /// `anything=1` adds the «اطلب أي حاجة» notices, which name a request instead of an order, and `clinics=1` the ones
+  /// about a doctor's turn, which name a booking.
   Future<Json> notifications({String? before}) async => jsonObject(
     await _request(
       'GET',
       'notifications',
-      query: {'before': ?before, 'anything': '1'},
+      query: {'before': ?before, 'anything': '1', 'clinics': '1'},
     ),
   );
   Future<void> readNotification(String id) async {

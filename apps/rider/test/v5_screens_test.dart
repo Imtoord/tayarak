@@ -11,7 +11,6 @@ import 'package:tayarak_rider/l10n_en.dart';
 import 'package:tayarak_rider/rider_design.dart';
 import 'package:tayarak_rider/rider_earnings.dart';
 import 'package:tayarak_rider/rider_home.dart';
-import 'package:tayarak_rider/rider_profile.dart' show ProfileFacts;
 
 import 'connected_test.dart' show response;
 import 'pages.dart';
@@ -194,46 +193,6 @@ void main() {
     expect(support, 1);
     await expectLater(t, meetsGuideline(androidTapTargetGuideline));
   });
-
-  for (final (photo, button) in [
-    (<String, Object?>{'inUse': false}, true),
-    (
-      <String, Object?>{'inUse': false, 'waitingSince': '2026-12-19T10:00:00Z'},
-      false,
-    ),
-  ]) {
-    testWidgets(
-      'waiting for approval: the photo step ${button ? 'is next' : 'is done'}',
-      (t) async {
-        final api = await signedIn(
-          (path) async => path.endsWith('rider/photo/status')
-              ? response(photo)
-              : http.Response('{}', 404),
-        );
-        await t.pumpWidget(
-          host(
-            Scaffold(
-              body: ListView(
-                children: [
-                  ApprovalSteps(
-                    api: api,
-                    facts: ValueNotifier(ProfileFacts()),
-                    onPhoto: () {},
-                    onSupport: () {},
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-        await t.pumpAndSettle();
-        expect(find.text('حسابك اتعمل'), findsOneWidget);
-        expect(find.text('موافقة الإدارة'), findsOneWidget);
-        expect(find.text('صوّر صورتك'), button ? findsOneWidget : findsNothing);
-        api.close();
-      },
-    );
-  }
 
   testWidgets(
     'offline: one «ابدأ الشغل» and the account lines the service answered',

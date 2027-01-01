@@ -1,4 +1,4 @@
-export type InboxKind = 'joinRequests' | 'riderPhotos' | 'shopImages' | 'productsToReview' | 'needsDispatch' | 'cancellations' | 'liveReturns' | 'supportOpen' | 'chatReports' | 'reviewAppeals';
+export type InboxKind = 'joinRequests' | 'riderPhotos' | 'shopImages' | 'productsToReview' | 'needsDispatch' | 'cancellations' | 'liveReturns' | 'supportOpen' | 'chatReports' | 'reviewAppeals' | 'clinicComplaints';
 export type InboxItem = { key: InboxKind; count: number; href: string; latest: string | null };
 export type Inbox = { items: InboxItem[]; total: number };
 export const inboxLabels: Record<InboxKind, string>;

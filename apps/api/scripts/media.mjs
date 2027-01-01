@@ -1,6 +1,6 @@
 // Operator CLI for the picture bucket (docs/production/runbooks/media.md). Reads the same settings as the API.
 //   node scripts/media.mjs check    put, read back, fetch publicly and delete one small test object
-//   node scripts/media.mjs status   for product photos, shop logos and covers, and home banners: how many approved ones are
+//   node scripts/media.mjs status   for product photos, shop logos and covers, home banners and clinic pictures: how many approved ones are
 //                                   still only in the database, and how many in the bucket
 //   node scripts/media.mjs move     run the media worker's rounds until nothing is left to move (the API does the same
 //                                   every 30 seconds; this only makes it happen now)
@@ -37,7 +37,7 @@ try {
   // Every table the media worker moves (`tables` in src/media/media.ts), one line each: a line left out would hide the
   // pictures that failed to move, or removed ones that are still public.
   const counts = async () => {
-    for (const [name, rows] of [['ProductImage', db.productImage], ['ShopImage', db.shopImage], ['HomeBanner', db.homeBanner]]) console.log(name.padEnd(12), JSON.stringify({
+    for (const [name, rows] of [['ProductImage', db.productImage], ['ShopImage', db.shopImage], ['HomeBanner', db.homeBanner], ['ClinicImage', db.clinicImage]]) console.log(name.padEnd(12), JSON.stringify({
       onlyInDatabase: await rows.count({ where: { status: 'APPROVED', storedAt: null } }),
       withoutSmallCopy: await rows.count({ where: { status: 'APPROVED', storedAt: null, smallBytes: null } }),
       inBucket: await rows.count({ where: { status: 'APPROVED', storedAt: { not: null } } }),

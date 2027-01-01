@@ -11,7 +11,10 @@ import 'ui.dart';
 abstract interface class InvoiceActions {
   /// Puts the whole invoice in the cart. Null when it is there; otherwise why not, in the customer's words.
   Future<String?> putInCart(PharmacyInvoice invoice);
-  void openCart();
+
+  /// The cart and its confirmation on a sheet over this page, so the customer orders and is back in the chat. True when
+  /// the order was made.
+  Future<bool> openCart();
   void openOrder(String orderId);
 }
 
@@ -77,18 +80,14 @@ class InvoiceCard extends StatefulWidget {
     required this.invoice,
     this.onChanged,
     this.onAgain,
-    this.pharmacy = false,
   });
   final PharmacyInvoice invoice;
 
-  /// After it went into the cart.
+  /// After it went into the cart, or was ordered.
   final VoidCallback? onChanged;
 
   /// «محتاج نفس الأدوية تاني»: asks the pharmacy; an invoice itself is ordered once only.
   final VoidCallback? onAgain;
-
-  /// Says whose it is, where the page around it does not.
-  final bool pharmacy;
   @override
   State<InvoiceCard> createState() => _InvoiceCardState();
 }
@@ -113,6 +112,20 @@ class _InvoiceCardState extends State<InvoiceCard> {
       added = problem == null;
     });
     if (problem == null) widget.onChanged?.call();
+  }
+
+  /// «شوف السلة»: closed without ordering, the invoice stays in the cart.
+  Future<void> openCart(InvoiceActions actions) async {
+    setState(() => busy = true);
+    final placed = await actions.openCart();
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (placed) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(tr('طلبك اتسجّل.'))));
+    }
+    widget.onChanged?.call();
   }
 
   @override
@@ -159,11 +172,6 @@ class _InvoiceCardState extends State<InvoiceCard> {
                 if (label != null) StatusChip(label, tone: tone),
               ],
             ),
-            if (widget.pharmacy)
-              Text(
-                isolate(invoice.pharmacyName),
-                style: const TextStyle(fontSize: 13.5),
-              ),
             Text(
               tr('رقم {number}', {'number': isolate(invoice.number)}),
               style: const TextStyle(color: tayarakMuted, fontSize: 13),
@@ -191,11 +199,11 @@ class _InvoiceCardState extends State<InvoiceCard> {
               ),
             if (actions != null && waiting) ...[
               const SizedBox(height: 8),
+              if (inCart) Notice(tr('تم إضافتها للسلة'), tone: Tone.success),
               inCart
-                  ? OutlinedButton.icon(
-                      onPressed: actions.openCart,
-                      icon: const Icon(Icons.check_circle_outline, size: 20),
-                      label: Text(tr('في السلة • شوف السلة')),
+                  ? FilledButton(
+                      onPressed: busy ? null : () => openCart(actions),
+                      child: Text(tr('شوف السلة')),
                     )
                   : FilledButton(
                       onPressed: busy ? null : () => add(actions),
@@ -225,97 +233,6 @@ class _InvoiceCardState extends State<InvoiceCard> {
       ),
     );
   }
-}
-
-/// «معاك رقم فاتورة؟»: the number from the pharmacy, then the invoice under it, ready for the cart.
-class InvoiceNumberBox extends StatefulWidget {
-  const InvoiceNumberBox({super.key, required this.api});
-  final TayarakApi api;
-  @override
-  State<InvoiceNumberBox> createState() => _InvoiceNumberBoxState();
-}
-
-class _InvoiceNumberBoxState extends State<InvoiceNumberBox> {
-  final number = TextEditingController();
-  PharmacyInvoice? found;
-  String? error;
-  bool busy = false;
-
-  @override
-  void dispose() {
-    number.dispose();
-    super.dispose();
-  }
-
-  Future<void> find() async {
-    if (busy) return;
-    if (number.text.trim().isEmpty) {
-      setState(() => error = tr('اكتب رقم الفاتورة اللي الصيدلية بعتته.'));
-      return;
-    }
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() {
-      busy = true;
-      error = null;
-      found = null;
-    });
-    try {
-      final invoice = await widget.api.findInvoice(number.text);
-      if (mounted) setState(() => found = invoice);
-    } on ApiException catch (e) {
-      if (mounted) setState(() => error = e.message);
-    } catch (_) {
-      if (mounted) {
-        setState(() => error = tr('تعذّر تنفيذ الخطوة. جرّب تاني.'));
-      }
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Panel(
-    color: tayarakCanvas,
-    edge: tayarakCanvas,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          tr('معاك رقم فاتورة؟'),
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: number,
-          textDirection: TextDirection.ltr,
-          textInputAction: TextInputAction.search,
-          autocorrect: false,
-          maxLength: 20,
-          onSubmitted: (_) => find(),
-          decoration: InputDecoration(
-            labelText: tr('رقم الفاتورة'),
-            hintText: 'RX-000000',
-            counterText: '',
-          ),
-        ),
-        const SizedBox(height: 8),
-        FilledButton(
-          onPressed: busy ? null : find,
-          child: Text(busy ? tr('ثواني…') : tr('هات الفاتورة')),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          tr('الرقم بيفتح عند صاحب الفاتورة بس.'),
-          style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
-        ),
-        if (error case final error?) Notice(error),
-        if (found case final invoice?) ...[
-          const SizedBox(height: 10),
-          InvoiceCard(invoice: invoice, pharmacy: true),
-        ],
-      ],
-    ),
-  );
 }
 
 /// «شوف الأدوية»: the invoice of a cart or an order, read when it is asked for, on a sheet.

@@ -10,7 +10,7 @@ test('the shops page finds a shop of any page of the region, in any letter case'
   const nothing = { default: () => null };
   const screen = await open('app/vendors/page.tsx', { session, stubs: { 'cuisine-picker': nothing, 'shop-picture': nothing } });
   const names = () => screen.all().filter(n => n.type === 'strong').map(n => n.props.children).filter(name => shops.some(v => v.name === name));
-  assert.equal(names().length, 52); assert.equal(asked.length, 2);
+  assert.equal(names().length, 52); assert.equal(asked.filter(path => path.startsWith('vendors')).length, 2);
   await screen.type('اسم المحل', 'KOSHARY '); assert.deepEqual(names(), ['Koshary Corner']);
   screen.close();
 });

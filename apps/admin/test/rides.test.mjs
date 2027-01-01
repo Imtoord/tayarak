@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { calculateDeliveryQuote } from '../../api/src/domain/pricing.mjs';
-import { eventLabel, parseRideDetail, parseRides, parseRideTariffs, rideEvents, rideFareExample, rideLine, rideStages, rideTariffFrom } from '../src/app/rides.mjs';
+import { eventFare, eventLabel, parseRideDetail, parseRides, parseRideTariffs, rideEvents, rideFareExample, rideLine, rideStages, rideTariffFrom } from '../src/app/rides.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 
 // Personal rides in the portal: reading the service's answers strictly and shaping the ride fare form.
@@ -30,6 +30,8 @@ it('reads one ride with its offers and history', () => {
   assert.equal(detail.offers.length, 1);
   assert.throws(() => parseRideDetail({ ...ride, offers: [{ id: 'o1', riderId: 'rd1', state: 'MAYBE', pickupMeters: 0, pickupSeconds: 0, createdAt: ride.createdAt }], events: [] }), ApiError);
   assert.throws(() => parseRideDetail({ ...ride, offers: [] }), ApiError, 'events are required');
+  assert.throws(() => parseRideDetail({ ...ride, offers: [{ ...detail.offers[0], proposedPiasters: 'a lot' }], events: [] }), ApiError);
+  assert.throws(() => parseRideDetail({ ...ride, suggestedFarePiasters: -1, offers: [], events: [] }), ApiError);
 });
 
 it('says in one line what staff need to know at each stage', () => {
@@ -41,9 +43,12 @@ it('says in one line what staff need to know at each stage', () => {
   assert.match(rideLine({ ...ride, stage: 'CANCELLED', cancelledBy: 'SYSTEM', cancelReason: 'No Rider was found in time' }), /النظام/);
   for (const stage of ['SEARCHING', 'ASSIGNED', 'ARRIVED', 'STARTED', 'COMPLETED', 'CANCELLED']) assert.ok(rideStages[stage].label);
   // Every history action the service writes has words; an unknown one is shown as it is, never hidden.
-  for (const action of ['REQUESTED', 'OFFERS_CREATED', 'OFFERS_EXPIRED', 'OFFER_REJECTED', 'STAFF_NEEDED', 'STAFF_OFFER_CREATED', 'RIDER_ACCEPTED', 'RIDER_ARRIVED', 'TRIP_STARTED', 'TRIP_COMPLETED', 'RIDER_RELEASED', 'CANCELLED'])
+  for (const action of ['REQUESTED', 'OFFERS_CREATED', 'OFFERS_EXPIRED', 'OFFER_REJECTED', 'STAFF_NEEDED', 'STAFF_OFFER_CREATED', 'RIDER_ACCEPTED', 'PRICE_PROPOSED', 'FARE_RAISED', 'CUSTOMER_CHOSE_RIDER', 'RIDER_ARRIVED', 'TRIP_STARTED', 'TRIP_COMPLETED', 'RIDER_RELEASED', 'CANCELLED'])
     assert.ok(Object.hasOwn(rideEvents, action), action);
   assert.equal(eventLabel('SOMETHING_NEW'), 'SOMETHING_NEW');
+  assert.equal(eventFare({ action: 'PRICE_PROPOSED', detail: { farePiasters: 3000 } }), 3000);
+  assert.equal(eventFare({ action: 'RIDER_ACCEPTED', detail: { farePiasters: 3000 } }), null, 'said once, where it changed');
+  assert.equal(eventFare({ action: 'REQUESTED', detail: {} }), null, 'a ride from before the bargain');
 });
 
 it('builds the exact ride tariff body in piasters and refuses a zero fare', () => {

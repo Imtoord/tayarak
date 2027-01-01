@@ -4,11 +4,11 @@ Status: **on, on staging, since 23 December 2026.** Asked for by the owner that 
 
 ## What the person sees
 
-The Google button sits under «تسجيل الدخول» and on the first step of a new account, in the customer and the Rider app. The apps ask `GET /api/auth/google/options` and show it only while the service has Google on, so it can be turned on or off without a new build.
+The Google button sits under «تسجيل الدخول» and on the first step of a new account, in the customer and the Rider app. On the Rider's one-page sign-up it comes first, over the fields, because it saves the email and the password. The apps ask `GET /api/auth/google/options` and show it only while the service has Google on, so it can be turned on or off without a new build.
 
 1. They pick a Google account on the phone.
 2. **An account of this app exists** (same Google account, or same Gmail address, with or without its dots): signed in.
-3. **No account:** one last step with the name filled in, the mobile number, and for a Rider the area and vehicle. **No code and no password.** A new Rider still waits for staff (RIDER_SIGN_UP.md).
+3. **No account:** one last step with the name filled in, the mobile number, and for a Rider the area and vehicle. **No code and no password.** A new Rider still waits for staff (RIDER_SIGN_UP.md). At an address Google does not run, a new Rider fills the one sign-up page with a password instead of asking for a code; that account is not linked to Google.
 
 A Google account on an address that Google does not run (Yahoo, Outlook, a company mailbox) gets one code by email the first time. The code opens and links the account that is on the address, or leads to the last step of a new one. After that the button signs in at once.
 

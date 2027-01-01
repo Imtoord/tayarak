@@ -49,7 +49,7 @@ List<String> appTexts(WidgetTester tester) {
 }
 
 TextDirection direction(WidgetTester tester) =>
-    Directionality.of(tester.element(find.byType(ListView).first));
+    Directionality.of(tester.element(find.byType(Scrollable).first));
 
 TayarakApi fakeApi() => TayarakApi(
   base: Uri.parse('https://synthetic.example/api/'),
@@ -100,22 +100,22 @@ void main() {
       final api = fakeApi();
       await tester.pumpWidget(riderApp(api));
       await tester.pump();
-      expect(find.text('أهلاً بيك يا كابتن'), findsOneWidget);
+      expect(find.textContaining('أهلاً بيك يا كابتن'), findsOneWidget);
       expect(direction(tester), TextDirection.rtl);
 
       await tester.tap(find.byKey(const ValueKey('language-switch')));
       await tester.pump();
       expect(appLanguage.value, AppLanguage.en);
       expect(direction(tester), TextDirection.ltr);
-      expect(find.text('Welcome, Captain'), findsOneWidget);
-      expect(find.text('Tayarak • Rider'), findsOneWidget);
+      expect(find.textContaining('Welcome, Captain'), findsOneWidget);
+      expect(find.text('Tayarak'), findsOneWidget);
       expect(appTexts(tester).where(arabic.hasMatch).toList(), isEmpty);
 
       await tester.tap(find.byKey(const ValueKey('language-switch')));
       await tester.pump();
       expect(appLanguage.value, AppLanguage.ar);
       expect(direction(tester), TextDirection.rtl);
-      expect(find.text('أهلاً بيك يا كابتن'), findsOneWidget);
+      expect(find.textContaining('أهلاً بيك يا كابتن'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       api.close();
     },

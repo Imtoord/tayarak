@@ -841,9 +841,13 @@ class PageBody extends StatelessWidget {
     required this.children,
     this.onRefresh,
     this.controller,
+    this.side = 16,
   });
   final ScrollController? controller;
   final List<Widget> children;
+
+  /// The margin at both sides; a little less where the page is made of cards with their own padding.
+  final double side;
   final Future<void> Function()? onRefresh;
   @override
   Widget build(BuildContext context) {
@@ -854,7 +858,7 @@ class PageBody extends StatelessWidget {
       controller: controller,
       padding:
           EdgeInsets.symmetric(
-            horizontal: 16 + ((width - 720) / 2).clamp(0.0, double.infinity),
+            horizontal: side + ((width - 720) / 2).clamp(0.0, double.infinity),
             vertical: 10,
           ) +
           EdgeInsets.only(bottom: FootBarScope.roomOf(context)),
@@ -1464,9 +1468,18 @@ class _OwnsFootState extends State<OwnsFoot> {
 /// The foot of a screen: the one main button, held at the bottom above the keyboard, with an optional line of
 /// explanation under it. Give it to `Scaffold.bottomNavigationBar`. No other bar lies over it ([OwnsFoot]).
 class BottomBar extends StatelessWidget {
-  const BottomBar({super.key, required this.child, this.note, this.problem});
+  const BottomBar({
+    super.key,
+    required this.child,
+    this.note,
+    this.problem,
+    this.edge = true,
+  });
   final Widget child;
   final String? note;
+
+  /// The line over it. Not at the foot of a sheet, which has an edge of its own.
+  final bool edge;
 
   /// Why the button's last press was refused. It shows over the button, where the person is looking, also while the
   /// keyboard is open. Long words in large text scroll there, so that the button and some of the page stay.
@@ -1486,9 +1499,9 @@ class BottomBar extends StatelessWidget {
   );
 
   Widget _bar(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
+    decoration: BoxDecoration(
       color: tayarakSurface,
-      border: Border(top: BorderSide(color: tayarakLine)),
+      border: edge ? const Border(top: BorderSide(color: tayarakLine)) : null,
     ),
     child: Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),

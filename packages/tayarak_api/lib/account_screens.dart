@@ -36,10 +36,81 @@ String? _checkNewPassword(String? value) =>
 String? _checkText(String? value) =>
     (value?.trim().isNotEmpty ?? false) ? null : tr('الخانة دي مطلوبة');
 
+/// A field's name written over it, where it stays while the person types, with a quiet [note] or a [link] at the other
+/// end of the line. The field itself says the name to a screen reader ([fieldName]).
+class LabelAbove extends StatelessWidget {
+  const LabelAbove(
+    this.label, {
+    super.key,
+    required this.child,
+    this.note,
+    this.link,
+  });
+  final String label;
+  final String? note;
+  final Widget? link, child;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: link == null
+            ? const EdgeInsets.only(top: 14, bottom: 5)
+            : EdgeInsets.zero,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          children: [
+            ExcludeSemantics(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            if (note != null)
+              Text(
+                note!,
+                style: const TextStyle(color: tayarakMuted, fontSize: 13),
+              ),
+            ?link,
+          ],
+        ),
+      ),
+      ?child,
+    ],
+  );
+}
+
+/// [name] on the field, or only spoken where [LabelAbove] already shows it.
+InputDecoration fieldName(
+  String name, {
+  required bool above,
+  required IconData icon,
+}) => above
+    ? InputDecoration(
+        label: Semantics(label: name, child: const SizedBox.shrink()),
+        // The example shows from the start: nothing else is written in the field.
+        floatingLabelBehavior: FloatingLabelBehavior.always,
+        prefixIcon: Icon(icon),
+      )
+    : InputDecoration(labelText: name, prefixIcon: Icon(icon));
+
 class PhoneField extends StatelessWidget {
-  const PhoneField(this.controller, {super.key, this.label});
+  const PhoneField(
+    this.controller, {
+    super.key,
+    this.label,
+    this.above = false,
+  });
   final TextEditingController controller;
   final String? label;
+
+  /// Its name is over it ([LabelAbove]).
+  final bool above;
   @override
   Widget build(BuildContext context) => TextFormField(
     controller: controller,
@@ -47,19 +118,26 @@ class PhoneField extends StatelessWidget {
     keyboardType: TextInputType.phone,
     textInputAction: TextInputAction.next,
     autofillHints: const [AutofillHints.telephoneNumber],
-    decoration: InputDecoration(
-      labelText: label ?? tr('رقم الموبايل'),
-      hintText: '01…',
-      prefixIcon: const Icon(Icons.smartphone_outlined),
-    ),
+    decoration:
+        fieldName(
+          label ?? tr('رقم الموبايل'),
+          above: above,
+          icon: Icons.smartphone_outlined,
+        ).copyWith(
+          hintText: above ? '01012345678' : '01…',
+          hintTextDirection: TextDirection.ltr,
+        ),
     autovalidateMode: recheck,
     validator: _checkPhone,
   );
 }
 
 class EmailField extends StatelessWidget {
-  const EmailField(this.controller, {super.key});
+  const EmailField(this.controller, {super.key, this.above = false});
   final TextEditingController controller;
+
+  /// Its name is over it ([LabelAbove]).
+  final bool above;
   @override
   Widget build(BuildContext context) => TextFormField(
     key: const ValueKey('sign-in-email'),
@@ -69,10 +147,11 @@ class EmailField extends StatelessWidget {
     textInputAction: TextInputAction.next,
     autocorrect: false,
     autofillHints: const [AutofillHints.email],
-    decoration: InputDecoration(
-      labelText: tr('الإيميل'),
-      prefixIcon: const Icon(Icons.mail_outline),
-    ),
+    decoration: fieldName(
+      tr('الإيميل'),
+      above: above,
+      icon: Icons.mail_outline,
+    ).copyWith(hintText: above ? 'name@gmail.com' : null),
     autovalidateMode: recheck,
     validator: (value) =>
         RegExp(r'^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$')
@@ -88,8 +167,12 @@ class PasswordField extends StatefulWidget {
     super.key,
     this.label,
     this.fresh = false,
+    this.above = false,
     this.onDone,
   });
+
+  /// Its name is over it ([LabelAbove]), and the page says there how long a new one has to be.
+  final bool above;
   final TextEditingController controller;
   final String? label;
 
@@ -113,23 +196,28 @@ class _PasswordFieldState extends State<PasswordField> {
     autofillHints: [
       widget.fresh ? AutofillHints.newPassword : AutofillHints.password,
     ],
-    decoration: InputDecoration(
-      labelText: widget.label ?? tr('كلمة المرور'),
-      helperText: widget.fresh
-          ? newPasswordMinimum >= 15
-                ? tr('15 حرف أو أكتر. جملة من كام كلمة أسهل في الحفظ.')
-                : tr('8 حروف أو أكتر، وبلاش أرقام ورا بعض زي 12345678.')
-          : null,
-      helperMaxLines: 3,
-      prefixIcon: const Icon(Icons.lock_outline),
-      suffixIcon: IconButton(
-        tooltip: hidden ? tr('إظهار كلمة المرور') : tr('إخفاء كلمة المرور'),
-        onPressed: () => setState(() => hidden = !hidden),
-        icon: Icon(
-          hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+    decoration:
+        fieldName(
+          widget.label ?? tr('كلمة المرور'),
+          above: widget.above,
+          icon: Icons.lock_outline,
+        ).copyWith(
+          helperText: widget.fresh && !widget.above
+              ? newPasswordMinimum >= 15
+                    ? tr('15 حرف أو أكتر. جملة من كام كلمة أسهل في الحفظ.')
+                    : tr('8 حروف أو أكتر، وبلاش أرقام ورا بعض زي 12345678.')
+              : null,
+          helperMaxLines: 3,
+          suffixIcon: IconButton(
+            tooltip: hidden ? tr('إظهار كلمة المرور') : tr('إخفاء كلمة المرور'),
+            onPressed: () => setState(() => hidden = !hidden),
+            icon: Icon(
+              hidden
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+            ),
+          ),
         ),
-      ),
-    ),
     autovalidateMode: recheck,
     validator: widget.fresh ? _checkNewPassword : _checkPassword,
     onFieldSubmitted: (_) => widget.onDone?.call(),
@@ -339,11 +427,15 @@ class SignInCard extends StatefulWidget {
     required this.api,
     required this.role,
     required this.onSignedIn,
+    this.page,
   });
   final TayarakApi api;
 
-  /// Both sign up and recover by email code (a Rider then waits for staff), or activate an account staff made. There is
-  /// no SMS (owner, 18 December 2026): codes for a phone account go to the email on that account.
+  /// The Rider app lays the page out itself: the form, and the line for somebody who has no account yet.
+  final Widget Function(Widget form, Widget join)? page;
+
+  /// Both sign up and recover by email code (a Rider then waits for staff); a customer may also activate an account staff
+  /// made. There is no SMS (owner, 18 December 2026): codes for a phone account go to the email on that account.
   ///
   final String role;
   final Future<void> Function() onSignedIn;
@@ -452,8 +544,111 @@ class _SignInCardState extends State<SignInCard> with _Step {
 
   // Its own sheet of material: the fields work wherever the app puts the form, as they did inside the old card.
   @override
-  Widget build(BuildContext context) =>
-      Material(type: MaterialType.transparency, child: _form());
+  Widget build(BuildContext context) {
+    if (widget.role != 'RIDER') {
+      return Material(type: MaterialType.transparency, child: _form());
+    }
+    final form = Material(type: MaterialType.transparency, child: _riderForm());
+    return widget.page?.call(form, _join()) ??
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [form, _join()],
+        );
+  }
+
+  /// The Rider's page (owner, 1 January 2027): names over the fields, one red button, then Google.
+  Widget _riderForm() {
+    Widget link(
+      String words,
+      VoidCallback onPressed, {
+      Key? key,
+      String? say,
+    }) => TextButton(
+      key: key,
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+      ),
+      onPressed: busy ? null : onPressed,
+      child: Text(words, semanticsLabel: say),
+    );
+    return AutofillGroup(
+      child: Form(
+        key: form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LabelAbove(
+              byEmail ? tr('الإيميل') : tr('رقم الموبايل'),
+              link: link(
+                byEmail ? tr('الدخول برقم الموبايل') : tr('الدخول بالإيميل'),
+                () => setState(() {
+                  byEmail = !byEmail;
+                  error = null;
+                }),
+                key: const ValueKey('sign-in-by'),
+              ),
+              child: byEmail
+                  ? EmailField(email, above: true)
+                  : PhoneField(phone, above: true),
+            ),
+            const SizedBox(height: 4),
+            LabelAbove(
+              tr('كلمة المرور'),
+              link: link(
+                tr('نسيتها؟'),
+                () => openEmail(recovery: true),
+                say: tr('نسيت كلمة المرور'),
+              ),
+              child: PasswordField(
+                password,
+                above: true,
+                onDone: () => run(signIn),
+              ),
+            ),
+            if (error != null) Notice(error!),
+            const SizedBox(height: 18),
+            action(tr('تسجيل الدخول'), signIn),
+            GoogleEntry(
+              api: widget.api,
+              rider: true,
+              busy: busy,
+              run: (action) => run(action, check: false),
+              onAnswer: google,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _join() => Material(
+    type: MaterialType.transparency,
+    child: InkWell(
+      key: const ValueKey('join'),
+      onTap: busy ? null : () => openEmail(recovery: false),
+      child: Semantics(
+        button: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 6,
+            children: [
+              Text(tr('لسه مش معانا؟'), style: const TextStyle(fontSize: 15.5)),
+              Text(
+                tr('سجّل كمندوب'),
+                style: const TextStyle(
+                  color: tayarakDeepRed,
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _form() => AutofillGroup(
     child: Form(
@@ -500,7 +695,7 @@ class _SignInCardState extends State<SignInCard> with _Step {
           if (inApp)
             GoogleEntry(
               api: widget.api,
-              rider: widget.role == 'RIDER',
+              rider: false,
               busy: busy,
               run: (action) => run(action, check: false),
               onAnswer: google,
@@ -511,20 +706,18 @@ class _SignInCardState extends State<SignInCard> with _Step {
               onPressed: busy ? null : () => openEmail(recovery: false),
               child: Text(tr('حساب جديد')),
             ),
-          if (widget.role == 'RIDER')
-            OutlinedButton(
-              onPressed: busy ? null : () => openEmail(recovery: false),
-              child: Text(tr('حساب مندوب جديد')),
+          // Customers only, when support made the account for them (roadmap F5b). Not in the Rider app (1 January 2027):
+          // a Rider signs up alone, and one that staff made opens the code on the portal, where the invitation sends them.
+          if (widget.role == 'CUSTOMER') ...[
+            const SizedBox(height: 4),
+            Center(
+              child: TextButton(
+                style: TextButton.styleFrom(foregroundColor: tayarakMuted),
+                onPressed: busy ? null : () => open(AccountTask.activate),
+                child: Text(tr('معايا كود تفعيل')),
+              ),
             ),
-          const SizedBox(height: 4),
-          // Staff, shops and Riders always; customers when support made the account for them (roadmap F5b).
-          Center(
-            child: TextButton(
-              style: TextButton.styleFrom(foregroundColor: tayarakMuted),
-              onPressed: busy ? null : () => open(AccountTask.activate),
-              child: Text(tr('معايا كود تفعيل')),
-            ),
-          ),
+          ],
         ],
       ),
     ),

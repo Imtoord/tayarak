@@ -15,7 +15,7 @@ import 'package:tayarak_rider/rider_home.dart';
 import 'anything_test.dart' show request;
 import 'device_position_test.dart' show FakeSource, at;
 import 'pages.dart';
-import 'rider_ride_test.dart' as rides show app, offer;
+import 'rider_ride_test.dart' as rides show app, offer, take;
 
 // «الطلبات» is one list of everything the Rider can take, and the app is at work as soon as it opens. Synthetic only.
 
@@ -198,7 +198,7 @@ void main() {
       expect(find.text('مشوار شخصي'), findsOneWidget);
       expect(find.text('طلب من محل'), findsOneWidget);
       expect(find.byType(AnythingOfferCard), findsOneWidget);
-      expect(find.text('قبول المشوار'), findsOneWidget);
+      expect(find.text(rides.take), findsOneWidget);
       expect(find.text('اقبل الطلب'), findsNWidgets(2));
       // Only the work: no brand, name, bell or money on this tab, and no switch.
       expect(find.text('طيارك'), findsNothing);
@@ -539,7 +539,7 @@ void main() {
       await board.show(t, gps);
       expect(board.availability, [true]);
       expect(board.sent, isEmpty);
-      final accept = find.widgetWithText(FilledButton, 'قبول المشوار');
+      final accept = find.widgetWithText(FilledButton, rides.take);
       expect(t.widget<FilledButton>(accept).onPressed, isNotNull);
       final before = board.reads;
       gps.slow!.complete(at(27.0, 31.0));

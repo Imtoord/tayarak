@@ -1,0 +1,1106 @@
+/// Asking for a personal ride (docs/production/PERSONAL_RIDE.md), after the owner's picture of 1 January 2027: the map on
+/// the whole screen, and one sheet over its foot that goes through two questions.
+///
+/// 1. «رايح فين؟»: where from (the phone's own place unless the customer chooses another) and where to, with the places
+///    they rode to before. Once both are set the map shows the road between them.
+/// 2. «تحب تروح بإيه؟»: each vehicle with its time and its price, which the customer may move, and one button.
+///
+/// The road, the times and the prices come from the service (`ridePlan`); nothing here invents one. The button makes the
+/// quote that counts and asks for the ride with it; only then do Riders see the two places.
+library;
+
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/keep_fresh.dart';
+import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/map/moving_marker.dart' show metersBetween;
+import 'package:tayarak_api/ride_price.dart';
+import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/ui.dart';
+
+import 'connected_customer.dart' show ApiWork, sessionLost;
+import 'customer_design.dart' show RoundIconButton;
+import 'customer_ride.dart';
+import 'map_tiles.dart';
+import 'phone_place.dart';
+import 'ride_frame.dart';
+
+class CustomerRideRequest extends StatefulWidget {
+  const CustomerRideRequest({
+    super.key,
+    required this.api,
+    required this.regionId,
+    required this.status,
+    this.center,
+    this.showMap,
+    this.same,
+  });
+  final TayarakApi api;
+  final String regionId;
+  final RideRegionStatus status;
+
+  /// A ride that found no Rider: the page opens with its two places and its prices.
+  final RideSummary? same;
+
+  /// The middle of the customer's area: where the maps open until a place is known.
+  final LatLng? center;
+
+  /// Whether to draw maps; by default only when the build has a basemap.
+  final bool? showMap;
+  @override
+  State<CustomerRideRequest> createState() => _CustomerRideRequestState();
+}
+
+class _CustomerRideRequestState extends State<CustomerRideRequest>
+    with ApiWork {
+  RidePoint? pickup, destination;
+
+  /// The pickup is where the phone is, and how many metres off that may be when it is too far off to be a door.
+  bool here = false, locating = false;
+  int? rough;
+
+  List<RideSummary> rides = [];
+  List<CustomerAddress> saved = [];
+
+  RidePlan? plan;
+  bool planning = false;
+  String? planProblem;
+  int asked = 0;
+
+  /// The second question is open.
+  bool choosing = false;
+  late String vehicle = widget.status.vehicles.contains('MOTORCYCLE')
+      ? 'MOTORCYCLE'
+      : widget.status.vehicles.first;
+
+  /// The price the customer set for a vehicle; without one it is the suggested fare.
+  final moved = <String, int>{};
+
+  RideQuote? quote;
+  String? requestKey, requestedOffer;
+
+  /// The vehicles with a Rider online now; the page before this one may have read them long ago.
+  late Set<String>? online = widget.status.online;
+  late final KeepFresh fresh;
+
+  /// The sheet is down to its title and its button, so that more of the map shows.
+  bool folded = false;
+
+  bool get maps => widget.showMap ?? basemapEnabled;
+  bool get ready => pickup != null && destination != null;
+  RideWay? get way => plan?[vehicle];
+
+  @override
+  void initState() {
+    super.initState();
+    fresh = KeepFresh(this, readOnline, every: const Duration(minutes: 1));
+    readOnline().ignore();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.same case final same?) {
+        pickup = same.pickup;
+        destination = same.destination;
+        choosing = true;
+        look();
+      } else {
+        locate(quiet: true);
+      }
+      readPlaces();
+    });
+  }
+
+  @override
+  void dispose() {
+    fresh.dispose();
+    super.dispose();
+  }
+
+  Future<void> readOnline() async {
+    final now = await widget.api.rideRegion(widget.regionId);
+    if (mounted && now.open) setState(() => online = now.online);
+  }
+
+  /// Places to choose with one press. Without them the map and the saved addresses in the next page still work.
+  Future<void> readPlaces() async {
+    try {
+      final before = await widget.api.rides();
+      if (mounted) setState(() => rides = before);
+    } catch (_) {}
+    try {
+      final rows = await widget.api.addresses();
+      if (mounted) setState(() => saved = rows);
+    } catch (_) {}
+  }
+
+  // ---- The two places ----
+
+  /// Where the phone is, once: when the page opens, because most rides start there, and when the customer presses the
+  /// round button. The app never follows the customer. [quiet] says nothing when it cannot be known: «من فين؟» is open.
+  Future<void> locate({bool quiet = false}) async {
+    if (!phonePlaceSupported || locating || busy) return;
+    setState(() {
+      locating = true;
+      error = null;
+    });
+    String? problem;
+    try {
+      final found = await phonePlace(
+        refused: tr('من غير إذن الموقع، حدد نقطة الركوب من «من فين؟».'),
+      );
+      if (!mounted) return;
+      if (outOfTown(widget.center, found.at)) {
+        problem = tr('المكان ده بعيد عن منطقتك. اختار مكان جوّه منطقة الخدمة.');
+      } else if (!quiet || pickup == null) {
+        pickup = RidePoint(
+          RidePoint.pinOnly,
+          found.at.latitude,
+          found.at.longitude,
+        );
+        here = true;
+        rough = found.rough;
+        look();
+      }
+    } on ApiException catch (e) {
+      problem = e.message;
+    } catch (_) {
+      problem = tr('مقدرناش نعرف مكانك دلوقتي. حدده من «من فين؟».');
+    }
+    if (!mounted) return;
+    setState(() {
+      locating = false;
+      if (!quiet) error = problem;
+    });
+  }
+
+  Future<void> pick(bool isPickup) async {
+    if (busy) return;
+    final chosen = await Navigator.push<RidePoint>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RidePointPicker(
+          api: widget.api,
+          regionId: widget.regionId,
+          isPickup: isPickup,
+          current: isPickup ? pickup : destination,
+          center: widget.center,
+          near: isPickup || pickup == null
+              ? null
+              : LatLng(pickup!.latitude, pickup!.longitude),
+          before: before,
+          showMap: widget.showMap,
+        ),
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    if (isPickup) {
+      pickup = chosen;
+      here = false;
+      rough = null;
+    } else {
+      destination = chosen;
+    }
+    look();
+  }
+
+  void swap() {
+    final start = pickup;
+    pickup = destination;
+    destination = start;
+    here = false;
+    rough = null;
+    look();
+  }
+
+  /// What a place is called on screen.
+  String called(RidePoint point, {bool isPickup = false}) =>
+      isPickup && here ? tr('مكانك الحالي') : point.shown;
+
+  /// Up to three places to go to: where the customer rode before (newest first), their saved addresses, then where those
+  /// rides started. Never the place they are at, and never a pin without a name.
+  List<({RidePoint point, bool saved})> get suggestions {
+    final found = <({RidePoint point, bool saved})>[];
+    void add(RidePoint point, {bool saved = false}) {
+      if (found.length == 3 || point.text == RidePoint.pinOnly) return;
+      if (pickup != null && _apart(pickup!, point) < 60) return;
+      if (found.any(
+        (one) => one.point.text == point.text || _apart(one.point, point) < 60,
+      )) {
+        return;
+      }
+      found.add((point: point, saved: saved));
+    }
+
+    for (final ride in rides) {
+      add(ride.destination);
+    }
+    for (final address in saved) {
+      add(
+        RidePoint(address.text, address.latitude, address.longitude),
+        saved: true,
+      );
+    }
+    for (final ride in rides) {
+      add(ride.pickup);
+    }
+    return found;
+  }
+
+  /// The places of earlier rides for the page that chooses one, each once. The saved addresses are in it already.
+  List<RidePoint> get before {
+    final found = <RidePoint>[];
+    for (final ride in rides) {
+      for (final place in [ride.destination, ride.pickup]) {
+        if (found.length == 5) return found;
+        bool same(DeliveryPlace other) =>
+            other.text == place.text || _apart(other, place) < 60;
+        if (place.text == RidePoint.pinOnly) continue;
+        if (saved.any(same) || found.any(same)) continue;
+        found.add(place);
+      }
+    }
+    return found;
+  }
+
+  /// How long the road to [place] was on an earlier ride between here and there, either way round; null otherwise.
+  int? secondsTo(RidePoint place) {
+    final at = pickup;
+    if (at == null) return null;
+    bool near(RidePoint a, RidePoint b) => _apart(a, b) < 300;
+    return rides
+        .where(
+          (ride) =>
+              ride.routeSeconds != null &&
+              (near(ride.pickup, at) && near(ride.destination, place) ||
+                  near(ride.destination, at) && near(ride.pickup, place)),
+        )
+        .firstOrNull
+        ?.routeSeconds;
+  }
+
+  // ---- The trip and its price ----
+
+  /// Both points in one place are no trip, and the service has no road for them.
+  bool get together {
+    final from = pickup, to = destination;
+    return from != null &&
+        to != null &&
+        metersBetween(
+              LatLng(from.latitude, from.longitude),
+              LatLng(to.latitude, to.longitude),
+            ) <
+            20;
+  }
+
+  /// Reads the road, the times and the fares of exactly what is on screen. A newer question replaces an older answer.
+  /// With [keep] it is the same trip once more, and the prices the customer set stay where they still fit.
+  Future<void> look({bool keep = false}) async {
+    final mine = ++asked;
+    final from = pickup, to = destination;
+    setState(() {
+      if (!keep) moved.clear();
+      plan = quote = null;
+      error = null;
+      planProblem = together
+          ? tr('نقطة الركوب والوجهة في نفس المكان. غيّر واحدة منهم.')
+          : null;
+      planning = from != null && to != null && !together;
+      folded = false;
+    });
+    if (from == null || to == null || together) return;
+    RidePlan? next;
+    String? problem;
+    try {
+      next = await widget.api.ridePlan(
+        regionId: widget.regionId,
+        pickup: from,
+        destination: to,
+      );
+    } on ApiException catch (e) {
+      problem = refusal(e);
+    } catch (_) {
+      problem = tr('مفيش اتصال. جرّب تاني.');
+    }
+    if (!mounted || mine != asked) return;
+    setState(() {
+      planning = false;
+      plan = next;
+      planProblem = problem;
+      if (next == null) return;
+      if (next[vehicle] == null) vehicle = next.vehicles.first.vehicleType;
+      moved.removeWhere((kind, fare) => !fits(next![kind], fare));
+    });
+  }
+
+  String refusal(ApiException e) => switch (e.status) {
+    409 when e.message == outsideDeliveryAreaMessage => tr(
+      'النقطة دي برّه منطقة الخدمة. اختار نقطة جوّه منطقتك.',
+    ),
+    409 when !e.known => tr(
+      'مش قادرين نسعّر المشوار ده. غيّر نقطة الركوب أو الوجهة.',
+    ),
+    503 => tr('المشاوير مش متاحة دلوقتي. جرّب كمان شوية.'),
+    _ => e.message,
+  };
+
+  static bool fits(RideWay? way, int fare) =>
+      way != null && fare >= way.minFarePiasters && fare <= way.maxFarePiasters;
+
+  int offer(RideWay way) => moved[way.vehicleType] ?? way.farePiasters;
+
+  /// The prices to choose from, with the one chosen now among them.
+  List<int> fares(RideWay way) => {
+    ...fareSteps(
+      min: way.minFarePiasters,
+      max: way.maxFarePiasters,
+      also: way.farePiasters,
+    ),
+    offer(way),
+  }.toList()..sort();
+
+  /// Makes the quote that counts and asks for the ride with it. A price that is not the one on screen any more is shown,
+  /// never sent.
+  Future<void> ask() async {
+    final shown = way;
+    if (shown == null) return;
+    final price = offer(shown);
+    CustomerRide? made;
+    var changed = false, refused = false;
+    await work(() async {
+      var fare = quote;
+      if (fare == null ||
+          fare.expired ||
+          fare.vehicleType != shown.vehicleType) {
+        try {
+          fare = await widget.api.rideQuote(
+            regionId: widget.regionId,
+            vehicle: shown.vehicleType,
+            pickup: pickup!,
+            destination: destination!,
+            key: mutationKey(),
+          );
+        } on ApiException catch (e) {
+          throw ApiException(e.status, refusal(e), known: true);
+        }
+        if (!mounted) return;
+        quote = fare;
+        final own = moved[shown.vehicleType] != null;
+        if (own ? !fits(RideWay.of(fare), price) : fare.farePiasters != price) {
+          changed = true;
+          setState(() {
+            plan = plan?.after(fare!);
+            moved.remove(shown.vehicleType);
+          });
+          return;
+        }
+      }
+      // The same fare and price keep their key, so a lost answer never asks for two rides.
+      final asking = '${fare.id}:$price';
+      if (requestedOffer != asking) requestKey = mutationKey();
+      requestedOffer = asking;
+      try {
+        made = await widget.api.requestRide(
+          fare.id,
+          requestKey!,
+          farePiasters: price,
+        );
+      } on ApiException catch (e) {
+        // A reason the customer can act on (a paused account, too many open orders) is shown, not priced again.
+        if (e.status != 409 || e.known) rethrow;
+        refused = true;
+      }
+    });
+    if (!mounted) return;
+    if (made != null) return _follow(made!.id);
+    if (refused) {
+      // Either a ride is already open (show it) or the fare is no longer good (ask again, never silently).
+      CustomerRide? open;
+      try {
+        open = await widget.api.activeRide();
+      } on ApiException catch (_) {}
+      if (!mounted) return;
+      if (open != null) return _follow(open.id);
+      await look(keep: true);
+      changed = true;
+    }
+    if (changed && mounted && planProblem == null) {
+      setState(() => error = tr('السعر اتحدّث. راجعه واطلب تاني.'));
+    }
+  }
+
+  void _follow(String id) {
+    // The page is gone by the time the customer asks for another ride.
+    final CustomerRideRequest(:api, :regionId, :status, :center, :showMap) =
+        widget;
+    void again(BuildContext page, {CustomerRide? same}) =>
+        Navigator.pushReplacement<void, void>(
+          page,
+          MaterialPageRoute(
+            builder: (_) => CustomerRideRequest(
+              api: api,
+              regionId: regionId,
+              status: status,
+              center: center,
+              showMap: showMap,
+              same: same,
+            ),
+          ),
+        );
+    Navigator.pushReplacement<void, void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CustomerRideScreen(
+          api: api,
+          rideId: id,
+          showMap: showMap,
+          fromHere: here,
+          onAgain: again,
+        ),
+      ),
+    );
+  }
+
+  // ---- The page ----
+
+  void back() {
+    if (busy) return;
+    setState(() {
+      choosing = folded = false;
+      error = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = tr('مشوار شخصي');
+    if (!widget.api.authenticated) {
+      return Scaffold(
+        appBar: AppBar(title: Text(name)),
+        body: sessionLost(context),
+      );
+    }
+    return PopScope(
+      // From the second question back is the first one.
+      canPop: !choosing,
+      onPopInvokedWithResult: (left, _) => left ? null : back(),
+      child: maps
+          ? Scaffold(
+              body: RideOverMap(
+                title: name,
+                heading: _heading(),
+                folded: folded,
+                onPull: (down) => setState(() => folded = down ?? !folded),
+                foot: _foot(edge: false),
+                button: phonePlaceSupported && destination == null
+                    ? RoundIconButton(
+                        icon: Icons.my_location,
+                        tooltip: tr('استخدم مكاني دلوقتي'),
+                        onPicture: true,
+                        onPressed: locating || busy ? null : locate,
+                      )
+                    : null,
+                map: (covered) => RideRequestMap(
+                  center: widget.center,
+                  pickup: pickup,
+                  destination: destination,
+                  pickupName: pickup == null
+                      ? null
+                      : called(pickup!, isPickup: true),
+                  here: here,
+                  road: plan?.line,
+                  planned: plan != null,
+                  seconds: (way ?? plan?.vehicles.first)?.routeSeconds,
+                  covered: covered,
+                  onPick: pick,
+                ),
+                children: _question(),
+              ),
+            )
+          : Scaffold(
+              appBar: AppBar(title: Text(name)),
+              body: PageBody(
+                children: [
+                  _heading(),
+                  const SizedBox(height: 10),
+                  ..._question(),
+                ],
+              ),
+              bottomNavigationBar: _foot(),
+            ),
+    );
+  }
+
+  Widget _heading() => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 48),
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              choosing ? tr('تحب تروح بإيه؟') : tr('رايح فين؟'),
+              // Large already, so it grows less than the words under it.
+              textScaler: MediaQuery.textScalerOf(context)
+                  .clamp(maxScaleFactor: 1.4),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+            ),
+          ),
+        ),
+        if (!choosing && ready)
+          RoundIconButton(
+            icon: Icons.swap_vert,
+            tooltip: tr('بدّل النقطتين'),
+            onPressed: busy ? null : swap,
+          ),
+      ],
+    ),
+  );
+
+  List<Widget> _question() => [
+    if (!choosing) ...[
+      Material(
+        color: tayarakCanvas,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            _placeRow(
+              color: rideStart,
+              icon: Icons.person_outline,
+              label: tr('من فين؟'),
+              value: pickup == null ? null : called(pickup!, isPickup: true),
+              hint: locating ? tr('بنحدد مكانك…') : tr('حدد نقطة الركوب'),
+              onTap: () => pick(true),
+            ),
+            const Divider(height: 1, indent: 64, endIndent: 16),
+            _placeRow(
+              color: rideEnd,
+              icon: Icons.outlined_flag,
+              label: tr('على فين؟'),
+              value: destination == null ? null : called(destination!),
+              hint: tr('حدد الوجهة'),
+              onTap: () => pick(false),
+            ),
+          ],
+        ),
+      ),
+      if (rough != null)
+        Hint(
+          tr(
+            'مكانك تقريبي (ممكن يفرق {n} متر). دوس على «من فين؟» وحدده بالظبط.',
+            {'n': rough},
+          ),
+          tone: Tone.warning,
+        ),
+    ],
+    if (choosing && planning)
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: LinearProgressIndicator(semanticsLabel: tr('بنحسب السعر')),
+      ),
+    if (planProblem != null)
+      Notice(
+        planProblem!,
+        tone: Tone.warning,
+        action: together
+            ? null
+            : Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: busy ? null : () => look(keep: true),
+                  child: Text(tr('جرّب تاني')),
+                ),
+              ),
+      ),
+    if (choosing)
+      for (final way in plan?.vehicles ?? const <RideWay>[]) _wayRow(way)
+    else if (destination == null)
+      for (final place in suggestions) _suggestionRow(place.point, place.saved),
+  ];
+
+  Widget _suggestionRow(RidePoint place, bool saved) {
+    final (name, area) = placeWords(place.shown);
+    final seconds = secondsTo(place);
+    return RidePlaceRow(
+      icon: saved ? Icons.bookmark_border : Icons.schedule,
+      name: name,
+      detail: area,
+      aside: seconds == null ? null : rideMinutes(seconds),
+      onTap: busy
+          ? null
+          : () {
+              destination = place;
+              look();
+            },
+    );
+  }
+
+  Widget _foot({bool edge = true}) {
+    final kind = way;
+    final label = !choosing
+        ? planning
+              ? tr('بنحسب السعر…')
+              : tr('كمّل الطلب')
+        : tr('اطلب {vehicle}', {'vehicle': rideVehicleLabel(vehicle)});
+    return BottomBar(
+      edge: edge,
+      problem: error,
+      note: choosing && kind != null
+          ? tr('الدفع كاش للمندوب، والمناديب القريبين هيشوفوا النقطتين.')
+          : null,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
+          FilledButton(
+            onPressed: busy || planning || kind == null
+                ? null
+                : choosing
+                ? ask
+                : () => setState(() {
+                    choosing = true;
+                    folded = false;
+                    error = null;
+                  }),
+            child: Text(label, textAlign: TextAlign.center),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _placeRow({
+    required Color color,
+    required IconData icon,
+    required String label,
+    required String? value,
+    required String hint,
+    required VoidCallback onTap,
+  }) => Semantics(
+    button: true,
+    enabled: !busy,
+    label: '$label: ${value ?? hint}',
+    excludeSemantics: true,
+    onTap: busy ? null : onTap,
+    child: InkWell(
+      onTap: busy ? null : onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 62),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8),
+          child: Row(
+            children: [
+              RideMark(icon, color),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        color: tayarakMuted,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    Text(
+                      value ?? hint,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                        color: value == null ? tayarakMuted : tayarakInk,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: tayarakMuted),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// One vehicle: its picture, its time and its price. The chosen one is soft red, and its price can be moved.
+  Widget _wayRow(RideWay way) {
+    final kind = way.vehicleType, chosen = kind == vehicle;
+    final name = rideVehicleLabel(kind), price = offer(way);
+    final nobody = online != null && !online!.contains(kind);
+    final under = nobody ? tr('مفيش حد متصل') : rideMinutes(way.routeSeconds);
+    // The price stays on the line of the name; only large text needs a line of its own for it.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 12;
+    final about = Row(
+      mainAxisSize: large ? MainAxisSize.min : MainAxisSize.max,
+      children: [
+        RideVehicle(kind, width: 58, height: 36),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  name,
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    height: 1.4,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Text(
+                under,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: nobody ? warningInk : tayarakMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    Widget line(Widget start, Widget end) => large
+        ? Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            children: [start, end],
+          )
+        : Row(
+            children: [
+              Expanded(child: start),
+              const SizedBox(width: 6),
+              end,
+            ],
+          );
+    const inside = EdgeInsetsDirectional.fromSTEB(8, 8, 6, 8);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Material(
+        color: chosen ? tayarakRedSoft : tayarakSurface,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: chosen
+            ? Padding(
+                padding: inside,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    line(
+                      Semantics(
+                        container: true,
+                        inMutuallyExclusiveGroup: true,
+                        selected: true,
+                        label: [name, under].join(', '),
+                        excludeSemantics: true,
+                        child: about,
+                      ),
+                      RideFareStepper(
+                        fares: fares(way),
+                        value: price,
+                        onChanged: busy
+                            ? null
+                            : (next) => setState(() => moved[kind] = next),
+                      ),
+                    ),
+                    if (price != way.farePiasters)
+                      _under(
+                        price < way.farePiasters
+                            ? tr('أقل من المقترح ({fare}). ممكن تستنى أكتر.', {
+                                'fare': ridePounds(way.farePiasters),
+                              })
+                            : tr(
+                                'أعلى من المقترح ({fare}). ممكن تلاقي مندوب أسرع.',
+                                {'fare': ridePounds(way.farePiasters)},
+                              ),
+                      )
+                    else if (nobody)
+                      _under(
+                        plan!.vehicles.length > 1
+                            ? tr('ممكن تستنى أكتر، أو اختار وسيلة تانية.')
+                            : tr('ممكن تستنى أكتر.'),
+                      ),
+                  ],
+                ),
+              )
+            : Semantics(
+                button: true,
+                enabled: !busy,
+                inMutuallyExclusiveGroup: true,
+                selected: false,
+                label: [name, under, ridePounds(price)].join(', '),
+                excludeSemantics: true,
+                onTap: busy ? null : () => _choose(kind),
+                child: InkWell(
+                  onTap: busy ? null : () => _choose(kind),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 60),
+                    child: Padding(
+                      padding: inside,
+                      child: line(
+                        about,
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 8),
+                          child: RideFare(price),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _under(String words) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(4, 4, 4, 2),
+    child: Text(
+      words,
+      style: const TextStyle(fontSize: 12.5, color: tayarakMuted),
+    ),
+  );
+
+  void _choose(String kind) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      vehicle = kind;
+      error = null;
+    });
+  }
+}
+
+double _apart(DeliveryPlace a, DeliveryPlace b) => metersBetween(
+  LatLng(a.latitude, a.longitude),
+  LatLng(b.latitude, b.longitude),
+);
+
+/// The map under the sheet: the two places with their names, and the road between them once the service sent it.
+class RideRequestMap extends StatefulWidget {
+  const RideRequestMap({
+    super.key,
+    required this.center,
+    required this.pickup,
+    required this.destination,
+    required this.pickupName,
+    required this.here,
+    required this.road,
+    required this.planned,
+    required this.seconds,
+    required this.covered,
+    required this.onPick,
+  });
+  final LatLng? center;
+  final RidePoint? pickup, destination;
+  final String? pickupName;
+  final bool here;
+  final List<Coordinate>? road;
+
+  /// The service answered: without a [road] the two places are joined by a dashed line, which is not the road.
+  final bool planned;
+  final int? seconds;
+
+  /// What the page lies over at the head and the foot of the map.
+  final EdgeInsets covered;
+  final void Function(bool isPickup) onPick;
+  @override
+  State<RideRequestMap> createState() => _RideRequestMapState();
+}
+
+class _RideRequestMapState extends State<RideRequestMap> {
+  final controller = MapController();
+  bool ready = false;
+
+  /// The customer moved the map since it last showed the trip.
+  bool held = false;
+
+  static LatLng? _at(RidePoint? point) =>
+      point == null ? null : LatLng(point.latitude, point.longitude);
+
+  LatLng? get from => _at(widget.pickup);
+  LatLng? get to => _at(widget.destination);
+
+  /// The free part of a map this high has room for the names of the places.
+  bool named(double height) =>
+      height - widget.covered.vertical >
+      (from == null || to == null ? 110 : 180);
+
+  @override
+  void didUpdateWidget(RideRequestMap old) {
+    super.didUpdateWidget(old);
+    final trip =
+        from != _at(old.pickup) ||
+        to != _at(old.destination) ||
+        !identical(widget.road, old.road);
+    if (trip) held = false;
+    if (trip || !held && widget.covered != old.covered) show();
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  void show() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || !ready) return;
+    final places = [?from, ?to];
+    if (places.isEmpty) return;
+    final height = controller.camera.nonRotatedSize.height;
+    // Over the upper place and under the lower one stands its name.
+    final room =
+        widget.covered +
+        (!named(height)
+            ? const EdgeInsets.all(20)
+            : places.length == 1
+            ? const EdgeInsets.fromLTRB(40, 84, 40, 20)
+            : const EdgeInsets.fromLTRB(44, 74, 44, 80));
+    final high = math.min(1.0, height * .96 / room.vertical);
+    controller.fitCamera(
+      CameraFit.bounds(
+        bounds: LatLngBounds.fromPoints([
+          ...places,
+          if (places.length == 2)
+            for (final at in widget.road ?? const <Coordinate>[])
+              LatLng(at.latitude, at.longitude),
+        ]),
+        padding: EdgeInsets.fromLTRB(
+          room.left,
+          room.top * high,
+          room.right,
+          room.bottom * high,
+        ),
+        maxZoom: 16.5,
+      ),
+    );
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final a = from, b = to;
+    final road = widget.road;
+    final Size(:width, :height) = MediaQuery.sizeOf(context);
+    final names = named(height);
+    // The upper place's name stands over it and the lower one's under it, and each leans towards the middle of the map, so
+    // that neither leaves the screen nor lies on the other.
+    final up = a == null || b == null || a.latitude >= b.latitude;
+    final left = a != null && b != null && a.longitude <= b.longitude;
+    final side = a == null || b == null ? 0 : (left ? 1 : -1);
+    final minutes = widget.seconds == null
+        ? null
+        : rideMinutes(widget.seconds!);
+    return FlutterMap(
+      mapController: controller,
+      options: MapOptions(
+        initialCenter: a ?? widget.center ?? const LatLng(30.0444, 31.2357),
+        initialZoom: a != null
+            ? 16.5
+            : widget.center != null
+            ? 13
+            : 11,
+        // North stays up: nothing on the page turns the map back.
+        interactionOptions: const InteractionOptions(
+          flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+        ),
+        onMapReady: () {
+          ready = true;
+          show();
+        },
+        onPositionChanged: (_, byHand) {
+          if (byHand) held = true;
+        },
+      ),
+      children: [
+        ...basemap(coveredFoot: widget.covered.bottom),
+        if (a != null && b != null && widget.planned)
+          PolylineLayer(
+            polylines: [
+              road == null
+                  ? Polyline(
+                      points: [a, b],
+                      strokeWidth: 3,
+                      color: tayarakMuted,
+                      pattern: StrokePattern.dashed(segments: const [8, 8]),
+                    )
+                  : Polyline(
+                      points: [
+                        a,
+                        for (final at in road)
+                          LatLng(at.latitude, at.longitude),
+                        b,
+                      ],
+                      strokeWidth: 5,
+                      color: tayarakInk,
+                      borderStrokeWidth: 2,
+                      borderColor: Colors.white,
+                    ),
+            ],
+          ),
+        MarkerLayer(
+          markers: [
+            if (a != null && widget.here && b == null) _halo(a),
+            if (a != null) rideDot(a, rideStart),
+            if (b != null) rideDot(b, rideEnd),
+            if (a != null && names)
+              rideName(
+                a,
+                above: up,
+                side: side,
+                width: width,
+                icon: Icons.person_outline,
+                color: rideStart,
+                label: tr('هتركب من'),
+                name: widget.pickupName ?? '',
+                onTap: () => widget.onPick(true),
+              ),
+            if (b != null && names)
+              rideName(
+                b,
+                above: a == null || !up,
+                side: -side,
+                width: width,
+                icon: Icons.outlined_flag,
+                color: rideEnd,
+                label: minutes == null
+                    ? tr('على فين؟')
+                    : tr('المشوار {time}', {'time': minutes}),
+                name: widget.destination!.shown,
+                onTap: () => widget.onPick(false),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Two soft rings around where the phone is.
+  Marker _halo(LatLng at) => Marker(
+    point: at,
+    width: 92,
+    height: 92,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: rideStart.withValues(alpha: .12),
+        shape: BoxShape.circle,
+      ),
+      child: Center(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: rideStart.withValues(alpha: .18),
+            shape: BoxShape.circle,
+          ),
+          child: const SizedBox.square(dimension: 56),
+        ),
+      ),
+    ),
+  );
+}

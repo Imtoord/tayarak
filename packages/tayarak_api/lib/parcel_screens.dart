@@ -984,6 +984,16 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
       'MEDIUM' => Icons.shopping_bag_outlined,
       _ => Icons.inventory_2_outlined,
     };
+    final press = busy
+        ? null
+        : () => setState(() {
+            size = s;
+            final options = vehiclesFor(s);
+            if (!options.contains(vehicle)) {
+              vehicle = options.firstOrNull;
+            }
+            quote = null;
+          });
     return SizedBox(
       width: width,
       child: Semantics(
@@ -994,6 +1004,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
           'hint': parcelSizeHints[s]!,
         }),
         excludeSemantics: true,
+        onTap: press,
         child: Material(
           color: selected ? tayarakRedSoft : tayarakCanvas,
           shape: RoundedRectangleBorder(
@@ -1004,16 +1015,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: busy
-                ? null
-                : () => setState(() {
-                    size = s;
-                    final options = vehiclesFor(s);
-                    if (!options.contains(vehicle)) {
-                      vehicle = options.firstOrNull;
-                    }
-                    quote = null;
-                  }),
+            onTap: press,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 78),
               child: Padding(
@@ -1881,6 +1883,7 @@ class _ParcelPhotosState extends State<ParcelPhotos> {
     button: true,
     label: labelOf(f),
     excludeSemantics: true,
+    onTap: () => show(f),
     child: InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: () => show(f),

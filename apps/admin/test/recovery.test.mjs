@@ -57,7 +57,7 @@ it('empties a form only once its step was recorded, and reads the rows again eit
   await followUp(offline, false); await assert.rejects(followUp(offline, true), /offline/);
 });
 it('keeps a help request and a reply that were refused', () => {
-  for (const [file, clears] of [['merchant/help/page.tsx', 'setWriting(false)'], ['support-thread.tsx', "setDraft('')"]]) {
+  for (const [file, clears] of [['help-desk.tsx', 'setWriting(false)'], ['support-thread.tsx', "setDraft('')"]]) {
     const source = readFileSync(new URL(`../src/app/${file}`, import.meta.url), 'utf8'), after = source.slice(source.indexOf('{ done: '), source.indexOf('reload: '));
     assert.ok(after.includes(clears), file);
   }

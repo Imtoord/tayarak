@@ -10,7 +10,7 @@ import LiveCancel from './live-cancel';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
 import { shopsText } from '../settlements.mjs';
-import { askers, type Found, orderAnswer, type OrderFacts, parseFound, parseOrderFacts, parseTickets, shopStates, type Ticket, ticketState, topics } from '../support.mjs';
+import { askerOf, type Found, orderAnswer, type OrderFacts, parseFound, parseOrderFacts, parseTickets, shopStates, type Ticket, ticketState, topics } from '../support.mjs';
 import SupportThread from '../support-thread';
 import { Badge, Empty, Icon, PageHead, Refresh, Segments, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
@@ -58,14 +58,14 @@ function Desk({ session, expired, region }: { session: WebSession; expired: () =
         {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty icon="headset" title={t(nothing[view])} />}
         {!!rows?.length && <ul>{rows.map(row => { const state = ticketState(row, true); return <li key={row.id}><button type="button" className="ticket-row" aria-pressed={ticket === row.id} onClick={() => setTicket(row.id)}>
           <span className="ticket-top"><strong>{t(topics[row.topic])}</strong>{row.late ? <Badge tone="danger">{t('متأخر')}</Badge> : <Badge tone={state.tone}>{t(state.label)}</Badge>}</span>
-          <span>{row.openedBy} • {askers[row.openerRole!] ? t(askers[row.openerRole!]) : t('حساب')}{row.orderCode && <> • {t('طلب {code}', { code: row.orderCode })}</>}</span>
+          <span>{row.openedBy} • {t(askerOf(row))}{row.orderCode && <> • {t('طلب {code}', { code: row.orderCode })}</>}</span>
           <span className="preview">{row.preview}</span>
           <small>{date(row.lastMessageAt)}{row.assignedTo && <> • {t('مع {name}', { name: row.assignedTo })}</>}{typeof row.waitingMinutes === 'number' && <> • {t('مستني رد من {time}', { time: waitText(row.waitingMinutes) })}</>}</small></button></li>; })}</ul>}
         {before && <button disabled={desk.busy} onClick={() => read(() => load(view, before))}>{t('طلبات أكتر')}</button>}</section>
       <section className="support-talk" aria-label={t('المحادثة')}>{ticket ? <SupportThread key={ticket} session={session} expired={expired} id={ticket} desk onBack={() => setTicket('')} onOrder={openOrder} onChanged={() => read(() => load(view, null, true))} />
         : <Empty icon="chat" title={t('اختار طلب مساعدة')}>{t('المحادثة هتفتح هنا، وبيانات الطلب جنبها.')}</Empty>}</section>
       <aside className="support-side" aria-label={t('الطلب وصاحبه')}>
-        {chosen && <section className="panel"><h3>{t('صاحب الطلب')}</h3><dl className="finance-balances"><div><dt>{t('الاسم')}</dt><dd>{chosen.openedBy}</dd></div><div><dt>{t('نوع الحساب')}</dt><dd>{askers[chosen.openerRole!] ? t(askers[chosen.openerRole!]) : t('حساب')}</dd></div>
+        {chosen && <section className="panel"><h3>{t('صاحب الطلب')}</h3><dl className="finance-balances"><div><dt>{t('الاسم')}</dt><dd>{chosen.openedBy}</dd></div><div><dt>{t('نوع الحساب')}</dt><dd>{t(askerOf(chosen))}</dd></div>
           <div><dt>{t('الموضوع')}</dt><dd>{t(topics[chosen.topic])}</dd></div><div><dt>{t('اتفتح')}</dt><dd>{date(chosen.createdAt)}</dd></div><div><dt>{t('ماسكه')}</dt><dd>{chosen.assignedTo ?? t('لسه ماحدش مسكه')}</dd></div>
           {chosen.orderCode && <div><dt>{t('الطلب')}</dt><dd><bdi dir="ltr">{chosen.orderCode}</bdi></dd></div>}</dl>
           {chosen.orderId && facts?.id !== chosen.orderId && <><button disabled={desk.busy} onClick={() => openOrder(chosen.orderId!)}>{t('بيانات الطلب')}</button><p className="small-note">{t('فتح بيانات الطلب بيتسجل باسمك. رقم العميل وعنوانه مش بيظهروا هنا.')}</p></>}</section>}

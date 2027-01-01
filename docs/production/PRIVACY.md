@@ -17,6 +17,9 @@
 | Support requests | customers, Riders | `SupportTicket`, `SupportMessage` | `RETENTION_SUPPORT_DAYS` after resolution |
 | Request receipts (idempotency) | everyone | `MutationReceipt` | `RETENTION_RECEIPTS_DAYS` |
 | Phone and setup codes (hashed) | everyone | `IdentityChallenge` | `RETENTION_CHALLENGES_DAYS`; phone-only requests already go after 7 days |
+| Patients of a clinic (name, phone, optional birth year and sex, times of visits; no medical notes) | the clinic's desk, or a customer who books; seen only by that clinic's doctor and reception ([CLINICS.md](CLINICS.md)) | `ClinicPatient`, `ClinicAppointment` | `RETENTION_CLINIC_DAYS` after the last visit. **Not decided**, so nothing is erased by age yet |
+| People a customer books doctors for (name, birth year, sex, optional phone) | the customer; seen by them only, and copied to a clinic when booked there | `CustomerPerson` | until the customer deletes them or the account |
+| Complaints about a visit | the customer; read by Tayarak's staff without the patient's name until they write why | `ClinicComplaint` | `RETENTION_CLINIC_DAYS` after the answer |
 | Requests to join (name, phone, shop or vehicle, note) | people who ask to become a shop or a Rider | `JoinRequest` | `RETENTION_JOIN_REQUESTS_DAYS` after the request is closed (accepted or declined) |
 | Pictures of rejected or removed product images | shops | `ProductImage.bytes` | Deleted at the decision: the database refuses picture bytes on a rejected or removed image (`ProductImage_content`); the record (who uploaded, who decided, why) stays. With `MEDIA_STORAGE=r2`, the media worker deletes the bucket copies within a round (about 30 seconds) |
 | "Order anything" receipt photos | Riders photograph the shop's receipt; seen by the customer, the Rider and staff of the region (`private, no-store`) | `AnythingReceiptImage.bytes`, PostgreSQL only, never the public bucket | The picture is cleared `RETENTION_ANYTHING_RECEIPTS_DAYS` after the request was delivered or cancelled (owner decision D7/D19: 90 days). Disputed requests keep it. The row (who took it, when, size, SHA-256), the receipt amount, the cash ledger, the history and the audit log stay; the apps and the portal then say «صورة الفاتورة اتمسحت بعد انتهاء مدة حفظها» and the photo address answers 410 |
@@ -57,6 +60,7 @@
 ## Owner decisions still needed (D7)
 
 - **Retention periods:** a value for each `RETENTION_*` setting.
+- **Patients of clinics:** a value for `RETENTION_CLINIC_DAYS`, before a real clinic is added.
 - **Legal texts:** the controller's legal name and address, a contact email, and legal review of `/privacy` and `/terms` (drafts).
 - **Accounting retention:** how long orders and the ledger must be kept (accountant), after which they could be anonymised further.
 - **Rider location in backups:** whether the position should also be excluded from backups (it is cleared in the live database by the purge).

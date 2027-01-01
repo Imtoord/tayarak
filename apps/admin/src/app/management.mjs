@@ -38,7 +38,7 @@ const link = value => value === null || value === undefined || typeof value === 
 export const parseWaiting = page => ({ items: parseProducts(page?.items).map(row => typeof row.vendorName === 'string' && typeof row.branchLabel === 'string' ? row : bad()), nextAfter: page.nextAfter ?? null });
 /** A branch takes orders now: its own switch is on, and neither its hours nor a holiday keep it shut. Answers without the hours go by the switch. */
 export const takesOrders = branch => branch.isActive && branch.openNow !== false;
-export const parseVendors = rows => list(rows, row => { id(row.id); known(row.category, vendorCategories); list(row.branches, branch => { id(branch.id); id(branch.regionId); optional(branch.readyInSeconds); if (typeof branch.isActive !== 'boolean' || !['boolean', 'undefined'].includes(typeof branch.openNow)) bad(); instant(branch.nextOpensAt); return branch; }); if (row.pictures !== undefined) for (const kind of ['logo', 'cover']) shopState(row.pictures?.[kind]); return row; });
+export const parseVendors = rows => list(rows, row => { id(row.id); known(row.category, vendorCategories); if (row.kind) { id(row.kind.id); for (const key of ['nameAr', 'nameEn', 'emoji']) if (typeof row.kind[key] !== 'string') bad(); } list(row.branches, branch => { id(branch.id); id(branch.regionId); optional(branch.readyInSeconds); if (typeof branch.isActive !== 'boolean' || !['boolean', 'undefined'].includes(typeof branch.openNow)) bad(); instant(branch.nextOpensAt); return branch; }); if (row.pictures !== undefined) for (const kind of ['logo', 'cover']) shopState(row.pictures?.[kind]); return row; });
 /** Every rider of the region, read in pages of 100. */
 export async function readRiders(session, region) {
   const rows = [];
@@ -68,7 +68,8 @@ export function foundOrder(row) {
 }
 
 /** What each audited action means to the person reading the log. */
-export const activityLabels = { VENDOR_CREATED: 'ضاف محل', BRANCH_CREATED: 'ضاف فرع', BRANCH_UPDATED: 'عدّل فرع', BRANCH_OPENED: 'فتح فرع', BRANCH_CLOSED: 'قفل فرع', BRANCH_PLACE_SET: 'غيّر مكان فرع', PRODUCT_CREATED: 'ضاف منتج', PRODUCT_UPDATED: 'عدّل منتج', PRODUCT_IMAGE_UPLOADED: 'ضاف صورة لمنتج', PRODUCT_IMAGE_APPROVED: 'وافق على صورة منتج', PRODUCT_IMAGE_REJECTED: 'رفض صورة منتج', PRODUCT_IMAGE_REMOVED: 'شال صورة منتج', VEHICLE_POLICY_SET: 'غيّر حدود التشغيل', TARIFF_VERSION_CREATED: 'حط سعر جديد', RIDE_TARIFF_VERSION_CREATED: 'حط أجرة مشوار جديدة', SHOP_COMMISSION_SET: 'غيّر نسبة محل', RIDER_SETTINGS_SET: 'عدّل ملف مندوب', RIDER_STOPPED: 'وقف مندوب', ACCOUNT_CREATED: 'عمل حساب', ACCOUNT_UPDATED: 'عدّل حساب', ACCOUNT_DISABLED: 'قفل حساب', ACCOUNT_ENABLED: 'فتح حساب', ACCOUNT_SETUP_CODE_ISSUED: 'عمل كود تفعيل', ACCOUNT_MFA_RESET: 'لغى الخطوة التانية لحساب', SANDBOX_RETURN_POLICY_SET: 'غيّر سياسة المرتجعات', REGION_SERVICE_SET: 'قفل أو فتح خدمة في المنطقة',
+export const activityLabels = { VENDOR_CREATED: 'ضاف محل', BRANCH_CREATED: 'ضاف فرع', BRANCH_UPDATED: 'عدّل فرع', BRANCH_OPENED: 'فتح فرع', BRANCH_CLOSED: 'قفل فرع', BRANCH_PLACE_SET: 'غيّر مكان فرع', VENDOR_KIND_SET: 'حدد نوع محل', MENU_SECTION_SET: 'عدّل قسم في منيو', PRODUCT_CREATED: 'ضاف منتج', PRODUCT_UPDATED: 'عدّل منتج', PRODUCT_IMAGE_UPLOADED: 'ضاف صورة لمنتج', PRODUCT_IMAGE_APPROVED: 'وافق على صورة منتج', PRODUCT_IMAGE_REJECTED: 'رفض صورة منتج', PRODUCT_IMAGE_REMOVED: 'شال صورة منتج', VEHICLE_POLICY_SET: 'غيّر حدود التشغيل', TARIFF_VERSION_CREATED: 'حط سعر جديد', RIDE_TARIFF_VERSION_CREATED: 'حط أجرة مشوار جديدة', SHOP_COMMISSION_SET: 'غيّر نسبة محل', RIDER_SETTINGS_SET: 'عدّل ملف مندوب', RIDER_STOPPED: 'وقف مندوب', ACCOUNT_CREATED: 'عمل حساب', ACCOUNT_UPDATED: 'عدّل حساب', ACCOUNT_DISABLED: 'قفل حساب', ACCOUNT_ENABLED: 'فتح حساب', ACCOUNT_SETUP_CODE_ISSUED: 'عمل كود تفعيل', ACCOUNT_MFA_RESET: 'لغى الخطوة التانية لحساب', SANDBOX_RETURN_POLICY_SET: 'غيّر سياسة المرتجعات', REGION_SERVICE_SET: 'قفل أو فتح خدمة في المنطقة',
+  CLINIC_CREATED: 'ضاف عيادة', CLINIC_EDITED: 'عدّل بيانات عيادة', CLINIC_SWITCHED_ON: 'شغّل عيادة', CLINIC_SWITCHED_OFF: 'وقف عيادة', CLINIC_IMAGE_UPLOADED: 'ضاف صورة لعيادة', CLINIC_IMAGE_REMOVED: 'شال صورة عيادة', CLINIC_PATIENT_REVEALED: 'فتح بيانات مريض في شكوى', CLINIC_COMPLAINT_ANSWERED: 'رد على شكوى من عيادة',
   // The service lists these too (api management/overview.ts actions); without them one such row failed the whole log.
   SHOP_IMAGE_UPLOADED: 'ضاف صورة لمحل', SHOP_IMAGE_APPROVED: 'وافق على صورة محل', SHOP_IMAGE_REJECTED: 'رفض صورة محل', SHOP_IMAGE_REMOVED: 'شال صورة محل', BANNER_CREATED: 'ضاف بانر', BANNER_EDITED: 'عدّل بانر', BANNER_REMOVED: 'شال بانر', RIDER_PHOTO_TAKEN: 'صوّر مندوب', RIDER_PHOTO_SUBMITTED: 'بعت صورة مندوب', RIDER_PHOTO_APPROVED: 'وافق على صورة مندوب', RIDER_PHOTO_REJECTED: 'رفض صورة مندوب', RIDER_PHOTO_REMOVED: 'شال صورة مندوب' };
 /** Each number opens the screen where somebody can act on it: everything the bell counts (inbox.mjs), and orders a shop has not answered. */
@@ -84,6 +85,7 @@ export const attention = [
   { key: 'shopImages', label: inboxLabels.shopImages, href: '/vendors' },
   { key: 'productsToReview', label: inboxLabels.productsToReview, href: '/catalog' },
   { key: 'reviewAppeals', label: inboxLabels.reviewAppeals, href: '/support/reviews' },
+  { key: 'clinicComplaints', label: inboxLabels.clinicComplaints, href: '/clinics/complaints' },
 ];
 const overviewKeys = ['newToday', 'deliveredToday', 'activeOrders', 'ridersOnline', 'ridersActive', 'branchesClosed', ...attention.map(row => row.key)];
 export function parseOverview(row) { if (!row) bad(); for (const key of overviewKeys) count(row[key]); return row; }
@@ -125,8 +127,8 @@ export function productChanges(product, form, reason, canReview) {
 }
 /**
  * The quick "add a product" form (owner, 17 December 2026: one product at a time, by name, price and details, simple).
- * A size band stands in for the weight and volume delivery needs, so nobody types litres; staff products show at
- * once, a shop's waits for review as before.
+ * A size band stands in for the weight and volume delivery needs, so nobody types litres; the product shows to
+ * customers at once, a shop's too (owner, 1 January 2027); only a pharmacy's waits for staff.
  */
 export const productSizes = {
   SMALL: { label: 'خفيف', hint: 'أكل أو حاجة صغيرة، لحد كيلو', weightGrams: 1000, volumeCm3: 1500 },
@@ -145,7 +147,7 @@ export function quickProduct(form, staff) {
   };
 }
 
-/** A merchant edit to any of these sends the product back for review. */
+/** A pharmacy's edit to any of these sends its product back for review. */
 export const needsReview = changes => ['name', 'section', 'description', 'weightGrams', 'volumeCm3', 'cargoClass'].some(key => key in changes);
 
 /** The server needs a preparation time before any customer can get a delivery price. */

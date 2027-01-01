@@ -1,15 +1,14 @@
 import { expect, type Page } from '@playwright/test';
 import { chooseRegion, closeMenu, expectAccessible, fixture, openScreen, pick, picture, preferences, signIn, test, tooWide, watchConsole } from './support';
 
-// The two things a shop does by itself (owner, 23 December 2026): it takes its place with one press, with no number to
-// type, and it adds products from pictures. The browser's place is a made-up point near the seed's shops.
+// The two things a shop does by itself (owner, 23 December 2026): it takes its place from the map or with one press, with
+// no number to type, and it adds products from pictures. The browser's place is a made-up point near the seed's shops.
 const inRegion = { latitude: 28.123456, longitude: 30.754321, accuracy: 12 }, outside = { latitude: 29.5, longitude: 31.2, accuracy: 12 };
 const placed = (page: Page) => page.locator('input[type=hidden][name=place]').inputValue();
 const point = (value: string) => value.split(',').map(Number);
 
-test('staff add a shop: the place comes from one press or a paste, and only inside the region', async ({ page, context }, testInfo) => {
+test('staff add a shop: the place comes from a tap on the map or a paste, and only inside the region', async ({ page, context }, testInfo) => {
   const world = fixture(), console = watchConsole(page), mobile = testInfo.project.name === 'mobile', name = `محل من المتصفح ${world.run}-${mobile ? 'm' : 'd'}`;
-  await context.grantPermissions(['geolocation']); await context.setGeolocation(outside);
   await page.goto(world.baseUrl + '/vendors');
   await signIn(page, world.superAdmin.phone, world.password);
   await chooseRegion(page, world.shops.region.id);
@@ -22,19 +21,27 @@ test('staff add a shop: the place comes from one press or a paste, and only insi
   await form.getByLabel('اسم الفرع').fill('الفرع الرئيسي');
   await form.getByLabel('العنوان بالكلام').fill('عنوان مصطنع للاختبار');
 
+  const paste = async (text: string) => { await picker.getByLabel('المكان من خرايط جوجل').fill(text); await page.keyboard.press('Enter'); }; // places the pin; the form is not sent
   await test.step('no place, or a place outside the region, is not saved', async () => {
+    await expect(picker.locator('.place-map canvas')).toBeVisible();
+    await expect(picker.getByRole('button', { name: 'خد مكاني الحالي' })).toHaveCount(0);
     await save.click();
-    await expect(form.getByRole('alert')).toContainText('خد مكاني الحالي');
-    await picker.getByRole('button', { name: 'خد مكاني الحالي' }).click();
+    await expect(form.getByRole('alert')).toContainText('دوس على مكانه في الخريطة');
+    await picker.getByText('معايا المكان من خرايط جوجل').click();
+    await paste(`${outside.latitude}, ${outside.longitude}`);
     await expect(picker.getByRole('status')).toContainText('بره حدود المنطقة');
     await save.click();
     await expect(form.getByRole('alert')).toContainText('بره حدود المنطقة');
   });
 
-  await test.step('the pin moves with the keyboard, and a link from Google Maps moves it too', async () => {
-    await context.setGeolocation(inRegion);
-    await picker.getByRole('button', { name: 'خد مكاني تاني' }).click();
-    await expect(picker.getByRole('status')).toContainText('المكان اتاخد، بفرق أقل من 12 متر.');
+  await test.step('a tap on the map moves the pin there, the keyboard moves it on, and a link from Google Maps too', async () => {
+    await paste(`${inRegion.latitude}, ${inRegion.longitude}`);
+    await expect.poll(() => placed(page)).toBe('28.123456,30.754321');
+    await expect(picker.getByRole('status')).toContainText('المكان اتحدد.');
+    await picker.locator('.place-map canvas').click({ position: { x: 60, y: 90 } });
+    await expect.poll(async () => point(await placed(page))[0]).toBeGreaterThan(28.123456);
+    await expect.poll(async () => point(await placed(page))[1]).toBeLessThan(30.754321);
+    await paste(`${inRegion.latitude}, ${inRegion.longitude}`);
     await expect.poll(() => placed(page)).toBe('28.123456,30.754321');
     const pin = picker.getByRole('button', { name: /مكان المحل\. حرّك العلامة بالأسهم/ });
     await pin.focus(); await page.keyboard.press('ArrowUp');
@@ -42,9 +49,7 @@ test('staff add a shop: the place comes from one press or a paste, and only insi
     await page.keyboard.press('Shift+ArrowRight');
     await expect.poll(async () => point(await placed(page))[1]).toBeGreaterThan(30.7546);
     await expectAccessible(page, testInfo, 'new-shop');
-    await picker.getByText('أنا مش في المحل').click();
-    await picker.getByLabel('المكان من خرايط جوجل').fill('https://www.google.com/maps/place/Shop/@28.11,30.74,17z/data=!3d28.111222!4d30.744333');
-    await page.keyboard.press('Enter'); // places the pin; the form is not sent
+    await paste('https://www.google.com/maps/place/Shop/@28.11,30.74,17z/data=!3d28.111222!4d30.744333');
     await expect.poll(() => placed(page)).toBe('28.111222,30.744333');
   });
 
@@ -143,23 +148,23 @@ test('a shop with open orders cannot move its place', async ({ page, context }, 
   console.assertClean();
 });
 
-test('the place is taken also when the code of the map does not arrive, and the next press brings the map', async ({ page, context }, testInfo) => {
+test('the place is taken also when the code of the map does not arrive, and one press brings the map', async ({ page, context }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile', 'the same on every screen; a phone is where the signal is weak');
   const world = fixture();
   await context.grantPermissions(['geolocation']); await context.setGeolocation(inRegion);
   await page.goto(world.baseUrl + '/vendors');
   await signIn(page, world.superAdmin.phone, world.password);
   await chooseRegion(page, world.shops.region.id);
-  await page.getByRole('button', { name: 'إضافة محل' }).click();
   const picker = page.locator('.place-picker'), code = '**/_next/static/chunks/**';
-  await expect(picker.getByRole('button', { name: 'خد مكاني الحالي' })).toBeVisible();
   let lost = 0; await context.route(code, route => { lost++; return route.abort(); });
-  await picker.getByRole('button', { name: 'خد مكاني الحالي' }).click();
-  await expect(picker.getByRole('status')).toContainText('المكان اتاخد، بفرق أقل من 12 متر.');
-  await expect.poll(() => lost).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'إضافة محل' }).click();
+  await expect(picker).toContainText('الخريطة ماحمّلتش.');
+  expect(lost).toBeGreaterThan(0);
   await expect(picker.locator('.place-map')).toHaveCount(0);
+  await picker.getByRole('button', { name: 'خد مكاني الحالي' }).click();
+  await expect(picker.getByText('المكان اتاخد، بفرق أقل من 12 متر.')).toBeVisible();
   await expect.poll(() => placed(page)).toBe('28.123456,30.754321');
   await context.unroute(code);
-  await picker.getByRole('button', { name: 'خد مكاني تاني' }).click();
+  await picker.getByRole('button', { name: 'حمّل الخريطة تاني' }).click();
   await expect(picker.getByRole('button', { name: /مكان المحل\. حرّك العلامة بالأسهم/ })).toBeVisible();
 });

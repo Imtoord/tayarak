@@ -20,6 +20,9 @@ __pycache__/
 /apps/admin/public/vendor/
 *.tsbuildinfo
 
+# Names from open map data, made by scripts/map_places.py.
+/deploy/places/
+
 # The production settings example is committed; the filled-in file never is.
 !deploy/.env.prod.example
 

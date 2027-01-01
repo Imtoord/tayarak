@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { openRecoveryLab } from './recovery-fixture.mjs';
+import { asPharmacy, openRecoveryLab } from './recovery-fixture.mjs';
 
 // Phase 3: a branch's catalog from a CSV, previewed row by row, applied only when clean; sections and descriptions.
 describe('Catalog import, export, sections and descriptions', { concurrency: false }, () => {
@@ -9,7 +9,7 @@ describe('Catalog import, export, sections and descriptions', { concurrency: fal
   before(async () => { L = await openRecoveryLab({ vendors: 2, http: true }); }, { timeout: 180_000 });
   after(async () => { await L?.close(); });
 
-  it('previews every row, refuses mistakes with their line, applies only a clean file, and keeps review rules', async () => {
+  it('previews every row, refuses mistakes with their line, applies only a clean file, and shows it at once', async () => {
     const [branch, other] = L.branches, shop = L.merchantOf(branch.id), base = `/branches/${branch.id}/catalog`;
     const existing = L.products.find(p => p.branchId === branch.id);
     const rows = [
@@ -23,7 +23,7 @@ describe('Catalog import, export, sections and descriptions', { concurrency: fal
       { name: 'عمود غريب', pricePiasters: 100, colour: 'red' },
     ];
     const preview = await L.ok(shop, `${base}/import/preview`, 'POST', { rows });
-    assert.deepEqual(preview.counts, { create: 1, update: 1, unchanged: 0, refused: 6, needsReview: 1 });
+    assert.deepEqual(preview.counts, { create: 1, update: 1, unchanged: 0, refused: 6, needsReview: 0 });
     assert.deepEqual(preview.refused.map(r => r.line), [3, 4, 5, 6, 7, 8]);
     assert.match(preview.refused[0].problems.join(), /same name as line 1/);
     assert.match(preview.refused[1].problems.join(), /already in the branch/);
@@ -39,7 +39,7 @@ describe('Catalog import, export, sections and descriptions', { concurrency: fal
     const done = await L.ok(shop, `${base}/import`, 'POST', { rows: clean, reason: 'Synthetic weekly prices' }, key);
     assert.deepEqual(await L.ok(shop, `${base}/import`, 'POST', { rows: clean, reason: 'Synthetic weekly prices' }, key), done, 'a double tap replays');
     const made = await L.db.product.findFirstOrThrow({ where: { branchId: branch.id, name: 'لبن كامل' } });
-    assert.equal(made.isApproved, false, 'a merchant product waits for review'); assert.equal(made.section, 'ألبان'); assert.equal(made.pricePiasters, 2550);
+    assert.equal(made.isApproved, true, 'what a shop adds shows at once'); assert.deepEqual([made.weightGrams, made.volumeCm3, made.cargoClass], [1000, 1500, 'GENERAL'], 'the file has no weight, and an order needs one'); assert.equal(made.section, 'ألبان'); assert.equal(made.pricePiasters, 2550);
     const changed = await L.db.product.findUniqueOrThrow({ where: { id: existing.id } });
     assert.equal(changed.pricePiasters, 1999); assert.equal(changed.stockQuantity, 7); assert.equal(changed.isApproved, true, 'a price change keeps the approval');
     assert.equal(await L.db.auditLog.count({ where: { entityId: branch.id, action: 'CATALOG_IMPORTED' } }), 1);
@@ -63,12 +63,27 @@ describe('Catalog import, export, sections and descriptions', { concurrency: fal
     assert.equal((await L.api(null, `${base}/import/preview`, 'POST', { rows })).status, 401, 'nobody without a session');
   });
 
-  it('shows the section and description to customers, and a merchant text change goes back to review', async () => {
+  it('keeps a pharmacy waiting for staff: new products, new words and a file', async () => {
+    const branch = L.branches[0], shop = L.merchantOf(branch.id), product = await L.db.product.create({ data: { branchId: branch.id, name: 'Synthetic pharmacy item', pricePiasters: 100, stockQuantity: 1, isApproved: true } });
+    await asPharmacy(L, branch.id, async () => {
+      const made = await L.ok(shop, `/branches/${branch.id}/products`, 'POST', { name: 'Synthetic new pharmacy item', pricePiasters: 100, stockQuantity: 1, reason: 'Synthetic' });
+      assert.equal(made.isApproved, false);
+      const edit = (changes, expectedVersion) => L.ok(shop, `/products/${product.id}`, 'PATCH', { ...changes, expectedVersion, reason: 'Synthetic' });
+      assert.equal((await edit({ pricePiasters: 200 }, 0)).isApproved, true, 'a price needs no review'); assert.equal((await edit({ name: 'Synthetic other words' }, 1)).isApproved, false);
+      await L.db.product.update({ where: { id: product.id }, data: { isApproved: true } });
+      const groups = [{ kind: 'ADDONS', name: 'Synthetic', minChoices: 0, maxChoices: 1, options: [{ name: 'Synthetic', pricePiasters: 1, isAvailable: true }] }];
+      assert.equal((await L.ok(shop, `/products/${product.id}/options`, 'PUT', { groups, expectedVersion: 2, reason: 'Synthetic' })).isApproved, false);
+      const rows = [{ name: 'Synthetic pharmacy file', pricePiasters: 100 }], base = `/branches/${branch.id}/catalog/import`;
+      assert.equal((await L.ok(shop, `${base}/preview`, 'POST', { rows })).counts.needsReview, 1); await L.ok(shop, base, 'POST', { rows, reason: 'Synthetic' });
+      assert.equal((await L.db.product.findFirstOrThrow({ where: { branchId: branch.id, name: rows[0].name } })).isApproved, false);
+    });
+  });
+
+  it('shows the section and description to customers, and a change by the shop shows at once', async () => {
     const branch = L.branches[0], shop = L.merchantOf(branch.id), product = L.products.find(p => p.branchId === branch.id);
     const current = await L.db.product.findUniqueOrThrow({ where: { id: product.id } });
     const updated = await L.ok(shop, `/products/${product.id}`, 'PATCH', { section: 'مخبوزات', description: 'طازة كل يوم', expectedVersion: current.version, reason: 'Synthetic' });
-    assert.equal(updated.section, 'مخبوزات'); assert.equal(updated.isApproved, false);
-    await L.db.product.update({ where: { id: product.id }, data: { isApproved: true } });
+    assert.equal(updated.section, 'مخبوزات'); assert.equal(updated.isApproved, true);
     const customer = await L.user('CUSTOMER');
     const shown = (await L.ok(customer, `/branches/${branch.id}/products`)).find(p => p.id === product.id);
     assert.equal(shown.section, 'مخبوزات'); assert.equal(shown.description, 'طازة كل يوم');

@@ -47,10 +47,10 @@ describe('Per-region rollout', { concurrency: false }, () => {
     for (const actor of [L.support, await L.user('CUSTOMER'), L.merchants[0], await L.rider()]) assert.equal((await L.api(actor, '/admin/rollout')).status, 403);
     const mine = await rollout(L.admin);
     assert.equal(mine.canSwitch, false); assert.deepEqual(mine.regions.map(r => r.id), [L.region.id]);
-    assert.deepEqual(mine.regions[0].services.map(s => s.service), ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT', 'PHARMACY_INVOICES']);
+    assert.deepEqual(mine.regions[0].services.map(s => s.service), ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT', 'CLINICS', 'PHARMACY_INVOICES']);
     // Shop pickup is the one service closed until a switch opens it (default off).
     assert.ok(mine.regions[0].services.every(s => !s.open && s.closedBy === 'NOT_IN_SERVER_SETTINGS' && s.switch.enabled === !s.closedByDefault && s.switch.version === 0));
-    assert.deepEqual(mine.regions[0].services.filter(s => s.closedByDefault).map(s => s.service), ['SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT', 'PHARMACY_INVOICES']);
+    assert.deepEqual(mine.regions[0].services.filter(s => s.closedByDefault).map(s => s.service), ['SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT', 'CLINICS', 'PHARMACY_INVOICES']);
     const all = await rollout();
     assert.equal(all.canSwitch, true); assert.ok(all.regions.some(r => r.id === other.id)); assert.ok(all.regions.some(r => r.id === L.region.id));
     assert.deepEqual((await rollout(foreign)).regions.map(r => r.id), [other.id]);
@@ -210,12 +210,12 @@ describe('Per-region rollout', { concurrency: false }, () => {
   });
 
   it('keeps a paused or inactive region closed whatever the switch says', async () => {
-    openAll(); process.env.LIVE_CHAT_ENABLED = 'true'; process.env.PHARMACY_INVOICES_ENABLED = 'true';
+    openAll(); process.env.LIVE_CHAT_ENABLED = 'true'; process.env.CLINICS_ENABLED = 'true'; process.env.PHARMACY_INVOICES_ENABLED = 'true';
     await L.db.region.update({ where: { id: L.region.id }, data: { livePausedAt: new Date(), livePausedReason: 'Synthetic incident' } });
     assert.equal((await serviceOf('PARCELS')).closedBy, 'REGION_PAUSED'); assert.equal((await serviceOf('CHAT')).open, true, 'a pause stops new orders, not chat');
     await L.db.region.update({ where: { id: L.region.id }, data: { livePausedAt: null, livePausedReason: null, isActive: false } });
     assert.ok((await rollout()).regions.find(r => r.id === L.region.id).services.every(s => s.closedBy === 'REGION_INACTIVE'));
     await L.db.region.update({ where: { id: L.region.id }, data: { isActive: true } });
-    delete process.env.LIVE_CHAT_ENABLED; delete process.env.PHARMACY_INVOICES_ENABLED;
+    delete process.env.LIVE_CHAT_ENABLED; delete process.env.CLINICS_ENABLED; delete process.env.PHARMACY_INVOICES_ENABLED;
   });
 });

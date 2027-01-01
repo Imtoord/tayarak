@@ -1,4 +1,5 @@
 import { anythingNoticeTitles } from '../anything/anything-notices';
+import { clinicNoticePage, clinicNoticeTitles } from '../clinics/clinic-notices';
 import { BadRequestException, Body, Controller, Delete, Get, Header, HttpCode, Injectable, Logger, Module, Post, Req } from '@nestjs/common';
 import { createSign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -30,7 +31,7 @@ export { pushProblems } from './push-config';
  *   worker sends them (dispatch.ts pushTick), so several API instances never send twice.
  */
 type Db = Prisma.TransactionClient | PrismaService;
-export type PushMessage = { token: string; title: string; data: ({ orderId: string } | { anythingOrderId: string } | { pharmacyChatId: string }) & { kind: string; noticeId: string; channel?: string; url?: string } };
+export type PushMessage = { token: string; title: string; data: ({ orderId: string } | { anythingOrderId: string } | { pharmacyChatId: string } | { doctorBookingId: string }) & { kind: string; noticeId: string; channel?: string; url?: string } };
 export interface PushSender { send(message: PushMessage): Promise<'SENT' | 'UNREGISTERED'>; }
 
 export const fakePushOutbox: PushMessage[] = [];
@@ -86,7 +87,7 @@ const chatTitles: Partial<Record<string, string>> = { CUSTOMER: 'رسالة جد
 /** The Android channels the apps create at start (MainActivity.kt). An older build without them uses Android's default one. */
 export const pushChannel = (kind: string) => kind === 'CHAT_MESSAGE' || kind === 'ANYTHING_CHAT_MESSAGE' || kind === 'PHARMACY_CHAT_MESSAGE' ? 'tayarak_chat' : 'tayarak_orders';
 /** New messages of one conversation replace each other on the phone instead of piling up. */
-export const pushTag = (data: PushMessage['data']) => pushChannel(data.kind) === 'tayarak_chat' ? `chat-${'orderId' in data ? data.orderId : 'anythingOrderId' in data ? data.anythingOrderId : data.pharmacyChatId}-${data.channel ?? ''}` : data.noticeId;
+export const pushTag = (data: PushMessage['data']) => pushChannel(data.kind) === 'tayarak_chat' ? `chat-${'orderId' in data ? data.orderId : 'anythingOrderId' in data ? data.anythingOrderId : 'pharmacyChatId' in data ? data.pharmacyChatId : ''}-${data.channel ?? ''}` : data.noticeId;
 const logger = new Logger('Push');
 
 /** A browser belongs to a shop, and these are what the shop itself just did: no alert for one's own tap. */
@@ -165,6 +166,13 @@ export async function sendPendingPushes(db: PrismaService, sender = pushSender()
       }
       const told = await tell(row.recipientId, { title: pharmacyNoticeTitle(message.senderRole, message.conversation.branch.vendor.category), data: { pharmacyChatId: row.conversationId, kind: row.kind, noticeId: row.id, channel: pharmacyChannel, url: '/merchant/pharmacy-chats' } });
       if (told) await db.pharmacyChatNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
+    });
+    // Doctor bookings (clinics/clinic-notices.ts): the customer's phone, or the browser of the clinic's desk. The alert never
+    // says a name, a doctor or a specialty; a turn that already passed or was read on the screen does not ring.
+    const clinics = await db.clinicNotice.findMany({ where: { pushedAt: null, readAt: null, appointmentId: { not: null }, createdAt: { gt: since } }, orderBy: { createdAt: 'asc' }, take: 200, select: { id: true, appointmentId: true, kind: true, recipientId: true } });
+    await each(clinics, async row => {
+      const page = clinicNoticePage(row.kind), told = await tell(row.recipientId, { title: clinicNoticeTitles[row.kind] ?? 'في تحديث على حجز الدكتور', data: { doctorBookingId: row.appointmentId!, kind: row.kind, noticeId: row.id, ...(page ? { url: page } : {}) } });
+      if (told) await db.clinicNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
     });
     await db.deviceToken.deleteMany({ where: { lastSeenAt: { lt: new Date(Date.now() - 90 * 86_400_000) } } });
   } catch (error) { logger.warn({ event: 'push.round.failed', message: error instanceof Error ? error.message : 'unknown' }); }

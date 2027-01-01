@@ -27,6 +27,7 @@ if (!/_(dev|e2e)$/.test(name)) throw new Error('E2E seeding writes only to a dat
 const require = createRequire(resolve(api, 'package.json'));
 const { PrismaClient } = require('@prisma/client');
 const { hashPassword } = require(resolve(api, 'dist/identity/password.js'));
+const { clinicDay } = require(resolve(api, 'dist/domain/clinic.js'));
 
 const run = `e2e-${randomBytes(3).toString('hex')}`;
 const phone = () => '+1998' + String(randomBytes(5).readUIntBE(0, 5)).padStart(10, '0').slice(-10);
@@ -132,6 +133,51 @@ try {
     await db.pharmacyChatMessage.create({ data: { conversationId: talk.id, senderId: asker.id, senderRole: 'CUSTOMER', clientKey: `${run}-${viewport}-asked`, body: 'لما الأكل يجهز رن على 010 1234 5678' } });
     chats[viewport] = { phone: owner.phone, name: owner.displayName, customer: asker.displayName };
   }
+  // A region where clinics are open, and for each browser a clinic with today's queue: one inside, two waiting, two on
+  // their way, two finished and one who did not come. The family's phone has a mother examined five days ago and her son.
+  const clinicRegion = await db.region.create({ data: { name: `منطقة عيادات تجريبية ${run}`, slug: `${run}-clinics` } }), clinics = {};
+  await db.regionServiceSwitch.create({ data: { regionId: clinicRegion.id, service: 'CLINICS', enabled: true, reason: 'Synthetic', updatedById: superAdmin.id } });
+  // Open the whole of today, so the journey runs at any hour; evenings on the other days, and Friday off.
+  const openDay = new Date(`${clinicDay(new Date())}T00:00:00Z`).getUTCDay(), clinicWeek = [0, 1, 2, 3, 4, 5, 6].filter(day => day === openDay || day !== 5).map(weekday => weekday === openDay ? { weekday, openMinute: 240, closeMinute: 1680 } : { weekday, openMinute: 1020, closeMinute: weekday === 6 ? 1500 : 1320 });
+  for (const viewport of ['desktop', 'mobile']) {
+    const doctor = await user('MERCHANT', `دكتور تجريبي ${viewport}`), reception = await user('MERCHANT', `استقبال تجريبي ${viewport}`), family = phone();
+    const clinic = await db.clinic.create({ data: { regionId: clinicRegion.id, name: `عيادة تجريبية ${run}-${viewport}`, doctorName: `د. تجريبي ${viewport}`, specialty: 'PEDIATRICS', title: 'أخصائي تجريبي', phone: phone(), latitude: 28.1, longitude: 30.75, readyAt: new Date(), addressText: 'عنوان مصطنع للاختبار', examPricePiasters: 15000, followUpPricePiasters: 7500,
+      hours: { create: clinicWeek }, members: { create: [{ userId: doctor.id, role: 'DOCTOR' }, { userId: reception.id, role: 'RECEPTION' }] } } });
+    const today = new Date(`${clinicDay(new Date())}T00:00:00Z`), before = days => new Date(today.getTime() - days * 86_400_000), ago = minutes => new Date(Date.now() - minutes * 60_000);
+    const visit = async (turnNumber, name, status, extra = {}, owner = {}) => { const patient = await db.clinicPatient.create({ data: { clinicId: clinic.id, name, phone: phone(), ...owner } });
+      const came = ['ARRIVED', 'IN_PROGRESS', 'COMPLETED'].includes(status);
+      return db.clinicAppointment.create({ data: { clinicId: clinic.id, patientId: patient.id, day: today, turnNumber, visitType: 'EXAM', pricePiasters: 15000, source: 'PHONE', status, ...(came ? { arrivedAt: ago(60 - turnNumber) } : {}), ...(['IN_PROGRESS', 'COMPLETED'].includes(status) ? { startedAt: ago(40 - turnNumber * 5) } : {}), ...(status === 'COMPLETED' ? { finishedAt: ago(35 - turnNumber * 5) } : {}), ...extra } }); };
+    await visit(1, 'محمود السيد', 'COMPLETED'); await visit(2, 'نهى فتحي', 'COMPLETED', { source: 'APP' }); await visit(3, 'رضا حسن', 'NO_SHOW'); await visit(4, 'أمينة عبد الله', 'IN_PROGRESS');
+    await visit(5, 'هدى مصطفى', 'ARRIVED', { source: 'WALK_IN' }); await visit(6, 'كريم عادل', 'ARRIVED'); await visit(7, 'سعاد إبراهيم', 'CONFIRMED', { source: 'APP' }); await visit(8, 'ياسين طارق', 'CONFIRMED');
+    await visit(1, 'مروة علي', 'COMPLETED', { day: before(5), arrivedAt: null, startedAt: null, finishedAt: null }, { phone: family, birthYear: 1990 });
+    // Whose follow-up the doctor books from the patients' page.
+    await visit(2, 'رانيا فوزي', 'COMPLETED', { day: before(5), arrivedAt: null, startedAt: null, finishedAt: null }, { birthYear: 1985 });
+    await db.clinicPatient.create({ data: { clinicId: clinic.id, name: 'عمر علي', phone: family, birthYear: 2018 } });
+    await db.clinicDay.create({ data: { clinicId: clinic.id, day: today, lastTurn: 8 } });
+    // The next working day has somebody who waits for an answer, and somebody the desk booked.
+    const next = [1, 2].find(days => clinicWeek.some(row => row.weekday === before(-days).getUTCDay())), ahead = before(-next);
+    await visit(1, 'ليلى سمير', 'REQUESTED', { day: ahead, source: 'APP' }); await visit(2, 'طارق فؤاد', 'CONFIRMED', { day: ahead }); await db.clinicDay.create({ data: { clinicId: clinic.id, day: ahead, lastTurn: 2 } });
+    // A visit of yesterday that its customer complained about.
+    const waited = await visit(6, 'مريض الشكوى', 'COMPLETED', { day: before(1), source: 'APP', arrivedAt: null, startedAt: null, finishedAt: null });
+    for (const [action, toStatus, actorId, minutes] of [['book', 'CONFIRMED', customer.id, 300], ['arrive', 'ARRIVED', reception.id, 180], ['start', 'IN_PROGRESS', reception.id, 90], ['finish', 'COMPLETED', doctor.id, 80]]) await db.clinicAppointmentEvent.create({ data: { appointmentId: waited.id, action, toStatus, actorId, createdAt: new Date(Date.now() - 86_400_000 - minutes * 60_000) } });
+    await db.clinicComplaint.create({ data: { clinicId: clinic.id, appointmentId: waited.id, customerId: customer.id, reason: 'LONG_WAIT', body: `وصلنا في ميعادنا واستنينا ساعة ونص ${viewport}` } });
+    clinics[viewport] = { name: clinic.name, doctorName: clinic.doctorName, doctor: doctor.phone, reception: reception.phone, family, ahead: ahead.toISOString().slice(0, 10), complaint: waited.id.slice(-6).toUpperCase(), newDoctor: phone(), newStaff: phone() };
+  }
+  // A clinic on a messy day: yesterday was never finished, three is the full number, one booked as an examination may
+  // have a follow-up, and somebody is booked on a day that the doctor is about to stop working on.
+  for (const viewport of ['desktop', 'mobile']) {
+    const doctor = await user('MERCHANT', `دكتور زحمة ${viewport}`), reception = await user('MERCHANT', `استقبال زحمة ${viewport}`), today = new Date(`${clinicDay(new Date())}T00:00:00Z`), at = days => new Date(today.getTime() + days * 86_400_000), ago = minutes => new Date(Date.now() - minutes * 60_000);
+    const clinic = await db.clinic.create({ data: { regionId: clinicRegion.id, name: `عيادة زحمة ${run}-${viewport}`, doctorName: `د. زحمة ${viewport}`, specialty: 'PEDIATRICS', phone: phone(), latitude: 28.1, longitude: 30.75, readyAt: new Date(), addressText: 'عنوان مصطنع للاختبار', examPricePiasters: 15000, followUpPricePiasters: 7500, dailyCapacity: 3,
+      hours: { create: [0, 1, 2, 3, 4, 5, 6].map(weekday => ({ weekday, openMinute: 240, closeMinute: 1680 })) }, members: { create: [{ userId: doctor.id, role: 'DOCTOR' }, { userId: reception.id, role: 'RECEPTION' }] } } });
+    const person = name => db.clinicPatient.create({ data: { clinicId: clinic.id, name, phone: phone() } }), visit = (patient, day, turnNumber, status, extra = {}) => db.clinicAppointment.create({ data: { clinicId: clinic.id, patientId: patient.id, day: at(day), turnNumber, visitType: 'EXAM', pricePiasters: 15000, source: 'PHONE', status, ...extra } });
+    const back = await person('كريم راجع'); await visit(back, -5, 1, 'COMPLETED'); await visit(await person('شيماء امبارح'), -1, 1, 'ARRIVED', { arrivedAt: ago(1500) }); await visit(await person('وليد امبارح'), -1, 2, 'CONFIRMED');
+    await visit(await person('أمينة جوه'), 0, 1, 'IN_PROGRESS', { arrivedAt: ago(50), startedAt: ago(20) }); await visit(back, 0, 2, 'ARRIVED', { arrivedAt: ago(40) }); await visit(await person('سالم بعدين'), 2, 1, 'CONFIRMED');
+    for (const [day, lastTurn] of [[-5, 1], [-1, 2], [0, 2], [2, 1]]) await db.clinicDay.create({ data: { clinicId: clinic.id, day: at(day), lastTurn } });
+    clinics[viewport].busy = { doctor: doctor.phone, reception: reception.phone, weekday: at(2).getUTCDay() };
+  }
+  // A clinic that has been switched on for weeks and never used the queue.
+  const quietClinic = await db.clinic.create({ data: { regionId: clinicRegion.id, name: 'د. تجريبي هادي', doctorName: 'د. تجريبي هادي', specialty: 'DENTAL', phone: phone(), latitude: 28.11, longitude: 30.76, readyAt: new Date(), createdAt: new Date(Date.now() - 20 * 86_400_000), addressText: 'عنوان مصطنع للاختبار', examPricePiasters: 20000, followUpPricePiasters: 0, hours: { create: [0, 1, 2, 3, 4, 5, 6].map(weekday => ({ weekday, openMinute: 1020, closeMinute: 1320 })) } } });
+  clinics.region = clinicRegion.id; clinics.quiet = quietClinic.doctorName;
   // Pharmacy invoices, open in the real-order region: for each browser a pharmacy whose customer sent a prescription, and an
   // invoice that was ordered and is being prepared (docs/production/PHARMACY_INVOICES.md).
   const prescriptions = {};
@@ -157,6 +203,6 @@ try {
   process.stdout.write(JSON.stringify({
     run, password, region: { id: region.id, name: region.name }, vendor: vendor.name, branch: branch.label, product: product.name,
     superAdmin: { phone: superAdmin.phone, name: superAdmin.displayName }, merchant: { phone: merchant.phone, name: merchant.displayName },
-    staff, orders, live, shops, reports, commission, chats, prescriptions,
+    staff, orders, live, shops, reports, commission, chats, clinics, prescriptions,
   }));
 } finally { await db.$disconnect(); }

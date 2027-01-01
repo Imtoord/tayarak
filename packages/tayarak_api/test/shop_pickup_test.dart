@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/checkout_parts.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/pickup_card.dart';
 import 'package:tayarak_api/tayarak_api.dart';
@@ -125,23 +126,29 @@ void main() {
       );
       await tester.tap(find.text('افتح'));
       await tester.pumpAndSettle();
-      expect(find.text('هتستلم إزاي؟'), findsOneWidget);
-      expect(find.text('توصيل لحد البيت'), findsOneWidget);
+      expect(find.text('توصيل للبيت'), findsOneWidget);
+      expect(find.text('التوصيل'), findsWidgets);
       expect(
         find.widgetWithText(FilledButton, 'احسب سعر التوصيل'),
         findsOneWidget,
         reason: 'delivery stays the default',
       );
       // The delivery price is asked on opening now, so the choice may sit lower on a small screen.
-      await tester.ensureVisible(find.text('هستلم من المحل بنفسي'));
-      await tester.tap(find.text('هستلم من المحل بنفسي'));
+      await tester.ensureVisible(find.text('هستلم بنفسي'));
+      await tester.tap(find.text('هستلم بنفسي'));
       await tester.pumpAndSettle();
       expect(
         find.widgetWithText(FilledButton, 'احسب سعر التوصيل'),
         findsNothing,
       );
-      expect(find.text('هنوصّل فين؟'), findsNothing, reason: 'no address');
-      expect(find.text('هتستلم من \u2068فرع المحطة\u2069'), findsOneWidget);
+      expect(find.text('هنوصّل فين'), findsNothing, reason: 'no address');
+      expect(answer(tester, 'هتستلم من'), 'فرع المحطة');
+      await tester.scrollUntilVisible(
+        find.text('من غير توصيل'),
+        100,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(totalLine('هتدفع لما تستلم', '25'), findsOneWidget);
       final confirm = find.widgetWithText(FilledButton, 'أكّد الطلب');
       expect(confirm, findsOneWidget);
       expect(tester.getSize(confirm).height, greaterThanOrEqualTo(48));
@@ -201,11 +208,16 @@ void main() {
         findsNothing,
       );
       expect(find.widgetWithText(FilledButton, 'أكّد الطلب'), findsOneWidget);
-      expect(find.textContaining('16.00'), findsWidgets);
-      await tester.tap(find.text(liveVehicles.values.elementAt(1)));
-      await tester.pumpAndSettle();
+      expect(find.text(egpShort(1600)), findsOneWidget);
+      await pick(
+        tester,
+        'هنوصّل بإيه',
+        option(liveVehicles.values.elementAt(1)),
+      );
       expect(asked.length, 2);
-      expect(find.textContaining('25.00'), findsWidgets);
+      expect(asked.last, liveVehicles.keys.elementAt(1));
+      expect(find.text(egpShort(2500)), findsWidgets);
+      expect(totalLine('هتدفع عند الاستلام', '70'), findsOneWidget);
     },
   );
 
@@ -231,14 +243,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.text('الاستلام من المحل متاح بس لما الطلب كله من محل واحد.'),
+      find.text('الاستلام بنفسك متاح لما الطلب كله من محل واحد.'),
       findsOneWidget,
     );
-    final tile = tester.widget<RadioListTile<bool>>(
-      find.widgetWithText(RadioListTile<bool>, 'هستلم من المحل بنفسي'),
+    expect(
+      tester.widget<ReceiveSwitch>(find.byType(ReceiveSwitch)).canCollect,
+      isFalse,
     );
-    expect(tile.enabled, isFalse);
-    await tester.tap(find.text('هستلم من المحل بنفسي'));
+    await tester.tap(find.text('هستلم بنفسي'));
     await tester.pumpAndSettle();
     expect(
       find.widgetWithText(FilledButton, 'احسب سعر التوصيل'),
@@ -261,8 +273,7 @@ void main() {
       app(LiveCheckoutScreen(api: api, cart: cart([line('p1', 'b1', 'أ')]))),
     );
     await tester.pumpAndSettle();
-    expect(find.text('هتستلم إزاي؟'), findsNothing);
-    expect(find.text('هستلم من المحل بنفسي'), findsNothing);
+    expect(find.byType(ReceiveSwitch), findsNothing);
   });
 
   testWidgets(
@@ -429,10 +440,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text(liveVehicles['TUKTUK']!), findsNothing);
-      expect(find.text(liveVehicles['MOTORCYCLE']!), findsNothing);
-      expect(find.text(liveVehicles['CAR']!), findsOneWidget);
       expect(asked, ['CAR'], reason: 'the first offered vehicle is priced');
+      expect(answer(tester, 'هنوصّل بإيه'), liveVehicles['CAR']);
+      await openRow(tester, 'هنوصّل بإيه');
+      expect(option(liveVehicles['TUKTUK']!), findsNothing);
+      expect(option(liveVehicles['MOTORCYCLE']!), findsNothing);
+      expect(option(liveVehicles['BICYCLE']!), findsOneWidget);
 
       asked.clear();
       await tester.pumpWidget(const SizedBox());

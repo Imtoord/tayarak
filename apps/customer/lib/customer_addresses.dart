@@ -4,6 +4,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/live_screen.dart' show removeThisAddress;
 import 'package:tayarak_api/map/place_pin.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
@@ -44,24 +45,7 @@ class _CustomerAddressesState extends State<CustomerAddresses> with ApiWork {
   }
 
   Future<void> remove(CustomerAddress address) async {
-    final agreed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(tr('نمسح «{address}»؟', {'address': address.label})),
-        content: Text(tr('طلباتك القديمة هتفضل زي ما هي.')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(tr('رجوع')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(tr('امسح العنوان')),
-          ),
-        ],
-      ),
-    );
-    if (agreed != true || !mounted) return;
+    if (!await agreeToRemove(context, address) || !mounted) return;
     await work(() async {
       await widget.api.removeAddress(address.id);
       if (mounted) {
@@ -172,17 +156,45 @@ class _CustomerAddressesState extends State<CustomerAddresses> with ApiWork {
   );
 }
 
-/// Returns the id of the saved address.
+/// Asks before a saved address goes.
+Future<bool> agreeToRemove(
+  BuildContext context,
+  CustomerAddress address,
+) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('نمسح «{address}»؟', {'address': address.label})),
+        content: Text(tr('طلباتك القديمة هتفضل زي ما هي.')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr('رجوع')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr('امسح العنوان')),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
+/// Returns the id of the saved address, or [removeThisAddress] when the customer asked to remove it.
 class AddressForm extends StatefulWidget {
   const AddressForm({
     super.key,
     required this.api,
     this.current,
+    this.removable = false,
     this.samplePoints = TayarakApi.showDemoNotes,
     this.showMap,
   });
   final TayarakApi api;
   final CustomerAddress? current;
+
+  /// Opened from the cart, where this form is also the place to remove the address. The page that opened it does it.
+  final bool removable;
 
   /// Whether to draw the map; by default only when the build has a basemap.
   final bool? showMap;
@@ -551,6 +563,28 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
                 autovalidateMode: recheck,
                 validator: required,
               ),
+              if (widget.current case final current? when widget.removable)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsetsDirectional.only(end: 12),
+                    ),
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            final agreed = await agreeToRemove(
+                              context,
+                              current,
+                            );
+                            if (agreed && context.mounted) {
+                              Navigator.pop(context, removeThisAddress);
+                            }
+                          },
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                    label: Text(tr('امسح العنوان')),
+                  ),
+                ),
             ],
           ),
         ),

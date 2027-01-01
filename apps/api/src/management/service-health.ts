@@ -65,9 +65,11 @@ export class ServiceHealth {
     const beats = await this.db.serviceHeartbeat.findMany();
     const age = (name: string) => { const row = beats.find(b => b.name === name); return row ? { at: row.at, seconds: Math.round((Date.now() - row.at.valueOf()) / 1000) } : null; };
     const day = new Date(Date.now() - 86_400_000);
-    const [clientErrors, pendingPushes, openSupport] = await Promise.all([
+    const recent = new Date(Date.now() - 15 * 60_000);
+    const [clientErrors, pendingPushes, clinicPushes, openSupport] = await Promise.all([
       this.db.clientErrorReport.count({ where: { createdAt: { gt: day } } }),
-      this.db.chatNotice.count({ where: { pushedAt: null, createdAt: { gt: new Date(Date.now() - 15 * 60_000) }, order: { isSandbox: false } } }),
+      this.db.chatNotice.count({ where: { pushedAt: null, createdAt: { gt: recent }, order: { isSandbox: false } } }),
+      this.db.clinicNotice.count({ where: { pushedAt: null, readAt: null, appointmentId: { not: null }, createdAt: { gt: recent } } }),
       this.db.supportTicket.count({ where: { status: 'OPEN' } }),
     ]);
     const worker = age('dispatch-worker'), retention = age('retention'), backups = await backupStatus(this.db);
@@ -79,7 +81,7 @@ export class ServiceHealth {
       // once and stopped is late, not switched off.
       dispatchWorker: { enabled: worker !== null || process.env.DISPATCH_WORKER_ENABLED === 'true', lastRound: worker, late: worker === null ? null : worker.seconds > 60 },
       retention: { lastRun: retention, late: retention === null ? null : retention.seconds > 26 * 3600 },
-      push: { provider: pushSender() ? process.env.PUSH_PROVIDER : 'off', waiting: pendingPushes },
+      push: { provider: pushSender() ? process.env.PUSH_PROVIDER : 'off', waiting: pendingPushes + clinicPushes },
       clientErrorsLastDay: clientErrors,
       openSupportRequests: openSupport,
       backups: { lastSuccessAt: backups.lastSuccess?.at ?? null, late: backups.late, lastDrillAt: backups.drills[0]?.at ?? null },

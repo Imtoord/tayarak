@@ -41,7 +41,7 @@ describe('Customer offers tab', { concurrency: false }, () => {
     // A new product can start on offer; a staff member sees the offer in the shop list.
     const created = await L.api(merchant, `/branches/${L.branches[0].id}/products`, 'POST', { name: 'Synthetic meal deal', pricePiasters: 5000, wasPricePiasters: 6500, stockQuantity: 3, weightGrams: 500, volumeCm3: 500, reason: 'Synthetic' });
     assert.equal(created.status, 201, JSON.stringify(created.body));
-    assert.equal(created.body.wasPricePiasters, 6500); assert.equal(created.body.offerEndsAt, null); assert.equal(created.body.isApproved, false);
+    assert.equal(created.body.wasPricePiasters, 6500); assert.equal(created.body.offerEndsAt, null); assert.equal(created.body.isApproved, true);
     assert.equal((await L.api(merchant, `/branches/${L.branches[0].id}/products`, 'POST', { name: 'Synthetic bad deal', pricePiasters: 5000, wasPricePiasters: 5000, stockQuantity: 3, reason: 'Synthetic' })).status, 400);
     assert.equal((await L.api(merchant, `/branches/${L.branches[0].id}/products`, 'POST', { name: 'Synthetic free', pricePiasters: 0, stockQuantity: 3, reason: 'Synthetic' })).status, 400, 'a product is never free');
     const listed = (await L.ok(merchant, `/branches/${L.branches[0].id}/products`)).find(row => row.id === product.id);
@@ -49,7 +49,6 @@ describe('Customer offers tab', { concurrency: false }, () => {
     // Ending the offer clears its end too.
     const ended = await edit(merchant, { id: created.body.id }, { wasPricePiasters: null });
     assert.equal(ended.status, 200); assert.equal(ended.body.wasPricePiasters, null);
-    await L.db.product.update({ where: { id: created.body.id }, data: { isApproved: true } });
     assert.ok(await L.db.auditLog.count({ where: { action: 'PRODUCT_UPDATED', entityId: product.id } }) >= 2);
   });
 

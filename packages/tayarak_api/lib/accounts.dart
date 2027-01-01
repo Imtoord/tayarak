@@ -280,8 +280,10 @@ extension AccountCalls on TayarakApi {
   }
 
   /// Makes the Rider's account and signs in, staying signed in like [login]. Offers start once staff accept it.
+  /// No code: [ticket] is only for an account that Google proved. An [email] typed here is checked by staff on the call.
   Future<Identity> riderSignUp(
-    String ticket, {
+    String? ticket, {
+    String? email,
     required String name,
     required String phone,
     required String regionId,
@@ -293,7 +295,8 @@ extension AccountCalls on TayarakApi {
       _requestNew(
         'auth/rider/sign-up',
         {
-          'ticket': ticket,
+          'ticket': ?ticket,
+          'email': ?email,
           'displayName': name,
           'phone': phone,
           'regionId': regionId,
@@ -304,10 +307,15 @@ extension AccountCalls on TayarakApi {
         {if (store != null) 'keepSignedIn': true},
       ),
       {
-        400: tr(
-          'راجع البيانات. لو كلمة المرور سهلة غيّرها، ولو عدّى وقت طويل ابدأ من الأول.',
-        ),
-        409: tr('الرقم أو الإيميل ده عليه حساب. سجّل دخولك.'),
+        400: ticket == null
+            ? tr('راجع البيانات. لو كلمة المرور سهلة غيّرها.')
+            : tr(
+                'راجع البيانات. لو كلمة المرور سهلة غيّرها، ولو عدّى وقت طويل ابدأ من الأول.',
+              ),
+        409: ticket == null
+            ? tr('الرقم ده عليه حساب. سجّل دخولك.')
+            : tr('الرقم أو الإيميل ده عليه حساب. سجّل دخولك.'),
+        429: tr('محاولات كتير من هنا. استنى شوية وجرّب تاني.'),
       },
     );
     return _open(jsonObject(login), 'RIDER');

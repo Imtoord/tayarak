@@ -15,12 +15,12 @@ const words = {
 } as const;
 
 /** A shop's logo or cover: what customers see, what waits for review, and the buttons to change it. */
-export default function ShopPicture({ session, vendor, kind, state, staff, desk, reload }: { session: WebSession; vendor: { id: string; name: string }; kind: 'logo' | 'cover'; state?: ShopPictureState; staff: boolean; desk: ReturnType<typeof useRecovery>; reload: () => Promise<void> }) {
+export default function ShopPicture({ session, vendor, kind, state, staff, desk, reload }: { session: WebSession; vendor: { id: string; name: string; category: string }; kind: 'logo' | 'cover'; state?: ShopPictureState; staff: boolean; desk: ReturnType<typeof useRecovery>; reload: () => Promise<void> }) {
   const t = useT();
   const [problem, setProblem] = useState(''), [asking, setAsking] = useState<'' | 'REFUSE' | 'REMOVE'>(''), [reason, setReason] = useState(''), input = useId();
   const locked = desk.busy || desk.uncertain, path = `vendors/${vendor.id}/images/${kind}`, w = words[kind], [width, height] = w.size, label = t('{title} لـ {name}', { title: w.title, name: vendor.name });
   const shown = state?.shown ?? null, pending = state?.pendingImageId ?? null;
-  const choose = async (file?: File) => { if (!file) return; setProblem(''); try { await desk.sendPicture(path, () => preparePicture(file, w.shape), staff ? t('الصورة ظهرت للعملاء.') : t('الصورة وصلت للإدارة. هتظهر للعملاء بعد المراجعة.'), reload); } catch (error) { setProblem(error instanceof Error ? error.message : t('الصورة مااتفتحتش.')); } };
+  const choose = async (file?: File) => { if (!file) return; setProblem(''); try { await desk.sendPicture(path, () => preparePicture(file, w.shape), !staff && vendor.category === 'PHARMACY' ? t('الصورة وصلت للإدارة. هتظهر للعملاء بعد المراجعة.') : t('الصورة ظهرت للعملاء.'), reload); } catch (error) { setProblem(error instanceof Error ? error.message : t('الصورة مااتفتحتش.')); } };
   const review = (approve: boolean, why: string) => desk.send(`shop-images/${pending}/review`, { approve, reason: why }, approve ? t('الصورة ظهرت للعملاء.') : t('الصورة اترفضت، والمحل هيشوف السبب.'), reload);
   return <div className="product-picture shop-picture">
     <h4>{t(w.title)}</h4><p className="hint">{t(w.hint)}</p>

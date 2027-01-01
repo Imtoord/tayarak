@@ -7,8 +7,11 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'cart_ui.dart';
+import 'clinics_here.dart';
 import 'connected_customer.dart';
 import 'customer_design.dart';
+import 'doctors_common.dart';
+import 'doctors_list.dart';
 
 /// Shops and products of the customer's own region, as they type.
 class CustomerSearch extends StatefulWidget {
@@ -143,12 +146,24 @@ class _CustomerSearchState extends State<CustomerSearch> {
     if (mounted) await prepare();
   }
 
+  /// The doctors that the typed words mean, from the list the home has read; none where clinics are closed.
+  List<Doctor> get doctors {
+    final words = plainMessage(query.text);
+    return words.length < 2
+        ? const []
+        : ClinicsHere.of(widget.api).doctors
+              .where((doctor) => !openNow || doctor.openNow)
+              .where((doctor) => matchesDoctor(doctor, words))
+              .take(5)
+              .toList();
+  }
+
   Widget title(String value) =>
       SectionTitle(value, padding: const EdgeInsets.fromLTRB(16, 18, 16, 4));
 
   @override
   Widget build(BuildContext context) {
-    final found = result;
+    final found = result, treating = doctors;
     Widget pad(Widget child) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: child,
@@ -185,7 +200,9 @@ class _CustomerSearchState extends State<CustomerSearch> {
                       onSubmitted: (_) => search(),
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
-                        hintText: tr('ابحث عن محل أو منتج'),
+                        hintText: ClinicsHere.of(widget.api).open
+                            ? tr('ابحث عن محل أو منتج أو دكتور')
+                            : tr('ابحث عن محل أو منتج'),
                         prefixIcon: const Icon(
                           Icons.search_rounded,
                           color: tayarakMuted,
@@ -251,7 +268,18 @@ class _CustomerSearchState extends State<CustomerSearch> {
                       ),
                     ),
                   ),
+                if (treating.isNotEmpty && region != null) ...[
+                  title(tr('دكاترة')),
+                  for (final doctor in treating)
+                    DoctorRow(
+                      key: ValueKey('doctor-${doctor.id}'),
+                      api: widget.api,
+                      doctor: doctor,
+                      onTap: () => openDoctor(context, widget.api, doctor),
+                    ),
+                ],
                 if (found != null &&
+                    treating.isEmpty &&
                     found.shops.isEmpty &&
                     found.products.isEmpty)
                   EmptyState(

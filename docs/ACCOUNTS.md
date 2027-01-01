@@ -88,9 +88,9 @@ It uses an authenticator app (TOTP: SHA-1, 6 digits, 30 seconds). The portal dra
 A customer or a Rider deletes their own account, in the app or on `/delete-account`, with the password (`POST /api/auth/account/deletion` signed in, `POST /api/auth/account/deletion-by-password` on the web). Shops and staff ask an administrator, who disables it.
 
 - **Refused while something is open** (409):
-  - customer: an order, or an order-anything request, that is not finished; a disputed one only while its help request is open;
+  - customer: a doctor's booking that is still to come; an order, or an order-anything request, that is not finished; a disputed one only while its help request is open;
   - Rider: an active order, parcel, ride or order-anything request; then goods cash that does not come out even, unpaid commission, or an unpaid fault charge (`docs/production/LEDGER.md`). The delivery fees a Rider keeps are theirs and never block.
-- **Removed or replaced:** the name, phone and email, saved addresses, the cart, sessions, devices, the second step, this account's codes and the pictures of a Rider's face (the one in use and the one waiting). When the number or the email also holds another account, that account and its codes stay as they are.
+- **Removed or replaced:** the name, phone and email, saved addresses, the people they book doctors for ([CLINICS.md](production/CLINICS.md)), the cart, sessions, devices, the second step, this account's codes and the pictures of a Rider's face (the one in use and the one waiting). When the number or the email also holds another account, that account and its codes stay as they are.
 - **Kept**, under the account's id only: orders, the cash ledger, the audit log and help requests.
 
 ## Limits that remain

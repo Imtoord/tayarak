@@ -68,7 +68,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(PharmacyListScreen), findsOneWidget);
     expect(find.text('كلّم الصيدلية'), findsOneWidget);
-    expect(find.textContaining('مش طلب دوا'), findsWidgets);
+    // The conversation says what it is for, not the list.
+    expect(find.textContaining('مش طلب دوا'), findsNothing);
   });
 
   testWidgets('where it is closed, pressing it says so', (tester) async {

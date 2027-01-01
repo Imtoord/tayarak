@@ -103,14 +103,29 @@ class FloatingCartController extends NavigatorObserver
     if (api.authenticated) await CartStore.of(api).load();
   }
 
-  // A pharmacy's invoice in a chat or found by its number (docs/production/PHARMACY_INVOICES.md).
+  // A pharmacy's invoice in a chat (docs/production/PHARMACY_INVOICES.md).
   @override
   Future<String?> putInCart(PharmacyInvoice invoice) async => _api == null
       ? tr('سجّل دخولك من جديد.')
       : CartStore.of(_api!)
             .setInvoice(invoice.id, inCart: true, regionId: invoice.regionId);
   @override
-  void openCart() => unawaited(open());
+  Future<bool> openCart() async {
+    final api = _api, context = navigator?.context;
+    if (api == null || context == null) return false;
+    final placed = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      clipBehavior: Clip.antiAlias,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: .94,
+        child: CustomerCart(api: api, onSheet: true),
+      ),
+    );
+    return placed != null;
+  }
+
   @override
   void openOrder(String orderId) {
     final api = _api;

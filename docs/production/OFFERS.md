@@ -15,7 +15,7 @@ After the end passes, the portal marks the product «العرض خلص» (in «�
 - Rules on every write (API `POST /branches/:id/products`, `PATCH /products/:id`): whole piasters, above the price
   (checked against the row as it will be saved, so a price edit alone cannot leave it at or under the price), an end in
   the future, no end without an offer. The database also refuses a non-positive old price and an end without one.
-- Setting an offer is a price change: it does not send the product back for review (a name or description change
+- Setting an offer is a price change: it never sends a product back for review (at a pharmacy, a name or description change
   still does). The edit is audited like any product edit.
 - A later price change that skips these checks (a CSV import) only hides the offer: it is shown only while the old
   price is above the price.

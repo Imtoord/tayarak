@@ -38,7 +38,7 @@ function ProductFields({ product, staff }: { product: Product; staff: boolean })
     <label key={`offerEndsAt:${product.offerEndsAt}`}>{t('العرض لحد (اختياري، بتوقيت القاهرة)')}<input type="datetime-local" name="offerEndsAt" defaultValue={product.offerEndsAt ? cairoLocal(product.offerEndsAt) : ''} /><small>{t('سيبه فاضي لو العرض مفتوح لحد ما تشيله.')}</small></label>
     <Field key={`weight:${product.weightGrams}`} name="weight" label={t('الوزن بالكيلو')} value={unscaled(product.weightGrams, 1000)} required={false} hint={t('بيحدد المركبة المناسبة')} /><Field key={`volume:${product.volumeCm3}`} name="volume" label={t('الحجم باللتر')} value={unscaled(product.volumeCm3, 1000)} required={false} />
     <input type="hidden" name="cargoClass" value={product.cargoClass ?? 'GENERAL'} />
-    <label key={`isAvailable:${product.isAvailable}`} className="check"><input type="checkbox" name="isAvailable" defaultChecked={product.isAvailable} />{t('متاح للطلب دلوقتي')}</label>{staff && <label key={`isApproved:${product.isApproved}`} className="check"><input type="checkbox" name="isApproved" defaultChecked={product.isApproved} />{t('اتراجع ويظهر للعملاء')}</label>}</>;
+    <label key={`isAvailable:${product.isAvailable}`} className="check"><input type="checkbox" name="isAvailable" defaultChecked={product.isAvailable} />{t('متاح للطلب دلوقتي')}</label>{staff && <label key={`isApproved:${product.isApproved}`} className="check"><input type="checkbox" name="isApproved" defaultChecked={product.isApproved} />{t('يظهر للعملاء')}</label>}</>;
 }
 function Catalog({ session, expired, hold }: { session: WebSession; expired: () => void; hold: QuickHold }) {
   const { t, money, date } = useI18n();
@@ -74,10 +74,12 @@ function Catalog({ session, expired, hold }: { session: WebSession; expired: () 
     desk.send(`products/${row.id}`, changes, success, async () => { if (!answer.current) return load(branch, true); replace(parseProducts([answer.current])[0]); saved?.(); }, 'PATCH');
   };
   // Sizes typed beside the form and not saved yet keep it open.
-  const save = (row: Product, changes: Record<string, unknown>) => change(row, changes, !staff && needsReview(changes) ? t('اتحفظ. المنتج هيظهر للعملاء بعد مراجعة الإدارة.') : t('المنتج اتحفظ.'), () => { if (!sizesUnsaved.current) setEditing(''); });
+  const save = (row: Product, changes: Record<string, unknown>) => change(row, changes, waits && needsReview(changes) ? t('اتحفظ. المنتج هيظهر للعملاء بعد مراجعة الإدارة.') : t('المنتج اتحفظ.'), () => { if (!sizesUnsaved.current) setEditing(''); });
   const available = (row: Product, on: boolean) => change(row, availabilityChange(row, on), on ? t('«{name}» رجع متاح للطلب.', { name: row.name }) : t('«{name}» اتقفل ومش هيتطلب لحد ما ترجّعه.', { name: row.name }));
   const sections = menuSections(rows), shown = matching(rows, find).filter(row => inSection(row, section)), locked = desk.busy || desk.uncertain;
   const shop = vendors?.find(vendor => vendor.branches.some(b => b.id === branch));
+  // What a shop adds shows at once (owner, 1 January 2027); only a pharmacy's still waits for staff.
+  const pharmacy = shop?.category === 'PHARMACY', waits = !staff && pharmacy;
   const branches = vendors?.flatMap(vendor => vendor.branches) ?? [];
   const thumb = (row: Product) => row.imageId
     // eslint-disable-next-line @next/next/no-img-element
@@ -88,8 +90,8 @@ function Catalog({ session, expired, hold }: { session: WebSession; expired: () 
       {!!rows?.length && <label className="topbar-search"><Icon name="search" /><span className="visually-hidden">{t('بحث في المعروض')}</span><input type="search" value={find} onChange={event => setFind(event.target.value)} placeholder={t('دوّر على منتج…')} /></label>}
       <button className="icon-button" disabled={desk.busy || hold.saving || !branch} aria-label={t('تحديث')} onClick={() => { setRound(count => count + 1); read(() => load(branch, adding || !!editing || !!options)); }}><Icon name="refresh" /></button>
       <button className="primary" disabled={locked || hold.saving || !branch} aria-expanded={adding} onClick={() => adding ? hold.leave('quick-top', () => setAdding(false)) : setAdding(true)}><Icon name="plus" /><span className="label">{t('منتج جديد')}</span></button></TopBar>
-    {adding && branch && <QuickProduct key={branch} session={session} expired={expired} branch={branch} staff={staff} category={shop?.category} sections={sections.map(row => row.name).filter(Boolean)} hold={hold} locked={locked} onSaved={() => setAdded(true)} onClose={() => setAdding(false)} />}
-    <PageHead title={staff ? t('منتجات كل فرع') : t('المنيو')}>{staff ? t('راجع المنتجات الجديدة قبل ما العملاء يشوفوها.') : t('السعر والكمية بيتغيروا فورًا. تغيير الاسم بيتراجع الأول.')}</PageHead>
+    {adding && branch && <QuickProduct key={branch} session={session} expired={expired} branch={branch} staff={staff} waits={waits} category={shop?.category} sections={sections.map(row => row.name).filter(Boolean)} hold={hold} locked={locked} onSaved={() => setAdded(true)} onClose={() => setAdding(false)} />}
+    <PageHead title={staff ? t('منتجات كل فرع') : t('المنيو')}>{staff ? t('اللي المحل بيضيفه بيظهر للعملاء على طول. لو منتج مش مناسب، عدّله وشيل علامة «يظهر للعملاء».') : waits ? t('السعر والكمية بيتغيروا فورًا. تغيير الاسم بيتراجع الأول.') : t('أي منتج تضيفه أو تعدّله بيظهر للعملاء على طول.')}</PageHead>
     <RecoveryStatus {...desk} />
     {notice && <p role="status" className="portal-success">{t(notice)}</p>}
     {!rows && desk.busy && <Skeleton />}{vendors && !vendors.some(vendor => vendor.branches.length) && <Empty title={t('مفيش فروع مربوطة بحسابك')}>{t('كلّم مسؤول الخدمة علشان يربط حسابك بالفرع.')}</Empty>}
@@ -106,14 +108,14 @@ function Catalog({ session, expired, hold }: { session: WebSession; expired: () 
             <tr data-off={!row.isAvailable || undefined}><td className="cell-thumb">{thumb(row)}</td>
               <td className="cell-name"><strong>{row.name}</strong><small>{[row.description, summary && t('الأحجام والإضافات: {summary}', { summary }), t('الكمية: {count}', { count: row.stockQuantity })].filter(Boolean).join(' • ')}</small>
                 {offer === 'RUNNING' && <Badge tone="danger">{row.offerEndsAt ? t('عرض لحد {when}', { when: date(row.offerEndsAt, 'dayMonthTime') }) : t('عرض')}</Badge>}{offer === 'ENDED' && <Badge>{t('العرض خلص')}</Badge>}
-                {!row.isApproved && <Badge tone="warning">{t('مستني مراجعة الإدارة')}</Badge>}{(!row.weightGrams || !row.volumeCm3) && <Badge tone="warning">{t('الوزن أو الحجم ناقص')}</Badge>}</td>
+                {!row.isApproved && <Badge tone="warning">{pharmacy ? t('مستني مراجعة الإدارة') : t('مش ظاهر للعملاء')}</Badge>}{(!row.weightGrams || !row.volumeCm3) && <Badge tone="warning">{t('الوزن أو الحجم ناقص')}</Badge>}</td>
               <td className="cell-price"><bdi>{price.from ? t('من {price}', { price: money(price.piasters) }) : money(price.piasters)}</bdi>{offer === 'RUNNING' && <> <s><bdi>{money(row.wasPricePiasters!)}</bdi></s></>}</td>
               <td className="cell-state"><Switch on={row.isAvailable} disabled={locked} label={t('{state} • {name}', { state: t(availabilityWord(row)), name: row.name })} onChange={on => available(row, on)}>{t(availabilityWord(row))}</Switch></td>
               <td className="cell-actions"><button className="icon-button" disabled={locked} aria-expanded={editing === row.id} aria-label={t('تعديل {name}', { name: row.name })} onClick={() => { setOptions(''); setEditing(editing === row.id ? '' : row.id); }}><Icon name="edit" /></button>
                 <button className="icon-button" disabled={locked} aria-expanded={options === row.id} aria-label={t('أحجام وإضافات {name}', { name: row.name })} onClick={() => { setNotice(''); setEditing(''); setOptions(options === row.id ? '' : row.id); }}><Icon name="more" /></button></td></tr>
             {open && <tr className="row-detail"><td colSpan={5}>
               {/* The product form (design v5): picture and details on one side, sizes and add-ons on the other. */}
-              {editing === row.id && <div className="product-form"><div className="screen-part"><ProductPicture key={`${row.pendingImageId}:${row.imageId}`} session={session} product={row} staff={staff} desk={desk} reload={() => load(branch, true)} /><EditForm submit={t('حفظ التغيير')} busy={locked} onCancel={() => setEditing('')} onSave={(values, reason) => save(row, productChanges(row, values, reason, staff))}><ProductFields product={row} staff={staff} /></EditForm></div>
+              {editing === row.id && <div className="product-form"><div className="screen-part"><ProductPicture key={`${row.pendingImageId}:${row.imageId}`} session={session} product={row} staff={staff} waits={waits} desk={desk} reload={() => load(branch, true)} /><EditForm submit={t('حفظ التغيير')} busy={locked} onCancel={() => setEditing('')} onSave={(values, reason) => save(row, productChanges(row, values, reason, staff))}><ProductFields product={row} staff={staff} /></EditForm></div>
                 <OptionsEditor session={session} expired={expired} product={row} staff={staff} onSaved={(saved, message) => { replace(saved); setNotice(message); }} onClose={() => setEditing('')} onUnsaved={unsaved => { sizesUnsaved.current = unsaved; }} round={round} /></div>}
               {options === row.id && <OptionsEditor session={session} expired={expired} product={row} staff={staff} onSaved={(saved, message) => { replace(saved); setOptions(''); setNotice(message); }} onClose={() => setOptions('')} round={round} />}
             </td></tr>}</Fragment>; })}</tbody></table>}</div>

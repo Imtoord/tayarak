@@ -2,7 +2,7 @@
 import { ApiError } from './web-session.mjs';
 
 const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
-export const serviceOrder = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT', 'PHARMACY_INVOICES'];
+export const serviceOrder = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT', 'CLINICS', 'PHARMACY_INVOICES'];
 export const serviceLabels = {
   SHOP_ORDERS: { label: 'طلبات المحلات', setting: 'LIVE_COD_REGIONS' },
   ANYTHING_ORDERS: { label: 'اطلب أي حاجة', setting: 'ANYTHING_ORDERS_REGIONS' },
@@ -15,6 +15,8 @@ export const serviceLabels = {
   PHARMACY_CHAT: { label: 'محادثة الصيدليات (من غير طلب)', setting: 'LIVE_CHAT_ENABLED' },
   // Closed by default too: a customer's questions and photos to any other shop before ordering (docs/production/SHOP_CHAT.md).
   SHOP_CHAT: { label: 'محادثة المحلات قبل الطلب', setting: 'LIVE_CHAT_ENABLED' },
+  // Closed by default too: booking at a clinic and its queue (docs/production/CLINICS.md).
+  CLINICS: { label: 'الدكاترة والعيادات', setting: 'CLINICS_ENABLED' },
   // Closed by default too: a pharmacy's priced invoice, ordered from the cart (docs/production/PHARMACY_INVOICES.md).
   PHARMACY_INVOICES: { label: 'فواتير الصيدليات', setting: 'PHARMACY_INVOICES_ENABLED' },
 };

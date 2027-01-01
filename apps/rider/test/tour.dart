@@ -87,10 +87,41 @@ Future<void> checkScreen(
   }
   await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
   await expectLater(t, meetsGuideline(androidTapTargetGuideline));
+  expect(
+    silentButtons(t),
+    isEmpty,
+    reason: '$id: buttons that a screen reader reads but cannot press',
+  );
   if (contrast) {
     expect(lowContrast(t), isEmpty, reason: '$id: text below WCAG AA contrast');
   }
   expect(t.takeException(), isNull, reason: id);
+}
+
+/// Buttons that are read out as such, are not switched off, and take no press from a screen reader: the usual cause is
+/// a [Semantics] that excludes its children, their press among them, without an `onTap` of its own.
+List<String> silentButtons(WidgetTester t) {
+  final out = <String>[];
+  void visit(SemanticsNode node) {
+    final data = node.getSemanticsData();
+    final flags = data.flagsCollection;
+    if (flags.isButton &&
+        flags.isEnabled != ui.Tristate.isFalse &&
+        // The choice that is already made has nothing left to do.
+        flags.isSelected != ui.Tristate.isTrue &&
+        !data.hasAction(SemanticsAction.tap)) {
+      out.add(data.label.isEmpty ? '(${data.tooltip})' : data.label);
+    }
+    node.visitChildren((child) {
+      visit(child);
+      return true;
+    });
+  }
+
+  final root =
+      t.binding.renderViews.first.owner?.semanticsOwner?.rootSemanticsNode;
+  if (root != null) visit(root);
+  return out;
 }
 
 /// WCAG relative luminance of an opaque colour.

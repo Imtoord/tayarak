@@ -87,17 +87,6 @@ extension PharmacyInvoiceCalls on TayarakApi {
         ),
       );
 
-  /// «معاك رقم فاتورة؟»: the customer's own invoice with this number; anybody else's is not there at all.
-  Future<PharmacyInvoice> findInvoice(String number) async =>
-      PharmacyInvoice.fromJson(
-        jsonObject(
-          await _request(
-            'GET',
-            'pharmacy-invoices/number/${Uri.encodeComponent(number.trim())}',
-          ),
-        ),
-      );
-
   /// Puts an invoice in the cart, or takes it out. It has no quantity: the pharmacy wrote it whole.
   Future<Cart> setInvoice(
     String id,

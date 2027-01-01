@@ -14,6 +14,7 @@ import { PharmacyChatController, PharmacyChatReportsController, PharmacyChatServ
 import { Mutations } from '../management/mutations';
 import { PharmacyInvoices, PharmacyInvoicesController } from './pharmacy-invoices';
 import { shopPlace } from '../commerce/shop-place';
+import { clinicNoticeCursor, clinicNotices, readClinicNotice } from '../clinics/clinic-notice-list';
 
 export { liveChatEnabled, staffChatEnabled } from './chat-common';
 
@@ -452,12 +453,13 @@ export class ChatService {
   }
   /**
    * One list by time: order notices, shop and pharmacy conversations (pharmacy-chat.ts) and, for an app that asks with
-   * ?anything=1, order-anything requests (anything-chat.ts). An older app does not know the last kind and cannot open it.
+   * ?anything=1 and ?clinics=1, order-anything requests (anything-chat.ts) and doctor bookings (clinic-notice-list.ts).
+   * An older app does not know the last two kinds and cannot open them.
    */
-  async notifications(actor: Principal, before?: string, withAnything = false) {
+  async notifications(actor: Principal, before?: string, withAnything = false, withClinics = false) {
     if (before !== undefined) text(before, 'before', 64);
     return this.db.$transaction(async tx => {
-      let cursor: NoticeCursor | null = before ? await tx.chatNotice.findFirst({ where: { id: before, recipientId: actor.id }, select: { id: true, createdAt: true } }) ?? await this.pharmacy.noticeCursor(tx, actor, before) ?? await this.anything.noticeCursor(tx, actor, before) : null;
+      let cursor: NoticeCursor | null = before ? await tx.chatNotice.findFirst({ where: { id: before, recipientId: actor.id }, select: { id: true, createdAt: true } }) ?? await this.pharmacy.noticeCursor(tx, actor, before) ?? await this.anything.noticeCursor(tx, actor, before) ?? await clinicNoticeCursor(tx, actor, before) : null;
       if (before && !cursor) throw new NotFoundException();
       const items = [];
       // Notices about something this person may no longer open are skipped and the list goes on behind them. The next page
@@ -465,7 +467,7 @@ export class ChatService {
       // early and still offers the next one.
       let more = true;
       for (let round = 0; round < 5 && more && items.length < noticePageSize; round++) {
-        const rows = [...await this.orderNotices(tx, actor, cursor), ...await this.pharmacy.notices(tx, actor, cursor), ...(withAnything ? await this.anything.notices(tx, actor, cursor) : [])]
+        const rows = [...await this.orderNotices(tx, actor, cursor), ...await this.pharmacy.notices(tx, actor, cursor), ...(withAnything ? await this.anything.notices(tx, actor, cursor) : []), ...(withClinics ? await clinicNotices(tx, actor, cursor) : [])]
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
         let looked = 0;
         for (const row of rows.slice(0, noticePageSize)) {
@@ -482,7 +484,7 @@ export class ChatService {
   async readNotification(actor: Principal, id: string) {
     return this.db.$transaction(async tx => {
       const row = await tx.chatNotice.findFirst({ where: { id, recipientId: actor.id } });
-      if (!row) { if (await this.pharmacy.readNotice(tx, actor, id) || await this.anything.readNotice(tx, actor, id)) return { read: true }; throw new NotFoundException(); }
+      if (!row) { if (await this.pharmacy.readNotice(tx, actor, id) || await this.anything.readNotice(tx, actor, id) || await readClinicNotice(tx, actor, id)) return { read: true }; throw new NotFoundException(); }
       await this.noticeAccess(tx, actor, row);
       await tx.chatNotice.updateMany({ where: { id, recipientId: actor.id, readAt: null }, data: { readAt: new Date() } });
       return { read: true };
@@ -562,7 +564,7 @@ class VendorChatController {
 @Controller('api')
 class ChatSafetyController {
   constructor(private readonly chat: ChatService) {}
-  @Get('notifications') @Header('Cache-Control', 'no-store') notices(@Req() r: AuthRequest, @Query('before') before?: string, @Query('anything') anything?: string) { return this.chat.notifications(r.principal, before, anything === '1'); }
+  @Get('notifications') @Header('Cache-Control', 'no-store') notices(@Req() r: AuthRequest, @Query('before') before?: string, @Query('anything') anything?: string, @Query('clinics') clinics?: string) { return this.chat.notifications(r.principal, before, anything === '1', clinics === '1'); }
   @Post('notifications/:id/read') @Header('Cache-Control', 'no-store') read(@Req() r: AuthRequest, @Param('id') id: string) { return this.chat.readNotification(r.principal, id); }
   @Get('chat-reports/:id') @Header('Cache-Control', 'no-store') review(@Req() r: AuthRequest, @Param('id') id: string) { return this.chat.review(r.principal, id); }
   @Get('chat-reports/:id/photo') @Header('Cache-Control', 'private, no-store') reportPhoto(@Req() r: AuthRequest, @Param('id') id: string) { return this.chat.reportPhoto(r.principal, id); }

@@ -20,17 +20,20 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'cart_store.dart';
+import 'clinics_here.dart';
 import 'customer_anything.dart';
 import 'customer_offers.dart';
 import 'connected_customer.dart';
 import 'customer_design.dart';
 import 'customer_ride.dart';
+import 'doctors_list.dart';
 import 'floating_cart.dart';
 import 'l10n_en.dart';
 import 'customer_search.dart';
 import 'home_banners.dart';
 import 'home_discovery.dart';
 import 'home_live.dart';
+import 'ride_request.dart';
 import 'saved_area.dart';
 
 Future<void> main() async {
@@ -143,7 +146,12 @@ class _CustomerHomeState extends State<CustomerHome> {
         api,
         onOpen: (target) {
           if (mounted && api.authenticated) {
-            openNotifications(context, api, first: target);
+            openNotifications(
+              context,
+              api,
+              first: target,
+              onRideAgain: rideAgain,
+            );
           }
         },
       );
@@ -192,6 +200,16 @@ class _CustomerHomeState extends State<CustomerHome> {
       region = name;
       areaMissing = false;
     });
+    unawaited(clinics.load());
+  }
+
+  /// Whether doctors can be booked in this area: their card and the words of the search show only then.
+  ClinicsHere get clinics => ClinicsHere.of(api);
+  Future<void> openDoctors() async {
+    await openPage(
+      DoctorsScreen(api: api, regionId: clinics.regionId!, first: clinics.list),
+    );
+    unawaited(clinics.load());
   }
 
   /// A returning customer sees their own region, not a request to choose one.
@@ -273,7 +291,7 @@ class _CustomerHomeState extends State<CustomerHome> {
       Navigator.push<void>(context, MaterialPageRoute(builder: (_) => page));
 
   /// Personal ride: an open ride first, wherever the customer is; a new one only where the service has rides open.
-  Future<void> openRide() async {
+  Future<void> openRide({CustomerRide? same}) async {
     final title = tr('مشوار شخصي');
     if (!api.authenticated) {
       return details(
@@ -285,7 +303,9 @@ class _CustomerHomeState extends State<CustomerHome> {
     await openService(title, () async {
       final active = await api.activeRide();
       if (active != null) {
-        return () => openPage(CustomerRideScreen(api: api, rideId: active.id));
+        return () => openPage(
+          CustomerRideScreen(api: api, rideId: active.id, onAgain: rideAgain),
+        );
       }
       return inArea(title, (area) async {
         final status = await api.rideRegion(area.id);
@@ -308,6 +328,7 @@ class _CustomerHomeState extends State<CustomerHome> {
           CustomerRideRequest(
             api: api,
             regionId: area.id,
+            same: same,
             status: status,
             center: area.centerLat == null
                 ? null
@@ -316,6 +337,12 @@ class _CustomerHomeState extends State<CustomerHome> {
         );
       });
     });
+  }
+
+  /// Another ride after one that ended, in place of its page.
+  void rideAgain(BuildContext page, {CustomerRide? same}) {
+    Navigator.pop(page);
+    openRide(same: same);
   }
 
   void details(
@@ -410,7 +437,12 @@ class _CustomerHomeState extends State<CustomerHome> {
           );
         }
         return () => openPage(
-          PharmacyListScreen(api: api, regionId: area.id, first: list),
+          PharmacyListScreen(
+            api: api,
+            regionId: area.id,
+            area: area.name,
+            first: list,
+          ),
         );
       }),
     );
@@ -567,6 +599,7 @@ class _CustomerHomeState extends State<CustomerHome> {
               ordersTab when api.authenticated => CustomerOrders(
                 api: api,
                 onSignIn: askSignIn,
+                onRideAgain: rideAgain,
               ),
               ordersTab => ListView(
                 children: [
@@ -660,15 +693,25 @@ class _CustomerHomeState extends State<CustomerHome> {
           region: region,
           onRegion: chooseRegion,
           onNotifications: () => api.authenticated
-              ? openNotifications(context, api)
+              ? openNotifications(context, api, onRideAgain: rideAgain)
               : details(
                   tr('الإشعارات'),
                   tr('سجّل دخولك علشان تتابع تحديثات طلباتك.'),
                   login: true,
                 ),
         ),
-        _SearchBox(onTap: openSearch),
+        ListenableBuilder(
+          listenable: clinics,
+          builder: (context, _) =>
+              _SearchBox(onTap: openSearch, doctors: clinics.open),
+        ),
         _ServiceTiles(services: services(), opening: opening),
+        ListenableBuilder(
+          listenable: clinics,
+          builder: (context, _) => clinics.open
+              ? DoctorsCard(onTap: openDoctors)
+              : const SizedBox.shrink(),
+        ),
         // The one step that is left before the shops, on the first screen.
         if (sessionRead && !api.authenticated)
           _NextStep(
@@ -725,7 +768,11 @@ class _CustomerHomeState extends State<CustomerHome> {
           region: region,
           onAll: () => openShops(tr('المحلات'), 'ALL'),
         ),
-        HomeDiscoveryRows(api: api, region: region),
+        HomeDiscoveryRows(
+          api: api,
+          region: region,
+          onRegionSelected: setRegion,
+        ),
         if (TayarakApi.showDemoNotes)
           Padding(
             padding: const EdgeInsets.all(16),
@@ -747,8 +794,13 @@ class _CustomerHomeState extends State<CustomerHome> {
             child: LiveBar(
               title: tr('عندك مشوار شغال'),
               subtitle: rideStageText(ride.stage),
-              onTap: () =>
-                  openPage(CustomerRideScreen(api: api, rideId: ride.id)),
+              onTap: () => openPage(
+                CustomerRideScreen(
+                  api: api,
+                  rideId: ride.id,
+                  onAgain: rideAgain,
+                ),
+              ),
             ),
           ),
         HomeLiveBar(
@@ -803,6 +855,7 @@ class _HomeTop extends StatelessWidget {
               'area': region ?? tr('اختار منطقة التوصيل'),
             }),
             excludeSemantics: true,
+            onTap: onRegion,
             child: InkWell(
               onTap: onRegion,
               borderRadius: BorderRadius.circular(14),
@@ -875,15 +928,21 @@ class _HomeTop extends StatelessWidget {
 
 /// The grey search field; it opens the search page.
 class _SearchBox extends StatelessWidget {
-  const _SearchBox({required this.onTap});
+  const _SearchBox({required this.onTap, this.doctors = false});
   final VoidCallback onTap;
+
+  /// Doctors are found here too.
+  final bool doctors;
+  String get words =>
+      doctors ? tr('دوّر على مطعم أو دكتور…') : tr('دوّر على مطعم أو أكلة…');
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
     child: Semantics(
       button: true,
-      label: tr('دوّر على مطعم أو أكلة…'),
+      label: words,
       excludeSemantics: true,
+      onTap: onTap,
       child: Material(
         color: tayarakCanvas,
         borderRadius: BorderRadius.circular(14),
@@ -901,7 +960,7 @@ class _SearchBox extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      tr('دوّر على مطعم أو أكلة…'),
+                      words,
                       style: const TextStyle(
                         color: tayarakMuted,
                         fontSize: 14.5,
@@ -976,6 +1035,7 @@ class _ServiceTile extends StatelessWidget {
     button: true,
     label: service.title,
     excludeSemantics: true,
+    onTap: service.onTap,
     child: InkWell(
       onTap: service.onTap,
       borderRadius: BorderRadius.circular(18),
@@ -1031,6 +1091,7 @@ class _CuisineRow extends StatelessWidget {
             button: true,
             label: cuisine.name,
             excludeSemantics: true,
+            onTap: () => onTap(cuisine),
             child: InkWell(
               key: ValueKey('home-cuisine-${cuisine.id}'),
               onTap: () => onTap(cuisine),
@@ -1126,6 +1187,7 @@ class _PromoCard extends StatelessWidget {
     button: true,
     label: tr('{title} {line}، اطلب دلوقتي', {'title': title, 'line': line}),
     excludeSemantics: true,
+    onTap: onTap,
     child: Material(
       color: tayarakRed,
       borderRadius: BorderRadius.circular(18),

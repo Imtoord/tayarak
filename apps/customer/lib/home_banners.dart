@@ -242,6 +242,7 @@ class _HomeBannersState extends State<HomeBanners> {
             'shop': banner.shop!.vendorName,
           }),
     excludeSemantics: true,
+    onTap: banner.shop == null ? null : () => open(banner),
     child: InkWell(
       onTap: banner.shop == null ? null : () => open(banner),
       child: Stack(

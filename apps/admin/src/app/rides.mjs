@@ -31,7 +31,10 @@ export const rideEvents = {
   STAFF_OFFER_CREATED: 'الإدارة عرضته على مندوب',
   RIDER_ACCEPTED: 'مندوب قبل',
   RIDER_ARRIVED: 'المندوب وصل لنقطة الركوب',
-  TRIP_STARTED: 'المشوار بدأ بالكود',
+  PRICE_PROPOSED: 'مندوب اقترح سعر',
+  FARE_RAISED: 'العميل زوّد السعر',
+  CUSTOMER_CHOSE_RIDER: 'العميل وافق على سعر مندوب',
+  TRIP_STARTED: 'المشوار بدأ',
   TRIP_COMPLETED: 'المشوار خلص والأجرة اتسجلت',
   RIDER_RELEASED: 'المندوب اعتذر والمشوار رجع يدوّر',
   CANCELLED: 'المشوار اتلغى',
@@ -49,6 +52,7 @@ export function parseRide(row) {
   if (!row || typeof row !== 'object') bad();
   id(row.id); known(row.stage, rideStages); count(row.version); count(row.farePiasters); count(row.commissionPiasters);
   place(row.pickup); place(row.destination); words(row.customerName); time(row.createdAt);
+  if (row.suggestedFarePiasters !== undefined) count(row.suggestedFarePiasters);
   if (row.riderId !== null) id(row.riderId);
   if (row.cancelledBy !== null && row.cancelledBy !== undefined) known(row.cancelledBy, cancelledBy);
   if (typeof row.needsStaff !== 'boolean') bad();
@@ -63,7 +67,7 @@ export function parseRides(page) {
 export function parseRideDetail(row) {
   parseRide(row);
   if (!Array.isArray(row.offers) || !Array.isArray(row.events)) bad();
-  for (const o of row.offers) { id(o.id); id(o.riderId); known(o.state, offerStates); count(o.pickupMeters); count(o.pickupSeconds); time(o.createdAt); }
+  for (const o of row.offers) { id(o.id); id(o.riderId); known(o.state, offerStates); count(o.pickupMeters); count(o.pickupSeconds); time(o.createdAt); if (o.proposedPiasters !== null && o.proposedPiasters !== undefined) count(o.proposedPiasters); }
   for (const e of row.events) { id(e.id); words(e.action); time(e.createdAt); }
   return row;
 }
@@ -79,6 +83,8 @@ export function rideLine(ride) {
   return fill('مع {rider} • الأجرة {fare} كاش.', { rider: ride.riderName ?? 'مندوب', fare: egp(ride.farePiasters) });
 }
 export const eventLabel = action => rideEvents[action] ?? action;
+/** The price a step of the bargain was about; null for every other step. */
+export const eventFare = event => ['REQUESTED', 'PRICE_PROPOSED', 'FARE_RAISED', 'CUSTOMER_CHOSE_RIDER'].includes(event.action) && Number.isSafeInteger(event.detail?.farePiasters) ? event.detail.farePiasters : null;
 
 /** The ride tariff form (pounds and percent) to the exact API body. Throws a 400 ApiError naming the field. */
 export function rideTariffFrom(form, reason) {

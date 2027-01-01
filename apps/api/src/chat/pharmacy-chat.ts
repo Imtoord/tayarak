@@ -3,8 +3,12 @@ import { Prisma } from '@prisma/client';
 import { writeConflict } from '../database/conflicts';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
+import { hoursSelect, openState } from '../commerce/hours';
 import { pharmacyInvoicesOpen } from '../commerce/invoice-cart';
+import { insideRegion } from '../commerce/service-area';
+import { metersBetween } from '../logistics/search-radius';
 import { switchedOff } from '../management/region-services';
+import { ratings } from '../reviews/reviews';
 import { requestOrigin } from '../request-context';
 import { boolean, integer, object, text } from '../validation';
 import { blockState, cairo, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, NoticeRow, photoBody, photoData, photoFile, photoUploads, noSuchMessage, preview, reactionInput, reactionLimit, reactionsOf, replyId, rowSelect, shown, staffRoles } from './chat-common';
@@ -132,7 +136,11 @@ export class PharmacyChatService {
 
   // ---- Customer: pharmacies and starting a conversation -------------------------------------------------------------
 
-  /** The pharmacy branches of a region the customer may write to, with their conversation if any. */
+  /**
+   * The pharmacy branches of a region the customer may write to, with their conversation if any, their rating, and
+   * whether they are open now. `distanceMeters` is the straight line from the saved address the customer used last, when
+   * it is inside this region; without one it is null and the list is by name. The address itself is never sent.
+   */
   async pharmacies(actor: Principal, rawRegionId: unknown) {
     const regionId = text(rawRegionId, 'regionId', 64);
     if (actor.role !== 'CUSTOMER') throw new ForbiddenException();
@@ -142,12 +150,17 @@ export class PharmacyChatService {
       if (!region) throw new NotFoundException();
       if (!region.isActive || !await pharmacyChatOpen(tx, regionId)) return { open: false, invoicesOpen: false, retentionDays: pharmacyChatDays(), items: [] };
       const branches = await tx.vendorBranch.findMany({ where: { regionId, isActive: true, vendor: { isActive: true, category: 'PHARMACY' } }, orderBy: [{ vendor: { name: 'asc' } }, { id: 'asc' }], take: 100,
-        select: { id: true, label: true, addressText: true, vendor: { select: { name: true } }, pharmacyConversations: { where: { customerId: actor.id }, select: { id: true } } } });
-      const items = [];
+        select: { id: true, label: true, addressText: true, isActive: true, latitude: true, longitude: true, ...hoursSelect, vendor: { select: { name: true } }, pharmacyConversations: { where: { customerId: actor.id }, select: { id: true } } } });
+      const last = await tx.customerAddress.findFirst({ where: { customerId: actor.id }, orderBy: [{ lastUsedAt: 'desc' }, { id: 'desc' }], select: { latitude: true, longitude: true } });
+      const home = last && { lat: Number(last.latitude), lng: Number(last.longitude) }, from = home && await insideRegion(tx, regionId, home.lat, home.lng) ? home : null;
+      const stars = await ratings(tx, 'SHOP', branches.map(b => b.id)), now = new Date(), items = [];
       for (const b of branches) {
-        const own = b.pharmacyConversations[0];
-        items.push({ branchId: b.id, pharmacyName: b.vendor.name, branchLabel: b.label, addressText: b.addressText ?? '', conversationId: own?.id ?? null, unread: own ? await this.unread(tx, actor, { id: own.id, customerId: actor.id }) : 0 });
+        const own = b.pharmacyConversations[0], state = openState(b, now);
+        items.push({ branchId: b.id, pharmacyName: b.vendor.name, branchLabel: b.label, addressText: b.addressText ?? '', conversationId: own?.id ?? null, unread: own ? await this.unread(tx, actor, { id: own.id, customerId: actor.id }) : 0,
+          rating: stars.get(b.id)!, openNow: state.open, nextOpensAt: state.nextOpensAt, nextClosesAt: state.nextClosesAt,
+          distanceMeters: from ? Math.round(metersBetween(from, { lat: Number(b.latitude), lng: Number(b.longitude) })) : null });
       }
+      if (from) items.sort((a, b) => a.distanceMeters! - b.distanceMeters!);
       return { open: true, invoicesOpen: await pharmacyInvoicesOpen(tx, regionId), retentionDays: pharmacyChatDays(), items };
     });
   }

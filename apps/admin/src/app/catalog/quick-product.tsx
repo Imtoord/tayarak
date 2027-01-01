@@ -22,19 +22,19 @@ import { MoreFields, PictureButtons, type QuickHold, SectionChips, type Size } f
 type Picture = { blob: Blob; url: string };
 const empty = { name: '', price: '', description: '' };
 
-export default function QuickProduct({ session, expired, branch, staff, category, sections, hold, locked, onSaved, onClose }: { session: WebSession; expired: () => void; branch: string; staff: boolean; category?: string; sections: string[]; hold: QuickHold; locked: boolean; onSaved: () => void; onClose: () => void }) {
+export default function QuickProduct({ session, expired, branch, staff, waits, category, sections, hold, locked, onSaved, onClose }: { session: WebSession; expired: () => void; branch: string; staff: boolean; waits: boolean; category?: string; sections: string[]; hold: QuickHold; locked: boolean; onSaved: () => void; onClose: () => void }) {
   const t = useT(), { asking, saving, setSaving, onTyped } = hold;
   const [many, setMany] = useState(false), [section, setSection] = useState(''), names = sections.length ? sections : starterSections(category);
-  const shared = { session, expired, branch, staff, sections: names, section, onSection: setSection, saving, setSaving, onTyped, onSaved, onClose: () => hold.leave('quick-end', onClose) };
+  const shared = { session, expired, branch, staff, waits, sections: names, section, onSection: setSection, saving, setSaving, onTyped, onSaved, onClose: () => hold.leave('quick-end', onClose) };
   // The question on top may change the branch, which waits for the page's own steps. Closing the form waits for nothing but its own save.
   const question = (id: 'quick-top' | 'quick-end') => asking.ask?.id === id && <div ref={showPart} className="quick-ask"><AskForm asking={asking} id={id} busy={saving || (locked && id === 'quick-top')} /></div>;
   // Both forms stay, so changing over loses nothing of either. The one that is not shown is out of the keyboard's way too.
   return <section ref={showOpened} className="panel quick-product"><header><h3>{many ? t('كذا منتج مرة واحدة') : t('منتج جديد')}</h3><button type="button" className="link-button" disabled={saving} onClick={() => setMany(!many)}>{many ? t('منتج واحد بس') : t('ضيف كذا منتج مرة واحدة')}</button></header>
     {question('quick-top')}<OneProduct {...shared} hidden={many} /><QuickMany {...shared} hidden={!many} />{question('quick-end')}</section>;
 }
-export type QuickProps = { session: WebSession; expired: () => void; branch: string; staff: boolean; sections: string[]; section: string; onSection: (section: string) => void; hidden: boolean; onSaved: () => void; onClose: () => void } & Pick<QuickHold, 'saving' | 'setSaving' | 'onTyped'>;
+export type QuickProps = { session: WebSession; expired: () => void; branch: string; staff: boolean; /** A pharmacy's products show only after staff look at them. */ waits: boolean; sections: string[]; section: string; onSection: (section: string) => void; hidden: boolean; onSaved: () => void; onClose: () => void } & Pick<QuickHold, 'saving' | 'setSaving' | 'onTyped'>;
 
-function OneProduct({ session, expired, branch, staff, sections, section, onSection, hidden, saving: busy, setSaving: setBusy, onTyped, onSaved, onClose }: QuickProps) {
+function OneProduct({ session, expired, branch, staff, waits, sections, section, onSection, hidden, saving: busy, setSaving: setBusy, onTyped, onSaved, onClose }: QuickProps) {
   const t = useT();
   const [values, setValues] = useState(empty), [size, setSize] = useState<Size>('SMALL'), [stock, setStock] = useState(''), [picture, setPicture] = useState<Picture | null>(null), [drawing, setDrawing] = useState(false);
   const [problem, setProblem] = useState(''), [done, setDone] = useState<{ message: string; url: string } | null>(null);
@@ -73,7 +73,7 @@ function OneProduct({ session, expired, branch, staff, sections, section, onSect
     setBusy(true);
     try {
       await saveQuick(session, branch, keys.current, body, picture?.blob);
-      setDone({ message: staff ? t('{name} ظهر للعملاء.', { name: body.name }) : t('{name} اتحفظ، وهيظهر للعملاء بعد مراجعة الإدارة.', { name: body.name }), url: picture?.url ?? '' });
+      setDone({ message: waits ? t('{name} اتحفظ، وهيظهر للعملاء بعد مراجعة الإدارة.', { name: body.name }) : t('{name} ظهر للعملاء.', { name: body.name }), url: picture?.url ?? '' });
       keys.current = null; setValues(empty); setSize('SMALL'); setStock(''); setPicture(null);
       onSaved();
     } catch (error) {

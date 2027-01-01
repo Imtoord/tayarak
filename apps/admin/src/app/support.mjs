@@ -5,6 +5,8 @@ import { ApiError } from './web-session.mjs';
 
 export const topics = { LATE: 'الطلب متأخر', ITEMS: 'مشكلة في المنتجات', PAYMENT: 'الفلوس والدفع', DELIVERY: 'التوصيل أو المندوب', SHOP: 'مشكلة مع محل', ACCOUNT: 'الحساب', OTHER: 'حاجة تانية' };
 export const askers = { CUSTOMER: 'عميل', RIDER: 'مندوب', MERCHANT: 'محل' };
+/** Who asked; a clinic's people have a MERCHANT account too. */
+export const askerOf = row => row.openerClinic ? 'عيادة' : askers[row.openerRole] ?? 'حساب';
 export const shopStates = { PENDING: 'لسه ماردش', ACCEPTED: 'قبل الطلب', PREPARING: 'بيجهّز', READY: 'جاهز', PICKED_UP: 'مع المندوب', DELIVERED: 'اتسلم', RETURN_REQUESTED: 'راجع للمحل', RETURNED: 'رجع', CANCELLED: 'اتلغى', DISPUTED: 'نزاع' };
 const states = ['OPEN', 'WAITING', 'RESOLVED'];
 const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };

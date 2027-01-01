@@ -20,6 +20,7 @@ import 'l10n/en_b.dart';
 import 'l10n/en_c.dart';
 import 'l10n/en_h.dart';
 import 'l10n/en_j.dart';
+import 'l10n/en_k.dart';
 import 'l10n/en_r.dart';
 
 enum AppLanguage { ar, en }
@@ -39,6 +40,7 @@ final Map<String, String> _english = {
   ...enC,
   ...enH,
   ...enJ,
+  ...enK,
   ...enR,
 };
 

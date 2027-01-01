@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
-import 'package:tayarak_api/pharmacy_invoice_screen.dart';
 import 'package:tayarak_api/pharmacy_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_customer/cart_store.dart';
@@ -15,7 +14,7 @@ import 'package:tayarak_customer/order_tracking.dart';
 
 import 'connected_test.dart' show logged, response;
 
-// A pharmacy's invoice from its number or its chat into the one cart, next to another shop's food, and out as one order
+// A pharmacy's invoice from its chat into the one cart, next to another shop's food, and out as one order
 // (docs/production/PHARMACY_INVOICES.md). Synthetic medicines and people only.
 
 const _region = {
@@ -104,11 +103,6 @@ class Service {
         ],
       });
     }
-    if (path.contains('pharmacy-invoices/number/')) {
-      return path.endsWith('482913')
-          ? response(invoice)
-          : response({'message': 'No invoice with this number'}, 404);
-    }
     if (path.endsWith('pharmacy-invoices/inv1')) return response(invoice);
     if (path.endsWith('cart/invoices/inv1')) {
       final key = r.headers['Idempotency-Key'];
@@ -184,6 +178,7 @@ class Service {
     }
     if (path.endsWith('live/orders')) {
       orders.add(jsonDecode(r.body) as Map);
+      if (inCart) state = 'PREPARING';
       food = inCart = false;
       version++;
       return response({'id': 'o1'}, 201);
@@ -258,38 +253,49 @@ Widget chat(TayarakApi api) => ChatScreen(
 );
 
 void main() {
+  testWidgets('the list of pharmacies has no box for an invoice number', (
+    tester,
+  ) async {
+    await shell(tester, Service(), pharmacies);
+    expect(find.text('روشتة'), findsOneWidget);
+    // The search only.
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.textContaining('رقم فاتورة'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
-    'the number opens the invoice, it goes in the cart beside another shop, and both leave as one order',
+    'from the chat to the cart beside another shop, both leave as one order, and the customer is back in the chat',
     (tester) async {
       final service = Service();
-      await shell(tester, service, pharmacies);
-      expect(find.text('ابعت الروشتة'), findsOneWidget);
-      expect(find.textContaining('لسه مش متاح'), findsNothing);
-      await tester.enterText(find.byType(TextField), 'RX-000000');
-      await press(tester, find.text('هات الفاتورة'));
-      expect(find.textContaining('مفيش فاتورة بالرقم ده'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), '482913');
-      await press(tester, find.text('هات الفاتورة'));
-      expect(find.byType(InvoiceCard), findsOneWidget);
+      await shell(tester, service, chat);
       expect(find.text('مش متوفر'), findsOneWidget);
       await press(tester, find.text('ضيفها للسلة'));
       expect(service.puts.single.$2, {'inCart': true, 'expectedVersion': 1});
+      expect(find.text('تم إضافتها للسلة'), findsOneWidget);
+      expect(find.text('ضيفها للسلة'), findsNothing);
 
-      await press(tester, find.text('في السلة • شوف السلة'));
+      await press(tester, find.text('شوف السلة'));
       expect(find.byType(CustomerCart), findsOneWidget);
-      expect(find.text('صيدلية تجريبية'), findsOneWidget);
       expect(find.text('مطعم تجريبي'), findsOneWidget);
       expect(find.textContaining('دوايين'), findsOneWidget);
       await press(tester, find.text('شوف الأدوية'));
-      expect(find.textContaining('دوا أ'), findsOneWidget);
+      expect(find.textContaining('دوا أ'), findsWidgets);
       await tester.tapAt(const Offset(20, 20));
       await tester.pumpAndSettle();
 
-      // Goods 145.50 and one delivery fee of 15.00.
+      // Goods 145.50 and one delivery fee of 15.00; nothing is ordered before «أكّد الطلب».
       expect(find.textContaining('160.50'), findsWidgets);
+      expect(service.orders, isEmpty);
       await press(tester, find.text('أكّد الطلب'));
       expect(service.orders.single['cartVersion'], 2);
-      expect(find.byType(CustomerOrderTracking), findsOneWidget);
+      expect(find.byType(CustomerCart), findsNothing);
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(find.text('طلبك اتسجّل.'), findsOneWidget);
+      // The card says so, and offers the order instead of the cart.
+      expect(find.text('اتطلبت'), findsOneWidget);
+      expect(find.text('ضيفها للسلة'), findsNothing);
+      expect(find.text('افتح الطلب'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -333,6 +339,22 @@ void main() {
       final (api, _) = await shell(tester, other, chat);
       await CartStore.of(api).setInvoice('inv1', inCart: true, regionId: 'r1');
       expect(other.regions, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'closing the cart orders nothing: the invoice waits in it and the chat goes on',
+    (tester) async {
+      final service = Service()..inCart = true;
+      await shell(tester, service, chat);
+      await press(tester, find.text('شوف السلة'));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(CustomerCart), findsNothing);
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(service.orders, isEmpty);
+      expect(find.text('تم إضافتها للسلة'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );

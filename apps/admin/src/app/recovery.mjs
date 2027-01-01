@@ -112,9 +112,9 @@ export class RecoveryCommands {
  * again. Refused: only `reload`, because the screen was stale, and what the person typed stays for another try. A plain
  * function is a `reload` alone. A form for something new gives only `done`: a refusal leaves nothing stale behind it.
  */
-export async function followUp(after, recorded) {
+export async function followUp(after, recorded, answer) {
   const { reload, done } = typeof after === 'function' ? { reload: after } : after ?? {};
-  if (recorded) { await done?.(); await reload?.(); } else await reload?.().catch(() => {});
+  if (recorded) { await done?.(answer); await reload?.(); } else await reload?.().catch(() => {});
 }
 
 /**

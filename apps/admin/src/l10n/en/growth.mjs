@@ -482,7 +482,6 @@ export default {
   'خصم المنتجات وخصم التوصيل بيتحسبوا لوحدهم، ومش بيغيّروا فلوس المحل أو رسوم المندوب أو العمولة.': 'The goods discount and the delivery discount are counted separately and do not change the shop\'s money, the Rider\'s fee or the commission.',
   'كل عرض بيبدأ مسودة، وزميل تاني لازم يشغّله.': 'Every promotion starts as a draft, and another colleague must turn it on.',
   'العميل بيشوف بس اللي يقدر يطلبه دلوقتي.': 'Customers see only what they can order now.',
-  'الفئات بتجمع أقسام المحلات تحت اسم واحد، والمحلات المميزة بتظهر في صف «مميز».': 'Categories group shop sections under one name, and featured shops show in a "Featured" row.',
   'صف العروض بيظهر لوحده لما الكوبونات تتفعّل للطلبات الحقيقية.': 'The offers row shows by itself once coupons are turned on for real orders.',
   'مين عمل إيه ومتى بتوقيت القاهرة.': 'Who did what and when, in Cairo time.',
   'بنعرض السبب اللي الموظف كتبه بس، من غير بيانات شخصية. فتح السجل نفسه بيتسجل.': 'We show only the reason the staff member wrote, without personal data. Opening the log is itself recorded.',
