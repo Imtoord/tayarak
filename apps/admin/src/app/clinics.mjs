@@ -99,7 +99,7 @@ export function parseComplaint(body) {
   return body;
 }
 const steps = {
-  book: msg('اتحجز من التطبيق'), add: msg('العيادة ضافت المريض'), confirm: msg('العيادة أكدت الحجز'), arrive: msg('الاستقبال سجّل إنه وصل'), start: msg('دخل للدكتور'), finish: msg('الكشف خلص'), wait: msg('رجع يستنى دوره'),
+  book: msg('اتحجز من التطبيق'), add: msg('العيادة ضافت المريض'), confirm: msg('العيادة أكدت الحجز'), arrive: msg('الاستقبال سجّل إنه وصل'), start: msg('دخل للدكتور'), finish: msg('الكشف خلص'), wait: msg('رجع يستنى دوره'), 'not-here': msg('الاستقبال رجّعه «لسه ما وصلش»'), visit: msg('العيادة غيّرت نوع الزيارة'), price: msg('العيادة نزّلت السعر أو رجّعته'),
   cancel: msg('العيادة لغت الحجز'), restore: msg('العيادة رجّعت الحجز'), 'no-show': msg('اتسجل إنه ماحضرش'), 'close-day': msg('الحجز اتلغى علشان العيادة قفلت'), 'patient-cancel': msg('المريض لغى الحجز'), 'patient-move': msg('المريض غيّر اليوم'),
   'day-closed': msg('العيادة قفلت اليوم'), 'day-opened': msg('العيادة فتحت اليوم تاني'),
 };

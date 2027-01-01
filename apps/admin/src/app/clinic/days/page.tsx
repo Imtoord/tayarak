@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { msg } from '../../../l10n/text.mjs';
 import { useI18n } from '../../../l10n/provider';
-import { type Action, actionDone, actionLabels, canRestore, type DayRow, type DaysView, dayState, lineUp, localPhone, parseDays, parseQueue, type QueueRow, type QueueView, roundTheClock, sourceLabels, stateOf, takesBooking, toTell, visitLabels } from '../../clinic.mjs';
+import { type Action, actionDone, actionLabels, canRestore, type DayRow, type DaysView, dayState, lineUp, localPhone, parseDays, parseQueue, type QueueRow, type QueueView, roundTheClock, sourceLabels, stateOf, takesBooking, toTell, visitText } from '../../clinic.mjs';
 import { AskForm, useAsk } from '../../inline-ask';
 import { showOpened } from '../../into-view';
 import { accepted } from '../../management.mjs';
@@ -38,9 +38,9 @@ function Days({ session, expired }: { session: WebSession; expired: () => void }
   const show = (day: string) => read(async () => { asking.close(); setList(parseQueue(await session.request(`${path}/queue?day=${day}`))); });
   const close = () => { setList(null); asking.close(); }, step = (row: QueueRow, action: Action) => desk.send(`${path}/appointments/${row.id}/${action}`, { expectedVersion: row.version }, t(actionDone[action]), reload);
   const day = list && view.days.find(row => row.day === list.day), line = list && lineUp(list), doctor = list?.role === 'DOCTOR';
-  const booking = (row: QueueRow) => <li key={row.id}><span className="turn">{row.turnNumber}</span><span><strong>{row.name}</strong><small>{t(visitLabels[row.visitType])} • {money(row.pricePiasters)} • {t(sourceLabels[row.source])}</small>{row.status !== 'CONFIRMED' && <Badge tone={stateOf(row).tone}>{stateOf(row).text}</Badge>}</span>
+  const booking = (row: QueueRow) => <li key={row.id}><span className="turn">{row.turnNumber}</span><span><strong>{row.name}</strong><small>{t(visitText(row))} • {money(row.pricePiasters)} • {t(sourceLabels[row.source])}</small>{row.status !== 'CONFIRMED' && <Badge tone={stateOf(row).tone}>{stateOf(row).text}</Badge>}</span>
     <span className="booking-steps">{row.status === 'REQUESTED' && <button type="button" className="outline" disabled={locked} onClick={() => step(row, 'confirm')}>{t(actionLabels.confirm)}</button>}{canRestore(row) && !list!.closed && <button type="button" className="outline" disabled={locked} onClick={() => step(row, 'restore')}>{t(actionLabels.restore)}</button>}
-      <a className="button icon-button call" href={`tel:${localPhone(row.phone)}`} aria-label={t('كلّم {name}', { name: row.name })}><Icon name="phone" /></a>
+      {row.phone && <a className="button icon-button call" href={`tel:${localPhone(row.phone)}`} aria-label={t('كلّم {name}', { name: row.name })}><Icon name="phone" /></a>}
       {row.status !== 'CANCELLED' && <button type="button" className="icon-button" disabled={locked} aria-label={t('الغي حجز {name}', { name: row.name })} onClick={() => asking.open({ id: row.id, danger: true, label: t('هتلغي حجز {name}؟', { name: row.name }), submit: t('أيوه، الغي الحجز'), send: () => step(row, 'cancel') })}><Icon name="close" /></button>}</span>
     <AskForm asking={asking} id={row.id} busy={locked} /></li>;
 

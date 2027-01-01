@@ -78,6 +78,23 @@ export function clinicWeek(value: unknown): ClinicPeriod[] | null {
   return [0, 1, 2, 3, 4, 5, 6].some(day => rows.filter(row => row.weekday === day).length > MAX_PERIODS_PER_DAY) ? null : rows;
 }
 
+type Turn = { turnNumber: number; urgent?: boolean };
+/** Who goes in first: an urgent visit, then the lower number. */
+export const goesBefore = (a: Turn, b: Turn): boolean => !!a.urgent === !!b.urgent ? a.turnNumber < b.turnNumber : !!a.urgent;
+/**
+ * Turns whose owners are still not here although two later ones went in already: they were called and did not answer, and
+ * the desk did not write it down. Nobody waits for them. One later turn alone says nothing, and an urgent one never
+ * does: it goes in first.
+ */
+export function passedTurns(rows: readonly (Turn & { status: string })[]): Set<number> {
+  const wentIn = rows.filter(row => !row.urgent && (row.status === 'IN_PROGRESS' || row.status === 'COMPLETED')).map(row => row.turnNumber);
+  return new Set(rows.filter(row => !row.urgent && (row.status === 'REQUESTED' || row.status === 'CONFIRMED') && wentIn.filter(turn => turn > row.turnNumber).length >= 2).map(row => row.turnNumber));
+}
+/** When to remind people of a booking of today: three hours before the clinic opens, not before 8 in the morning, and an hour before at the latest. */
+export function remindAt(day: string, opensAt: Date): Date {
+  return new Date(Math.min(Math.max(opensAt.getTime() - 3 * 3_600_000, instantOf(day, 480).getTime()), opensAt.getTime() - 3_600_000));
+}
+
 /** Whether a visit on `day` may be a follow-up, and until when; otherwise why not. */
 export type FollowUp = { allowed: true; examId: string; until: string } | { allowed: false; reason: 'NO_EXAM' | 'EXPIRED' | 'USED'; until: string | null };
 /** `exam`: the patient's last finished examination here. `used`: its follow-ups that took place or are still booked. */

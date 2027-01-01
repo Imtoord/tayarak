@@ -72,6 +72,14 @@ const doctorsEnglish = <String, String>{
   'النهارده، {day}': 'Today, {day}',
   'تقريبًا {time}': 'Approximately {time}',
   'حوالي': 'Around',
+  'كشف مستعجل': 'Urgent examination',
+  '{price} بدل {full}': '{price} instead of {full}',
+  'هيبقى كشف عادي بـ{price}. والدور القديم رقم {n} هيروح لغيركم.': 'It becomes an ordinary examination for {price}. Turn {n} goes to somebody else.',
+  'الدور اتنادى ومحدش رد': 'The turn was called and nobody answered',
+  'لو هتوصلوا متأخر، كلّموا العيادة. رقمكم {n} لسه محفوظ.':
+      'If you are coming late, call the clinic. Your number {n} is kept.',
+  'الدور ده ممكن ييجي بعد ميعاد قفل العيادة. يوم تاني هيبقى أضمن.':
+      'This turn may come after the clinic closes. Another day is safer.',
   'بين {from} و{to}': 'between {from} and {to}',
   'رقم {n}': 'Number {n}',
   'رقم {n}، {time}': 'Number {n}, {time}',
@@ -206,7 +214,6 @@ const doctorsEnglish = <String, String>{
       'The doctor is a little late. It is best to arrive by {time}.',
   'يفضل الوصول على {time}.': 'It is best to arrive by {time}.',
   'الوقت تقريبي، حسب الدور.': 'The time is approximate and follows the turns.',
-  '{visit} • مجانًا': '{visit} • Free',
   '{visit} • تدفع {price} في العيادة':
       '{visit} • You pay {price} at the clinic',
   'ابعت الدور لحد': 'Share the turn',

@@ -153,7 +153,7 @@ class _BookingCard extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              '${isolate(booking.doctor.name)} • ${visitName(booking.isFollowUp)}',
+                              '${isolate(booking.doctor.name)} • ${visitOf(booking)}',
                               style: const TextStyle(
                                 color: tayarakMuted,
                                 fontSize: 13,

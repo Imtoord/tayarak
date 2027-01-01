@@ -40,7 +40,7 @@ export class ClinicRecords {
   async patient(user: Principal, clinicId: string, rawId: string) {
     const { clinic } = await this.clinics.open(this.db, user, clinicId, true), today = clinicDay(new Date());
     const row = await this.db.clinicPatient.findFirst({ where: { id: id(rawId, 'patientId'), clinicId: clinic.id, erasedAt: null }, select: { id: true, name: true, phone: true, ownPhone: true, birthYear: true, sex: true,
-      appointments: { where: { OR: [{ status: { in: ['COMPLETED', 'NO_SHOW'] } }, { status: { in: ['REQUESTED', 'CONFIRMED', 'ARRIVED', 'IN_PROGRESS'] }, day: { gte: dateOf(today) } }] }, orderBy: [{ day: 'desc' }, { turnNumber: 'desc' }], take: 100, select: { id: true, day: true, turnNumber: true, visitType: true, pricePiasters: true, status: true } } } });
+      appointments: { where: { OR: [{ status: { in: ['COMPLETED', 'NO_SHOW'] } }, { status: { in: ['REQUESTED', 'CONFIRMED', 'ARRIVED', 'IN_PROGRESS'] }, day: { gte: dateOf(today) } }] }, orderBy: [{ day: 'desc' }, { turnNumber: 'desc' }], take: 100, select: { id: true, day: true, turnNumber: true, visitType: true, urgent: true, pricePiasters: true, fullPricePiasters: true, status: true } } } });
     if (!row) throw new NotFoundException();
     const { followUp } = await lastExam(this.db, clinic, row.id, today), { birthYear, appointments, ...patient } = row;
     return { ...patient, age: ageOn(today, birthYear), followUp: followUp.allowed ? { allowed: true, until: followUp.until, pricePiasters: clinic.followUpPricePiasters } : followUp, visits: appointments.map(visit => ({ ...visit, day: dayText(visit.day) })) };
@@ -53,13 +53,15 @@ export class ClinicRecords {
     if (typeof range !== 'string' || !Object.hasOwn(periods, range)) throw new BadRequestException('Invalid range');
     const [from, to] = periods[range];
     // A booking that the patient moved to another day counts once, on the day they chose.
-    const rows = await this.db.clinicAppointment.groupBy({ by: ['day', 'status', 'visitType', 'source'], where: { clinicId: clinic.id, day: { gte: dateOf(from), lte: dateOf(to) }, movedTo: { is: null } }, _count: true, _sum: { pricePiasters: true } });
+    const rows = await this.db.clinicAppointment.groupBy({ by: ['day', 'status', 'visitType', 'urgent', 'source'], where: { clinicId: clinic.id, day: { gte: dateOf(from), lte: dateOf(to) }, movedTo: { is: null } }, _count: true, _sum: { pricePiasters: true } });
+    // What the clinic let go: the full prices of finished visits less what they cost.
+    const lowered = await this.db.clinicAppointment.groupBy({ by: ['day'], where: { clinicId: clinic.id, day: { gte: dateOf(from), lte: dateOf(to) }, status: 'COMPLETED', fullPricePiasters: { not: null } }, _sum: { pricePiasters: true, fullPricePiasters: true } }), letGo = (day?: string) => lowered.filter(row => !day || dayText(row.day) === day).reduce((total, row) => total + (row._sum.fullPricePiasters ?? 0) - (row._sum.pricePiasters ?? 0), 0);
     const sum = (list: typeof rows) => {
       const count = (test: (row: typeof rows[number]) => boolean) => list.filter(test).reduce((total, row) => total + row._count, 0), done = (row: typeof rows[number]) => row.status === 'COMPLETED';
-      return { revenuePiasters: list.filter(done).reduce((total, row) => total + (row._sum.pricePiasters ?? 0), 0), exams: count(row => done(row) && row.visitType === 'EXAM'), followUps: count(row => done(row) && row.visitType === 'FOLLOW_UP'), noShow: count(row => row.status === 'NO_SHOW'), booked: count(() => true), fromApp: count(row => row.source === 'APP') };
+      return { revenuePiasters: list.filter(done).reduce((total, row) => total + (row._sum.pricePiasters ?? 0), 0), exams: count(row => done(row) && row.visitType === 'EXAM'), urgent: count(row => done(row) && row.urgent), followUps: count(row => done(row) && row.visitType === 'FOLLOW_UP'), noShow: count(row => row.status === 'NO_SHOW'), booked: count(() => true), fromApp: count(row => row.source === 'APP') };
     };
     const days = Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addDays(to, -i));
-    return { range, from, to, months: { current: month, last: periods.LAST_MONTH[0] }, total: sum(rows), days: days.flatMap(day => { const list = rows.filter(row => dayText(row.day) === day); return list.length ? [{ day, ...sum(list) }] : []; }) };
+    return { range, from, to, months: { current: month, last: periods.LAST_MONTH[0] }, total: { ...sum(rows), loweredPiasters: letGo() }, days: days.flatMap(day => { const list = rows.filter(row => dayText(row.day) === day); return list.length ? [{ day, ...sum(list), loweredPiasters: letGo(day) }] : []; }) };
   }
 
   async staff(user: Principal, clinicId: string) {

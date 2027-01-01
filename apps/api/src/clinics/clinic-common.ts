@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { ClinicAppointmentStatus as Status, ClinicBookingSource, ClinicVisitType, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import { FollowUp, followUpOn, openingOf } from '../domain/clinic';
+import { FollowUp, followUpOn, goesBefore, openingOf, passedTurns } from '../domain/clinic';
 import { Principal } from '../identity/identity';
 import { serverGate, switchedOff } from '../management/region-services';
 import { requestOrigin } from '../request-context';
@@ -59,16 +59,34 @@ export async function lastExams(db: Db, clinic: Clinic, patientIds: string[], da
   }));
 }
 export const lastExam = async (db: Db, clinic: Clinic, patientId: string, day: string, only?: { bookedById?: string; except?: string }) => (await lastExams(db, clinic, [patientId], day, only)).get(patientId)!;
-export const priceOf = (clinic: Clinic, visitType: ClinicVisitType) => visitType === 'EXAM' ? clinic.examPricePiasters : clinic.followUpPricePiasters;
+export function priceOf(clinic: Clinic, visitType: ClinicVisitType, urgent = false): number {
+  if (!urgent) return visitType === 'EXAM' ? clinic.examPricePiasters : clinic.followUpPricePiasters;
+  if (visitType !== 'EXAM') throw new BadRequestException('Only an examination is urgent');
+  if (clinic.urgentPricePiasters === null) throw new ConflictException('This clinic has no urgent examination');
+  return clinic.urgentPricePiasters;
+}
 
-/** The day takes people: it has hours, nobody closed it, and one more fits. */
-export async function room(tx: Tx, clinic: Clinic, day: string) {
+/**
+ * Every change to any clinic waits for the one before it on this server. Two clinics share no row, but they share the index
+ * pages of small tables, and PostgreSQL then sends one of two strangers away ("Concurrent change"): three customers who
+ * booked three different doctors at the same moment were enough. A change takes some milliseconds, so the wait is not felt.
+ */
+export const inLine = { turn: ['clinics'] };
+/** What takes a place of the day. Somebody who did not come left theirs to another. */
+export const TAKES_A_PLACE = { notIn: ['CANCELLED', 'NO_SHOW'] as Status[] };
+/** How many a new turn of this day waits for. */
+export async function aheadOf(db: Db, clinicId: string, day: string): Promise<number> {
+  const rows = await db.clinicAppointment.findMany({ where: { clinicId, day: dateOf(day), status: { in: [...OPEN, 'COMPLETED'] } }, select: { turnNumber: true, status: true, urgent: true } }), passed = passedTurns(rows);
+  return rows.filter(row => OPEN.includes(row.status) && !passed.has(row.turnNumber)).length;
+}
+/** The day takes people: it has hours, nobody closed it, and one more fits. `over`: one more than the day holds. */
+export async function room(tx: Tx, clinic: Clinic, day: string, over = false) {
   if (!openingOf(day, clinic.hours)) throw new ConflictException('The clinic does not work on this day');
   if ((await dayRow(tx, clinic.id, day))?.closedAt) throw new ConflictException('The clinic is closed on this day');
-  if (await tx.clinicAppointment.count({ where: { clinicId: clinic.id, day: dateOf(day), status: { not: 'CANCELLED' } } }) >= clinic.dailyCapacity) throw new ConflictException('The day is full');
+  if (!over && await tx.clinicAppointment.count({ where: { clinicId: clinic.id, day: dateOf(day), status: TAKES_A_PLACE } }) >= clinic.dailyCapacity) throw new ConflictException('The day is full');
 }
 /** Gives the next turn of the day. The number is spent even when the booking is cancelled later. */
-export async function giveTurn(tx: Tx, user: Principal, data: { clinicId: string; day: string; patientId: string; visitType: ClinicVisitType; pricePiasters: number; source: ClinicBookingSource; status: Status; followsId: string | null; bookedById?: string; movedFromId?: string }, action: string) {
+export async function giveTurn(tx: Tx, user: Principal, data: { clinicId: string; day: string; patientId: string; visitType: ClinicVisitType; urgent?: boolean; pricePiasters: number; fullPricePiasters?: number | null; source: ClinicBookingSource; status: Status; followsId: string | null; bookedById?: string; movedFromId?: string }, action: string) {
   const { day, ...rest } = data, date = dateOf(day);
   const { lastTurn } = await tx.clinicDay.upsert({ where: { clinicId_day: { clinicId: data.clinicId, day: date } }, create: { clinicId: data.clinicId, day: date, lastTurn: 1 }, update: { lastTurn: { increment: 1 } }, select: { lastTurn: true } });
   const row = await tx.clinicAppointment.create({ data: { ...rest, day: date, turnNumber: lastTurn, arrivedAt: data.status === 'ARRIVED' ? new Date() : null }, select: { id: true } });
@@ -90,9 +108,9 @@ export async function tellDesk(tx: Tx, clinicId: string, kind: string, appointme
   const members = await tx.clinicMember.findMany({ where: { clinicId, isActive: true, user: { isActive: true } }, select: { userId: true } });
   await notify(tx, clinicId, members.map(member => ({ appointmentId, recipientId: member.userId, kind, messageId: `${kind}:${appointmentId}` })));
 }
-/** Two people or fewer before a turn, while the doctor works: its customer hears it once. */
+/** Two people or fewer before a turn, while the doctor works: its customer hears it once. Nobody is counted who was passed already. */
 export async function tellNear(tx: Tx, clinicId: string, day: string) {
-  const rows = await tx.clinicAppointment.findMany({ where: { clinicId, day: dateOf(day), status: { in: OPEN } }, orderBy: { turnNumber: 'asc' }, select: { id: true, status: true, bookedById: true } });
+  const rows = await tx.clinicAppointment.findMany({ where: { clinicId, day: dateOf(day), status: { in: [...OPEN, 'COMPLETED'] } }, orderBy: { turnNumber: 'asc' }, select: { id: true, turnNumber: true, status: true, urgent: true, bookedById: true } }), passed = passedTurns(rows);
   if (!rows.some(row => row.status === 'IN_PROGRESS')) return;
-  await tellBooker(tx, clinicId, 'CLINIC_TURN_NEAR', rows.filter(row => row.status !== 'IN_PROGRESS').slice(0, 3).filter(row => row.status !== 'REQUESTED'), 'once');
+  await tellBooker(tx, clinicId, 'CLINIC_TURN_NEAR', rows.filter(row => row.status !== 'IN_PROGRESS' && row.status !== 'COMPLETED' && !passed.has(row.turnNumber)).sort((a, b) => goesBefore(a, b) ? -1 : 1).slice(0, 3).filter(row => row.status !== 'REQUESTED'), 'once');
 }

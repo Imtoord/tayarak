@@ -12,6 +12,7 @@ import { emitDispatchNotices } from './dispatch-notices';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { riderReservedCash, sandboxRiderGoodsPaid } from '../finance/rider-cash';
 import { commissionDue } from '../cod/commission-due';
+import { remindToday } from '../clinics/clinic-reminders';
 import { sendPendingPushes } from '../notifications/push';
 import { beat } from '../management/service-health';
 import { errorSummary } from '../logger';
@@ -92,6 +93,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setInterval>;
   private ring?: ReturnType<typeof setInterval>;
   private pusher?: ReturnType<typeof setInterval>;
+  private reminded = 0;
   private ticking = false;
   private ringing = false;
   private pushing?: Promise<boolean>;
@@ -135,6 +137,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       return await this.db.$transaction(async tx => {
         const [row] = await tx.$queryRaw<{ leader: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtextextended('tayarak:push-worker', 0)) AS leader`;
         if (!row?.leader) return false;
+        // Once a minute: who has a doctor's booking today (clinics/clinic-reminders.ts). Its failure holds up no other notice.
+        if (Date.now() - this.reminded > 60_000) { this.reminded = Date.now(); await remindToday(this.db).catch(error => this.logger.warn({ event: 'clinic.remind.failed', ...errorSummary(error) })); }
         // Ends well inside the time of this transaction (push.ts), so the lock is held until the last notice is marked.
         await sendPendingPushes(this.db, undefined, undefined, () => this.stopping);
         return true;

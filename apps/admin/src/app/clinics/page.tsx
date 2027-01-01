@@ -62,10 +62,10 @@ function Clinics({ session, expired, region }: { session: WebSession; expired: (
       <thead><tr><th scope="col">{t('العيادة')}</th><th scope="col">{t('التخصص')}</th><th scope="col">{t('كشف / إعادة')}</th><th scope="col">{t('النهارده')}</th><th scope="col">{t('الحالة')}</th><th scope="col">{t('شغالة')}</th><th scope="col"><span className="visually-hidden">{t('التفاصيل')}</span></th></tr></thead>
       <tbody>{rows.map(row => { const shown = opened === row.id, state = stateOf(row, row.opensAt ? date(row.opensAt, 'time') : ''); return <Fragment key={row.id}><tr data-current={shown || undefined}>
         <td className="cell-wide"><span className="clinic-name"><Mark specialty={row.specialty} /><strong>{row.doctorName}</strong></span></td>
-        <td>{t(specialtyOf(row.specialty).label)}</td>
+        <td className="clinic-specialty">{t(specialtyOf(row.specialty).label)}</td>
         <td data-label={t('الكشف')} className={row.ready ? undefined : 'cell-none'}>{row.ready ? <><bdi>{pounds(row.examPricePiasters)}</bdi> / {row.followUpPricePiasters ? <bdi>{pounds(row.followUpPricePiasters)}</bdi> : t('مجانًا')}</> : <span className="muted">{t('لسه ما اتحطش')}</span>}</td>
-        <td data-label={t('محجوز')} className={row.ready ? undefined : 'cell-none'}>{row.ready ? t('{count} من {total}', { count: row.bookedToday, total: row.capacity }) : '—'}</td>
-        <td><Badge tone={state.tone}>{t(state.text)}</Badge></td>
+        <td data-label={t('محجوز')} className={row.ready ? 'clinic-booked' : 'cell-none'}>{row.ready ? t('{count} من {total}', { count: row.bookedToday, total: row.capacity }) : '—'}</td>
+        <td className="clinic-state"><Badge tone={state.tone}>{t(state.text)}</Badge></td>
         <td className="clinic-on"><Switch on={row.isActive} label={t('تشغيل {name}', { name: row.doctorName })} disabled={locked || (!row.ready && !row.isActive)} onChange={on => turn(row, on)} /></td>
         <td className="cell-actions"><RowOpen open={shown} label={t('تفاصيل {name}', { name: row.doctorName })} onClick={() => open(shown ? '' : row.id)} /></td></tr>
         {shown && <tr className="row-detail"><td colSpan={7}>{details(row)}</td></tr>}</Fragment>; })}</tbody></table></div>}</>;

@@ -58,10 +58,10 @@ describe('clinic records', { concurrency: false }, () => {
   it('adds the money and the numbers up from the visits themselves', async () => {
     const c = await C.makeClinic('money'), me = await C.makeCustomer('money'), person = await C.person(me, 'Synthetic money'), report = range => L.ok(c.doctor, `/clinics/${c.id}/report${range ? `?range=${range}` : ''}`);
     const app = await C.book(me, c, person.id), desk = await C.add(c), gone = await C.add(c), off = await C.add(c); await C.visit(c, app.id); await C.visit(c, desk.id); assert.equal((await C.step(c, gone.id, 'no-show')).status, 200); assert.equal((await C.step(c, off.id, 'cancel')).status, 200);
-    const expected = { revenuePiasters: 30000, exams: 2, followUps: 0, noShow: 1, booked: 4, fromApp: 1 }; const today = await report(); assert.deepEqual([today.from, today.to, today.total, today.days], [C.today(), C.today(), expected, [{ day: C.today(), ...expected }]]);
+    const expected = { revenuePiasters: 30000, exams: 2, followUps: 0, urgent: 0, loweredPiasters: 0, noShow: 1, booked: 4, fromApp: 1 }; const today = await report(); assert.deepEqual([today.from, today.to, today.total, today.days], [C.today(), C.today(), expected, [{ day: C.today(), ...expected }]]);
     // A later price does not change what was already earned; a moved booking is counted on its new day only.
     await L.db.clinic.update({ where: { id: c.id }, data: { examPricePiasters: 99900 } }); assert.equal((await report('MONTH')).total.revenuePiasters, 30000); assert.equal((await report('WEEK')).total.booked, 4);
-    assert.deepEqual((await report('LAST_MONTH')).total, { revenuePiasters: 0, exams: 0, followUps: 0, noShow: 0, booked: 0, fromApp: 0 }); C.refused(await L.api(c.doctor, `/clinics/${c.id}/report?range=YEAR`), 400);
+    assert.deepEqual((await report('LAST_MONTH')).total, { revenuePiasters: 0, exams: 0, followUps: 0, urgent: 0, loweredPiasters: 0, noShow: 0, booked: 0, fromApp: 0 }); C.refused(await L.api(c.doctor, `/clinics/${c.id}/report?range=YEAR`), 400);
   });
 
   it('lets the doctor add a receptionist, give a code, and stop them at once', async () => {

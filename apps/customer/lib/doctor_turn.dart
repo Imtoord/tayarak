@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
@@ -81,6 +82,10 @@ class _DoctorTurnScreenState extends State<DoctorTurnScreen> with ApiWork {
       one.canMove &&
       one.doctor.bookable &&
       one.personId != null;
+
+  /// Called today and nobody answered: whoever comes late still goes in with the same number.
+  bool missed(DoctorBooking one) =>
+      one.status == 'NO_SHOW' && one.day == one.today;
 
   Future<void> read() async {
     final next = await widget.api.doctorBooking(id);
@@ -442,10 +447,10 @@ class _DoctorTurnScreenState extends State<DoctorTurnScreen> with ApiWork {
         icon: Icons.medical_services_outlined,
         title: isolate(doctor.name),
         line: one.pricePiasters == 0
-            ? tr('{visit} • مجانًا', {'visit': visitName(one.isFollowUp)})
+            ? '${visitOf(one)} • ${bookingPrice(one)}'
             : tr('{visit} • تدفع {price} في العيادة', {
-                'visit': visitName(one.isFollowUp),
-                'price': egp(one.pricePiasters),
+                'visit': visitOf(one),
+                'price': bookingPrice(one),
               }),
       ),
       FactRow(
@@ -519,11 +524,7 @@ class _DoctorTurnScreenState extends State<DoctorTurnScreen> with ApiWork {
         ),
       ),
       Text(
-        [
-          isolate(one.doctor.name),
-          visitName(one.isFollowUp),
-          visitPrice(one.pricePiasters),
-        ].join(' • '),
+        [isolate(one.doctor.name), visitOf(one), bookingPrice(one)].join(' • '),
         textAlign: TextAlign.center,
         style: const TextStyle(color: tayarakMuted, fontSize: 14),
       ),
@@ -678,6 +679,14 @@ class _DoctorTurnScreenState extends State<DoctorTurnScreen> with ApiWork {
               clinicDayText(one.day, today),
             ].join(' • '),
           )
+        : missed(one)
+        ? (
+            Icons.record_voice_over_outlined,
+            tr('الدور اتنادى ومحدش رد'),
+            tr('لو هتوصلوا متأخر، كلّموا العيادة. رقمكم {n} لسه محفوظ.', {
+              'n': one.turnNumber,
+            }),
+          )
         : (
             Icons.event_busy_outlined,
             one.status == 'NO_SHOW'
@@ -729,6 +738,15 @@ class _DoctorTurnScreenState extends State<DoctorTurnScreen> with ApiWork {
         ),
       ),
       const SizedBox(height: 10),
+      if (missed(one) && one.doctor.phone != null) ...[
+        FilledButton.icon(
+          key: const Key('call-clinic'),
+          onPressed: () => dialPhone(context, one.doctor.phone!),
+          icon: const Icon(Icons.call_outlined, size: 20),
+          label: Text(tr('اتصل بالعيادة')),
+        ),
+        const SizedBox(height: 8),
+      ],
       if (near.isNotEmpty) ...[
         GroupTitle(tr('أقرب يوم متاح')),
         for (final other in near)
@@ -750,6 +768,7 @@ class _DoctorTurnScreenState extends State<DoctorTurnScreen> with ApiWork {
           !one.moved)
         FilledButton(
           key: const Key('book-again'),
+          style: missed(one) ? quietButton() : null,
           onPressed: () => openDoctorBooking(
             context,
             widget.api,
@@ -1031,10 +1050,24 @@ class _MoveTurnScreenState extends State<MoveTurnScreen> with ApiWork {
             ),
             const SizedBox(height: 8),
             Hint(
-              tr(
-                'السعر زي ما هو: {price}. والدور القديم رقم {n} هيروح لغيركم.',
-                {'price': visitPrice(one.pricePiasters), 'n': one.turnNumber},
-              ),
+              one.urgent
+                  // Urgent was for its own day (clinics/doctors.ts, move).
+                  ? tr(
+                      'هيبقى كشف عادي بـ{price}. والدور القديم رقم {n} هيروح لغيركم.',
+                      {
+                        'price': egp(
+                          min(one.pricePiasters, one.doctor.examPiasters),
+                        ),
+                        'n': one.turnNumber,
+                      },
+                    )
+                  : tr(
+                      'السعر زي ما هو: {price}. والدور القديم رقم {n} هيروح لغيركم.',
+                      {
+                        'price': visitPrice(one.pricePiasters),
+                        'n': one.turnNumber,
+                      },
+                    ),
             ),
           ],
         ],

@@ -3735,6 +3735,8 @@ model Clinic {
   examPricePiasters Int
   /// 0 is a free follow-up.
   followUpPricePiasters Int
+  /// Of an urgent examination, never below the ordinary one. Null: this clinic has none.
+  urgentPricePiasters Int?
   followUpWindowDays Int @default(14)
   maxFollowUps Int @default(1)
   queueMode ClinicQueueMode @default(MIXED)
@@ -3831,6 +3833,10 @@ model ClinicAppointment {
   visitType ClinicVisitType
   /// The price when it was booked. A later change of the clinic's prices does not touch it.
   pricePiasters Int
+  /// What it costs when the clinic lowered or waived the price for this patient; null while the price is the full one.
+  fullPricePiasters Int?
+  /// An examination that goes in before those who wait.
+  urgent Boolean @default(false)
   source ClinicBookingSource
   status ClinicAppointmentStatus
   version Int @default(0)
