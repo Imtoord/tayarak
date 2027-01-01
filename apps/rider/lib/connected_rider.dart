@@ -1255,13 +1255,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
           tone: Tone.warning,
         ),
       ?resumeSharing(),
-      if (me != null && me.awaitingApproval)
-        ApprovalSteps(
-          api: api,
-          facts: profileFacts,
-          onPhoto: busy ? null : openPhoto,
-          onSupport: busy ? null : () => open(() => SupportScreen(api: api)),
-        ),
+      if (me != null && me.awaitingApproval) const AccountWaiting(),
       if (me == null && error == null)
         const Padding(
           padding: EdgeInsets.all(48),

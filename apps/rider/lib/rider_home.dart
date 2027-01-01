@@ -2,7 +2,7 @@
 ///
 /// - [OfflineHero] and [AccountChecks]: offline, one big «ابدأ الشغل» and what the account needs (٢).
 /// - [SearchingCard]: online and waiting (٣). The picture is drawn art, not a map of where the Rider is.
-/// - [ApprovalSteps]: a new account waiting for staff, step by step (١٨).
+/// - [AccountWaiting]: a new account waiting for staff: one message (owner, 1 January 2027).
 /// - [ProblemSheet]: «فيه مشكلة في الطلب؟» (٨), the topics the service already knows.
 /// - [DeliveredScreen]: after a hand-over that went through (٧), only the order's real figures.
 library;
@@ -309,168 +309,44 @@ class SearchingCard extends StatelessWidget {
   }
 }
 
-/// A new account waiting for staff (design v5 ١٨): what is done, what is left, and the one thing to do now.
-class ApprovalSteps extends StatefulWidget {
-  const ApprovalSteps({
-    super.key,
-    required this.api,
-    required this.facts,
-    required this.onPhoto,
-    required this.onSupport,
-  });
-  final TayarakApi api;
-  final ValueNotifier<ProfileFacts> facts;
-  final VoidCallback? onPhoto, onSupport;
+/// A new account waiting for staff (owner, 1 January 2027): only that it is made and when it will work. The Rider has
+/// nothing to do here; a photo is optional and stays in «حسابي».
+class AccountWaiting extends StatelessWidget {
+  const AccountWaiting({super.key});
   @override
-  State<ApprovalSteps> createState() => _ApprovalStepsState();
-}
-
-class _ApprovalStepsState extends State<ApprovalSteps> {
-  @override
-  void initState() {
-    super.initState();
-    () async {
-      try {
-        final value = await widget.api.riderPhotoStatus();
-        if (mounted) setState(() => widget.facts.put((f) => f.photo = value));
-      } catch (_) {
-        // Informational only.
-      }
-    }();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final photo = widget.facts.value.photo;
-    final photoDone =
-        photo != null && (photo.inUse || photo.waitingSince != null);
-    Widget step(int number, String title, String note, {bool? done}) {
-      final now = done == null;
-      return MergeSemantics(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: done == true
-                      ? successInk
-                      : now
-                      ? tayarakRed
-                      : tayarakCanvas,
-                ),
-                child: Center(
-                  child: done == true
-                      ? const Icon(Icons.check, color: Colors.white)
-                      : Text(
-                          '$number',
-                          style: TextStyle(
-                            color: now ? Colors.white : tayarakMuted,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Text(
-                      note,
-                      style: const TextStyle(color: tayarakMuted, fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(
+      top: (MediaQuery.sizeOf(context).height * .18).clamp(20, 180),
+    ),
+    child: Column(
       children: [
-        const SizedBox(height: 20),
-        Center(
-          child: Container(
-            width: 96,
-            height: 96,
-            decoration: const BoxDecoration(
-              color: tayarakGoldSoft,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.hourglass_bottom,
-              color: warningInk,
-              size: 48,
-            ),
+        Container(
+          width: 96,
+          height: 96,
+          decoration: const BoxDecoration(
+            color: tayarakGoldSoft,
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(
+            Icons.hourglass_bottom,
+            color: warningInk,
+            size: 48,
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 18),
         Text(
           tr('حسابك اتعمل'),
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
         ),
         Text(
-          tr('هنتواصل معاك خلال 24 ساعة'),
+          tr('هنفعّله خلال 24 ساعة'),
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-        ),
-        Text(
-          tr('هنكلمك على رقمك، وبعد الموافقة تبدأ تستقبل عروض'),
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: tayarakMuted, fontSize: 15),
-        ),
-        const SizedBox(height: 16),
-        RiderPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              step(1, tr('عملت الحساب'), tr('بياناتك وصلت لطيارك'), done: true),
-              step(
-                2,
-                tr('حط صورتك'),
-                photo?.waitingSince != null
-                    ? tr('صورتك بتتراجع')
-                    : tr('العميل بيشوفها وانت شايل طلبه'),
-                done: photoDone ? true : null,
-              ),
-              step(
-                3,
-                tr('موافقة الإدارة'),
-                tr('هنكلمك على رقمك خلال 24 ساعة'),
-                done: photoDone ? null : false,
-              ),
-            ],
-          ),
-        ),
-        if (photo != null && !photoDone)
-          bigButton(
-            tr('صوّر صورتك'),
-            icon: Icons.photo_camera_outlined,
-            onPressed: widget.onPhoto,
-          ),
-        quietButton(
-          tr('كلّم المساعدة'),
-          icon: Icons.support_agent,
-          onPressed: widget.onSupport,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
       ],
-    );
-  }
+    ),
+  );
 }
 
 /// «فيه مشكلة في الطلب؟» (design v5 ٨): the topics the support service already knows, each one a request about this
