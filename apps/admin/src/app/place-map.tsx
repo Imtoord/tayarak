@@ -42,7 +42,10 @@ export default function PlaceMap({ place, near, boundary, onMove, onFail }: { pl
       map.current = board; board.touchZoomRotate.disableRotation();
       board.addControl(new libre.AttributionControl({ compact: true }), 'bottom-left');
       board.addControl(new libre.NavigationControl({ showCompass: false }), 'top-left');
-      board.on('click', event => { const tapped = { lat: Math.round(event.lngLat.lat * 1e6) / 1e6, lng: Math.round(event.lngLat.lng * 1e6) / 1e6 }; show(tapped, false); moved.current(tapped); });
+      const pick = (point: libre.LngLat) => { const tapped = { lat: Math.round(point.lat * 1e6) / 1e6, lng: Math.round(point.lng * 1e6) / 1e6 }; show(tapped, false); moved.current(tapped); };
+      board.on('click', event => pick(event.lngLat));
+      // Without a mouse: the arrows move the map, and Enter puts the pin in the middle of it.
+      board.getCanvas().addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); pick(board.getCenter()); } });
       board.on('load', () => {
         if (!boundary) return;
         const ink = getComputedStyle(container.current ?? document.body).getPropertyValue('--brand').trim();

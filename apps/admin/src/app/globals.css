@@ -912,15 +912,17 @@ details > .table-card + .small-note { margin-block-start: 8px; }
 .quick-rows [aria-invalid=true] { border-color: var(--red-strong); }
 .first-product { justify-self: center; min-height: 52px; padding-inline: 28px; }
 
-/* The place of a shop (place-picker.tsx): one press, then a pin on the map */
+/* The place of a shop (place-picker.tsx): a tap on the map puts the pin */
 .place-picker { display: grid; gap: 10px; padding: 14px; background: var(--canvas); border-radius: 16px; }
-.place-here { min-height: 54px; font-size: 16px; }
 .place-status:empty { display: none; }
 .place-status > p { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; font-weight: 700; color: var(--success-ink); background: var(--success-soft); border-radius: 12px; }
 .place-status > p[data-tone=warning] { color: var(--warning-ink); background: var(--warning-soft); }
-.place-picker > button:not(.place-here) { justify-self: start; }
+.place-picker > button { justify-self: start; }
 .place-picker .button-row > label { max-inline-size: none; }
-.place-map { block-size: 300px; overflow: hidden; background: var(--tint); border: 1px solid var(--border); border-radius: 14px; }
+.place-map { block-size: 380px; overflow: hidden; background: var(--tint); border: 1px solid var(--border); border-radius: 14px; }
+/* The finger of a tap, not the hand of a drag: the map waits for a place. */
+.place-map .maplibregl-canvas-container.maplibregl-interactive { cursor: crosshair; }
+.place-map .maplibregl-canvas-container.maplibregl-interactive:active { cursor: grabbing; }
 .place-pin { inline-size: 44px; block-size: 48px; min-height: 0; padding: 0; background: transparent; border: 0; border-radius: 12px; cursor: grab; }
 .place-pin:hover:not(:disabled) { background: transparent; }
 .place-pin:active { cursor: grabbing; }

@@ -64,7 +64,7 @@ export function nudge(place, key, far = false) {
 
 /** What the form carries for the place: the two numbers, or the reason it cannot be saved yet. `KEEP` leaves a saved place as it is. */
 export const placeValue = ({ place, sure, inside, saved }) => !place ? saved ? 'KEEP' : 'NONE' : inside === false ? 'OUTSIDE' : !sure ? 'LOOK' : `${place.lat},${place.lng}`;
-const missing = { NONE: 'حدد مكان المحل الأول: دوس «خد مكاني الحالي».', OUTSIDE: 'المكان ده بره حدود المنطقة. حرّك العلامة لمكان المحل. لو المكان صح، الإدارة تراجع حدود المنطقة.', LOOK: 'بص على العلامة في الخريطة، ولو هي على المحل دوس «العلامة صح».' };
+const missing = { NONE: 'حدد مكان المحل الأول: دوس على مكانه في الخريطة.', OUTSIDE: 'المكان ده بره حدود المنطقة. حرّك العلامة لمكان المحل. لو المكان صح، الإدارة تراجع حدود المنطقة.', LOOK: 'بص على العلامة في الخريطة، ولو هي على المحل دوس «العلامة صح».' };
 /** The API's fields for a place, null when the saved place stays. Throws the plain words for a place that is not ready. */
 export function placeFields(value) {
   if (value === 'KEEP') return null;
