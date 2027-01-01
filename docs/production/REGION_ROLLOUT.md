@@ -16,6 +16,7 @@
    | `SHOP_PICKUP` | `LIVE_COD_REGIONS` with its money rules (+ `SHOP_ORDERS` on) | استلام من المحل |
    | `PHARMACY_CHAT` | `LIVE_CHAT_ENABLED` (+ `CHAT` not switched off) | محادثة الصيدليات من غير طلب (PHARMACY_CHAT.md); closed until a super admin opens it, like `SHOP_PICKUP` |
    | `SHOP_CHAT` | `LIVE_CHAT_ENABLED` (+ `CHAT` not switched off) | محادثة المحلات قبل الطلب (SHOP_CHAT.md); closed until a super admin opens it, like `SHOP_PICKUP` |
+   | `CLINICS` | `CLINICS_ENABLED` (one switch for all regions) | الدكاترة والعيادات (CLINICS.md); closed until a super admin opens it, like `SHOP_PICKUP` |
    | `PHARMACY_INVOICES` | `PHARMACY_INVOICES_ENABLED` with `LIVE_CHAT_ENABLED` and `LIVE_COD_REGIONS` (+ `PHARMACY_CHAT`, `CHAT` and `SHOP_ORDERS` on) | فواتير الصيدليات (PHARMACY_INVOICES.md); closed until a super admin opens it, and not for real people before the legal and pharmacist review |
 
    Nothing in the portal can open a service its setting keeps closed. With `LIVE_RIDE_REGIONS` empty, rides stay closed in every region whatever the portal says.

@@ -101,6 +101,7 @@ class RideRouteCard extends StatelessWidget {
     button: onTap != null,
     label: point == null ? '$label: $hint' : '$label: ${point.shown}',
     excludeSemantics: true,
+    onTap: onTap,
     child: InkWell(
       onTap: onTap,
       child: ConstrainedBox(

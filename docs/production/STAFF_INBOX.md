@@ -18,6 +18,7 @@ A bell at the top of every portal screen, for `ADMIN` (their regions) and `SUPER
 | Help requests | `SupportTicket.status = OPEN` | `/support` |
 | Chat reports | an open report from any conversation: on an order, a parcel or a ride (`ChatReport`), on an order-anything request (`AnythingChatReport`), or with a shop or a pharmacy without an order (`PharmacyChatReport`). One on an order or a request leaves 24 hours after it ended (a sandbox order: 24 hours after it was placed) | `/support/reports` |
 | Review appeals | `ReviewAppeal.status = OPEN` | `/support/reviews` |
+| Complaints about a clinic visit | `ClinicComplaint` without an answer | `/clinics/complaints` |
 
 «محتاج تدخل منك» on `/overview` shows the same kinds for one region. Both read one query (`countWaiting` in `apps/api/src/management/inbox.ts`), so they always agree; the overview adds the orders a shop has not answered yet.
 

@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 
 import 'package:tayarak_api/delivery_screen.dart';
 
+import 'clinics_here.dart';
 import 'customer_anything.dart';
 import 'customer_addresses.dart';
 import 'shop_chat_button.dart';
@@ -17,7 +18,10 @@ import 'customer_help.dart';
 import 'customer_offers.dart'
     show DealPrice, dealTag, discountHeadline, discountTag, showDiscountSheet;
 import 'customer_search.dart';
+import 'doctor_bookings.dart';
+import 'doctor_turn.dart';
 import 'floating_cart.dart';
+import 'my_people.dart';
 import 'order_tracking.dart';
 
 import 'package:tayarak_api/account_screens.dart';
@@ -214,6 +218,7 @@ Future<void> openNotifications(
           builder: (_) => AnythingOrderScreen(api: api, id: id),
         ),
       ),
+      onDoctorBooking: (context, id) => openDoctorTurn(context, api, id),
     ),
   ),
 );
@@ -477,6 +482,19 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
             icon: Icons.place_outlined,
             title: tr('عناويني'),
             onTap: () => go(CustomerAddresses(api: api)),
+          ),
+          // Only where doctors can be booked, or while somebody is still saved there.
+          ListenableBuilder(
+            listenable: ClinicsHere.of(api),
+            builder: (context, _) => ClinicsHere.of(api).showPeople
+                ? ListRow(
+                    key: const Key('my-people'),
+                    icon: Icons.groups_outlined,
+                    title: tr('ناسي'),
+                    subtitle: tr('اللي بتحجزلهم عند الدكاترة'),
+                    onTap: () => go(MyPeopleScreen(api: api)),
+                  )
+                : const SizedBox.shrink(),
           ),
           ListRow(
             icon: Icons.favorite_border_rounded,
@@ -3401,7 +3419,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
 }
 
 /// The kinds of things «طلباتي» lists (design v5, picture 8).
-enum OrdersPart { orders, anything, parcels, rides }
+enum OrdersPart { orders, doctors, anything, parcels, rides }
 
 /// The real orders still on their way, the newest first: each has its card on «طلباتي», and the home's bar tells of
 /// them.
@@ -3449,6 +3467,44 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
 
   OrdersPart part = OrdersPart.orders;
 
+  /// Doctors' turns, in their own part once one was booked: what is to come, and what is over.
+  DoctorBookings? turns, visits;
+  Future<void> loadTurns({bool whole = true}) async {
+    try {
+      final next = await widget.api.doctorBookings();
+      // A turn that is not to come any more is a visit that is over; otherwise nothing changed there.
+      if (!whole && turns!.items.every((turn) => next.has(turn.id))) {
+        if (mounted) setState(() => turns = next);
+        return;
+      }
+      final past = await widget.api.doctorBookings(past: true);
+      if (!mounted) return;
+      setState(() {
+        turns = next;
+        // Older visits that were opened already stay under the newest ones.
+        final kept = [
+          for (final visit in visits?.items ?? const <DoctorBooking>[])
+            if (!past.has(visit.id) && !next.has(visit.id)) visit,
+        ];
+        visits = kept.isEmpty
+            ? past
+            : past.followedBy(kept, visits!.nextBefore);
+      });
+    } catch (_) {
+      // Clinics closed on this service: no part for them.
+    }
+  }
+
+  Future<void> olderVisits() => work(() async {
+    final page = await widget.api.doctorBookings(
+      past: true,
+      before: visits!.nextBefore,
+    );
+    if (mounted) {
+      setState(() => visits = visits!.followedBy(page.items, page.nextBefore));
+    }
+  });
+
   Future<void> loadAnything() async {
     try {
       final rows = await widget.api.anythingOrders();
@@ -3483,6 +3539,10 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     unawaited(loadAnything());
     unawaited(loadReal());
     unawaited(loadRides());
+    // Asked again only while there is a turn to follow.
+    if (turns?.items.isNotEmpty ?? false) {
+      unawaited(loadTurns(whole: false));
+    }
     try {
       final page = await widget.api.orders();
       if (!mounted || busy) return;
@@ -3505,6 +3565,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
       unawaited(loadAnything());
       unawaited(loadReal());
       unawaited(loadRides());
+      unawaited(loadTurns());
     }
     final page = await widget.api.orders(cursor: next ? cursor : null);
     if (mounted) {
@@ -4006,6 +4067,9 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     final moving = movingOrders(real);
     final parts = [
       (OrdersPart.orders, tr('الطلبات')),
+      if ((turns?.items.isNotEmpty ?? false) ||
+          (visits?.items.isNotEmpty ?? false))
+        (OrdersPart.doctors, tr('حجوزات الدكاترة')),
       if (anything.isNotEmpty) (OrdersPart.anything, tr('اطلب أي حاجة')),
       if (parcels.isNotEmpty) (OrdersPart.parcels, tr('الطرود')),
       if (rides.isNotEmpty) (OrdersPart.rides, tr('المشاوير')),
@@ -4075,6 +4139,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                 if (orders.isEmpty &&
                     anything.isEmpty &&
                     moving.isEmpty &&
+                    showing == OrdersPart.orders &&
                     !busy &&
                     error == null)
                   EmptyState(
@@ -4125,6 +4190,16 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                         child: Text(tr('طلبات أقدم')),
                       ),
                     ),
+                ] else if (showing == OrdersPart.doctors) ...[
+                  DoctorBookingCards(
+                    api: widget.api,
+                    next: turns,
+                    past: visits,
+                    onBack: loadTurns,
+                    onOlder: visits?.nextBefore == null || busy
+                        ? null
+                        : olderVisits,
+                  ),
                 ] else if (showing == OrdersPart.anything) ...[
                   for (final request in anything) anythingCard(request),
                 ] else if (showing == OrdersPart.rides) ...[
@@ -4591,6 +4666,8 @@ class ShopRow extends StatelessWidget {
         ?closed,
       ].join(tr('، ')),
       excludeSemantics: trailing == null,
+      // With a button of its own beside it, the row keeps the press that is inside.
+      onTap: trailing == null ? onTap : null,
       child: InkWell(
         onTap: onTap,
         child: Padding(

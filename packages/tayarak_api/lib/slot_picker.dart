@@ -70,6 +70,9 @@ class SlotPicker extends StatelessWidget {
                           'to': slot.to,
                         }),
                   excludeSemantics: true,
+                  onTap: enabled && slot.available
+                      ? () => onChanged(slot)
+                      : null,
                   selected: selected == slot.startsAt,
                   button: true,
                   enabled: enabled && slot.available,

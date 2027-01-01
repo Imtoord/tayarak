@@ -7,6 +7,7 @@ import { deliveryPhotos, orderPhotoFacts } from '../cod/order-photos';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, latinDigits, object, searchedPhone, text } from '../validation';
 import { requestOrigin } from '../request-context';
+import { workplaces } from '../commerce/access';
 import { shopPlace } from '../commerce/shop-place';
 import { billedView } from '../commerce/substitution-rules';
 
@@ -18,7 +19,7 @@ const code = (id: string) => id.slice(-6).toUpperCase();
 const kindOf = (row: { kind: string; ride: object | null }) => row.ride ? 'RIDE' : row.kind;
 /** SUPPORT_REPLY_MINUTES (1–1440, default 60): how long a request may wait for staff before the desk marks it late. */
 export const replyMinutes = () => { const n = Number(process.env.SUPPORT_REPLY_MINUTES?.trim() || 60); return Number.isInteger(n) && n >= 1 && n <= 1440 ? n : 60; };
-const summary = { id: true, regionId: true, orderId: true, topic: true, status: true, version: true, createdAt: true, lastMessageAt: true, openerReadAt: true, openedById: true, openedBy: { select: { displayName: true, role: true } }, assignedTo: { select: { id: true, displayName: true } },
+const summary = { id: true, regionId: true, orderId: true, topic: true, status: true, version: true, createdAt: true, lastMessageAt: true, openerReadAt: true, openedById: true, openedBy: { select: { displayName: true, role: true, _count: { select: { clinicMemberships: true } } } }, assignedTo: { select: { id: true, displayName: true } },
   messages: { where: { internal: false }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { body: true, fromStaff: true, createdAt: true } } } satisfies Prisma.SupportTicketSelect;
 type Row = Prisma.SupportTicketGetPayload<{ select: typeof summary }>;
 
@@ -46,7 +47,7 @@ export class SupportService {
     }
     const last = row.messages[0], desk = isDesk(user);
     return { id: row.id, code: code(row.id), topic: row.topic, status: row.status, version: row.version, orderId: user.role === 'MERCHANT' ? null : row.orderId, orderCode: row.orderId && code(row.orderId), createdAt: row.createdAt, lastMessageAt: row.lastMessageAt, preview: last?.body.slice(0, 120) ?? '', lastFromStaff: last?.fromStaff ?? false,
-      ...(desk ? { openedBy: row.openedBy.displayName, openerRole: row.openedBy.role, regionId: row.regionId, assignedTo: row.assignedTo?.displayName ?? null, mine: row.assignedTo?.id === user.id, ...waiting(row) } : { unread: !!last?.fromStaff && (!row.openerReadAt || row.openerReadAt < last.createdAt) }) };
+      ...(desk ? { openedBy: row.openedBy.displayName, openerRole: row.openedBy.role, openerClinic: row.openedBy._count.clinicMemberships > 0, regionId: row.regionId, assignedTo: row.assignedTo?.displayName ?? null, mine: row.assignedTo?.id === user.id, ...waiting(row) } : { unread: !!last?.fromStaff && (!row.openerReadAt || row.openerReadAt < last.createdAt) }) };
   }
   private async orderFor(db: Db, user: Principal, id: string) {
     // A shop knows only its own part of the order, so it names that part.
@@ -56,7 +57,7 @@ export class SupportService {
     return order;
   }
   private async homeRegion(db: Db, user: Principal, raw: unknown) {
-    const where: Prisma.RegionWhereInput = user.role === 'CUSTOMER' ? { isActive: true } : user.role === 'MERCHANT' ? { branches: { some: { members: { some: { userId: user.id } } } } } : { riders: { some: { userId: user.id } } };
+    const where: Prisma.RegionWhereInput = user.role === 'CUSTOMER' ? { isActive: true } : user.role === 'MERCHANT' ? workplaces(user.id) : { riders: { some: { userId: user.id } } };
     const rows = await db.region.findMany({ where: { AND: [raw === undefined ? {} : { id: text(raw, 'regionId', 64) }, where] }, select: { id: true }, take: 2 });
     if (!rows.length) throw new NotFoundException();
     if (rows.length > 1) throw new BadRequestException('Choose a region');

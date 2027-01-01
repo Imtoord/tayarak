@@ -11,7 +11,8 @@ const paths = (page: Page, links: string) => page.locator(links).evaluateAll(row
 async function walk(page: Page, visit: (path: string) => Promise<void>) {
   const seen: string[] = [];
   // The badge says whether real cash is on, and with it the menu's money link is the real one: the menu is complete now.
-  await expect(page.locator('.topbar .notice')).toBeVisible();
+  // A clinic's own account has no badge: its menu is complete once the queue is in it.
+  if (await page.locator('.brand', { hasText: /للعيادات|for clinics/ }).count()) await expect(page.locator('.sidebar a[href="/clinic"]')).toBeAttached(); else await expect(page.locator('.topbar .notice')).toBeVisible();
   const open = async (links: string, path: string) => {
     // The link itself is asked to open, so the walk is the same with the menu beside the page and behind «المزيد».
     await page.locator(`${links}[href="${path}"]`).first().evaluate(a => (a as HTMLElement).click());
@@ -89,12 +90,12 @@ test('two-step sign-in: set up, then an app code or an emergency code opens the 
   console.assertClean();
 });
 
-for (const [who, first, least] of [['superAdmin', '/overview', 30], ['merchant', '/merchant', 8]] as const) test(`${who}: every screen fits 320 px in both languages, and text at 200%`, async ({ page }) => {
+for (const [who, first, least] of [['superAdmin', '/overview', 30], ['merchant', '/merchant', 8], ['doctor', '/clinic', 8]] as const) test(`${who}: every screen fits 320 px in both languages, and text at 200%`, async ({ page }) => {
   test.setTimeout(240_000);
   const world = fixture(), console = watchConsole(page), problems: string[] = [];
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto(world.baseUrl + first);
-  await signIn(page, world[who].phone, world.password);
+  await signIn(page, who === 'doctor' ? world.clinics.desktop.doctor : world[who].phone, world.password);
   await expect(page.locator('.topbar h1')).toBeVisible();
   // The region stays chosen from screen to screen, so each one shows its own content and not the question which region.
   if (who === 'superAdmin') await chooseRegion(page, world.region.id);

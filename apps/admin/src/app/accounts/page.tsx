@@ -2,9 +2,10 @@
 import { useI18n, useT } from '../../l10n/provider';
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { type Account, accountState, grantsFor, invitation, parseAccounts, roleLabels } from '../accounts.mjs';
+import { type Account, accountState, grantsFor, parseAccounts, roleLabels } from '../accounts.mjs';
 import EditForm, { Field } from '../edit-form';
 import { showOpened } from '../into-view';
+import Invitation from '../invitation';
 import { accepted, parseVendors, type Vendor } from '../management.mjs';
 import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
@@ -24,12 +25,6 @@ const picked = (values: Record<string, unknown>) => Object.entries(values).filte
 
 /** Branches of another region are not on this form, so saving must keep them. */
 const elsewhere = (row: Account, vendors: Vendor[]) => row.branches.map(branch => branch.id).filter(id => !vendors.some(vendor => vendor.branches.some(branch => branch.id === id)));
-function Invitation({ name, code, onClose }: { name: string; code: string; onClose: () => void }) {
-  const t = useT();
-  const text = t(invitation(name, code, location.origin)), [copied, setCopied] = useState(false);
-  return <section ref={showOpened} className="panel" role="status"><h3>{t('كود تفعيل {name}', { name })}</h3><p>{t('ابعته لصاحب الحساب بنفسك. مش هيظهر تاني، ولو ضاع اعمل كود جديد.')}</p><pre className="invitation">{text}</pre>
-    <div className="button-row"><button className="primary" onClick={() => void navigator.clipboard?.writeText(text).then(() => setCopied(true))}>{copied ? t('اتنسخت') : t('نسخ الرسالة')}</button><button onClick={onClose}>{t('خلصت')}</button></div></section>;
-}
 function Accounts({ session, expired, region }: { session: WebSession; expired: () => void; region: string }) {
   const { t, date } = useI18n();
   const desk = useRecovery(session, expired, accepted), { read } = desk, locked = desk.busy || desk.uncertain;
@@ -58,7 +53,7 @@ function Accounts({ session, expired, region }: { session: WebSession; expired: 
     {open === 'customer' && <section ref={showOpened} id="new-customer" className="panel"><h3>{t('عميل جديد بكود تفعيل')}</h3><p className="small-note">{t('لعميل معندوش إيميل، لو الخاصية متفعّلة. اتأكد من رقم العميل بنفسك قبل ما تعمل الحساب.')}</p><EditForm submit={t('إنشاء الحساب والكود')} busy={locked} onCancel={() => setOpen('')} onSave={(values, reason) => desk.once(async () => { setCode(null); const name = String(values.displayName).trim(); const result = await session.request<{ setupCode: string }>('admin/users/customers', { method: 'POST', body: { phone: phoneNumber(values.phone), displayName: name, reason } }); setCode({ name, value: result.setupCode }); setOpen(''); })}>
       <Field name="displayName" label={t('اسم العميل')} decimal={false} /><label>{t('رقم الموبايل')}<input name="phone" type="tel" dir="ltr" placeholder="01…" autoComplete="off" required /></label></EditForm></section>}
     {!page && desk.busy && <Skeleton />}{page && !page.items.length && <Empty icon="people" title={t('مفيش حسابات بالبحث ده')} />}
-    {!!page?.items.length && <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('الحسابات')}</caption><thead><tr><th scope="col">{t('الاسم')}</th><th scope="col">{t('الدور')}</th><th scope="col">{t('المنطقة أو الفروع')}</th><th scope="col">{t('الدخول بخطوتين')}</th><th scope="col">{t('الحالة')}</th><th scope="col"><span className="visually-hidden">{t('التفاصيل')}</span></th></tr></thead>
+    {!!page?.items.length && <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('الحسابات')}</caption><thead><tr><th scope="col">{t('الاسم')}</th><th scope="col">{t('نوع الحساب')}</th><th scope="col">{t('المنطقة أو الفروع')}</th><th scope="col">{t('الدخول بخطوتين')}</th><th scope="col">{t('الحالة')}</th><th scope="col"><span className="visually-hidden">{t('التفاصيل')}</span></th></tr></thead>
       <tbody>{page.items.map(row => { const state = accountState(row), opened = open === row.id || open.endsWith(`:${row.id}`), twoStep = row.mfaOffered ?? !['CUSTOMER', 'RIDER'].includes(row.role); return <Fragment key={`${row.id}:${row.version}`}><tr data-current={opened || undefined}>
         <td className="cell-wide"><span className="person"><span className="avatar" aria-hidden="true">{[...row.displayName.trim()][0] ?? ''}</span><span><strong>{row.displayName}</strong><small><bdi dir="ltr">{row.phone}</bdi></small></span></span></td>
         <td><Badge tone={tones[row.role] ?? 'neutral'}>{t(roleLabels[row.role])}</Badge></td>

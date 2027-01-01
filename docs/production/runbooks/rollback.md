@@ -17,6 +17,7 @@ curl -fsS https://<api domain>/api/ready
 - The previous images must still be on the server (`docker image ls tayarak-api`). If not, check out that commit and run `$compose build` first.
 - Ask staff and shops to load the portal again, as after a release.
 - Going back past the release that added shop commission, once a shop had a percentage: read "Going back to an older version" in [SHOP_COMMISSION.md](../SHOP_COMMISSION.md) before going forward again.
+- Going back past the release that added pharmacy invoices, once someone pressed their area switch: read "Going back to an older version" in [PHARMACY_INVOICES.md](../PHARMACY_INVOICES.md) **before** starting the older version.
 
 **Database:** there are no down migrations. If a migration itself damaged data:
 

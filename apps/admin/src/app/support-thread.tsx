@@ -3,7 +3,7 @@ import { useI18n } from '../l10n/provider';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { accepted } from './management.mjs';
 import RecoveryStatus from './recovery-status';
-import { askers, parseThread, plain, type Thread, ticketState, topics } from './support.mjs';
+import { askerOf, parseThread, plain, type Thread, ticketState, topics } from './support.mjs';
 import { Badge, Icon, Skeleton } from './ui';
 import { useRecovery } from './use-recovery';
 import { ApiError, type WebSession } from './web-session.mjs';
@@ -25,7 +25,7 @@ export default function SupportThread({ session, expired, id, desk, onBack, onOr
   const state = thread && ticketState(thread, desk);
   return <><div className="button-row thread-tools"><button onClick={onBack}>{t('رجوع للقايمة')}</button><button disabled={work.busy} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button></div>
     {!thread && work.busy && <Skeleton rows={1} />}
-    {thread && <article className="panel thread"><header className="map-heading"><div><h3>{t(topics[thread.topic])}</h3><p>{t('رقم {code}', { code: thread.code })}{thread.orderCode && <> • {t('طلب {code}', { code: thread.orderCode })}</>}{desk && <> • {thread.openedBy} ({askers[thread.openerRole!] ? t(askers[thread.openerRole!]) : t('حساب')})</>}</p></div><Badge tone={state!.tone}>{t(state!.label)}</Badge></header>
+    {thread && <article className="panel thread"><header className="map-heading"><div><h3>{t(topics[thread.topic])}</h3><p>{t('رقم {code}', { code: thread.code })}{thread.orderCode && <> • {t('طلب {code}', { code: thread.orderCode })}</>}{desk && <> • {thread.openedBy} ({t(askerOf(thread))})</>}</p></div><Badge tone={state!.tone}>{t(state!.label)}</Badge></header>
       <ol className="messages">{thread.messages.map(row => <li key={row.id} data-side={row.fromStaff ? 'staff' : 'asker'} data-internal={row.internal || undefined}><strong>{row.internal ? t('ملاحظة للفريق • {author}', { author: row.author }) : row.fromStaff ? desk ? row.author : t('طيارك') : desk ? thread.openedBy : t('أنت')}</strong><p>{row.body}</p><time dateTime={row.createdAt}>{date(row.createdAt)}</time></li>)}</ol>
       <form onSubmit={send}><label>{thread.status === 'RESOLVED' ? t('اكتب علشان الطلب يتفتح تاني') : note ? t('ملاحظة للفريق') : t('الرد')}<textarea rows={3} maxLength={2000} required value={draft} disabled={locked} onChange={event => setDraft(event.target.value)} /></label>
         {desk && <label className="check"><input type="checkbox" checked={note} disabled={locked} onChange={event => setNote(event.target.checked)} />{t('ملاحظة للفريق بس، صاحب الطلب مش هيشوفها')}</label>}

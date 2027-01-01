@@ -269,7 +269,6 @@ export default {
   'اتفتح': 'Opened',
   'ماسكه': 'Handled by',
   'بيانات الطلب بتظهر هنا لما تفتح طلب مساعدة أو تدوّر على طلب.': 'The order’s details show here when you open a help request or search for an order.',
-  'الدور': 'Role',
   'المنطقة أو الفروع': 'Region or branches',
   'مفعّل': 'On',
   'مش مفعّل': 'Off',

@@ -703,13 +703,18 @@ class V5Chip extends StatelessWidget {
                     ),
                     const SizedBox(width: 5),
                   ],
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: selected ? tayarakDeepRed : tayarakInk,
-                      fontSize: 13.5,
-                      height: 1.4,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  // Long words at a large text size take two lines instead of leaving the screen.
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        color: selected ? tayarakDeepRed : tayarakInk,
+                        fontSize: 13.5,
+                        height: 1.4,
+                        fontWeight: selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
@@ -1076,6 +1081,7 @@ class RedCartBar extends StatelessWidget {
       'amount': egp(totalPiasters),
     }),
     excludeSemantics: true,
+    onTap: onTap,
     child: Material(
       color: tayarakRed,
       elevation: 6,
@@ -1167,6 +1173,7 @@ class LiveBar extends StatelessWidget {
       'subtitle': subtitle,
     }),
     excludeSemantics: true,
+    onTap: onTap,
     child: Material(
       color: tayarakInk,
       elevation: 8,

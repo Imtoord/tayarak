@@ -7,4 +7,6 @@ export function distanceWords(metres: number): string;
 export function pastedPlace(input: unknown): Place;
 export function nudge(place: Place, key: string, far?: boolean): Place | null;
 export function placeValue(state: { place: Place | null; sure: boolean; inside: boolean | null; saved: boolean }): string;
-export function placeFields(value: unknown): { latitude: number; longitude: number } | null;
+export type PlaceKind = 'shop' | 'clinic';
+export function placeText(text: string, kind?: PlaceKind): string;
+export function placeFields(value: unknown, kind?: PlaceKind): { latitude: number; longitude: number } | null;

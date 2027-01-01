@@ -11,6 +11,7 @@ import { googleIdentity } from './google';
 import { base32, codeHash, matchTotp, normalCode, numberCode, sameHash, seal, spokenCode, ticket, unseal } from './secrets';
 import { requestOrigin } from '../request-context';
 import { dropRiderPhotos } from '../media/rider-photos';
+import { leaveClinics } from '../clinics/clinic-leave';
 import { longEnough, newPassword, notPhone, passwordMinimum } from './password-policy';
 
 type Db = Prisma.TransactionClient;
@@ -256,7 +257,7 @@ export class AccountService {
       await this.lockOwner(tx, user);
       // A disputed real order was delivered: it waits only for its open support request, not for ever.
       if (user.role === 'CUSTOMER' && await tx.order.count({ where: { customerId: user.id, OR: [{ status: { notIn: endedOrderStatuses } }, { status: 'DISPUTED', OR: [{ isSandbox: true }, { supportTickets: { some: { status: { not: 'RESOLVED' } } } }] }] } })) throw new ConflictException('Wait until your open orders are delivered or cancelled');
-      if (user.role === 'CUSTOMER') await this.anythingFinished(tx, user.id);
+      if (user.role === 'CUSTOMER') { await this.anythingFinished(tx, user.id); await leaveClinics(tx, user.id); }
       if (user.role === 'RIDER') {
         const rider = await tx.rider.findUnique({ where: { userId: user.id } });
         if (rider) {

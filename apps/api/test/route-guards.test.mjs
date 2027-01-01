@@ -9,6 +9,7 @@ const open = `
 GET /api/auth/google/options
 GET /api/auth/rider/sign-up/options
 GET /api/banner-images/:id
+GET /api/clinic-images/:id
 GET /api/health
 GET /api/join/regions
 GET /api/map/glyphs/:font/:range

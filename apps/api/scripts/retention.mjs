@@ -24,6 +24,9 @@
 //                                   (docs/production/PHARMACY_CHAT.md). The one category with a default: 30 days, the
 //                                   owner's decision of 17 December 2026; the conversation row (who, which pharmacy, when)
 //                                   and reports stay
+//   RETENTION_CLINIC_DAYS           clear who a clinic's patients were (name, phones, age, sex, and which customer booked)
+//                                   this long after their last visit, and delete old booking notices and answered
+//                                   complaints (docs/production/CLINICS.md). The visits and their prices stay, as numbers
 // The photo categories clear only the picture: the row (who, when, size, SHA-256) stays as evidence that it existed,
 // and the receipt amount, cash ledger, history and audit log are untouched. The apps then say the photo was deleted.
 // Only one run works at a time: a second one, started while the first holds the lock, exits without deleting anything.
@@ -123,6 +126,21 @@ const rules = [
         AND o."updatedAt" < now() - make_interval(days => ${n}::int) AND o."updatedAt" < now() - make_interval(hours => ${parcelPolicy.claimHours}::int)
         AND NOT EXISTS (SELECT 1 FROM "SupportTicket" t WHERE t."orderId" = o.id AND t.status <> 'RESOLVED')
       LIMIT 500)`)],
+  ['RETENTION_CLINIC_DAYS', 3650, 'days', db => async n => {
+    const before = new Date(Date.now() - n * 86_400_000);
+    const gone = (await db.clinicNotice.deleteMany({ where: { createdAt: { lt: before } } })).count + (await db.clinicComplaint.deleteMany({ where: { answeredAt: { lt: before } } })).count;
+    return gone + await inBatches(async () => {
+      const ids = (await db.$queryRaw`SELECT p.id FROM "ClinicPatient" p WHERE p."erasedAt" IS NULL AND p."createdAt" < ${before}
+        AND NOT EXISTS (SELECT 1 FROM "ClinicAppointment" a WHERE a."patientId" = p.id AND a.day >= (now() - make_interval(days => ${n}::int))::date) LIMIT 500`).map(row => row.id);
+      if (!ids.length) return 0;
+      const [, cleared] = await db.$transaction([
+        db.$executeRaw`UPDATE "ClinicAppointment" SET "bookedById" = NULL WHERE "patientId" = ANY(${ids}) AND "bookedById" IS NOT NULL`,
+        // The same words as src/clinics/clinic-leave.ts.
+        db.$executeRaw`UPDATE "ClinicPatient" SET name = 'مريض محذوف', phone = '', "ownPhone" = NULL, "birthYear" = NULL, sex = NULL, "personId" = NULL, "customerId" = NULL, "erasedAt" = now() WHERE id = ANY(${ids})`,
+      ]);
+      return cleared;
+    });
+  }],
 ];
 
 const db = new PrismaClient({ log: [] });

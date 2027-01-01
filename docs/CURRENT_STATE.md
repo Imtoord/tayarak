@@ -6,9 +6,17 @@ Updated 24 December 2026; each section keeps its own date. This is the checkpoin
 
 No real payment or SMS has happened, and no order from the public. Push is built for Android (PUSH.md); it is not recorded yet that a notice reached a real phone through Google. GitHub's checks have run on every pull request since 13 December 2026.
 
+## Doctors and clinics, closed by default (31 December 2026)
+
+Asked for by the owner. On a branch, not released: every part is built and tested, and nothing shows to customers until staff open a region. Three additive migrations: `20261231200000_clinics`, `20261231210000_clinic_service`, `20261231220000_clinic_patient_own_phone`. How it works, who sees what and how to open it: [CLINICS.md](production/CLINICS.md).
+
+- **Staff** add a clinic and its doctor, open the region, see who really uses the queue, and answer complaints with the patient hidden until they say why.
+- **The clinic** runs today's queue, the days ahead, patients, money (the doctor only), staff and prices in the portal.
+- **The customer** finds a doctor, books for themselves or for one of their people, follows the turn live, moves or cancels it, and after the visit gets the follow-up, a pharmacy to ask and a way to complain.
+
 ## Pharmacy invoices, closed by default (31 December 2026)
 
-Asked for by the owner, who changed the earlier decision that medicine ends at the chat. One migration, `20261231100000_pharmacy_invoices`. Closed on staging.
+Asked for by the owner, who changed the earlier decision that medicine ends at the chat. One migration, `20261231100000_pharmacy_invoices`. Released to staging the same evening with #288 (`577fc0d`; the way back is `22ea0c8`), closed there: the server setting is not set and no area has the switch. Before anyone presses that switch read "Going back to an older version" in the document below.
 
 - A customer photographs the prescription in the pharmacy chat, the pharmacy answers with a numbered, priced invoice, and the customer puts it in the normal cart from its card or by its number, with other shops in the same order: one order, one Rider, one delivery fee. Rules and data: [PHARMACY_INVOICES.md](production/PHARMACY_INVOICES.md).
 - Only its customer opens an invoice, it is ordered once, and it has no time limit. The Rider, the other shops and the staff see a number and a total, never a medicine.
