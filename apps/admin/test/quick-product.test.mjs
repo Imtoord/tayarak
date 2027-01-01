@@ -7,8 +7,8 @@ import { later, open, service } from './screen.mjs';
 const nothing = { default: () => null }, one = 'منتج واحد بس', many = 'ضيف كذا منتج مرة واحدة';
 const product = { id: 'p1', name: 'Synthetic bread', section: null, description: null, pricePiasters: 500, stockQuantity: 5, version: 0, weightGrams: 1, volumeCm3: 1, isAvailable: true, isApproved: true, optionGroups: [] };
 const shop = { id: 'v1', name: 'Synthetic shop', category: 'BAKERY', isActive: true, cuisines: [], branches: ['b1', 'b2'].map(id => ({ id, regionId: 'r1', label: id, isActive: true, readyInSeconds: 900 })) };
-const menu = async ({ role = 'MERCHANT', answer = () => ({ id: 'p9' }) } = {}) => {
-  const session = service((path, { method }) => method !== 'GET' ? answer(path) : path.startsWith('vendors') ? [shop] : [product], role);
+const menu = async ({ role = 'MERCHANT', answer = () => ({ id: 'p9' }), category = shop.category, shown = true } = {}) => {
+  const session = service((path, { method }) => method !== 'GET' ? answer(path) : path.startsWith('vendors') ? [{ ...shop, category }] : [{ ...product, isApproved: shown }], role);
   const page = await open('app/catalog/page.tsx', { session, stubs: { 'session-provider': { useSharedSession: () => ({ actor: { role } }) }, 'picture.mjs': { pictureSrc: () => null, preparePicture: async () => new Blob(['x']) }, review: nothing, 'import-panel': nothing, 'options-editor': nothing, 'cuisine-picker': nothing, 'shop-picture': nothing, 'product-picture': nothing } });
   const away = node => !!node && (!!node.props.hidden || away(node.parent)), named = label => page.all().find(node => node.props['aria-label'] === label && !away(node));
   return { page, session, named, forms: () => page.all().filter(node => node.type === 'form' && node.props.className?.startsWith('edit-form')),
@@ -29,6 +29,14 @@ test('one product and many keep what was typed when the form is changed over', a
   await page.press(many); assert.deepEqual(rowsOf(named), ['koshary', 'rice', '']); assert.equal(named('سعر المنتج رقم 1 بالجنيه').props.value, '30');
   // Only one of them is there for the eye and the keyboard, and each sends its own fields alone.
   assert.deepEqual(forms().map(form => !!form.props.hidden), [true, false]); await page.press(one); assert.deepEqual(forms().map(form => !!form.props.hidden), [false, true]); page.close();
+});
+test('what a shop adds shows to customers at once, and only a pharmacy reads that it waits for staff', async () => {
+  for (const [category, done] of [['BAKERY', 'falafel ظهر للعملاء.'], ['PHARMACY', 'falafel اتحفظ، وهيظهر للعملاء بعد مراجعة الإدارة.']]) {
+    const { page } = await menu({ category }); await page.press('منتج جديد'); await page.type('اسم المنتج', 'falafel'); await page.type('السعر بالجنيه', '12'); await page.press('احفظ المنتج');
+    assert.ok(page.words().includes(done), category); page.close();
+  }
+  // A product that customers do not see says so, and only a pharmacy's says that it waits.
+  for (const [category, word] of [['BAKERY', 'مش ظاهر للعملاء'], ['PHARMACY', 'مستني مراجعة الإدارة']]) { const { page } = await menu({ category, shown: false }); assert.ok(page.words().includes(word), category); page.close(); }
 });
 test('«تحديث» reads the menu again and leaves the form as it is', async () => {
   const m = await menu(), { page, named, reads } = m; await page.press('منتج جديد'); await threeRows(m);

@@ -6,6 +6,15 @@ Updated 24 December 2026; each section keeps its own date. This is the checkpoin
 
 No real payment or SMS has happened, and no order from the public. Push is built for Android (PUSH.md); it is not recorded yet that a notice reached a real phone through Google. GitHub's checks have run on every pull request since 13 December 2026.
 
+## What a shop adds shows at once (1 January 2027)
+
+Asked for by the owner. Products, names, sizes and add-ons, a products file, product pictures, and the shop's logo and cover show to customers the moment the shop saves them. No migration. Branch `claude/shop-shows-at-once`, on top of `claude/shop-kinds`.
+
+- An administrator can hide a product or remove a picture afterwards, and no edit by the shop brings a hidden product back. Products that were waiting before this stay hidden until an administrator shows them.
+- A pharmacy's products and pictures still wait for staff; customers do not see its products anyway.
+- A new product without a weight and size counts as «خفيف» (1 kg, 1.5 litres), because an order without them finds no vehicle.
+- Clause 3.2 of the draft shop agreement said that staff review first; it now says what happens.
+
 ## Pharmacy invoices, closed by default (31 December 2026)
 
 Asked for by the owner, who changed the earlier decision that medicine ends at the chat. One migration, `20261231100000_pharmacy_invoices`. Released to staging the same evening with #288 (`577fc0d`; the way back is `22ea0c8`), closed there: the server setting is not set and no area has the switch. Before anyone presses that switch read "Going back to an older version" in the document below.

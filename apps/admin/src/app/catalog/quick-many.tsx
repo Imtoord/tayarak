@@ -15,7 +15,7 @@ import type { QuickProps } from './quick-product';
 
 const most = 20, fresh = () => crypto.randomUUID();
 
-export default function QuickMany({ session, expired, branch, staff, sections, section, onSection, hidden, saving: busy, setSaving: setBusy, onTyped, onSaved, onClose }: QuickProps) {
+export default function QuickMany({ session, expired, branch, staff, waits, sections, section, onSection, hidden, saving: busy, setSaving: setBusy, onTyped, onSaved, onClose }: QuickProps) {
   const t = useT();
   const [rows, setRows] = useState<QuickRow[]>([]), [size, setSize] = useState<Size>('SMALL'), [stock, setStock] = useState(''), [drawing, setDrawing] = useState(0), [problem, setProblem] = useState(''), [done, setDone] = useState('');
   const list = useRef<HTMLUListElement>(null), live = useRef(true), urls = useRef<string[]>([]);
@@ -60,7 +60,7 @@ export default function QuickMany({ session, expired, branch, staff, sections, s
     setBusy(false); if (!live.current) return;
     if (saved.size || waiting.some(row => row.keys.id)) onSaved();
     if (stopped instanceof ApiError && stopped.status === 401) { expired(); return; }
-    if (saved.size === waiting.length) setDone(staff ? t('اتحفظ {count} منتج وظهروا للعملاء.', { count: saved.size }) : t('اتحفظ {count} منتج، وهيظهروا للعملاء بعد مراجعة الإدارة.', { count: saved.size }));
+    if (saved.size === waiting.length) setDone(waits ? t('اتحفظ {count} منتج، وهيظهروا للعملاء بعد مراجعة الإدارة.', { count: saved.size }) : t('اتحفظ {count} منتج وظهروا للعملاء.', { count: saved.size }));
     else setProblem(t('اتحفظ {saved} من {total}. اللي مااتحفظش فاضل هنا: صلّحه ودوس «احفظ» تاني.', { saved: saved.size, total: waiting.length }));
   };
   return <form className="edit-form quick-many" hidden={hidden} inert={busy} onSubmit={save}>

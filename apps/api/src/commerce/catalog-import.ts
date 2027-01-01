@@ -4,7 +4,7 @@ import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { object, text } from '../validation';
-import { branchScope, managedBranch } from './access';
+import { branchScope, lightCargo, managedBranch, waitsForStaff } from './access';
 import { requestOrigin } from '../request-context';
 
 /**
@@ -35,6 +35,7 @@ export class CatalogImportService {
   /** Checks every row against the branch as it is now. Never writes. */
   private async plan(db: Prisma.TransactionClient | PrismaService, user: Principal, branchId: string, raw: unknown) {
     if (!Array.isArray(raw) || !raw.length || raw.length > 500) throw new BadRequestException('Send 1 to 500 rows');
+    const waits = await waitsForStaff(db, user, branchId);
     const existing = await db.product.findMany({ where: { branchId, branch: branchScope(user) }, select: { id: true, name: true, section: true, description: true, pricePiasters: true, stockQuantity: true, isAvailable: true } });
     const byId = new Map(existing.map(p => [p.id, p])), byName = new Map(existing.map(p => [norm(p.name), p]));
     const planned: Planned[] = [], refused: Refused[] = [], seen = new Map<string, number>();
@@ -62,7 +63,7 @@ export class CatalogImportService {
       const clash = byName.get(key);
       if (name && clash && clash.id !== target?.id) { if (target) refuse('another product already has this name', { code: 'NAME_TAKEN' }); else refuse('already in the branch: add its id to change it', { code: 'ALREADY_THERE' }); }
       if (problems.length) { refused.push({ line, problems, reasons }); return; }
-      if (!target) { planned.push({ line, action: 'CREATE', name, changes: ['new'], needsReview: user.role === UserRole.MERCHANT }); return; }
+      if (!target) { planned.push({ line, action: 'CREATE', name, changes: ['new'], needsReview: waits }); return; }
       const changes: string[] = [];
       if (name !== target.name) changes.push('name');
       if (section !== undefined && section !== target.section) changes.push('section');
@@ -70,7 +71,7 @@ export class CatalogImportService {
       if (price !== undefined && price !== target.pricePiasters) changes.push('pricePiasters');
       if (stock !== undefined && stock !== target.stockQuantity) changes.push('stockQuantity');
       if (available !== undefined && available !== target.isAvailable) changes.push('isAvailable');
-      planned.push({ line, action: changes.length ? 'UPDATE' : 'UNCHANGED', id: target.id, name, changes, needsReview: user.role === UserRole.MERCHANT && changes.some(c => ['name', 'section', 'description'].includes(c)) });
+      planned.push({ line, action: changes.length ? 'UPDATE' : 'UNCHANGED', id: target.id, name, changes, needsReview: waits && changes.some(c => ['name', 'section', 'description'].includes(c)) });
     });
     return { planned, refused, values: raw as Row[] };
   }
@@ -99,7 +100,7 @@ export class CatalogImportService {
         const bool = () => { const a = v('isAvailable'); return a === undefined || a === '' ? undefined : a === true || a === 'true' || a === '1' || a === 'نعم'; };
         const num = (k: string) => v(k) === undefined || v(k) === '' ? undefined : Number(v(k));
         if (p.action === 'CREATE') {
-          const made = await tx.product.create({ data: { branchId, name: p.name, section: textOr('section') ?? null, description: textOr('description') ?? null, pricePiasters: num('pricePiasters')!, stockQuantity: num('stockQuantity') ?? 0, isAvailable: bool() ?? true, isApproved: false }, select: { id: true } });
+          const made = await tx.product.create({ data: { branchId, name: p.name, section: textOr('section') ?? null, description: textOr('description') ?? null, pricePiasters: num('pricePiasters')!, stockQuantity: num('stockQuantity') ?? 0, isAvailable: bool() ?? true, ...(merchant ? { ...lightCargo, isApproved: !p.needsReview } : { isApproved: false }) }, select: { id: true } });
           p.id = made.id;
         } else {
           const data: Prisma.ProductUpdateInput = { version: { increment: 1 } };
@@ -109,7 +110,7 @@ export class CatalogImportService {
           if (p.changes.includes('pricePiasters')) data.pricePiasters = num('pricePiasters');
           if (p.changes.includes('stockQuantity')) data.stockQuantity = num('stockQuantity');
           if (p.changes.includes('isAvailable')) data.isAvailable = bool();
-          if (merchant && p.needsReview) data.isApproved = false;
+          if (p.needsReview) data.isApproved = false;
           await tx.product.update({ where: { id: p.id }, data });
         }
       }

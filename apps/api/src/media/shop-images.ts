@@ -25,8 +25,8 @@ function shapeFits(kind: ShopImageKind, width: number, height: number) {
 }
 
 /**
- * A shop's logo and cover (docs/production/MEDIA.md). They follow the product picture rules: a shop's picture waits
- * for an administrator of one of its regions; a picture from staff is approved at once; refused, removed and replaced
+ * A shop's logo and cover (docs/production/MEDIA.md). They follow the product picture rules: a picture
+ * from a shop or from staff shows at once; a pharmacy's waits for an administrator of one of its regions; refused, removed and replaced
  * pictures keep no content; the media worker makes the small copy and moves approved ones to the bucket.
  */
 /** The rows behind [shopImageState]: everything not removed, newest first. */
@@ -54,10 +54,10 @@ export class ShopImages {
 
   async upload(user: Principal, vendorId: string, rawKind: string, key: unknown, request: Parameters<typeof readPicture>[0]) {
     const id = text(vendorId, 'vendorId', 64), kind = kindOf(rawKind);
-    await this.vendor(this.db, user, id);
+    const { vendor } = await this.vendor(this.db, user, id);
     const shot = cleanJpeg(await readPicture(request));
     if (!shapeFits(kind, shot.width, shot.height)) throw new BadRequestException(kind === 'LOGO' ? 'A logo must be about square' : 'A cover must be wide: 1.5 to 4 times its height');
-    const sha256 = createHash('sha256').update(shot.bytes).digest('hex'), direct = isAdmin(user), small = direct ? smallCopy(shot.bytes) : null;
+    const sha256 = createHash('sha256').update(shot.bytes).digest('hex'), direct = isAdmin(user) || vendor.category !== 'PHARMACY', small = direct ? smallCopy(shot.bytes) : null;
     const result = await this.mutations.run(user, key, `vendor:${id}:image:${kind}`, { sha256 }, async tx => {
       await this.vendor(tx, user, id);
       await tx.$queryRaw`SELECT id FROM "Vendor" WHERE id=${id} FOR UPDATE`;
@@ -65,7 +65,7 @@ export class ShopImages {
       await this.retire(tx, { vendorId: id, kind, status: 'PENDING' }, 'REMOVED');
       if (direct) await this.retire(tx, { vendorId: id, kind, status: 'APPROVED' }, 'REMOVED');
       const row = await tx.shopImage.create({ data: { vendorId: id, kind, status: direct ? 'APPROVED' : 'PENDING', bytes: new Uint8Array(shot.bytes), ...(small ? { smallBytes: new Uint8Array(small) } : {}), width: shot.width, height: shot.height, sha256, uploadedById: user.id, ...(direct ? { reviewedById: user.id, reviewedAt: new Date() } : {}) }, select: view });
-      await this.audit(tx, user, 'SHOP_IMAGE_UPLOADED', id, { imageId: row.id, kind, reason: direct ? 'Approved on upload' : 'Waits for review' });
+      await this.audit(tx, user, 'SHOP_IMAGE_UPLOADED', id, { imageId: row.id, kind, reason: direct ? isAdmin(user) ? 'Approved on upload' : 'Shown on upload' : 'Waits for review' });
       return row;
     });
     this.media.nudge(); return result;

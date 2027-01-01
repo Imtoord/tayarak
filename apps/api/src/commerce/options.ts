@@ -1,10 +1,10 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Put, Req } from '@nestjs/common';
-import { Prisma, ProductOptionKind, UserRole } from '@prisma/client';
+import { Prisma, ProductOptionKind } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, object, text } from '../validation';
-import { branchScope, managedBranch, optionGroupsSelect, productSelect } from './access';
+import { branchScope, managedBranch, optionGroupsSelect, productSelect, waitsForStaff } from './access';
 import { productView } from './images';
 import { requestOrigin } from '../request-context';
 
@@ -103,8 +103,8 @@ export function groupsInput(value: unknown): GroupInput[] {
   if (new Set(groups.map(g => norm(g.name))).size !== groups.length) throw new BadRequestException('Two groups have the same name');
   return groups;
 }
-/** What customers read: group kinds and names, and option names. New wording from a merchant goes back to review, like
- * a product name; removing, reordering, repricing or switching options off does not. */
+/** What customers read: group kinds and names, and option names. New wording from a pharmacy goes back to review, like
+ * its product names; removing, reordering, repricing or switching options off does not. */
 const wording = (groups: { kind: string; name: string; options: { name: string }[] }[]) => new Set(groups.flatMap(g => [`${g.kind}|${g.name}`, ...g.options.map(o => `${g.name}|${o.name}`)]));
 
 @Injectable()
@@ -136,8 +136,8 @@ export class ProductOptions {
         if (g.id && !groupIds.has(g.id)) throw new BadRequestException('A group id does not belong to this product');
         for (const o of g.options) if (o.id && (!g.id || optionGroupOf.get(o.id) !== g.id)) throw new BadRequestException('An option id does not belong to this group');
       }
-      const before = wording(current.optionGroups), reworded = [...wording(groups)].some(words => !before.has(words));
-      const bumped = await tx.product.updateMany({ where: { id, version: expectedVersion }, data: { version: { increment: 1 }, ...(reworded && user.role === UserRole.MERCHANT ? { isApproved: false } : {}) } });
+      const before = wording(current.optionGroups), reworded = [...wording(groups)].some(words => !before.has(words)), waits = reworded && await waitsForStaff(tx, user, first.branchId);
+      const bumped = await tx.product.updateMany({ where: { id, version: expectedVersion }, data: { version: { increment: 1 }, ...(waits ? { isApproved: false } : {}) } });
       if (bumped.count !== 1) throw new ConflictException('Product changed; reload before editing');
       const keptGroups = groups.flatMap(g => g.id ? [g.id] : []);
       await tx.productOptionGroup.deleteMany({ where: { productId: id, id: { notIn: keptGroups } } });
@@ -152,7 +152,7 @@ export class ProductOptions {
         }
       }
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PRODUCT_OPTIONS_UPDATED', entityKind: 'Product', entityId: id,
-        detailJson: { reason, expectedVersion, groups: groups.length, options: groups.reduce((n, g) => n + g.options.length, 0), needsReview: reworded && user.role === UserRole.MERCHANT } } });
+        detailJson: { reason, expectedVersion, groups: groups.length, options: groups.reduce((n, g) => n + g.options.length, 0), needsReview: waits } } });
       return productView(await tx.product.findUniqueOrThrow({ where: { id }, select: productSelect }));
     });
   }

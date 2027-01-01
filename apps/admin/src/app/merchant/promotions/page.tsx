@@ -59,7 +59,7 @@ function ProductDeals({ session, expired }: { session: WebSession; expired: () =
     {!!rows?.length && <div className="table-card"><table className="data-table stack"><thead><tr><th scope="col">{t('المنتج')}</th><th scope="col">{t('السعر قبل')}</th><th scope="col">{t('السعر دلوقتي')}</th><th scope="col">{t('الخصم')}</th><th scope="col">{t('بينتهي')}</th><th scope="col">{t('الحالة')}</th></tr></thead>
       <tbody>{rows.map(row => <tr key={row.id}><td className="cell-wide"><strong>{row.name}</strong><small>{row.branch}</small></td><td><s className="muted"><bdi>{money(row.wasPricePiasters!)}</bdi></s></td><td><strong className={offerState(row) === 'ENDED' ? undefined : 'red-text'}><bdi>{money(row.pricePiasters)}</bdi></strong></td>
         <td>{offerState(row) === 'ENDED' ? <Badge>{t('العرض خلص')}</Badge> : <Badge tone="danger">{t('{percent}%', { percent: offerPercent(row.wasPricePiasters!, row.pricePiasters) })}</Badge>}</td><td>{row.offerEndsAt ? date(row.offerEndsAt, 'dateTime') : t('مفتوح')}</td>
-        <td><Badge tone={row.isAvailable && row.isApproved ? 'success' : 'neutral'}>{!row.isApproved ? t('مستني مراجعة الإدارة') : row.isAvailable ? t('متاح') : t('متوقف')}</Badge></td></tr>)}</tbody></table></div>}
+        <td><Badge tone={row.isAvailable && row.isApproved ? 'success' : 'neutral'}>{!row.isApproved ? t('مش ظاهر للعملاء') : row.isAvailable ? t('متاح') : t('متوقف')}</Badge></td></tr>)}</tbody></table></div>}
     <p className="small-note">{t('العرض بيظهر للعميل في تبويب «عروض» وعلى صفحة محلك. سعر المنتج بعد العرض هو اللي العميل بيدفعه.')}</p></section>;
 }
 export default function Page() {

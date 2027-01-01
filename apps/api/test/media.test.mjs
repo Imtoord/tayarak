@@ -9,7 +9,7 @@ import { after, before, describe, it } from 'node:test';
 // Pictures go to the bucket in this file. The bucket itself is a MemoryStore put in place after the app starts.
 const publicUrl = 'https://media.test.example';
 Object.assign(process.env, { MEDIA_STORAGE: 'r2', R2_ENDPOINT: 'http://127.0.0.1:9', R2_BUCKET: 'tayarak-test', R2_ACCESS_KEY_ID: 'a'.repeat(32), R2_SECRET_ACCESS_KEY: 'b'.repeat(43), R2_PUBLIC_URL: publicUrl });
-const { openRecoveryLab } = await import('./recovery-fixture.mjs');
+const { asPharmacy, openRecoveryLab } = await import('./recovery-fixture.mjs');
 const { sign, S3Store, MemoryStore, StoreError, encodeKey } = await import('../dist/media/s3.js');
 const { mediaProblems, publicObjectUrl } = await import('../dist/media/media-config.js');
 const { makeThumbnail } = await import('../dist/media/thumbnail.js');
@@ -113,7 +113,7 @@ describe('Product pictures in the bucket', { concurrency: false }, () => {
   after(() => L?.close());
 
   it('makes the small copy at approval and serves it from the database until the bucket has it', async () => {
-    const [product] = L.products, o = await L.order(1), sent = await send(L.merchants[0], product.id, picture('bread'));
+    const [product] = L.products, o = await L.order(1), sent = await asPharmacy(L, product.branchId, () => send(L.merchants[0], product.id, picture('bread')));
     assert.equal((await row(sent.id)).smallBytes, null, 'nothing is made for a picture nobody approved');
     assert.equal((await review(sent.id)).status, 200);
     const approved = await row(sent.id); assert.ok(approved.smallBytes && approved.bytes && approved.smallBytes.length <= approved.bytes.length); assert.equal(approved.storedAt, null);
@@ -143,7 +143,7 @@ describe('Product pictures in the bucket', { concurrency: false }, () => {
   });
 
   it('never puts a picture that waits for review in the bucket', async () => {
-    const product = L.products[1], sent = await send(L.merchants[1], product.id, picture('milk'));
+    const product = L.products[1], sent = await asPharmacy(L, product.branchId, () => send(L.merchants[1], product.id, picture('milk')));
     await media.sweep(); assert.ok(![...bucket.objects.keys()].some(key => key.includes(sent.id)));
     assert.equal((await row(sent.id)).storedAt, null);
     await review(sent.id, false); await media.sweep(); assert.ok(![...bucket.objects.keys()].some(key => key.includes(sent.id)));
@@ -216,7 +216,7 @@ describe('Product pictures in the bucket', { concurrency: false }, () => {
   });
 
   it('keeps the database rules: nothing waiting is marked stored, nothing refused keeps content', async () => {
-    const [product] = L.products, sent = await send(L.merchants[0], product.id, picture('box'));
+    const [product] = L.products, sent = await asPharmacy(L, product.branchId, () => send(L.merchants[0], product.id, picture('box')));
     await assert.rejects(L.db.productImage.update({ where: { id: sent.id }, data: { storedAt: new Date() } }));
     await assert.rejects(L.db.productImage.update({ where: { id: sent.id }, data: { smallBytes: new Uint8Array(cleanJpeg(picture('milk')).bytes) } }));
     await assert.rejects(L.db.productImage.update({ where: { id: sent.id }, data: { status: 'REJECTED', bytes: null, reviewedById: L.admin.id, reviewedAt: new Date(), smallBytes: new Uint8Array(500) } }));

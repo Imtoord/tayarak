@@ -6,8 +6,8 @@ Code: `apps/api/src/commerce/images.ts` and `jpeg.ts`, portal `product-picture.t
 
 1. A shop chooses any photo. The browser turns it upright, shrinks it to 1200 pixels at most, and saves it as a JPEG.
 2. The service rebuilds the file from only the parts that draw the picture. Location, phone model, embedded previews, comments and hidden data after the end are dropped. Other formats, broken files, sides outside 200–1600 pixels and files over 400,000 bytes are refused.
-3. A shop's picture waits for review. Customers keep seeing the previous one. A picture sent by an administrator is shown at once.
-4. `/catalog` → «محتاج مراجعة» lists every waiting product and picture of the region. A refusal needs a reason, and the shop sees it.
+3. A shop's picture shows to customers at once and replaces the one before it (owner, 1 January 2027), like one sent by an administrator. Staff can remove any picture afterwards.
+4. Only a pharmacy's picture waits for review, and customers keep the previous one meanwhile. `/catalog` → «محتاج مراجعة» lists those, and every product that is hidden from customers. A refusal needs a reason, and the shop sees it.
 
 ## API
 

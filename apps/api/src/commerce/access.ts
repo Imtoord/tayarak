@@ -36,6 +36,17 @@ export async function managedBranch(db: Prisma.TransactionClient, user: Principa
   if (!branch) throw new NotFoundException();
 }
 
+/**
+ * Owner, 1 January 2027: what a shop adds or changes shows to customers at once. Staff look afterwards and may hide it, and
+ * a shop's edit never brings back what staff hid. Only a pharmacy's products and pictures still wait for staff.
+ */
+export async function waitsForStaff(db: Prisma.TransactionClient, user: Principal, branchId: string): Promise<boolean> {
+  if (user.role !== UserRole.MERCHANT) return false;
+  return !!await db.vendorBranch.findFirst({ where: { id: branchId, vendor: { category: 'PHARMACY' } }, select: { id: true } });
+}
+/** The size a shop's new product gets when none was given (the portal's «خفيف»): without one its orders find no vehicle. */
+export const lightCargo = { weightGrams: 1000, volumeCm3: 1500, cargoClass: 'GENERAL' } as const;
+
 export const activeBranch = { isActive: true, vendor: { isActive: true, category: { not: 'PHARMACY' as const } }, region: { isActive: true } } satisfies Prisma.VendorBranchWhereInput;
 /** A product's sizes and add-ons in their shop order (docs/production/VARIANTS.md). */
 export const optionGroupsSelect = { orderBy: { position: 'asc' as const }, select: { id: true, kind: true, name: true, minChoices: true, maxChoices: true, position: true,

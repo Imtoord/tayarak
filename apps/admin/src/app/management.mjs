@@ -125,8 +125,8 @@ export function productChanges(product, form, reason, canReview) {
 }
 /**
  * The quick "add a product" form (owner, 17 December 2026: one product at a time, by name, price and details, simple).
- * A size band stands in for the weight and volume delivery needs, so nobody types litres; staff products show at
- * once, a shop's waits for review as before.
+ * A size band stands in for the weight and volume delivery needs, so nobody types litres; the product shows to
+ * customers at once, a shop's too (owner, 1 January 2027); only a pharmacy's waits for staff.
  */
 export const productSizes = {
   SMALL: { label: 'خفيف', hint: 'أكل أو حاجة صغيرة، لحد كيلو', weightGrams: 1000, volumeCm3: 1500 },
@@ -145,7 +145,7 @@ export function quickProduct(form, staff) {
   };
 }
 
-/** A merchant edit to any of these sends the product back for review. */
+/** A pharmacy's edit to any of these sends its product back for review. */
 export const needsReview = changes => ['name', 'section', 'description', 'weightGrams', 'volumeCm3', 'cargoClass'].some(key => key in changes);
 
 /** The server needs a preparation time before any customer can get a delivery price. */

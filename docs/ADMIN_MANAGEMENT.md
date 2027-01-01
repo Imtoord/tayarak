@@ -4,7 +4,7 @@ Branch `claude/d6a-admin-management`, stacked on `claude/d5a-settlements`. The p
 
 | Screen | Who | What it does |
 |---|---|---|
-| `/catalog` | merchant (own branches), regional admin | Add and edit products: price, stock, weight, volume, availability. Admin approves. |
+| `/catalog` | merchant (own branches), regional admin | Add and edit products: price, stock, weight, volume, availability. They show to customers at once; an administrator can hide one. |
 | `/vendors` | regional admin | Add a shop with its first branch, add branches, rename, open or close a branch. |
 | `/riders` | regional admin | Status, vehicle, load limits, cash limit, order limit, weekly or monthly commission statement. |
 | `/pricing` | regional admin | New tariff versions with worked examples, older versions, operating limits per vehicle. |
@@ -27,7 +27,7 @@ A shop with one branch is named once (`names.mjs`). Decision codes and setting n
 
 ## Rules the screens follow
 
-- A merchant's price, stock and availability changes are immediate. Changing the name, weight or volume sends the product back for review, and the form says so.
+- Everything a shop adds or changes in its menu is immediate (owner, 1 January 2027). An administrator hides a product by clearing «يظهر للعملاء» in its form, and no edit by the shop brings it back. Only a pharmacy's new products, names, weights and volumes wait for review, and its form says so.
 - Edits carry the version that was read. If someone else saved first, the server refuses and nothing is overwritten. Branch edits have no version in the existing API, so the last save wins there.
 - Every change needs a reason, which goes to the audit log.
 - If the connection drops after sending, the screen keeps the same command and key and blocks other edits until that one is resolved.
