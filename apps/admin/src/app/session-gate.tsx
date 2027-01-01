@@ -42,6 +42,7 @@ const screens = [
   { href: '/finance/settlements', label: msg('تسويات المندوبين'), short: msg('التسويات'), icon: 'settle', roles: [...staff, 'FINANCE'] },
   { href: '/finance/sales', label: msg('مبيعات المحلات'), short: msg('المبيعات'), icon: 'chart', roles: [...staff, 'FINANCE'] },
   { href: '/vendors', label: msg('المحلات'), icon: 'store', roles: staff },
+  { href: '/categories', label: msg('الأقسام والأنواع'), icon: 'menu', roles: staff },
   // Clinics (docs/production/CLINICS.md): the pages share one row of chips (clinics/tabs.tsx), so none has a tab here.
   { href: '/clinics', label: msg('العيادات'), icon: 'clinic', roles: staff },
   { href: '/clinics/usage', label: msg('استخدام العيادات'), icon: 'chart', roles: staff, parent: '/clinics', merged: true },
@@ -89,7 +90,7 @@ const sections = [
   { label: msg('التشغيل'), hrefs: ['/overview', '/search', '/operations', '/orders', '/anything', '/parcels', '/rides', '/clinic', '/clinic/days', '/merchant', '/merchant/returns'] },
   { label: msg('العملاء'), hrefs: ['/support', '/support/chats', '/support/reports', '/recovery', '/support/reviews', '/merchant/pharmacy-chats', '/merchant/invoices'] },
   { label: msg('الفلوس'), hrefs: ['/commission', '/finance', '/finance/payments', '/finance/live', '/finance/settlements', '/finance/sales', '/clinic/report', '/merchant/statement', '/merchant/sales'] },
-  { label: msg('الناس'), hrefs: ['/vendors', '/clinics', '/clinics/usage', '/clinics/complaints', '/clinics/new', '/catalog', '/riders', '/join-requests', '/accounts', '/clinic/patients', '/clinic/staff', '/merchant/promotions', '/merchant/reviews'] },
+  { label: msg('الناس'), hrefs: ['/vendors', '/categories', '/clinics', '/clinics/usage', '/clinics/complaints', '/clinics/new', '/catalog', '/riders', '/join-requests', '/accounts', '/clinic/patients', '/clinic/staff', '/merchant/promotions', '/merchant/reviews'] },
   { label: msg('الإعدادات'), hrefs: ['/regions', '/rollout', '/pricing', '/banners', '/promotions', '/home-rows', '/referrals', '/clinic/settings', '/clinic/help', '/merchant/hours', '/merchant/settings', '/merchant/help'] },
   { label: msg('النظام'), hrefs: ['/health', '/backups', '/audit'] },
 ];

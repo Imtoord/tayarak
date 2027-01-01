@@ -445,6 +445,9 @@ model Vendor {
   id String @id @default(cuid())
   name String
   category VendorCategory
+  /// A kind of shop the staff added (docs/production/SHOP_KINDS.md); only with the category OTHER (a database check holds it).
+  kindId String?
+  kind ShopKind? @relation(fields: [kindId], references: [id], onDelete: Restrict)
   isActive Boolean @default(true)
   /// What the shop cooks, from the fixed list in src/commerce/cuisines.ts; at most three (a database check holds it).
   cuisines String[] @default([])
@@ -452,6 +455,25 @@ model Vendor {
   images ShopImage[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([cuisines], type: Gin)
+  @@index([kindId])
+}
+
+/// A kind of shop beside the five fixed ones («خضار وفاكهة»), for every region. Taking one down keeps who, when and why,
+/// and its shops go back to «محل تاني».
+model ShopKind {
+  id String @id @default(cuid())
+  nameAr String
+  nameEn String
+  emoji String
+  sortOrder Int @default(0)
+  version Int @default(0)
+  createdById String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  removedAt DateTime? @db.Timestamptz(3)
+  removedById String?
+  removeReason String?
+  vendors Vendor[]
+  @@index([removedAt, sortOrder])
 }
 
 model VendorBranch {

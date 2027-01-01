@@ -631,6 +631,7 @@ const customerEnglish = <String, String>{
   '{title}، افتح {shop}': "{title}, open {shop}",
   'بانر {n} من {all}': "Banner {n} of {all}",
   // Home rows (home_discovery.dart, roadmap F10.1).
+  'محلات تانية': "More shops",
   'تسوّق حسب القسم': "Shop by category",
   'مميز': "Featured",
   'عروض': "Offers",

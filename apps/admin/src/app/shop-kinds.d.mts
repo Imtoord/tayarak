@@ -1,0 +1,12 @@
+import type { Vendor } from './management.mjs';
+export type KindLook = { id: string; nameAr: string; nameEn: string; emoji: string };
+export type ShopKind = KindLook & { sortOrder: number; version: number; shops: number };
+export const kindPictures: string[];
+export function parseKinds(rows: unknown): ShopKind[];
+export function kindName(kind: { nameAr: string; nameEn: string }, locale: string): string;
+export function shopKind(vendor: Vendor, t: (text: string) => string, locale: string): string;
+export function kindChoice(value: unknown): { category: unknown; kindId?: string };
+export function choiceOf(vendor: Vendor): string;
+export function kindBody(values: { nameAr?: unknown; nameEn?: unknown; emoji?: unknown; sortOrder?: unknown }): { nameAr: string; nameEn: string; emoji: string; sortOrder: number };
+export function sectionName(value: unknown): string;
+export function toggleLine(text: unknown, line: string): string;

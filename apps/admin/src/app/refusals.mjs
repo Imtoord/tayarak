@@ -59,6 +59,13 @@ const texts = {
   'The customer already ordered this invoice': msg('العميل طلب الفاتورة دي خلاص، فهي زي ما هي.'),
   'This invoice is already closed': msg('الفاتورة دي اتلغت قبل كده.'),
   'A pharmacy invoice cannot be changed after it was ordered': msg('الفاتورة مينفعش تتغير بعد ما اتطلبت. لو مش هتقدر تجهّزها كلها، ارفض الطلب وابعت فاتورة جديدة.'),
+  // «الأقسام والأنواع» (docs/production/SHOP_KINDS.md).
+  'There is already a kind of shop of this name': msg('النوع ده موجود قبل كده. اختار اسم تاني.'),
+  'This kind of shop was taken down; refresh': msg('النوع ده اتشال. اختار نوع تاني.'),
+  'The kind of shop changed; refresh': msg('حد تاني عدّل النوع ده قبلك. راجعه وعدّل تاني.'),
+  'The kind of this shop changed; refresh': msg('حد تاني غيّر نوع المحل ده قبلك. راجعه واختار تاني.'),
+  'The products of this shop changed; refresh': msg('منتجات المحل اتغيرت. راجعها واختار تاني.'),
+  'This section has no products now; refresh': msg('القسم ده مبقاش فيه منتجات.'),
   'The cuisines changed; refresh': msg('حد تاني غيّر أنواع الأكل قبلك. جبنا اللي اتحفظ، راجعه واحفظ تاني.'),
 };
 /**

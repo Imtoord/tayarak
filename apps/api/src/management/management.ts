@@ -16,6 +16,7 @@ import { InboxController, InboxService } from './inbox';
 import { hoursSelect, withOpen } from '../commerce/hours';
 import { insideRegion } from '../commerce/service-area';
 import { cuisineList } from '../commerce/cuisines';
+import { kindSelect, liveKind } from '../commerce/shop-kinds';
 import { RegionBoundaryController, RegionBoundaryService } from './region-boundary';
 import { requestOrigin } from '../request-context';
 import { shopImageRows, shopImageState } from '../media/shop-images';
@@ -71,22 +72,26 @@ export class ManagementService {
     const scope = this.branchWhere(user);
     const rows = await this.db.vendor.findMany({
       where: { branches: { some: { AND: [scope, regionId ? { regionId } : {}] } }, ...(cursor ? { id: { gt: cursor } } : {}) },
-      select: { id: true, name: true, category: true, cuisines: true, isActive: true, branches: { where: { AND: [scope, regionId ? { regionId } : {}] }, select: { ...branchSelect, ...hoursSelect } }, images: shopImageRows },
+      select: { id: true, name: true, category: true, kind: { select: kindSelect }, cuisines: true, isActive: true, branches: { where: { AND: [scope, regionId ? { regionId } : {}] }, select: { ...branchSelect, ...hoursSelect } }, images: shopImageRows },
       take: 50, orderBy: { id: 'asc' },
     });
     return rows.map(({ images, branches, ...vendor }) => ({ ...vendor, branches: branches.map(branch => withOpen(branch)), pictures: shopImageState(images) }));
   }
   async createVendor(user: Principal, key: unknown, body: unknown) {
     this.admin(user);
-    const input = object(body, ['name', 'category', 'branch', 'reason']);
+    const input = object(body, ['name', 'category', 'kindId', 'branch', 'reason']);
     const name = text(input.name, 'name');
     if (!Object.values(VendorCategory).includes(input.category as VendorCategory)) throw new BadRequestException('Invalid vendor category');
+    // A kind the staff added (docs/production/SHOP_KINDS.md) goes with the category OTHER only.
+    const kindId = input.kindId === undefined ? undefined : text(input.kindId, 'kindId', 64);
+    if (kindId && input.category !== 'OTHER') throw new BadRequestException('Invalid vendor category');
     const branch = this.parseBranch(input.branch);
     const reason = text(input.reason, 'reason', 500);
     await this.region(user, branch.regionId);
     return this.mutations.run(user, key, 'vendor:create', body, async tx => {
       await this.region(user, branch.regionId, tx); await this.withinBoundary(tx, branch);
-      const vendor = await tx.vendor.create({ data: { name, category: input.category as VendorCategory, branches: { create: branch } }, include: { branches: { select: branchSelect } } });
+      if (kindId) await liveKind(tx, kindId);
+      const vendor = await tx.vendor.create({ data: { name, category: input.category as VendorCategory, kindId, branches: { create: branch } }, include: { branches: { select: branchSelect } } });
       await this.audit(tx, user, 'VENDOR_CREATED', 'Vendor', vendor.id, reason);
       return vendor;
     });

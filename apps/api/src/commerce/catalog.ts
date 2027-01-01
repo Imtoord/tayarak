@@ -36,11 +36,11 @@ export function checkOffer(row: { pricePiasters: number; wasPricePiasters: numbe
 @Injectable()
 export class CatalogService {
   constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
-  async branches(user: Principal, regionId: string, cursor?: string, cuisine?: Cuisine) {
+  async branches(user: Principal, regionId: string, cursor?: string, cuisine?: Cuisine, kindId?: string) {
     customer(user);
     const now = new Date();
     // A shop that is shut by its hours or a closure stays in the list, marked, so that the customer sees when it opens.
-    const rows = await this.db.vendorBranch.findMany({ where: { ...activeBranch, regionId, ...(cuisine ? { vendor: { ...activeBranch.vendor, cuisines: { has: cuisine } } } : {}), products: { some: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } } }, ...(cursor ? { id: { gt: cursor } } : {}) },
+    const rows = await this.db.vendorBranch.findMany({ where: { ...activeBranch, regionId, vendor: { ...activeBranch.vendor, ...(cuisine ? { cuisines: { has: cuisine } } : {}), ...(kindId ? { kindId } : {}) }, products: { some: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } } }, ...(cursor ? { id: { gt: cursor } } : {}) },
       select: { id: true, regionId: true, isActive: true, label: true, addressText: true, readyInSeconds: true, vendor: { select: { id: true, name: true, category: true, cuisines: true, images: shownShopImages } }, ...hoursInclude }, take: 50, orderBy: { id: 'asc' } });
     const stars = await ratings(this.db, 'SHOP', rows.map(row => row.id));
     const deliveryFromPiasters = await this.deliveryFrom(regionId, now);

@@ -753,7 +753,11 @@ class _CustomerHomeState extends State<CustomerHome> {
           region: region,
           onAll: () => openShops(tr('المحلات'), 'ALL'),
         ),
-        HomeDiscoveryRows(api: api, region: region),
+        HomeDiscoveryRows(
+          api: api,
+          region: region,
+          onRegionSelected: setRegion,
+        ),
         if (TayarakApi.showDemoNotes)
           Padding(
             padding: const EdgeInsets.all(16),

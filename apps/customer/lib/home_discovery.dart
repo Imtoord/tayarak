@@ -15,6 +15,7 @@ import 'floating_cart.dart';
 
 /// The rows under the banners on the home (roadmap F10.1, docs/DISCOVERY_AND_ADDRESSES.md):
 ///
+/// - «محلات تانية»: the kinds of shop the staff added (docs/production/SHOP_KINDS.md); a tap lists the shops of one.
 /// - «تسوّق حسب القسم»: the product categories the region's staff curate; a tap lists that category across the
 ///   region's shops.
 /// - «مميز»: shops the staff feature.
@@ -25,8 +26,14 @@ import 'floating_cart.dart';
 /// Every row is a bonus: while signed out, before a region is chosen, or when the service fails, the row is simply
 /// not there, and the rest of the home works as before.
 class HomeDiscoveryRows extends StatefulWidget {
-  const HomeDiscoveryRows({super.key, required this.api, required this.region});
+  const HomeDiscoveryRows({
+    super.key,
+    required this.api,
+    required this.region,
+    this.onRegionSelected,
+  });
   final TayarakApi api;
+  final ValueChanged<String>? onRegionSelected;
 
   /// The region's name as the home shows it; a change reloads the rows.
   final String? region;
@@ -91,6 +98,17 @@ class _HomeDiscoveryRowsState extends State<HomeDiscoveryRows> {
         ),
       );
 
+  void openKind(ShopKind kind) => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => CustomerMarket(
+        api: widget.api,
+        kind: kind,
+        onRegionSelected: widget.onRegionSelected,
+      ),
+    ),
+  );
+
   void openCategory(HomeCategory category) => Navigator.push<void>(
     context,
     MaterialPageRoute(
@@ -109,8 +127,26 @@ class _HomeDiscoveryRowsState extends State<HomeDiscoveryRows> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (loading && found.categories.isEmpty && found.featured.isEmpty)
+            if (loading &&
+                found.categories.isEmpty &&
+                found.shopKinds.isEmpty &&
+                found.featured.isEmpty)
               const HomeRowSkeleton(key: Key('home-rows-loading')),
+            if (found.shopKinds.isNotEmpty) ...[
+              SectionTitle(tr('محلات تانية')),
+              SidewaysRow(
+                key: const Key('home-shop-kinds'),
+                children: [
+                  for (final kind in found.shopKinds)
+                    V5Chip(
+                      label: kind.name,
+                      emoji: kind.emoji,
+                      selected: false,
+                      onTap: () => openKind(kind),
+                    ),
+                ],
+              ),
+            ],
             if (found.categories.isNotEmpty) ...[
               SectionTitle(tr('تسوّق حسب القسم')),
               SidewaysRow(

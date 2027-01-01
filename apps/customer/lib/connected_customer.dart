@@ -625,9 +625,13 @@ class CustomerMarket extends StatefulWidget {
     this.onRegionSelected,
     this.category,
     this.cuisine,
+    this.kind,
   });
   final TayarakApi api;
   final String? category;
+
+  /// Opens on one kind of shop the staff added («خضار وفاكهة»).
+  final ShopKind? kind;
 
   /// Opens on one food type («مشويات») of the restaurants.
   final String? cuisine;
@@ -640,8 +644,12 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
   List<Region> regions = [];
   List<Branch> branches = [];
   String? regionId, cursor;
-  late String? category = widget.category;
+  late String? category = widget.kind == null ? widget.category : 'OTHER';
   late String? cuisine = widget.cuisine;
+
+  /// The added kind chosen, and all of them in this area. Its shops are «متنوع» to every rule.
+  late ShopKind? kind = widget.kind;
+  late List<ShopKind> added = [?widget.kind];
   bool more = false;
   int regionPick = 0;
 
@@ -651,8 +659,9 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
   /// The area (and the cart with it) is moving to another one; the list is read again right after.
   bool moving = false;
 
-  /// The food type of the shops on the screen.
+  /// The food type, and the added kind, of the shops on the screen.
   late String? listed = cuisineFilter;
+  late ShopKind? listedKind = kind;
 
   /// Design v5: the area is chosen on the home; here it is one quiet line until the customer asks to change it.
   bool changingRegion = false;
@@ -674,12 +683,18 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
   }
 
-  /// One [page] of 50 shops of a food type, or the [next] one after those on the screen.
-  void showShops(List<Branch> page, String? cuisine, {bool next = false}) {
+  /// One [page] of 50 shops of a food type or an added kind, or the [next] one after those on the screen.
+  void showShops(
+    List<Branch> page,
+    String? cuisine,
+    ShopKind? kind, {
+    bool next = false,
+  }) {
     branches = next ? [...branches, ...page] : page;
     more = page.length == 50;
     cursor = page.isEmpty ? null : page.last.id;
     listed = cuisine;
+    listedKind = kind;
   }
 
   /// Like [work], but a second tap is not dropped: only the newest request may show its answer ([mine]). When it does
@@ -714,15 +729,21 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
 
   void chipsBack() {
     cuisine = listed;
+    kind = listedKind;
     if (listed != null) category = 'RESTAURANT';
+    if (listedKind != null) category = 'OTHER';
   }
 
   /// The shops for the area and the chips as they are now.
   Future<void> list() => newest((mine) async {
-    final region = regionId, wanted = cuisineFilter;
+    final region = regionId, wanted = cuisineFilter, only = kind;
     if (region == null) return;
-    final shops = await widget.api.branches(region, cuisine: wanted);
-    if (mine()) setState(() => showShops(shops, wanted));
+    final shops = await widget.api.branches(
+      region,
+      cuisine: wanted,
+      kind: only?.id,
+    );
+    if (mine()) setState(() => showShops(shops, wanted, only));
   });
 
   Future<void> nextPage() => newest((mine) async {
@@ -730,8 +751,11 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
       regionId!,
       cursor: cursor,
       cuisine: listed,
+      kind: listedKind?.id,
     );
-    if (mine()) setState(() => showShops(next, listed, next: true));
+    if (mine()) {
+      setState(() => showShops(next, listed, listedKind, next: true));
+    }
   });
 
   Future<void> load() => newest((mine) async {
@@ -740,18 +764,19 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
     // The cart's area, or the one chosen on this phone before an order emptied the cart (B12).
     final area = await SavedArea.of(widget.api).restore(cart, areas);
     final selected = areas.any((r) => r.id == area) ? area : null;
-    final wanted = cuisineFilter;
+    final wanted = cuisineFilter, only = kind;
     final shops = selected == null
         ? <Branch>[]
-        : await widget.api.branches(selected, cuisine: wanted);
+        : await widget.api.branches(selected, cuisine: wanted, kind: only?.id);
     if (mine()) {
       setState(() {
         regions = areas;
         regionId = selected;
-        showShops(shops, wanted);
+        showShops(shops, wanted, only);
       });
       if (selected != null) {
         unawaited(loadOffers(selected));
+        unawaited(loadKinds(selected));
         widget.onRegionSelected?.call(
           areas.firstWhere((area) => area.id == selected).name,
         );
@@ -772,6 +797,20 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
     } catch (_) {}
   }
 
+  /// The kinds the staff added, as more chips: a bonus too. The one on screen stays when it has no shop left here.
+  Future<void> loadKinds(String region) async {
+    try {
+      final found = await widget.api.shopKinds(region);
+      if (!mounted || regionId != region) return;
+      setState(
+        () => added = [
+          ...found,
+          if (kind case final on? when !found.any((one) => one.id == on.id)) on,
+        ],
+      );
+    } catch (_) {}
+  }
+
   /// Another food type: the service lists only the restaurants that cook it.
   Future<void> chooseCuisine(String? id) async {
     if (id == cuisine || regionId == null) return;
@@ -779,15 +818,16 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
     await list();
   }
 
-  Future<void> chooseKind(String? kind) async {
-    if (kind == category) return;
-    final wasRestaurants = restaurants;
+  Future<void> chooseKind(String? next, [ShopKind? only]) async {
+    if (next == category && only?.id == kind?.id) return;
+    final again = restaurants || only != null || kind != null;
     setState(() {
-      category = kind;
+      category = next;
+      kind = only;
       cuisine = null;
     });
-    // Leaving the restaurants with a food type chosen lists every shop again.
-    if (wasRestaurants && regionId != null) await list();
+    // Leaving the restaurants or an added kind, or choosing one, lists the shops again.
+    if (again && regionId != null) await list();
   }
 
   Future<void> select(String id) async {
@@ -796,7 +836,9 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
     await move(id);
     moving = false;
     if (!mounted) return;
-    if (regionId == id || error == null && cuisineFilter != listed) {
+    if (regionId == id ||
+        error == null &&
+            (cuisineFilter != listed || kind?.id != listedKind?.id)) {
       await list();
     } else {
       setState(chipsBack);
@@ -870,9 +912,11 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
       setState(() {
         regionId = id;
         offers = const {};
-        showShops(const [], cuisineFilter);
+        added = [?kind];
+        showShops(const [], cuisineFilter, kind);
       });
       unawaited(loadOffers(id));
+      unawaited(loadKinds(id));
       widget.onRegionSelected?.call(
         regions.firstWhere((area) => area.id == id).name,
       );
@@ -912,11 +956,19 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
         )
       : ChipRow(
           children: [
-            for (final (kind, label) in shopKinds)
+            for (final (fixed, label) in shopKinds)
               V5Chip(
                 label: label,
-                selected: category == kind,
-                onTap: () => chooseKind(kind),
+                selected: category == fixed && kind == null,
+                onTap: () => chooseKind(fixed),
+              ),
+            for (final one in added)
+              V5Chip(
+                key: ValueKey('kind-${one.id}'),
+                label: one.name,
+                emoji: one.emoji,
+                selected: kind?.id == one.id,
+                onTap: () => chooseKind('OTHER', one),
               ),
           ],
         );
@@ -954,7 +1006,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
     final filtered = openOnly || topRated || withOffer;
     return Scaffold(
       appBar: AppBar(
-        title: Text(shopsTitle(category)),
+        title: Text(kind?.name ?? shopsTitle(category)),
         actions: [
           if (widget.api.authenticated)
             RoundIconButton(
