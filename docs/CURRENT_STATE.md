@@ -12,7 +12,7 @@ The owner's picture, built as it is: the map on the whole screen, «رايح ف�
 
 ## The page of a ride, and writing where to (1 January 2027)
 
-- «مشوارك» after the pictures the owner approved: one map and one sheet from the search to the stars. One new read, `GET /api/live/rides/:id/line`, for the road ahead; on an older service the map shows the places without it. «إلغاء الطلب» is red, and the number and the date are gone.
+- «مشوارك» after the pictures the owner approved: one map and one sheet from the search to the stars. One new read, `GET /api/live/rides/:id/line`, for the road ahead; on an older service the map shows the places without it. «إلغاء المشوار» is red, and the number and the date are gone.
 - «على فين؟» is written, with the places of that name while the customer types, from open map data on our own server: [PLACES.md](production/PLACES.md). Two new routes, no migration. The server needs the file of places (`PLACES_FILE`); without it only the shops are found.
 
 ## Doctors and clinics, closed by default (31 December 2026)

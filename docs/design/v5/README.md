@@ -52,7 +52,7 @@ not of the arrival, because nobody knows yet how long a Rider takes to come; and
 beside «رايح فين؟» turns them round.
 
 `ride-follow-2027-01-01.jpg`: «مشوارك» in its six stages, the pictures the owner approved the same day («نفذ الديزاين دا ب احسن
-حاجه»). Built in `apps/customer/lib/ride_follow.dart`. Two things changed after it: «إلغاء الطلب» is red, and the line with the
+حاجه»). Built in `apps/customer/lib/ride_follow.dart`. Two things changed after it: «إلغاء المشوار» is red, and the line with the
 ride's number and date is gone.
 
 `vehicles/*.svg`: the four vehicles, drawn for Tayarak; the app carries them as PNG in `apps/customer/assets/vehicles`.
