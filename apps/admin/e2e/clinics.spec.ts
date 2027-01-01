@@ -12,6 +12,14 @@ test('staff add a clinic, its doctor sets it up, and staff switch it on', async 
   await expect(row(mine.doctorName)).toContainText('أطفال');
   // The other journey (clinic.spec.ts) raises this doctor's price from 150 to 200; nobody touches the quiet one's.
   await expect(row(mine.doctorName)).toContainText(/(150|200) \/ 75/); await expect(row(world.clinics.quiet)).toContainText(/200 \/ مجانًا/); await check('10-clinics');
+  // On a phone every clinic takes the same lines: its state stands beside its specialty, whatever the price or the state says.
+  // Only a long name may take a second line, above them.
+  if (viewport === 'mobile') for (const width of [320, 360, 412]) {
+    await page.setViewportSize({ width, height: 840 });
+    const lines = await page.locator('.clinics-table tbody tr:has(.clinic-booked)').evaluateAll(rows => rows.map(tr => { const middle = (name: string) => { const box = tr.querySelector(name)!.getBoundingClientRect(); return box.top + box.height / 2; }; return { beside: Math.abs(middle('.clinic-state') - middle('.clinic-specialty')) < 4, below: middle('.clinic-booked') > middle('.clinic-state') + 10, under: tr.getBoundingClientRect().bottom - middle('.clinic-state') }; }));
+    expect(lines.length).toBeGreaterThan(1); expect(lines.every(line => line.beside && line.below), `${width}px`).toBe(true); const under = lines.map(line => line.under); expect(Math.max(...under) - Math.min(...under), `${width}px`).toBeLessThan(3); expect(await tooWide(page)).toEqual([]);
+    await page.screenshot({ path: testInfo.outputPath(`10-clinics-${width}.png`), fullPage: true });
+  }
 
   await page.getByRole('link', { name: 'عيادة جديدة' }).click(); await expect(page.locator('.topbar h1')).toHaveText('عيادة جديدة');
   await page.getByLabel('اسم الدكتور').fill(name); await pick(page, page.getByRole('combobox', { name: 'التخصص' }), 'INTERNAL'); await page.getByLabel('اللقب (اختياري)').fill('أخصائي الباطنة'); await page.getByLabel('تليفون العيادة').fill('0882345678'); await page.getByLabel('العنوان').fill('شارع مصطنع للاختبار');

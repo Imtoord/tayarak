@@ -1652,13 +1652,16 @@ dialog.sheet[open] { position: fixed; inset: 0; display: grid; align-content: st
 @media (max-width: 1000px) { .clinic-form { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) {
   .clinic-form-end > .primary { flex: 1 1 100%; }
-  /* Two lines for a clinic: its name with the switch and the arrow, then the facts. */
-  .data-table.stack.clinics-table tbody tr:has(> .cell-actions > .row-link:only-child) { gap: 6px 10px; padding-inline-end: 8px; font-size: 13.5px; }
+  /* Three lines for every clinic: its name with the switch and the arrow, its specialty with its state, then its price
+     and bookings. The state has its own place, so a long price or a long state never pushes it down alone. */
+  .data-table.stack.clinics-table tbody tr:has(> .cell-actions > .row-link:only-child) { gap: 4px 10px; padding-block: 8px 10px; padding-inline-end: 8px; font-size: 13.5px; }
   .data-table.stack.clinics-table tr:not(.row-detail) > .cell-wide { flex: 1 1 calc(100% - 120px); font-size: 15px; }
-  .data-table.stack.clinics-table tr:not(.row-detail) > td { order: 3; }
+  .data-table.stack.clinics-table tr:not(.row-detail) > td { order: 5; }
   .data-table.stack.clinics-table tr:not(.row-detail) > .cell-wide { order: 0; }
   .data-table.stack.clinics-table tr:not(.row-detail) > .clinic-on { order: 1; }
   .data-table.stack.clinics-table tr:not(.row-detail) > .cell-actions { position: static; order: 2; margin: 0; }
-  .data-table.stack.clinics-table td:has(> .badge) { margin-inline-start: auto; padding-inline-end: 6px; }
+  .data-table.stack.clinics-table tr:not(.row-detail) > .clinic-specialty { flex: 1 1 calc(100% - 150px); order: 3; }
+  .data-table.stack.clinics-table tr:not(.row-detail) > .clinic-state { order: 4; margin-inline-start: auto; padding-inline-end: 6px; }
+  .data-table.stack.clinics-table tr:not(.row-detail) > .clinic-booked { margin-inline-start: auto; padding-inline-end: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
