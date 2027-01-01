@@ -31,9 +31,16 @@ export function words(value: string): string[] {
   return plain(value).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(word => {
     const one = same.get(word) ?? word;
     // «الجمهورية» and «جمهورية» are one name. A short word keeps its letters: «الف» is not «ف».
-    return one.length > 4 && one.startsWith('ال') ? one.slice(2) : one;
+    const bare = one.length > 4 && one.startsWith('ال') ? one.slice(2) : one;
+    return same.get(bare) ?? bare;
   });
 }
+
+/** One of these alone is a question for the nearest of its kind, whatever that is called: «صيدلية» is not a street's name. */
+const wanted = new Map<string, PlaceKind>(Object.entries({ 'صيدليه': 'PHARMACY', 'اجزاخانه': 'PHARMACY', 'مستشفي': 'HEALTH', 'عياده': 'HEALTH', 'مدرسه': 'SCHOOL', 'معهد': 'SCHOOL', 'مسجد': 'MOSQUE', 'كنيسه': 'CHURCH',
+  'محطه': 'STATION', 'موقف': 'STATION', 'بنك': 'BANK', 'بنزينه': 'FUEL', 'مطعم': 'FOOD', 'كافيه': 'FOOD', 'قهوه': 'FOOD', 'سوبرماركت': 'SHOP', 'نادي': 'PARK', 'حديقه': 'PARK', 'فندق': 'HOTEL' } as const));
+/** The last letters may still be missing, but «مسج» is not enough to push every name away. */
+const kindWanted = (query: string[]) => query.length > 1 ? undefined : wanted.get(query[0]) ?? (query[0].length > 3 ? [...wanted].find(([word]) => word.startsWith(query[0]))?.[1] : undefined);
 
 /** One letter missing, added, changed or in the other's place, over the length of [typed]: the rest may still be typed. */
 export function nearly(typed: string, word: string): boolean {
@@ -85,7 +92,7 @@ export class PlaceIndex {
   static find(indexes: PlaceIndex[], typed: string, { near, limit = 8, within = 50_000, keep = () => true }: { near?: LatLng; limit?: number; within?: number; keep?: (at: Place) => boolean } = {}): Found[] {
     const query = words(typed).slice(0, 8);
     if (!query.length) return [];
-    const as = spaced(typed);
+    const as = spaced(typed), kind = kindWanted(query);
     const hits: { row: Row; text: string; score: number; meters: number | null }[] = [];
     for (const { rows } of indexes) for (const row of rows) {
       let score = Infinity, text = '';
@@ -96,6 +103,8 @@ export class PlaceIndex {
         const exactly = one + (spaced(name.text).includes(as) ? 0 : .5);
         if (exactly < score) { score = exactly; text = name.text; }
       }
+      // First those that say it themselves («مستشفى ديروط», before the dentist's), then the others of the kind, then streets.
+      if (kind && row.kind === kind) { score = score === Infinity ? 0 : -1; text = row.name; } else if (kind) score++;
       if (score === Infinity) continue;
       const meters = near ? metersBetween(near[0], near[1], row.lat, row.lng) : null;
       if (meters !== null && meters > within) continue;
