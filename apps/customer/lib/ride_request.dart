@@ -183,12 +183,14 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
       MaterialPageRoute(
         builder: (_) => RidePointPicker(
           api: widget.api,
+          regionId: widget.regionId,
           isPickup: isPickup,
           current: isPickup ? pickup : destination,
           center: widget.center,
           near: isPickup || pickup == null
               ? null
               : LatLng(pickup!.latitude, pickup!.longitude),
+          before: before,
           showMap: widget.showMap,
         ),
       ),
@@ -243,6 +245,22 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
     }
     for (final ride in rides) {
       add(ride.pickup);
+    }
+    return found;
+  }
+
+  /// The places of earlier rides for the page that chooses one, each once. The saved addresses are in it already.
+  List<RidePoint> get before {
+    final found = <RidePoint>[];
+    for (final ride in rides) {
+      for (final place in [ride.destination, ride.pickup]) {
+        if (found.length == 5) return found;
+        bool same(DeliveryPlace other) =>
+            other.text == place.text || _apart(other, place) < 60;
+        if (place.text == RidePoint.pinOnly) continue;
+        if (saved.any(same) || found.any(same)) continue;
+        found.add(place);
+      }
     }
     return found;
   }
@@ -600,19 +618,25 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
     if (choosing)
       for (final way in plan?.vehicles ?? const <RideWay>[]) _wayRow(way)
     else if (destination == null)
-      for (final place in suggestions)
-        _SuggestionRow(
-          place.point,
-          saved: place.saved,
-          seconds: secondsTo(place.point),
-          onTap: busy
-              ? null
-              : () {
-                  destination = place.point;
-                  look();
-                },
-        ),
+      for (final place in suggestions) _suggestionRow(place.point, place.saved),
   ];
+
+  Widget _suggestionRow(RidePoint place, bool saved) {
+    final (name, area) = placeWords(place.shown);
+    final seconds = secondsTo(place);
+    return RidePlaceRow(
+      icon: saved ? Icons.bookmark_border : Icons.schedule,
+      name: name,
+      detail: area,
+      aside: seconds == null ? null : rideMinutes(seconds),
+      onTap: busy
+          ? null
+          : () {
+              destination = place;
+              look();
+            },
+    );
+  }
 
   Widget _foot({bool edge = true}) {
     final kind = way;
@@ -855,91 +879,10 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
   }
 }
 
-double _apart(RidePoint a, RidePoint b) => metersBetween(
+double _apart(DeliveryPlace a, DeliveryPlace b) => metersBetween(
   LatLng(a.latitude, a.longitude),
   LatLng(b.latitude, b.longitude),
 );
-
-/// A place to go to with one press.
-class _SuggestionRow extends StatelessWidget {
-  const _SuggestionRow(
-    this.point, {
-    required this.saved,
-    required this.seconds,
-    required this.onTap,
-  });
-  final RidePoint point;
-  final bool saved;
-  final int? seconds;
-  final VoidCallback? onTap;
-  @override
-  Widget build(BuildContext context) {
-    final (name, area) = placeWords(point.shown);
-    final time = seconds == null ? null : rideMinutes(seconds!);
-    final beside = MediaQuery.textScalerOf(context).scale(10) <= 13;
-    const quiet = TextStyle(color: tayarakMuted, fontSize: 12.5);
-    return Semantics(
-      button: true,
-      label: [name, ?area, ?time].join(', '),
-      excludeSemantics: true,
-      onTap: onTap,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 58),
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 12, 6),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: tayarakCanvas,
-                  child: Icon(
-                    saved ? Icons.bookmark_border : Icons.schedule,
-                    size: 19,
-                    color: tayarakInk,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          height: 1.4,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      if (area != null)
-                        Text(
-                          area,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: quiet,
-                        ),
-                      if (time != null && !beside) Text(time, style: quiet),
-                    ],
-                  ),
-                ),
-                if (time != null && beside) ...[
-                  const SizedBox(width: 8),
-                  Text(time, style: quiet),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// The map under the sheet: the two places with their names, and the road between them once the service sent it.
 class RideRequestMap extends StatefulWidget {

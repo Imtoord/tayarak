@@ -497,6 +497,43 @@ const customerEnglish = <String, String>{
       "Sign in to order anything from any shop in your area.",
   'سجّل دخولك علشان تبعت طرد.': "Sign in to send a parcel.",
   '{day} • رقم {code}': "{day} • No. {code}",
+  // Choosing one place of a ride (ride_place.dart).
+  'اكتب العنوان أو اسم المكان': "Type an address or a place",
+  'امسح الكتابة': "Clear the text",
+  'بندوّر على المكان': "Looking for the place",
+  'حدد على الخريطة': "Choose on the map",
+  'بنقراه لما تفتح المشوار أو تدوس هنا بس.':
+      "Read only when you open a ride or tap here.",
+  'مشاويرك قبل كده': "Your earlier rides",
+  'استخدم «{words}»': "Use “{words}”",
+  'وحدد مكانه على الخريطة': "and mark it on the map",
+  'البحث مش متاح دلوقتي. حدد المكان على الخريطة.':
+      "Search isn't available right now. Mark the place on the map.",
+  'البحث مش متاح دلوقتي. جرّب كمان شوية.':
+      "Search isn't available right now. Try again in a little while.",
+  'ملقيناش مكان بالاسم ده. حدده على الخريطة، والمندوب هيشوف اللي كتبته.': "We couldn't find a place with that name. Mark it on the map, and the Rider will see what you typed.",
+  'ملقيناش مكان بالاسم ده. جرّب اسم الشارع.':
+      "We couldn't find a place with that name. Try the street's name.",
+  'أسماء الأماكن من {sources}': "Place names from {sources}",
+  'دوس على الخريطة الأول وحدد المكان.': "Tap the map first to mark the place.",
+  'لو مش مظبوط، دوس على الخريطة في المكان الصح.':
+      "Not quite right? Tap the right place on the map.",
+  'هتركب منين؟': "Where from?",
+  'شارع': "Street",
+  'مدينة': "Town",
+  'قرية': "Village",
+  'منطقة': "Area",
+  'محطة': "Station",
+  'مستشفى أو عيادة': "Hospital or clinic",
+  'مدرسة أو معهد': "School",
+  'مسجد': "Mosque",
+  'كنيسة': "Church",
+  'مكتب أو مصلحة': "Office",
+  'بنك': "Bank",
+  'بنزينة': "Petrol station",
+  'أكل وشرب': "Food and drink",
+  'نادي أو حديقة': "Club or park",
+  'فندق': "Hotel",
   // Personal ride (ride_request.dart, customer_ride.dart).
   'المشاوير مش متاحة دلوقتي. جرّب كمان شوية.':
       "Rides are not available right now. Try again in a while.",
@@ -535,7 +572,6 @@ const customerEnglish = <String, String>{
   'مش قادرين نسعّر المشوار ده. غيّر نقطة الركوب أو الوجهة.':
       "We cannot price this ride. Change the pickup point or the destination.",
   'نقطة الركوب والوجهة في نفس المكان. غيّر واحدة منهم.': "The pickup point and the destination are the same place. Change one of them.",
-  'بنقرا موقعك لما تفتح صفحة المشوار أو تدوس هنا بس، ومش بنتابعه.': "We read your location only when you open the ride page or tap here, and don't track it.",
   'مفيش اتصال. جرّب تاني.': "No connection. Try again.",
   'السعر اتحدّث. راجعه وأكّد تاني.':
       "The price was updated. Check it and confirm again.",
@@ -545,8 +581,6 @@ const customerEnglish = <String, String>{
   'بنحسب السعر': "Working out the fare",
   '{distance} • {time}': "{distance} • {time}",
   'من غير إذن الموقع، حط الدبوس على الخريطة أو اختار عنوان محفوظ.': "Without location permission, put the pin on the map or choose a saved address.",
-  'حدد المكان على الخريطة أو اختار عنوان محفوظ.':
-      "Choose the place on the map or pick a saved address.",
   'دوس على الخريطة في المكان بالظبط.': "Tap the map at the exact place.",
   'المكان متحدد.': "The place is set.",
   'مثلاً: قدام الصيدلية، جنب البوابة':

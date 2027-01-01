@@ -33,6 +33,7 @@ part 'devices.dart';
 part 'anything.dart';
 part 'parcels.dart';
 part 'rides.dart';
+part 'places.dart';
 part 'funnel.dart';
 part 'options.dart';
 part 'pharmacy_chat.dart';

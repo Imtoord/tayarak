@@ -36,6 +36,8 @@ All three are public (the tiles are public OpenStreetMap data). Each outside req
 
 **Verified on 2026-12-07 (development PC, synthetic points only):** the API fetched a real Cairo tile with the real key and served the second request from its cache; a headless Edge drew the portal style and the Flutter web build (Arabic and English) with real tiles from the local API. Screenshots are in the ignored `.local/qa/maps/`. **Not verified:** a phone or emulator build, the API behind Caddy, and behaviour when the daily limit is reached in production.
 
+Finding a place by its name is separate from the map and needs no key: [PLACES.md](PLACES.md).
+
 ## Self-hosted tiles (F4e)
 
 Public OpenStreetMap tile servers do not allow app traffic, so the tiles are self-hosted. It is free, with no account and no per-request cost.

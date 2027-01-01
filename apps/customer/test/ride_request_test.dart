@@ -183,9 +183,7 @@ Widget request(
 Future<void> choose(WidgetTester t, String hint, String address) async {
   await t.tap(find.text(hint).last);
   await t.pumpAndSettle();
-  await t.tap(find.widgetWithText(ChoicePill, address));
-  await t.pump();
-  await t.tap(find.byType(FilledButton).last);
+  await t.tap(find.text(address));
   await t.pumpAndSettle();
 }
 
@@ -622,9 +620,7 @@ void main() {
     await choose(t, 'حدد نقطة الركوب', 'البيت');
     await t.tap(find.text('حدد الوجهة'));
     await t.pumpAndSettle();
-    await t.tap(find.widgetWithText(ChoicePill, 'الشغل'));
-    await t.pump();
-    await t.tap(find.byType(FilledButton).last);
+    await t.tap(find.text('الشغل'));
     await t.pump();
     await t.pump(const Duration(seconds: 1));
     expect(enabled(t, 'بنحسب السعر…'), isFalse);

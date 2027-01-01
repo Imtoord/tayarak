@@ -43,13 +43,14 @@ import { SupportModule } from './support/support';
 import { ReviewModule } from './reviews/reviews';
 import { RiderPerformanceModule } from './performance/rider-performance';
 import { MapTilesModule } from './maps/map-tiles';
+import { PlacesModule } from './maps/places';
 import { RidesModule } from './rides/rides.module';
 import { ParcelModule } from './parcels/parcels';
 import { MediaModule } from './media/media';
 import { RegionRolloutModule } from './management/region-services';
 import { FunnelModule } from './management/funnel';
 
-@Module({ imports: [LiveSignalsModule, RegionRolloutModule, FunnelModule, MediaModule, RidesModule, ParcelModule, MapTilesModule, SalesReportModule, RiderPerformanceModule, ReviewModule, ClientErrorModule, LiveCodModule, AnythingOrdersModule, LiveReturnModule, OrderPhotoModule, MoneyGapModule, EmailAccountModule, LiveReportModule, ShopCommissionModule, DeviceModule, CatalogImportModule, ServiceHealthModule, GlobalSearchModule, JoinRequestModule, TariffPreviewModule, RiderMapModule, PromotionsModule, ReferralsModule, SettlementModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, AccountAdministrationModule, ManagementModule, CommerceModule, ChatModule, SupportModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
+@Module({ imports: [LiveSignalsModule, RegionRolloutModule, FunnelModule, MediaModule, RidesModule, ParcelModule, MapTilesModule, PlacesModule, SalesReportModule, RiderPerformanceModule, ReviewModule, ClientErrorModule, LiveCodModule, AnythingOrdersModule, LiveReturnModule, OrderPhotoModule, MoneyGapModule, EmailAccountModule, LiveReportModule, ShopCommissionModule, DeviceModule, CatalogImportModule, ServiceHealthModule, GlobalSearchModule, JoinRequestModule, TariffPreviewModule, RiderMapModule, PromotionsModule, ReferralsModule, SettlementModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, AccountAdministrationModule, ManagementModule, CommerceModule, ChatModule, SupportModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer.apply((request: { originalUrl: string }, response: { setHeader(name: string, value: string): void; status(code: number): { json(body: unknown): void } }, next: () => void) => {
