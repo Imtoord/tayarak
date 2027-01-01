@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/live_screen.dart' show SentCheckout;
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_customer/customer_design.dart';
 import 'package:tayarak_customer/cart_store.dart';
 import 'package:tayarak_customer/cart_ui.dart';
@@ -193,7 +194,13 @@ Future<void> press(WidgetTester tester, Finder what) async {
 }
 
 final confirm = find.text('أكّد الطلب');
-final readAgain = find.byTooltip('تحديث السلة');
+
+/// Pulls the page down, which reads the cart again.
+Future<void> readAgain(WidgetTester tester) async {
+  await tester.fling(find.byType(PageBody), const Offset(0, 500), 1500);
+  await tester.pumpAndSettle();
+}
+
 const empty = 'السلة لسه فاضية', perhaps = 'ممكن طلبك يكون اتسجّل';
 
 void main() {
@@ -233,7 +240,7 @@ void main() {
       expect(find.byType(CustomerOrderTracking), findsNothing);
       expect(service.sent, hasLength(1));
 
-      await press(tester, readAgain);
+      await readAgain(tester);
       expect(find.text(empty), findsNothing);
       expect(openOrder(tester), 'o1');
       expect(service.sent, hasLength(2));
@@ -279,7 +286,7 @@ void main() {
       await openCart(tester, service);
       await tester.pumpAndSettle();
       await press(tester, confirm);
-      await press(tester, readAgain);
+      await readAgain(tester);
       expect(find.text(perhaps), findsOneWidget);
       expect(find.text(empty), findsNothing);
       await press(tester, find.widgetWithText(FilledButton, 'طلباتي'));
@@ -370,7 +377,7 @@ void main() {
       await press(tester, find.byTooltip('حذف رز'));
       expect(service.qty, isEmpty);
       expect(find.text(empty), findsOneWidget);
-      await press(tester, readAgain);
+      await readAgain(tester);
       expect(find.text(empty), findsOneWidget);
       expect(service.sent, isEmpty, reason: 'the customer emptied it');
 
@@ -382,10 +389,10 @@ void main() {
       service
         ..qty.clear()
         ..version += 1;
-      await press(tester, readAgain);
+      await readAgain(tester);
       expect(find.text(empty), findsOneWidget);
       expect(service.sent, hasLength(1));
-      await press(tester, readAgain);
+      await readAgain(tester);
       expect(find.text(empty), findsOneWidget);
       expect(service.sent, hasLength(1));
       expect(service.orders, isEmpty);
@@ -488,7 +495,7 @@ void main() {
     await tester.pumpWidget(app(CustomerCart(api: api)));
     await tester.pumpAndSettle();
     expect(find.text('رز'), findsOneWidget);
-    expect(find.text('منتج واحد من محل واحد'), findsOneWidget);
+    expect(find.text('قطعة واحدة من محل واحد'), findsOneWidget);
     await tester.tap(find.byTooltip('حذف رز'));
     await tester.pumpAndSettle();
     expect(service.qty, isEmpty);

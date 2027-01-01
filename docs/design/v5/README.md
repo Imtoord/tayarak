@@ -13,13 +13,33 @@ owner approved these pictures («نفذ كل شي») and allowed changes that ma
   with `helpers-portal.js`.
 - `rider-01…12.png`: all 36 Rider screens, approved by the owner on 19 December 2026 («نفذ الطيار»); source
   `rider.html` (screens 1–15) and `rider2.html` (16–36).
+- `cart-2026-12-31.jpg`: the cart page that took the place of `customer-05` (owner, 31 December 2026, «تمام نفذ»), from
+  the app itself with made-up data. See «The cart page» below.
 - `base.css`: the styles every page shares. The emoji are placeholders for the
   shops' real photos; names and numbers are made up.
 
 Rules every screen follows:
-- White screens; `tayarakCanvas` (grey) only for the portal's page background and the thin bands between groups.
+- White screens; `tayarakCanvas` (grey) only for the portal's page background, the cart page, and the thin bands
+  between groups.
 - One red (`tayarakRed`) for the one main action and the selected tab; everything else ink, muted or soft tints.
 - The shop's rating (star, average, count) sits beside its name wherever the name is shown.
 - Pictures are big and rounded; a «+» on the product picture adds it; a red bar at the bottom opens the cart. The bar stays off every page with a button or a message box of its own at the bottom (`BottomBar` and `OwnsFoot` tell it), and away while the keyboard is open; a page that only scrolls ends clear of it, and a short message shows above it.
 - Four tabs in the customer app: الرئيسية، عروض، طلباتي، حسابي. Support lives in حسابي and inside each order.
 - Food types come from `packages/tayarak_api/lib/cuisines.dart` (API: `apps/api/src/commerce/cuisines.ts`).
+
+## The cart page (31 December 2026)
+
+Three white cards on the grey page, in the order a person decides: «طلبك» (the lines by shop), «التوصيل» or «الاستلام»,
+and «الحساب» as a till receipt; one red button under them. Code: `LiveCheckoutScreen` in
+`packages/tayarak_api/lib/live_screen.dart`, its pieces and sheets in `packages/tayarak_api/lib/checkout_parts.dart`, the
+lines in `CustomerCart` (`apps/customer/lib/connected_customer.dart`).
+
+- Each decision is one row that already has an answer, and opens a sheet: the address, the time, the vehicle, and what to
+  do about a missing product. An address is changed with the pencil in its sheet and removed only inside the form.
+- The bill always has the same lines. While a price is on its way its place waits, so the page does not jump.
+- The button says the next step: «ضيف عنوان وكمّل», «بنحسب سعر التوصيل…», «أكّد الطلب» with the cash, «اختار ميعاد تاني».
+  Why something was refused, or what changed by itself, stands right over it.
+- A chosen delivery time is looked up again after the cart changes. One that is gone is asked for again, never sent.
+- Amounts on this page drop «.00» (`egpShort`); receipts and orders keep it (`egp`).
+- Pulling the page down reads the cart again, and a screen reader has the same as an action of the page. There is no
+  refresh button.

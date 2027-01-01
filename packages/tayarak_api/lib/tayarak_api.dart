@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 import 'basemap.dart' show configuredApiBase;
 import 'counts.dart';
 import 'l10n.dart';
-import 'ui.dart' show cairoClock, serverDay, serverMoment, Tone;
+import 'ui.dart' show cairoClock, cairoDay, serverDay, serverMoment, Tone;
 
 export 'counts.dart';
 
@@ -310,6 +310,10 @@ String plainMessage(String value) =>
 /// Pounds and piasters with thousands separators, kept left-to-right inside Arabic text: `-1,234.50 ج.م`.
 String egp(int piasters) =>
     tr('{amount} ج.م', {'amount': '\u2066${_pounds(piasters)}\u2069'});
+
+/// The same amount without «.00» when it is whole pounds («194 ج.م», «22.50 ج.م»). For the cart page, where many
+/// amounts stand together; a receipt keeps [egp].
+String egpShort(int piasters) => egp(piasters).replaceFirst('.00', '');
 
 String _pounds(int piasters) {
   final whole = (piasters.abs() ~/ 100).toString().replaceAllMapped(

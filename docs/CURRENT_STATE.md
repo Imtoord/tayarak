@@ -14,6 +14,10 @@ Asked for by the owner. On a branch, not released: every part is built and teste
 - **The clinic** runs today's queue, the days ahead, patients, money (the doctor only), staff and prices in the portal.
 - **The customer** finds a doctor, books for themselves or for one of their people, follows the turn live, moves or cancels it, and after the visit gets the follow-up, a pharmacy to ask and a way to complain.
 
+## The cart page, redrawn (31 December 2026)
+
+Asked for by the owner, who approved the pictures first. Three cards («طلبك», «التوصيل», «الحساب»), a sheet behind each decision, and one red button that says the next step. Only the app changed: prices, orders, idempotency and the API are as they were, and there is no migration. Rules and a picture: [design/v5](design/v5/README.md#the-cart-page-31-december-2026).
+
 ## Pharmacy invoices, closed by default (31 December 2026)
 
 Asked for by the owner, who changed the earlier decision that medicine ends at the chat. One migration, `20261231100000_pharmacy_invoices`. Released to staging the same evening with #288 (`577fc0d`; the way back is `22ea0c8`), closed there: the server setting is not set and no area has the switch. Before anyone presses that switch read "Going back to an older version" in the document below.

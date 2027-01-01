@@ -7,10 +7,10 @@ no-show), migration `20261215110000_shop_pickup`. Tests: `apps/api/test/shop-pic
 
 ## What the customer does
 
-1. At «تأكيد الطلب» the customer chooses «توصيل لحد البيت» (the delivery flow, unchanged) or «هستلم من المحل بنفسي».
+1. In the cart the customer chooses «توصيل للبيت» (the delivery flow, unchanged) or «هستلم بنفسي».
    The choice shows only where the region has `SHOP_PICKUP` switched on (`GET /live/regions/:id/status` → `shopPickup`).
 2. Pickup is offered only for a cart from **one shop branch**. A cart from two or more shops stays delivery, and the
-   screen says why («الاستلام من المحل متاح بس لما الطلب كله من محل واحد.»).
+   screen says why («الاستلام بنفسك متاح لما الطلب كله من محل واحد.»).
 3. No address, no vehicle, no delivery price: the button is «أكّد الطلب» and sends `POST /live/orders` with
    `{ cartVersion, fulfilment: 'PICKUP' }` and **no** `quoteId` (a quote or a schedule is refused with 400).
 4. «طلباتك» and the order details show where it stands: «طلبك هيبقى جاهز الساعة 4:15، تعالى استلمه من …», the

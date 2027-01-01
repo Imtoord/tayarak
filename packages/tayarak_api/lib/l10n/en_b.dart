@@ -728,7 +728,6 @@ const enB = <String, String>{
   'الطلب اتلغى، مفيش حاجة تدفعها': 'Order cancelled, nothing to pay',
   'دفعت عند الاستلام {amount}': 'Paid on delivery {amount}',
   'أكّدت إنك استلمت طلبك كله.': 'You confirmed you received your whole order.',
-  'محتاجين عنوان نوصّل عليه.': 'We need an address to deliver to.',
   'ضيف عنوان': 'Add an address',
   'عنوان جديد': 'New address',
   'المحل اعترض على رجوع الفلوس. كلّم الدعم.':
@@ -741,16 +740,7 @@ const enB = <String, String>{
   'دفعت للمحل {amount}': "You paid the shop {amount}",
   'هتدفع للمحل {amount}': "You'll pay the shop {amount}",
   'المحل قبل طلبك وبيجهّزه. لو عايز تلغي، كلّم المحل أو خدمة العملاء.': "The shop accepted your order and is preparing it. To cancel, contact the shop or customer support.",
-  'هتستلم إزاي؟': "How will you get it?",
-  'توصيل لحد البيت': "Delivery to your door",
   'هستلم من المحل بنفسي': "I'll pick it up from the shop",
-  'من غير توصيل. تدفع للمحل كاش لما تستلم.':
-      "No delivery. You pay the shop cash when you pick it up.",
-  'الاستلام من المحل متاح بس لما الطلب كله من محل واحد.':
-      "Shop pickup is only available when the whole order is from one shop.",
-  'هتدفع للمحل كاش لما تستلم طلبك: تمن المنتجات بس، من غير توصيل. مفيش دفع دلوقتي.': "You'll pay the shop cash when you pick up your order: only the products, no delivery. Nothing to pay now.",
-  'هتستلم من {shop}': "You'll pick up from {shop}",
-  'المحل هيقولك هيبقى جاهز إمتى لما يقبل الطلب، وهتلاقي عنوانه والخريطة في «طلباتك».': "The shop will tell you when it will be ready once it accepts the order; its address and map are in «Your orders».",
   'الإجمالي {amount}': "Total {amount}",
   'استلمت طلبك من {shop}': "You picked up your order from {shop}",
   'الطلب اتلغى': "The order was cancelled",
@@ -764,7 +754,6 @@ const enB = <String, String>{
       "You'll pay the shop {amount} cash when you pick it up.",
   'افتح مكان المحل على الخريطة': "Open the shop on the map",
   // Short checkout (2026-12-16)
-  'تمسح العنوان ده؟': 'Remove this address?',
   'لا': 'No',
   'امسحه': 'Remove it',
   'تعديل': 'Edit',
@@ -773,8 +762,6 @@ const enB = <String, String>{
   'كلّم {shop}': 'Message {shop}',
   '«كلّم المندوب» بيفتح لما مندوب ياخد الطلب.':
       '«Message the Rider» opens once a Rider takes the order.',
-  'كاش للمندوب لما الطلب يوصلك. مفيش دفع دلوقتي.':
-      'Cash to the Rider when the order arrives. Nothing to pay now.',
   'اختار': "Choose",
   'دوّر': "Search",
   'مفيش اختيار بالاسم ده.': "No choice by that name.",
@@ -803,4 +790,56 @@ const enB = <String, String>{
   '{items} و{n} أصناف كمان': '{items} and {n} more items',
   '{items} و{n} صنف كمان': '{items} and {n} more items',
   'وصلك الطلب كله؟': 'Did you get the whole order?',
+  // The cart page of 31 December 2026 (checkout_parts.dart).
+  'هتدفع عند الاستلام': 'You\'ll pay on delivery',
+  'تحديث السلة': 'Refresh basket',
+  'هنوصّل فين': 'Deliver to',
+  'هيوصل إمتى': 'Delivery time',
+  'هنوصّل بإيه': 'Delivery by',
+  'هنوصّل بإيه؟': 'Deliver by?',
+  'لو منتج ناقص عند المحل': 'If the shop is missing a product',
+  'الاستلام': 'Pickup',
+  'الحساب': 'The bill',
+  'العناوين ماوصلتش': 'Addresses did not load',
+  'ضيف عنوانك': 'Add your address',
+  'توصيل للبيت': 'Delivery',
+  'هستلم بنفسي': 'I\'ll pick it up',
+  'الاستلام بنفسك متاح لما الطلب كله من محل واحد.':
+      'You can pick it up yourself when the whole order is from one shop.',
+  'هتستلم من': 'Pick up from',
+  'العنوان والخريطة هيظهروا في الطلب':
+      'The address and the map will be in the order',
+  'هيجهز إمتى': 'Ready at',
+  'المحل هيقولك لما يقبل الطلب':
+      'The shop will tell you when it accepts the order',
+  'معاك كود خصم؟': 'Have a discount code?',
+  'من غير توصيل': 'No delivery',
+  'بعد العنوان': 'After the address',
+  'هتدفع لما تستلم': 'You\'ll pay on pickup',
+  'الإجمالي من غير التوصيل': 'Total without delivery',
+  'كاش للمحل. مفيش دفع دلوقتي.': 'Cash to the shop. Nothing to pay now.',
+  'كاش للمندوب. مفيش دفع دلوقتي.': 'Cash to the Rider. Nothing to pay now.',
+  'بنبعت الطلب…': 'Sending the order…',
+  'المحل هيأكّد الطلب الأول، وبعدها تروح تستلمه.':
+      'The shop confirms the order first, then you go and pick it up.',
+  'ضيف عنوان وكمّل': 'Add an address to continue',
+  'سعر التوصيل هيظهر أول ما تضيف العنوان.':
+      'The delivery fee shows as soon as you add the address.',
+  'سعر التوصيل بقى {now} بدل {before}. راجعه وأكّد تاني.': 'The delivery fee is now {now} instead of {before}. Check it and confirm again.',
+  'الميعاد اللي اخترته مبقاش متاح.':
+      'The time you chose is not available any more.',
+  'سعر التوصيل بيتغيّر حسب المركبة، وهتشوفه قبل ما تأكّد.': 'The delivery fee depends on the vehicle, and you see it before you confirm.',
+  'مفيش مندوب متصل دلوقتي': 'No Rider is online now',
+  'ضيف عنوان جديد': 'Add a new address',
+  'تعديل {address}': 'Edit {address}',
+  'أول ما المحلات تجهّزه': 'As soon as the shops prepare it',
+  'أول ما المحل يجهّزه': 'As soon as the shop prepares it',
+  'اختار الميعاد': 'Choose the time',
+  '{time}، مليان': '{time}, full',
+  '{from} لـ {to}': '{from} to {to}',
+  '{day} من {time}': '{day}, {time}',
+  'قطعة واحدة': 'one item',
+  'قطعتين': 'two items',
+  '{n} قطع': '{n} items',
+  '{n} قطعة': '{n} items',
 };

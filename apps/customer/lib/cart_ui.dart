@@ -112,6 +112,7 @@ class QtyStepper extends StatelessWidget {
     this.canAdd = true,
     this.addTooltip,
     this.floating = false,
+    this.quiet = false,
     this.min = 0,
   });
   final int qty;
@@ -124,6 +125,9 @@ class QtyStepper extends StatelessWidget {
 
   /// Over a product picture: white with a shadow instead of a thin edge.
   final bool floating;
+
+  /// On the cart page: a grey pill with dark signs, so that the one red thing there is the order's button.
+  final bool quiet;
 
   /// The least it goes down to: 0 shows the bin at one (the cart), 1 keeps «−» (a sheet's count).
   final int min;
@@ -150,13 +154,15 @@ class QtyStepper extends StatelessWidget {
         alignment: Alignment.center,
         children: [
           Positioned.fill(
-            top: 6,
-            bottom: 6,
+            top: quiet ? 4 : 6,
+            bottom: quiet ? 4 : 6,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: floating ? null : Border.all(color: tayarakLine),
+                color: quiet ? tayarakTint : Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: floating || quiet
+                    ? null
+                    : Border.all(color: tayarakLine),
                 boxShadow: floating
                     ? const [
                         BoxShadow(
@@ -227,8 +233,8 @@ class QtyStepper extends StatelessWidget {
     height: size,
     child: IconButton(
       tooltip: tooltip,
-      color: tayarakRed,
-      disabledColor: tayarakMuted,
+      color: quiet ? tayarakInk : tayarakRed,
+      disabledColor: quiet ? tayarakField : tayarakMuted,
       onPressed: enabled ? tap : null,
       icon: Icon(icon, size: 21),
     ),
