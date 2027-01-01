@@ -342,8 +342,8 @@ class SignInCard extends StatefulWidget {
   });
   final TayarakApi api;
 
-  /// Both sign up and recover by email code (a Rider then waits for staff), or activate an account staff made. There is
-  /// no SMS (owner, 18 December 2026): codes for a phone account go to the email on that account.
+  /// Both sign up and recover by email code (a Rider then waits for staff); a customer may also activate an account staff
+  /// made. There is no SMS (owner, 18 December 2026): codes for a phone account go to the email on that account.
   ///
   final String role;
   final Future<void> Function() onSignedIn;
@@ -516,15 +516,18 @@ class _SignInCardState extends State<SignInCard> with _Step {
               onPressed: busy ? null : () => openEmail(recovery: false),
               child: Text(tr('حساب مندوب جديد')),
             ),
-          const SizedBox(height: 4),
-          // Staff, shops and Riders always; customers when support made the account for them (roadmap F5b).
-          Center(
-            child: TextButton(
-              style: TextButton.styleFrom(foregroundColor: tayarakMuted),
-              onPressed: busy ? null : () => open(AccountTask.activate),
-              child: Text(tr('معايا كود تفعيل')),
+          // Customers only, when support made the account for them (roadmap F5b). Not in the Rider app (1 January 2027):
+          // a Rider signs up alone, and one that staff made opens the code on the portal, where the invitation sends them.
+          if (widget.role == 'CUSTOMER') ...[
+            const SizedBox(height: 4),
+            Center(
+              child: TextButton(
+                style: TextButton.styleFrom(foregroundColor: tayarakMuted),
+                onPressed: busy ? null : () => open(AccountTask.activate),
+                child: Text(tr('معايا كود تفعيل')),
+              ),
             ),
-          ),
+          ],
         ],
       ),
     ),

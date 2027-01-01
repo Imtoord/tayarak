@@ -134,6 +134,8 @@ void main() {
     var done = false;
     final client = api();
     await open(tester, client, () => done = true);
+    // Riders sign up alone: the code staff give is not asked for in this app.
+    expect(find.text('معايا كود تفعيل'), findsNothing);
     await tester.tap(find.text('حساب مندوب جديد'));
     await tester.pumpAndSettle();
     // A wrong address is stopped before anything is sent.
