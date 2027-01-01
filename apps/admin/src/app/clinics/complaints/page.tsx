@@ -2,7 +2,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { msg } from '../../../l10n/text.mjs';
 import { useI18n } from '../../../l10n/provider';
-import { localPhone, sourceLabels, visitLabels } from '../../clinic.mjs';
+import { localPhone, sourceLabels, visitText } from '../../clinic.mjs';
 import { type Complaint, complaintReasons, type ComplaintRow, type ComplaintView, complaintViews, parseComplaint, parseComplaints, stepText } from '../../clinics.mjs';
 import { agoText } from '../../lengths.mjs';
 import { accepted } from '../../management.mjs';
@@ -34,7 +34,7 @@ function Complaints({ session, expired, region }: { session: WebSession; expired
     <p className="quiet-note">{shown.body ?? t(complaintReasons[shown.reason])}</p>
     <dl className="finance-balances"><div><dt>{t('العيادة')}</dt><dd>{shown.clinic.doctorName}</dd></div>{shown.clinic.phone && <div><dt>{t('تليفون العيادة')}</dt><dd><a href={`tel:${shown.clinic.phone}`} dir="ltr">{localPhone(shown.clinic.phone)}</a></dd></div>}
       <div><dt>{t('المريض')}</dt><dd>{patient?.patientName ?? shown.patientName}</dd></div><div><dt>{t('الموبايل')}</dt><dd>{patient ? <a href={`tel:${patient.patientPhone}`} dir="ltr">{localPhone(patient.patientPhone)}</a> : shown.patientPhone}</dd></div>
-      <div><dt>{t('الدور')}</dt><dd>{t('رقم {turn}', { turn: shown.turnNumber })}</dd></div><div><dt>{t('الزيارة')}</dt><dd>{t(visitLabels[shown.visitType])} • {money(shown.pricePiasters)}</dd></div><div><dt>{t('الحجز')}</dt><dd>{t(sourceLabels[shown.source])} • {date(`${shown.day}T12:00:00Z`, { day: 'numeric', month: 'long' })}</dd></div></dl>
+      <div><dt>{t('الدور')}</dt><dd>{t('رقم {turn}', { turn: shown.turnNumber })}</dd></div><div><dt>{t('الزيارة')}</dt><dd>{t(visitText(shown))} • {money(shown.pricePiasters)}</dd></div><div><dt>{t('الحجز')}</dt><dd>{t(sourceLabels[shown.source])} • {date(`${shown.day}T12:00:00Z`, { day: 'numeric', month: 'long' })}</dd></div></dl>
     <h3>{t('اللي حصل')}</h3><ol className="visit-steps">{shown.history.map((row, index) => <li key={index}><time dateTime={row.at}>{date(row.at, 'time')}</time><span>{t(stepText(row))}</span></li>)}</ol>
     {shown.answer && <><h3>{t('ردنا')}</h3><p className="quiet-note">{shown.answer}</p></>}
     {!patient && <form className="reveal-form" onSubmit={reveal}><label>{t('سبب فتح بيانات المريض')}<input value={why} onChange={event => setWhy(event.target.value)} required minLength={5} maxLength={300} autoComplete="off" placeholder={t('هكلّمه أفهم اللي حصل')} /></label><button className="outline" disabled={locked || why.trim().length < 5}><Icon name="lock" />{t('افتح البيانات (بيتسجل باسمك)')}</button></form>}

@@ -211,6 +211,10 @@ class DoctorBooking {
       version = integer(v['version']),
       visitType = text(v['visitType']),
       pricePiasters = integer(v['pricePiasters']),
+      fullPiasters = v['fullPricePiasters'] is int
+          ? v['fullPricePiasters'] as int
+          : null,
+      urgent = v['urgent'] == true,
       closedByClinic = v['closedByClinic'] == true,
       cancelledByPatient = v['cancelledByPatient'] == true,
       moved = v['moved'] == true,
@@ -238,6 +242,12 @@ class DoctorBooking {
   /// Null once the customer took this person off «ناسي».
   final String? personId, relation, sex, today;
   final int turnNumber, version, pricePiasters;
+
+  /// What the visit costs when the clinic lowered its price for this patient; null otherwise.
+  final int? fullPiasters;
+
+  /// The clinic lets this one in before those who wait.
+  final bool urgent;
   final bool closedByClinic, cancelledByPatient, moved;
   final Doctor doctor;
   final TurnLine? line;

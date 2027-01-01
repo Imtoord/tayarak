@@ -10,13 +10,13 @@ const stubs = { notifications: { default: () => null } }, at = (day, time) => `$
 const dayRow = (day, extra = {}) => ({ day, opensAt: at(day, '15:00'), closesAt: at(day, '20:00'), closed: null, booked: 0, requested: 0, ...extra });
 const days = (rows, extra = {}) => ({ today: '2026-12-31', capacity: 30, queueMode: 'MIXED', days: rows, ...extra });
 const booking = (id, status, extra = {}) => ({ id, turnNumber: 1, status, version: 2, visitType: 'EXAM', pricePiasters: 15000, source: 'PHONE', arrivedAt: null, startedAt: null, cancelledByClosure: false, name: 'كمال', phone: '+201000000012', ...extra });
-const queue = (day, items = [], extra = {}) => ({ clinic: { id: 'c1', name: 'x', doctorName: 'x', queueMode: 'MIXED', capacity: 30, examPricePiasters: 15000, followUpPricePiasters: 7500 }, role: 'DOCTOR', isActive: true, takesPatients: true, day, today: '2026-12-31', now: at('2026-12-31', '12:00'), opensAt: at(day, '15:00'), closesAt: at(day, '20:00'), closed: null, delay: null, revenuePiasters: 0,
+const queue = (day, items = [], extra = {}) => ({ clinic: { id: 'c1', name: 'x', doctorName: 'x', queueMode: 'MIXED', capacity: 30, examPricePiasters: 15000, followUpPricePiasters: 7500, urgentPricePiasters: null }, role: 'DOCTOR', isActive: true, takesPatients: true, day, today: '2026-12-31', now: at('2026-12-31', '12:00'), opensAt: at(day, '15:00'), closesAt: at(day, '20:00'), closed: null, delay: null, revenuePiasters: 0,
   counts: { waiting: 0, coming: items.length, done: 0, noShow: 0, cancelled: 0, booked: items.length }, items, ...extra });
 const mine = (role = 'DOCTOR', more = []) => ({ clinics: [{ id: 'c1', name: 'د. تجريبي', doctorName: 'د. تجريبي', addressText: 'شارع أ', role }, ...more], hasShop: false });
 const found = (extra = {}) => ({ patients: [{ id: 'p1', name: 'كمال', age: 34, inQueue: false, lastExamDay: '2026-12-26', followUp: { allowed: true, until: '2027-01-09' } }], examPricePiasters: 15000, followUpPricePiasters: 7500, nextTurn: 4, expectedAt: null, ...extra });
 const person = (extra = {}) => ({ id: 'p1', name: 'كمال', phone: '+201000000012', ownPhone: null, age: 34, sex: 'MALE', followUp: { allowed: true, until: '2027-01-09', pricePiasters: 7500 }, visits: [{ id: 'v1', day: '2026-12-26', turnNumber: 3, visitType: 'EXAM', pricePiasters: 15000, status: 'COMPLETED' }, { id: 'v0', day: '2026-11-01', turnNumber: 3, visitType: 'EXAM', pricePiasters: 15000, status: 'NO_SHOW' }], ...extra });
 const patients = (items, nextPage = null) => ({ items, nextPage }), patient = (id, name, extra = {}) => ({ id, name, phone: '+201000000012', age: 34, lastVisit: '2026-12-26', visits: 4, followUp: { allowed: true, until: '2027-01-09' }, ...extra });
-const totals = { revenuePiasters: 52500, exams: 3, followUps: 1, noShow: 1, booked: 10, fromApp: 3 };
+const totals = { revenuePiasters: 52500, loweredPiasters: 7500, exams: 3, urgent: 1, followUps: 1, noShow: 1, booked: 10, fromApp: 3 };
 
 test('answers of the service are read strictly', () => {
   assert.equal(parseDays(days([dayRow('2027-01-01')])).days.length, 1); assert.equal(parsePatients(patients([patient('p', 'x')])).nextPage, null); assert.equal(parsePatient(person()).visits.length, 2);
@@ -75,7 +75,7 @@ test('the patients: search, a page more, the visits, and a booking on a day that
 });
 test('the report: the month first, then the period that is pressed', async () => {
   const session = service(path => path === 'clinics' ? mine() : { range: path.split('=')[1], from: '2026-12-01', to: '2026-12-31', months: { current: '2026-12-01', last: '2026-11-01' }, total: totals, days: path.endsWith('LAST_MONTH') ? [] : [{ day: '2026-12-30', ...totals }] }, 'MERCHANT');
-  const screen = await open('app/clinic/report/page.tsx', { session }); assert.match(screen.words(), /إيراد ديسمبر 525\.00/); assert.match(screen.words(), /حضروا 4 80% /); assert.match(screen.words(), /جم من طيارك 3 30% /); assert.match(screen.words(), /متوسط الزيارة 131\.25/); assert.match(screen.words(), /الأربعاء، 30 ديسمبر/);
+  const screen = await open('app/clinic/report/page.tsx', { session }); assert.match(screen.words(), /إيراد ديسمبر 525\.00.*منهم مستعجل: 1.*نزل من الأسعار 75\.00/); assert.match(screen.words(), /حضروا 4 80% /); assert.match(screen.words(), /جم من طيارك 3 30% /); assert.match(screen.words(), /متوسط الزيارة 131\.25/); assert.match(screen.words(), /الأربعاء، 30 ديسمبر/);
   await screen.press('نوفمبر'); assert.match(screen.words(), /إيراد نوفمبر/); assert.match(screen.words(), /لسه مفيش زيارات في المدة دي/); await screen.press('النهارده'); assert.match(screen.words(), /إيراد النهارده/); assert.doesNotMatch(screen.words(), /يوم بيوم/); screen.close();
 });
 test('the staff: somebody new gets a code, and stopping asks first', async () => {

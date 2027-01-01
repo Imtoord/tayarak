@@ -373,6 +373,26 @@ void main() {
       await leave(t);
     });
 
+    testWidgets('an urgent visit, and a price that the clinic lowered', (
+      t,
+    ) async {
+      final world = DoctorsWorld();
+      world.bookings.addAll([
+        world.booking('b1', price: 10000)..['fullPricePiasters'] = 15000,
+        world.booking('b2', price: 30000)..['urgent'] = true,
+        world.booking('b3', price: 0)..['fullPricePiasters'] = 15000,
+      ]);
+      for (final (id, words) in [
+        ('b1', 'كشف • تدفع ${egp(10000)} بدل ${egp(15000)} في العيادة'),
+        ('b2', 'كشف مستعجل • تدفع ${egp(30000)} في العيادة'),
+        ('b3', 'كشف • مجانًا بدل ${egp(15000)}'),
+      ]) {
+        await show(t, world, (api) => DoctorTurnScreen(api: api, id: id));
+        expect(find.text(words), findsOneWidget);
+        await leave(t);
+      }
+    });
+
     testWidgets('moving keeps the visit and shows the new turn', (t) async {
       final world = DoctorsWorld();
       world.bookings.add(world.booking('b1'));

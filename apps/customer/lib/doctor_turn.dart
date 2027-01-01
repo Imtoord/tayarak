@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
@@ -446,10 +447,10 @@ class _DoctorTurnScreenState extends State<DoctorTurnScreen> with ApiWork {
         icon: Icons.medical_services_outlined,
         title: isolate(doctor.name),
         line: one.pricePiasters == 0
-            ? tr('{visit} • مجانًا', {'visit': visitName(one.isFollowUp)})
+            ? '${visitOf(one)} • ${bookingPrice(one)}'
             : tr('{visit} • تدفع {price} في العيادة', {
-                'visit': visitName(one.isFollowUp),
-                'price': egp(one.pricePiasters),
+                'visit': visitOf(one),
+                'price': bookingPrice(one),
               }),
       ),
       FactRow(
@@ -523,11 +524,7 @@ class _DoctorTurnScreenState extends State<DoctorTurnScreen> with ApiWork {
         ),
       ),
       Text(
-        [
-          isolate(one.doctor.name),
-          visitName(one.isFollowUp),
-          visitPrice(one.pricePiasters),
-        ].join(' • '),
+        [isolate(one.doctor.name), visitOf(one), bookingPrice(one)].join(' • '),
         textAlign: TextAlign.center,
         style: const TextStyle(color: tayarakMuted, fontSize: 14),
       ),
@@ -1053,10 +1050,24 @@ class _MoveTurnScreenState extends State<MoveTurnScreen> with ApiWork {
             ),
             const SizedBox(height: 8),
             Hint(
-              tr(
-                'السعر زي ما هو: {price}. والدور القديم رقم {n} هيروح لغيركم.',
-                {'price': visitPrice(one.pricePiasters), 'n': one.turnNumber},
-              ),
+              one.urgent
+                  // Urgent was for its own day (clinics/doctors.ts, move).
+                  ? tr(
+                      'هيبقى كشف عادي بـ{price}. والدور القديم رقم {n} هيروح لغيركم.',
+                      {
+                        'price': egp(
+                          min(one.pricePiasters, one.doctor.examPiasters),
+                        ),
+                        'n': one.turnNumber,
+                      },
+                    )
+                  : tr(
+                      'السعر زي ما هو: {price}. والدور القديم رقم {n} هيروح لغيركم.',
+                      {
+                        'price': visitPrice(one.pricePiasters),
+                        'n': one.turnNumber,
+                      },
+                    ),
             ),
           ],
         ],

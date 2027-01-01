@@ -43,7 +43,7 @@ function Settings({ session, expired }: { session: WebSession; expired: () => vo
   const daysOff = (day: string, method: 'POST' | 'DELETE', reason?: string) => { setProblem(''); desk.send(`clinics/${clinicId}/days/${day}/closure`, reason ? { reason } : {}, method === 'POST' ? t('الإجازة اتسجلت.') : t('الإجازة اتشالت.'), { done: () => setOff(null), reload: async () => setView(await load(clinicId)) }, method); };
   const saveButton = (where: string) => <button type="button" className={`primary ${where}`} disabled={locked || (!typed && view.ready)} onClick={save}>{t('احفظ')}</button>;
   const chips = <T extends string | number>(label: string, value: T, options: { value: T; label: string }[], set: (value: T) => void) => <div className="chip-field" role="group" aria-label={label}><span>{label}</span><div>{options.map(option => <button type="button" className="chip" key={option.value} aria-pressed={option.value === value} disabled={locked} onClick={() => set(option.value)}>{option.label}</button>)}</div></div>;
-  const unit = (label: string, key: 'exam' | 'followUp' | 'capacity' | 'minutes', word: string, mode: 'decimal' | 'numeric') => <label>{label}<span className="unit-field"><input value={form[key]} inputMode={mode} maxLength={9} disabled={locked} onChange={event => edit({ [key]: event.target.value })} /><span aria-hidden="true">{word}</span></span></label>;
+  const unit = (label: string, key: 'exam' | 'followUp' | 'urgent' | 'capacity' | 'minutes', word: string, mode: 'decimal' | 'numeric') => <label>{label}<span className="unit-field"><input value={form[key]} inputMode={mode} maxLength={9} disabled={locked} onChange={event => edit({ [key]: event.target.value })} /><span aria-hidden="true">{word}</span></span></label>;
 
   return <><TopBar>{picker(choose, typed || locked)}{saveButton('only-wide')}</TopBar>
     <RecoveryStatus {...desk} error={problem || desk.error} done={problem || typed ? '' : desk.done} />
@@ -52,6 +52,7 @@ function Settings({ session, expired }: { session: WebSession; expired: () => vo
     <div className="clinic-settings">
       <section className="panel" aria-labelledby="prices"><h2 id="prices">{t('الأسعار')}</h2>
         <div className="field-pair">{unit(t('الكشف'), 'exam', t('ج.م'), 'decimal')}{unit(t('الإعادة'), 'followUp', t('ج.م'), 'decimal')}</div>
+        {unit(t('الكشف المستعجل (اختياري)'), 'urgent', t('ج.م'), 'decimal')}<p className="small-note">{t('بيدخل قبل اللي مستنيين، والاستقبال بيضيفه حتى لو العدد كمل. سيبه فاضي لو مفيش عندك.')}</p>
         {chips(t('الإعادة صالحة لحد كام يوم بعد الكشف؟'), form.window, windows.map(value => ({ value, label: t(windowText(value)) })), window => edit({ window }))}
         {chips(t('كام إعادة لكل كشف؟'), form.times, [{ value: 1, label: t('مرة') }, { value: 2, label: t('مرتين') }, { value: 3, label: t('3 مرات') }], times => edit({ times }))}</section>
       <section className="panel" aria-labelledby="queue"><h2 id="queue">{t('الدور')}</h2>

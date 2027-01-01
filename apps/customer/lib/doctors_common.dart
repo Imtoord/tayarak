@@ -136,6 +136,16 @@ String ageText(int years) => years == 0
 String visitPrice(int piasters) => piasters == 0 ? tr('مجانًا') : egp(piasters);
 
 String visitName(bool followUp) => followUp ? tr('إعادة') : tr('كشف');
+String visitOf(DoctorBooking one) =>
+    one.urgent ? tr('كشف مستعجل') : visitName(one.isFollowUp);
+
+/// «100 ج.م بدل 150 ج.م» when the clinic lowered the price.
+String bookingPrice(DoctorBooking one) => one.fullPiasters == null
+    ? visitPrice(one.pricePiasters)
+    : tr('{price} بدل {full}', {
+        'price': visitPrice(one.pricePiasters),
+        'full': egp(one.fullPiasters!),
+      });
 
 /// The year that ages are counted in: a clinic's day turns at 4 in the morning (apps/api/src/domain/clinic.ts).
 int clinicYear(DateTime now) =>

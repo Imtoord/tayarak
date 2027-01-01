@@ -40,5 +40,16 @@ test('the desk and the doctor work through a messy day together', async ({ page,
   // The doctor stops working on a day that somebody is booked on.
   await openScreen(doctor, 'الأسعار والمواعيد', 'الأسعار والمواعيد'); await doctor.getByRole('switch', { name: `شغل يوم ${weekdayNames[busy.weekday]}` }).click(); await doctor.getByRole('button', { name: 'احفظ', exact: true }).filter({ visible: true }).click();
   await expect(doctor.getByText('مابقاش يوم شغل: 1', { exact: false })).toBeVisible(); await check(doctor, '7-stranded'); await doctor.getByRole('button', { name: 'الغي حجوزات اليوم ده وبلّغهم' }).click(); await expect(doctor.getByText('مابقاش يوم شغل', { exact: false })).toHaveCount(0);
+
+  // The doctor gives an urgent examination its own price; from then on the desk lets one in first, full day or not.
+  await doctor.getByRole('textbox', { name: 'الكشف المستعجل (اختياري)' }).fill('300'); await check(doctor, '8-urgent-price'); await doctor.getByRole('button', { name: 'احفظ', exact: true }).filter({ visible: true }).click(); await expect(doctor.locator('.portal-success')).toContainText('اتحفظ.');
+  await expect(page.getByRole('button', { name: 'ضيف مريض' })).toBeEnabled(soon); await page.getByRole('button', { name: 'ضيف مريض' }).click(); await sheet.getByRole('switch', { name: 'مش معاه موبايل' }).click(); await sheet.getByLabel('اسم المريض').fill('حالة طارئة');
+  await expect(sheet.getByRole('radio', { name: /كشف مستعجل/ })).toBeChecked(); await expect(sheet.getByRole('radio', { name: /إعادة/ })).toBeDisabled(); await check(page, '9-urgent'); await sheet.getByRole('button', { name: 'ضيفه للدور' }).click(); await expect(page.locator('.now-next')).toContainText('حالة طارئة'); await expect(row(page, 'حالة طارئة')).toContainText('300.00');
+
+  // The desk takes less from one patient and nothing from another; the doctor sees it and who did it.
+  const lower = async (name: string) => { await page.getByRole('button', { name: `خطوات تانية لـ${name}` }).click(); await page.locator('.row-detail').getByRole('button', { name: 'نزّل السعر' }).click(); };
+  await lower('عم صابر'); await sheet.getByLabel('هيدفع كام؟').fill('100'); await check(page, '10-lower-price'); await sheet.getByRole('button', { name: 'احفظ السعر' }).click(); await expect(row(page, 'عم صابر')).toContainText('بدل 150.00'); await check(page, '11-lowered');
+  await lower('قريب الدكتور'); await sheet.getByRole('button', { name: 'اعفيه، مجانًا' }).click(); await expect(row(page, 'قريب الدكتور')).toContainText('مجانًا');
+  await openScreen(doctor, 'الدور النهارده', 'الدور النهارده'); await doctor.getByRole('button', { name: 'خطوات تانية لـعم صابر' }).click(); await expect(doctor.locator('.queue-phone')).toContainText('السعر نزّله استقبال زحمة'); await check(doctor, '12-doctor-sees-who');
   for (const one of consoles) one.assertClean(); await other.close();
 });

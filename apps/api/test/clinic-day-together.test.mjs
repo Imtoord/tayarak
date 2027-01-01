@@ -80,6 +80,34 @@ describe('a clinic day with everybody in it', { concurrency: false }, () => {
     done(await C.next(c, null, urgent.id)); const line = (await mine(me, id)).line; assert.deepEqual([line.insideTurn, line.ahead], [4, 0]); done(await C.step(c, id, 'arrive')); done(await C.next(c, urgent.id, id)); assert.equal((await mine(me, id)).status, 'IN_PROGRESS');
   });
 
+  const put = (c, actor, extra = {}) => L.api(actor, `/clinics/${c.id}/appointments`, 'POST', { phone: C.phone(), name: 'Synthetic urgent', visitType: 'EXAM', urgent: true, expectedPricePiasters: 30000, here: true, ...extra });
+  const price = async (c, id, pricePiasters, actor = c.desk, version) => L.api(actor, `/clinics/${c.id}/appointments/${id}/price`, 'POST', { expectedVersion: version ?? (await row(c, id)).version, pricePiasters });
+  it('urgent, with its own price: the desk lets it in first even on a full day, and those who wait see one more before them', async () => {
+    const c = await C.makeClinic('urgent price', { urgentPricePiasters: 30000, dailyCapacity: 2 }), first = await C.add(c, { here: true }), { id } = await C.book(me, c, brother.id);
+    assert.equal((await mine(me, id)).line.ahead, 1); C.refused(await put(c, c.desk), 409, /day is full/); C.refused(await put(c, c.desk, { urgent: false, over: true, expectedPricePiasters: 15000 }), 403, /Only the doctor/);
+    const urgent = done(await put(c, c.desk, { over: true })), seen = await row(c, urgent.id); assert.deepEqual([seen.urgent, seen.pricePiasters, seen.visitType], [true, 30000, 'EXAM']); assert.equal((await mine(me, id)).line.ahead, 2, 'the customer is told the truth about the wait');
+    const second = done(await put(c, c.desk, { over: true })); done(await C.next(c, null, urgent.id)); done(await C.next(c, urgent.id, second.id)); done(await C.next(c, second.id, null)); assert.equal((await mine(me, id)).line.ahead, 1, 'two urgent ones went in, and nobody lost a turn by it');
+    C.refused(await put(c, c.desk, { over: true, visitType: 'FOLLOW_UP' }), 400, /Only an examination/); C.refused(await put(c, c.desk, { day: C.day(1), here: false }), 400, /today only/); C.refused(await put(c, c.desk, { over: true, expectedPricePiasters: 15000 }), 409, /price changed/);
+    const { total } = await L.ok(c.doctor, `/clinics/${c.id}/report`); assert.deepEqual([total.revenuePiasters, total.exams, total.urgent], [60000, 2, 2]); assert.ok(first.id);
+  });
+  it('a clinic without an urgent price has no urgent visit, and an ordinary booking may become urgent at the desk', async () => {
+    const none = await C.makeClinic('no urgent'); C.refused(await put(none, none.desk), 409, /no urgent examination/);
+    const c = await C.makeClinic('turns urgent', { urgentPricePiasters: 30000 }), before = await C.add(c, { here: true }), { id } = await C.book(me, c, brother.id), change = async body => L.api(c.desk, `/clinics/${c.id}/appointments/${id}/visit`, 'POST', { expectedVersion: (await row(c, id)).version, visitType: 'EXAM', ...body });
+    done(await change({ urgent: true, expectedPricePiasters: 30000 })); const seen = await mine(me, id); assert.deepEqual([seen.urgent, seen.pricePiasters, seen.line.ahead], [true, 30000, 0]); assert.ok((await kinds(me, id)).includes('CLINIC_VISIT_CHANGED')); assert.ok(before.id);
+    done(await change({ urgent: false, expectedPricePiasters: 15000 })); assert.deepEqual([(await mine(me, id)).pricePiasters, (await mine(me, id)).line.ahead], [15000, 1]);
+    // The day is closed on an urgent one: on another day it is an ordinary examination at the ordinary price.
+    done(await change({ urgent: true, expectedPricePiasters: 30000 })); done(await L.api(c.doctor, `/clinics/${c.id}/days/${C.today()}/closure`, 'POST', {})); const moved = done(await send(me, id, 'move', { day: C.day(1) })), later = await mine(me, moved.id); assert.deepEqual([later.urgent, later.pricePiasters], [false, 15000]);
+  });
+  it('the desk lowers a price and waives another after the visit: the customer sees it, and the doctor sees who did it and how much', async () => {
+    const c = await C.makeClinic('lowered'), { id } = await C.book(me, c, brother.id), other = await C.add(c);
+    done(await price(c, id, 10000)); const seen = await mine(me, id); assert.deepEqual([seen.pricePiasters, seen.fullPricePiasters], [10000, 15000]); const his = await row(c, id, c.doctor); assert.equal(his.loweredBy, 'Synthetic lowered RECEPTION'); assert.equal((await row(c, id)).loweredBy, undefined);
+    C.refused(await price(c, id, 15001), 400, /only be lowered/); C.refused(await price(c, id, 5000, c.desk, 0), 409, /queue changed/); C.refused(await price(c, id, -1), 400); const stranger = await C.makeClinic('stranger'); C.refused(await price(c, id, 0, stranger.desk), 404); C.refused(await price(c, id, 0, me), 404);
+    done(await price(c, id, 15000)); assert.equal((await mine(me, id)).fullPricePiasters, null, 'put back'); done(await price(c, id, 10000));
+    await C.visit(c, other.id); done(await price(c, other.id, 0, c.doctor)); await C.visit(c, id); const { total, days } = await L.ok(c.doctor, `/clinics/${c.id}/report`); assert.deepEqual([total.revenuePiasters, total.loweredPiasters, days[0].loweredPiasters], [10000, 20000, 20000]);
+    const wrote = await L.db.auditLog.findMany({ where: { action: 'CLINIC_PRICE_LOWERED', entityId: c.id }, orderBy: { createdAt: 'asc' } }); assert.deepEqual(wrote.map(one => [one.actorId, one.detailJson.before, one.detailJson.after]), [[c.desk.id, 15000, 10000], [c.desk.id, 10000, 15000], [c.desk.id, 15000, 10000], [c.doctor.id, 15000, 0]]);
+    await sleep(c); C.refused(await price(c, id, 0, c.desk, (await L.db.clinicAppointment.findUnique({ where: { id } })).version), 409, /day is over/);
+  });
+
   it('called and nobody answered: the customer hears it, comes late and keeps the number', async () => {
     const c = await C.makeClinic('late'), { id } = await C.book(me, c, brother.id), next = await C.add(c, { here: true }); done(await C.step(c, id, 'no-show')); assert.deepEqual(await kinds(me, id), ['CLINIC_NO_SHOW']);
     done(await C.next(c, null, next.id)); done(await C.step(c, id, 'arrive')); assert.deepEqual([(await row(c, id)).status, (await row(c, id)).turnNumber, (await mine(me, id)).line.ahead], ['ARRIVED', 1, 0]);

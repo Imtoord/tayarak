@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, Delete, Get, 
 import { ClinicComplaintReason, ClinicVisitType, CustomerPerson, PersonRelation, PersonSex, Prisma } from '@prisma/client';
 import { customer } from '../commerce/access';
 import { PrismaService } from '../database/prisma.service';
-import { addDays, clinicDay, clinicState, daysBetween, expectedTime, FollowUp, openingOf, passedTurns, periodsOf, SPECIALTIES } from '../domain/clinic';
+import { addDays, clinicDay, clinicState, daysBetween, expectedTime, FollowUp, goesBefore, openingOf, passedTurns, periodsOf, SPECIALTIES } from '../domain/clinic';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { metersBetween } from '../logistics/search-radius';
 import { Mutations } from '../management/mutations';
@@ -23,7 +23,7 @@ import { forgetPatients } from './clinic-leave';
 const DAYS_AHEAD = 14, MAX_PEOPLE = 15, MAX_OPEN = 6, COMPLAIN_DAYS = 30, page = 20;
 const shownClinic = { ...include, images: shownClinicImage } satisfies Prisma.ClinicInclude;
 type ShownClinic = Prisma.ClinicGetPayload<{ include: typeof shownClinic }>;
-const bookingSelect = { id: true, day: true, turnNumber: true, status: true, version: true, visitType: true, pricePiasters: true, cancelledByClosure: true, cancelledByPatient: true, createdAt: true, clinicId: true, bookedById: true, patientId: true, movedTo: { select: { id: true } }, patient: { select: { name: true, personId: true, person: { select: { id: true, name: true, relation: true, sex: true, phone: true } } } }, clinic: { include: shownClinic },
+const bookingSelect = { id: true, day: true, turnNumber: true, status: true, version: true, visitType: true, urgent: true, pricePiasters: true, fullPricePiasters: true, cancelledByClosure: true, cancelledByPatient: true, createdAt: true, clinicId: true, bookedById: true, patientId: true, movedTo: { select: { id: true } }, patient: { select: { name: true, personId: true, person: { select: { id: true, name: true, relation: true, sex: true, phone: true } } } }, clinic: { include: shownClinic },
   complaint: { select: { reason: true, body: true, answer: true, answeredAt: true, createdAt: true } } } satisfies Prisma.ClinicAppointmentSelect;
 type Booking = Prisma.ClinicAppointmentGetPayload<{ select: typeof bookingSelect }>;
 /** A turn is said as «حوالي 6:35» and «بين 6:30 و7:00»: never to the minute, because nobody can promise one. */
@@ -231,7 +231,9 @@ export class DoctorsService {
       await this.bookable(tx, clinic, day, today);
       if (!closed) await this.dropBooking(tx, user, row, today, 'patient-move');
       const followsId = await this.followed(tx, user, clinic, row.patientId, day, row.visitType, row.id);
-      const booking = await giveTurn(tx, user, { clinicId: clinic.id, day, patientId: row.patientId, visitType: row.visitType, pricePiasters: row.pricePiasters, source: 'APP', status: clinic.autoConfirm ? 'CONFIRMED' : 'REQUESTED', followsId, bookedById: user.id, movedFromId: row.id }, 'book');
+      // Urgent was for that day: on another one it is an ordinary examination, and never at a higher price.
+      const price = row.urgent ? { pricePiasters: Math.min(row.pricePiasters, clinic.examPricePiasters) } : { pricePiasters: row.pricePiasters, fullPricePiasters: row.fullPricePiasters };
+      const booking = await giveTurn(tx, user, { clinicId: clinic.id, day, patientId: row.patientId, visitType: row.visitType, ...price, source: 'APP', status: clinic.autoConfirm ? 'CONFIRMED' : 'REQUESTED', followsId, bookedById: user.id, movedFromId: row.id }, 'book');
       await tellDesk(tx, clinic.id, 'CLINIC_BOOKING_MOVED', booking.id);
       return booking;
     }, inLine);
@@ -253,16 +255,16 @@ export class DoctorsService {
   private async line(rows: Booking[], now: Date, today: string) {
     const coming = rows.filter(row => OPEN.includes(row.status) && dayText(row.day) >= today), keys = [...new Map(coming.map(row => [`${row.clinicId}:${dayText(row.day)}`, { clinicId: row.clinicId, day: row.day }])).values()];
     if (!keys.length) return () => null;
-    const [queue, days] = await Promise.all([this.db.clinicAppointment.findMany({ where: { OR: keys, status: { in: [...OPEN, 'COMPLETED'] } }, select: { clinicId: true, day: true, turnNumber: true, status: true } }), this.db.clinicDay.findMany({ where: { OR: keys } })]);
+    const [queue, days] = await Promise.all([this.db.clinicAppointment.findMany({ where: { OR: keys, status: { in: [...OPEN, 'COMPLETED'] } }, select: { clinicId: true, day: true, turnNumber: true, status: true, urgent: true } }), this.db.clinicDay.findMany({ where: { OR: keys } })]);
     return (row: Booking) => {
       if (!coming.includes(row)) return null;
-      const day = dayText(row.day), here = queue.filter(one => one.clinicId === row.clinicId && dayText(one.day) === day), passed = passedTurns(here), before = here.filter(one => one.turnNumber < row.turnNumber && one.status !== 'COMPLETED' && !passed.has(one.turnNumber)), inside = here.find(one => one.status === 'IN_PROGRESS'), info = days.find(one => one.clinicId === row.clinicId && dayText(one.day) === day), late = info?.delayUntil && info.delayUntil > now ? info.delayUntil : null;
+      const day = dayText(row.day), here = queue.filter(one => one.clinicId === row.clinicId && dayText(one.day) === day), passed = passedTurns(here), before = here.filter(one => goesBefore(one, row) && one.status !== 'COMPLETED' && !passed.has(one.turnNumber)), inside = here.find(one => one.status === 'IN_PROGRESS'), info = days.find(one => one.clinicId === row.clinicId && dayText(one.day) === day), late = info?.delayUntil && info.delayUntil > now ? info.delayUntil : null;
       return { insideTurn: inside?.turnNumber ?? null, ahead: before.filter(one => one.status !== 'IN_PROGRESS').length, expected: row.status === 'IN_PROGRESS' ? null : about(expectedTime({ now, periods: periodsOf(day, row.clinic.hours), delayUntil: late, ahead: before.length + (inside && !before.includes(inside) ? 1 : 0), averageMinutes: row.clinic.averageMinutes })), delayUntil: late, delayMinutes: late ? info!.delayMinutes : 0 };
     };
   }
   private view(row: Booking, line: ReturnType<Awaited<ReturnType<DoctorsService['line']>>>, today: string, followUp: FollowUp | null) {
     const day = dayText(row.day), coming = COMING.includes(row.status) && day >= today, closed = row.status === 'CANCELLED' && row.cancelledByClosure && !row.movedTo, { person } = row.patient;
-    return { id: row.id, code: bookingCode(row.id), day, turnNumber: row.turnNumber, status: row.status, version: row.version, visitType: row.visitType, pricePiasters: row.pricePiasters, closedByClinic: row.cancelledByClosure, cancelledByPatient: row.cancelledByPatient, moved: !!row.movedTo,
+    return { id: row.id, code: bookingCode(row.id), day, turnNumber: row.turnNumber, status: row.status, version: row.version, visitType: row.visitType, urgent: row.urgent, pricePiasters: row.pricePiasters, fullPricePiasters: row.fullPricePiasters, closedByClinic: row.cancelledByClosure, cancelledByPatient: row.cancelledByPatient, moved: !!row.movedTo,
       person: person ? { id: person.id, name: person.name, relation: person.relation, sex: person.sex, phone: person.phone } : { id: null, name: row.patient.name, relation: null, sex: null, phone: null },
       clinic: { ...this.card(row.clinic, null), phone: row.clinic.phone, latitude: row.clinic.latitude, longitude: row.clinic.longitude, bookable: row.clinic.isActive && row.clinic.queueMode !== 'WALK_IN' },
       line, canCancel: coming, canMove: !!row.patient.personId && (coming || closed), canComplain: this.mayComplain(row, today), complaint: row.complaint, followUp: followUp && follow(followUp) };

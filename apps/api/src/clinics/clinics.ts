@@ -66,17 +66,20 @@ export class ClinicService {
     const { clinic, role } = await this.open(this.db, user, clinicId), now = new Date(), today = clinicDay(now), day = this.dayAhead(object(query ?? {}, ['day']).day, today), doctor = role === 'DOCTOR';
     const [row, takesPatients, unfinished, items] = await Promise.all([dayRow(this.db, clinic.id, day), this.takesPatients(clinic), day === today ? this.unfinished(clinic.id, today) : null,
       this.db.clinicAppointment.findMany({ where: { clinicId: clinic.id, day: dateOf(day) }, orderBy: { turnNumber: 'asc' }, take: 1000,
-        select: { id: true, turnNumber: true, status: true, version: true, visitType: true, pricePiasters: true, source: true, arrivedAt: true, startedAt: true, cancelledByClosure: true, cancelledByPatient: true, movedTo: { select: { id: true } }, patientId: true, patient: { select: { name: true, phone: true, ownPhone: true } }, follows: { select: { day: true } } } })]);
+        select: { id: true, turnNumber: true, status: true, version: true, visitType: true, urgent: true, pricePiasters: true, fullPricePiasters: true, source: true, arrivedAt: true, startedAt: true, cancelledByClosure: true, cancelledByPatient: true, movedTo: { select: { id: true } }, patientId: true, patient: { select: { name: true, phone: true, ownPhone: true } }, follows: { select: { day: true } } } })]);
     // What the doctor reads beside a name: the first visit, how many before it, or how old the examination is.
     const before = doctor ? new Map((await this.db.clinicAppointment.groupBy({ by: ['patientId'], where: { clinicId: clinic.id, patientId: { in: items.map(i => i.patientId) }, status: 'COMPLETED', day: { lt: dateOf(day) } }, _count: true })).map(r => [r.patientId, r._count])) : null;
+    // Who lowered a price: the doctor sees it beside the patient, because it is the doctor's money.
+    const lowered = doctor ? items.filter(item => item.fullPricePiasters !== null).map(item => item.id) : [], by = lowered.length ? new Map((await this.db.clinicAppointmentEvent.findMany({ where: { appointmentId: { in: lowered }, action: 'price' }, orderBy: { createdAt: 'asc' }, select: { appointmentId: true, actorId: true } })).map(one => [one.appointmentId, one.actorId])) : null;
+    const names = by && new Map((await this.db.user.findMany({ where: { id: { in: [...by.values()] } }, select: { id: true, displayName: true } })).map(one => [one.id, one.displayName]));
     const opening = openingOf(day, clinic.hours), count = (...states: Status[]) => items.filter(item => states.includes(item.status)).length;
     return {
-      clinic: { id: clinic.id, name: clinic.name, doctorName: clinic.doctorName, queueMode: clinic.queueMode, capacity: clinic.dailyCapacity, examPricePiasters: clinic.examPricePiasters, followUpPricePiasters: clinic.followUpPricePiasters }, role, day, today, now, takesPatients, isActive: clinic.isActive, unfinished,
+      clinic: { id: clinic.id, name: clinic.name, doctorName: clinic.doctorName, queueMode: clinic.queueMode, capacity: clinic.dailyCapacity, examPricePiasters: clinic.examPricePiasters, followUpPricePiasters: clinic.followUpPricePiasters, urgentPricePiasters: clinic.urgentPricePiasters }, role, day, today, now, takesPatients, isActive: clinic.isActive, unfinished,
       opensAt: opening?.opensAt ?? null, closesAt: opening?.closesAt ?? null, closed: row?.closedAt ? { reason: row.closedReason } : null,
       delay: row?.delayUntil && row.delayUntil > now ? { minutes: row.delayMinutes, until: row.delayUntil } : null,
       counts: { waiting: count('ARRIVED'), coming: count(...COMING), done: count('COMPLETED'), noShow: count('NO_SHOW'), cancelled: count('CANCELLED'), booked: items.length - count('CANCELLED', 'NO_SHOW') },
       items: items.map(({ patient, patientId, follows, movedTo, ...item }) => ({ ...item, moved: !!movedTo, name: patient.name, phone: patient.ownPhone ?? patient.phone,
-        ...(before ? { visitsBefore: before.get(patientId) ?? 0, examDaysAgo: follows ? daysBetween(dayText(follows.day), day) : null } : {}) })),
+        ...(before ? { visitsBefore: before.get(patientId) ?? 0, examDaysAgo: follows ? daysBetween(dayText(follows.day), day) : null } : {}), ...(by?.has(item.id) ? { loweredBy: names!.get(by.get(item.id)!) ?? null } : {}) })),
       ...(doctor ? { revenuePiasters: items.filter(item => item.status === 'COMPLETED').reduce((sum, item) => sum + item.pricePiasters, 0) } : {}),
     };
   }
@@ -136,7 +139,7 @@ export class ClinicService {
         const { lastExamDay, followUp } = exams.get(person.id)!;
         return { ...person, age: ageOn(clinicDay(now), birthYear), inQueue: inQueue.has(person.id), lastExamDay, followUp: followUp.allowed ? { allowed: true, until: followUp.until } : followUp };
       }),
-      examPricePiasters: clinic.examPricePiasters, followUpPricePiasters: clinic.followUpPricePiasters, nextTurn: (row?.lastTurn ?? 0) + 1,
+      examPricePiasters: clinic.examPricePiasters, followUpPricePiasters: clinic.followUpPricePiasters, urgentPricePiasters: clinic.urgentPricePiasters, nextTurn: (row?.lastTurn ?? 0) + 1,
       expectedAt: expectedTime({ now, periods: periodsOf(day, clinic.hours), delayUntil: row?.delayUntil ?? null, ahead, averageMinutes: clinic.averageMinutes }),
     };
   }
@@ -156,10 +159,11 @@ export class ClinicService {
   }
 
   async add(user: Principal, clinicId: string, key: unknown, body: unknown) {
-    const input = object(body, ['phone', 'patientId', 'name', 'birthYear', 'sex', 'visitType', 'expectedPricePiasters', 'here', 'day', 'over']), here = boolean(input.here, 'here'), over = input.over !== undefined && boolean(input.over, 'over');
+    const input = object(body, ['phone', 'patientId', 'name', 'birthYear', 'sex', 'visitType', 'expectedPricePiasters', 'here', 'day', 'over', 'urgent']), urgent = input.urgent !== undefined && boolean(input.urgent, 'urgent'), here = boolean(input.here, 'here'), over = input.over !== undefined && boolean(input.over, 'over');
     // Some who stand at the desk have no mobile; whoever is not here has to be reachable.
     const number = here && (input.phone === undefined || input.phone === null) ? '' : phone(input.phone);
     const visitType = choice(input.visitType, ClinicVisitType, 'visitType'), expected = integer(input.expectedPricePiasters, 'expectedPricePiasters'), known = input.patientId === undefined ? null : id(input.patientId, 'patientId');
+    if (urgent && visitType !== 'EXAM') throw new BadRequestException('Only an examination is urgent');
     if (known && !number) throw new BadRequestException('Invalid phone');
     if (known && (input.name !== undefined || input.birthYear !== undefined || input.sex !== undefined)) throw new BadRequestException('Send a patientId or a name');
     const name = known ? '' : personName(input.name), birthYear = input.birthYear === undefined || input.birthYear === null ? null : yearOfBirth(input.birthYear), sex = input.sex === undefined || input.sex === null ? null : choice(input.sex, PersonSex, 'sex');
@@ -171,8 +175,9 @@ export class ClinicService {
       if (here && day !== today) throw new BadRequestException('Nobody is in the clinic on another day');
       if (here && clinic.queueMode === 'BOOKING') throw new ConflictException('This clinic takes bookings only');
       if (!here && clinic.queueMode === 'WALK_IN') throw new ConflictException('This clinic takes people in the order they come');
-      // One more than the day holds: only when the doctor says so, and only for today.
-      if (over && (role !== 'DOCTOR' || day !== today)) throw new ForbiddenException('Only the doctor adds past the full number, and only today');
+      if (urgent && day !== today) throw new BadRequestException('Urgent is for today only');
+      // One more than the day holds: only for today, and only by the doctor or for an urgent case, whose price the doctor set.
+      if (over && (day !== today || (role !== 'DOCTOR' && !urgent))) throw new ForbiddenException('Only the doctor adds past the full number, and only today');
       await room(tx, clinic, day, over);
       const family = !number ? [] : await tx.clinicPatient.findMany({ where: { clinicId: clinic.id, OR: onPhone(number), erasedAt: null }, select: { id: true, name: true } });
       if (known && !family.some(person => person.id === known)) throw new NotFoundException();
@@ -182,9 +187,9 @@ export class ClinicService {
       if (await tx.clinicAppointment.findFirst({ where: { patientId, day: dateOf(day), status: { in: OPEN } }, select: { id: true } })) throw new ConflictException('This patient is already in the queue');
       const { followUp } = await lastExam(tx, clinic, patientId, day);
       if (visitType === 'FOLLOW_UP' && !followUp.allowed) throw new ConflictException('This visit is an examination, not a follow-up');
-      const pricePiasters = priceOf(clinic, visitType), source: ClinicBookingSource = here ? 'WALK_IN' : 'PHONE';
+      const pricePiasters = priceOf(clinic, visitType, urgent), source: ClinicBookingSource = here ? 'WALK_IN' : 'PHONE';
       if (pricePiasters !== expected) throw new ConflictException('The price changed; refresh the clinic');
-      return giveTurn(tx, user, { clinicId: clinic.id, day, patientId, visitType, pricePiasters, source, status: here ? 'ARRIVED' : 'CONFIRMED', followsId: visitType === 'FOLLOW_UP' && followUp.allowed ? followUp.examId : null }, 'add');
+      return giveTurn(tx, user, { clinicId: clinic.id, day, patientId, visitType, urgent, pricePiasters, source, status: here ? 'ARRIVED' : 'CONFIRMED', followsId: visitType === 'FOLLOW_UP' && followUp.allowed ? followUp.examId : null }, 'add');
     });
   }
 
@@ -220,19 +225,39 @@ export class ClinicService {
   }
   /** Booked as an examination and it is a follow-up, or the other way: the turn stays, and the price is that of the visit it really is. */
   async changeVisit(user: Principal, clinicId: string, rawId: string, key: unknown, body: unknown) {
-    const input = object(body, ['expectedVersion', 'visitType', 'expectedPricePiasters']), target = id(rawId, 'appointmentId'), version = integer(input.expectedVersion, 'expectedVersion'), visitType = choice(input.visitType, ClinicVisitType, 'visitType'), expected = integer(input.expectedPricePiasters, 'expectedPricePiasters');
+    const input = object(body, ['expectedVersion', 'visitType', 'urgent', 'expectedPricePiasters']), urgent = input.urgent !== undefined && boolean(input.urgent, 'urgent'), target = id(rawId, 'appointmentId'), version = integer(input.expectedVersion, 'expectedVersion'), visitType = choice(input.visitType, ClinicVisitType, 'visitType'), expected = integer(input.expectedPricePiasters, 'expectedPricePiasters');
     return this.change(user, clinicId, key, `${target}:visit`, body, async (tx, clinic) => {
       const row = await tx.clinicAppointment.findFirst({ where: { id: target, clinicId: clinic.id } });
       if (!row) throw new NotFoundException();
-      const day = dayText(row.day), pricePiasters = priceOf(clinic, visitType);
-      if (day < clinicDay(new Date())) throw new ConflictException('This day is over');
-      if (row.version !== version || row.visitType === visitType || !OPEN.includes(row.status)) throw new ConflictException('The queue changed; refresh');
+      const day = dayText(row.day), today = clinicDay(new Date()), pricePiasters = priceOf(clinic, visitType, urgent);
+      if (day < today) throw new ConflictException('This day is over');
+      if (urgent && day !== today) throw new BadRequestException('Urgent is for today only');
+      if (row.version !== version || (row.visitType === visitType && row.urgent === urgent) || !OPEN.includes(row.status)) throw new ConflictException('The queue changed; refresh');
       const { followUp } = await lastExam(tx, clinic, row.patientId, day, { except: row.id });
       if (visitType === 'FOLLOW_UP' && !followUp.allowed) throw new ConflictException('This visit is an examination, not a follow-up');
       if (pricePiasters !== expected) throw new ConflictException('The price changed; refresh the clinic');
-      await tx.clinicAppointment.update({ where: { id: row.id }, data: { visitType, pricePiasters, followsId: visitType === 'FOLLOW_UP' && followUp.allowed ? followUp.examId : null, version: { increment: 1 } } });
+      await tx.clinicAppointment.update({ where: { id: row.id }, data: { visitType, urgent, pricePiasters, fullPricePiasters: null, followsId: visitType === 'FOLLOW_UP' && followUp.allowed ? followUp.examId : null, version: { increment: 1 } } });
       await event(tx, row.id, 'visit', row.status, row.status, user);
       await tellBooker(tx, clinic.id, 'CLINIC_VISIT_CHANGED', [row], String(version));
+      return { id: row.id, version: version + 1 };
+    });
+  }
+  /**
+   * The clinic lowers the price of one visit, waives it (0), or puts it back; never above what the visit costs. Allowed until
+   * the end of the day, because «ماتاخدش منه حاجة» is often said after the visit. Who did it is kept, and the doctor sees it.
+   */
+  async changePrice(user: Principal, clinicId: string, rawId: string, key: unknown, body: unknown) {
+    const input = object(body, ['expectedVersion', 'pricePiasters']), target = id(rawId, 'appointmentId'), version = integer(input.expectedVersion, 'expectedVersion'), pricePiasters = between(input.pricePiasters, 'pricePiasters', 0, 10_000_000);
+    return this.change(user, clinicId, key, `${target}:price`, body, async (tx, clinic) => {
+      const row = await tx.clinicAppointment.findFirst({ where: { id: target, clinicId: clinic.id } });
+      if (!row) throw new NotFoundException();
+      if (dayText(row.day) < clinicDay(new Date())) throw new ConflictException('This day is over');
+      if (row.version !== version || ![...OPEN, 'COMPLETED'].includes(row.status) || row.pricePiasters === pricePiasters) throw new ConflictException('The queue changed; refresh');
+      const full = row.fullPricePiasters ?? row.pricePiasters;
+      if (pricePiasters > full) throw new BadRequestException('The price can only be lowered');
+      await tx.clinicAppointment.update({ where: { id: row.id }, data: { pricePiasters, fullPricePiasters: pricePiasters === full ? null : full, version: { increment: 1 } } });
+      await event(tx, row.id, 'price', row.status, row.status, user);
+      await audit(tx, user, 'CLINIC_PRICE_LOWERED', clinic.id, { appointmentId: row.id, full, before: row.pricePiasters, after: pricePiasters });
       return { id: row.id, version: version + 1 };
     });
   }
@@ -327,28 +352,30 @@ export class ClinicService {
       this.db.clinicAppointment.groupBy({ by: ['day'], where: { clinicId: clinic.id, day: { gte: dateOf(today) }, status: { in: COMING } }, _count: true, orderBy: { day: 'asc' } })]);
     // Booked on a day that has no hours any more: nobody told them, and the doctor will not be there.
     const stranded = booked.map(row => ({ day: dayText(row.day), count: row._count })).filter(row => !openingOf(row.day, clinic.hours));
-    const { examPricePiasters, followUpPricePiasters, followUpWindowDays, maxFollowUps, queueMode, dailyCapacity, averageMinutes, autoConfirm, version, hours, doctorName, name, readyAt, isActive } = clinic;
-    return { clinicId: clinic.id, name, doctorName, today, isActive, ready: !!readyAt, version, examPricePiasters, followUpPricePiasters, followUpWindowDays, maxFollowUps, queueMode, dailyCapacity, averageMinutes, autoConfirm, stranded,
+    const { examPricePiasters, followUpPricePiasters, urgentPricePiasters, followUpWindowDays, maxFollowUps, queueMode, dailyCapacity, averageMinutes, autoConfirm, version, hours, doctorName, name, readyAt, isActive } = clinic;
+    return { clinicId: clinic.id, name, doctorName, today, isActive, ready: !!readyAt, version, examPricePiasters, followUpPricePiasters, urgentPricePiasters, followUpWindowDays, maxFollowUps, queueMode, dailyCapacity, averageMinutes, autoConfirm, stranded,
       hours: [...hours].sort((a, b) => a.weekday - b.weekday || a.openMinute - b.openMinute), daysOff: daysOff.map(row => ({ day: dayText(row.day), reason: row.closedReason })) };
   }
   async saveSettings(user: Principal, clinicId: string, key: unknown, body: unknown) {
-    const input = object(body, ['expectedVersion', 'examPricePiasters', 'followUpPricePiasters', 'followUpWindowDays', 'maxFollowUps', 'queueMode', 'dailyCapacity', 'averageMinutes', 'autoConfirm', 'hours']), version = integer(input.expectedVersion, 'expectedVersion');
+    const input = object(body, ['expectedVersion', 'examPricePiasters', 'followUpPricePiasters', 'urgentPricePiasters', 'followUpWindowDays', 'maxFollowUps', 'queueMode', 'dailyCapacity', 'averageMinutes', 'autoConfirm', 'hours']), version = integer(input.expectedVersion, 'expectedVersion');
     const data = {
       examPricePiasters: between(input.examPricePiasters, 'examPricePiasters', 0, 10_000_000), followUpPricePiasters: between(input.followUpPricePiasters, 'followUpPricePiasters', 0, 10_000_000),
+      urgentPricePiasters: input.urgentPricePiasters === undefined || input.urgentPricePiasters === null ? null : between(input.urgentPricePiasters, 'urgentPricePiasters', 0, 10_000_000),
       followUpWindowDays: integer(input.followUpWindowDays, 'followUpWindowDays'), maxFollowUps: between(input.maxFollowUps, 'maxFollowUps', 1, 3), queueMode: choice(input.queueMode, ClinicQueueMode, 'queueMode'),
       dailyCapacity: between(input.dailyCapacity, 'dailyCapacity', 1, 200), averageMinutes: between(input.averageMinutes, 'averageMinutes', 3, 120), autoConfirm: boolean(input.autoConfirm, 'autoConfirm'),
     }, hours = clinicWeek(input.hours);
     if (!hours) throw new BadRequestException('Invalid hours');
     if (!FOLLOW_UP_WINDOWS.includes(data.followUpWindowDays)) throw new BadRequestException('Invalid followUpWindowDays');
     if (data.followUpPricePiasters > data.examPricePiasters) throw new BadRequestException('A follow-up costs no more than an examination');
+    if (data.urgentPricePiasters !== null && data.urgentPricePiasters < data.examPricePiasters) throw new BadRequestException('An urgent examination costs no less than an ordinary one');
     return this.change(user, clinicId, key, 'settings', body, async (tx, clinic) => {
       if (!clinic.readyAt && !hours.length) throw new BadRequestException('Choose the working hours first');
       const changed = await tx.clinic.updateMany({ where: { id: clinic.id, version }, data: { ...data, version: { increment: 1 }, ...(clinic.readyAt ? {} : { readyAt: new Date() }) } });
       if (changed.count !== 1) throw new ConflictException('The settings changed; refresh');
       await tx.clinicHours.deleteMany({ where: { clinicId: clinic.id } });
       if (hours.length) await tx.clinicHours.createMany({ data: hours.map(row => ({ ...row, clinicId: clinic.id })) });
-      const { examPricePiasters, followUpPricePiasters } = clinic;
-      await audit(tx, user, 'CLINIC_SETTINGS_SAVED', clinic.id, { version: version + 1, before: { examPricePiasters, followUpPricePiasters }, after: { ...data }, periods: hours.length });
+      const { examPricePiasters, followUpPricePiasters, urgentPricePiasters } = clinic;
+      await audit(tx, user, 'CLINIC_SETTINGS_SAVED', clinic.id, { version: version + 1, before: { examPricePiasters, followUpPricePiasters, urgentPricePiasters }, after: { ...data }, periods: hours.length });
       return { version: version + 1 };
     }, true);
   }
@@ -363,6 +390,7 @@ export class ClinicController {
   @Post(':id/patients/lookup') @HttpCode(200) lookup(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.lookup(r.principal, id, b); }
   @Post(':id/appointments') add(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.add(r.principal, id, r.headers['idempotency-key'], b); }
   @Post(':id/appointments/:appointment/visit') @HttpCode(200) visit(@Req() r: AuthRequest, @Param('id') id: string, @Param('appointment') appointment: string, @Body() b: unknown) { return this.service.changeVisit(r.principal, id, appointment, r.headers['idempotency-key'], b); }
+  @Post(':id/appointments/:appointment/price') @HttpCode(200) price(@Req() r: AuthRequest, @Param('id') id: string, @Param('appointment') appointment: string, @Body() b: unknown) { return this.service.changePrice(r.principal, id, appointment, r.headers['idempotency-key'], b); }
   @Post(':id/appointments/:appointment/:action') @HttpCode(200) step(@Req() r: AuthRequest, @Param('id') id: string, @Param('appointment') appointment: string, @Param('action') action: string, @Body() b: unknown) { return this.service.step(r.principal, id, appointment, action, r.headers['idempotency-key'], b); }
   @Post(':id/queue/next') @HttpCode(200) next(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.next(r.principal, id, r.headers['idempotency-key'], b); }
   @Post(':id/delay') @HttpCode(200) delay(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.delay(r.principal, id, r.headers['idempotency-key'], b); }
