@@ -795,11 +795,11 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
     final kind = way.vehicleType, chosen = kind == vehicle;
     final name = rideVehicleLabel(kind), price = offer(way);
     final nobody = online != null && !online!.contains(kind);
-    final under = nobody
-        ? tr('مفيش حد متصل دلوقتي')
-        : rideMinutes(way.routeSeconds);
+    final under = nobody ? tr('مفيش حد متصل') : rideMinutes(way.routeSeconds);
+    // The price stays on the line of the name; only large text needs a line of its own for it.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 12;
     final about = Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: large ? MainAxisSize.min : MainAxisSize.max,
       children: [
         Image.asset(
           'assets/vehicles/${kind.toLowerCase()}.png',
@@ -819,12 +819,15 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                name,
-                style: const TextStyle(
-                  fontSize: 15.5,
-                  height: 1.4,
-                  fontWeight: FontWeight.w800,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  name,
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    height: 1.4,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
               Text(
@@ -839,13 +842,20 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
         ),
       ],
     );
-    // Side by side; with large text the price goes under the name.
-    Widget line(Widget start, Widget end) => Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 6,
-      children: [start, end],
-    );
+    Widget line(Widget start, Widget end) => large
+        ? Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            children: [start, end],
+          )
+        : Row(
+            children: [
+              Expanded(child: start),
+              const SizedBox(width: 6),
+              end,
+            ],
+          );
     const inside = EdgeInsetsDirectional.fromSTEB(8, 8, 6, 8);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),

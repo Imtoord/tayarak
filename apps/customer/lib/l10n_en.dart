@@ -506,7 +506,7 @@ const customerEnglish = <String, String>{
   'مكانك الحالي': "Your current location",
   'مكانك تقريبي (ممكن يفرق {n} متر). دوس على «من فين؟» وحدده بالظبط.': "Your location is approximate (it may be {n} m off). Tap “Where from?” and set it exactly.",
   'اطلب {vehicle}': "Ask for a ride • {vehicle}",
-  'مفيش حد متصل دلوقتي': "Nobody is online right now",
+  'مفيش حد متصل': "Nobody online",
   'ممكن تستنى أكتر، أو اختار وسيلة تانية.':
       "You may wait longer, or choose another vehicle.",
   'ممكن تستنى أكتر.': "You may wait longer.",

@@ -611,7 +611,7 @@ void main() {
       await t.pumpAndSettle();
       await bothPlaces(t);
       await press(t, 'كمّل الطلب');
-      expect(find.text('مفيش حد متصل دلوقتي'), findsNWidgets(2));
+      expect(find.text('مفيش حد متصل'), findsNWidgets(2));
       expect(
         find.text('ممكن تستنى أكتر، أو اختار وسيلة تانية.'),
         findsOneWidget,
@@ -625,7 +625,7 @@ void main() {
       service.online = ['MOTORCYCLE', 'CAR', 'BICYCLE'];
       await t.pump(const Duration(minutes: 1));
       await t.pumpAndSettle();
-      expect(find.text('مفيش حد متصل دلوقتي'), findsNothing);
+      expect(find.text('مفيش حد متصل'), findsNothing);
       expect(t.takeException(), isNull);
       await close(t, api);
     },
@@ -920,6 +920,7 @@ void main() {
       t.view.devicePixelRatio = 1;
       phoneAt(27.002, 31.002);
       final service = Service()
+        ..online = ['MOTORCYCLE']
         ..rides = [
           earlier('برج القاهرة، الجزيرة', 27.02, 31.02),
           earlier('محطة مصر، ميدان رمسيس', 27.03, 31.012, seconds: 1320),
@@ -929,6 +930,8 @@ void main() {
         ('ar', const Size(390, 844), AppLanguage.ar, 1.0),
         ('en', const Size(390, 844), AppLanguage.en, 1.0),
         ('ar-360', const Size(360, 640), AppLanguage.ar, 1.0),
+        ('en-360', const Size(360, 640), AppLanguage.en, 1.0),
+        ('ar-320', const Size(320, 640), AppLanguage.ar, 1.0),
         ('ar-320-x2', const Size(320, 640), AppLanguage.ar, 2.0),
         ('en-320-x2', const Size(320, 640), AppLanguage.en, 2.0),
         ('ar-wide', const Size(844, 390), AppLanguage.ar, 1.0),
@@ -969,13 +972,25 @@ void main() {
         await t.tap(find.byType(FilledButton));
         await t.pumpAndSettle();
         await checkScreen(t, 'ride-$name-3');
-        if (scale == 1) {
+        void oneLine(int row) {
+          if (scale > 1) return;
           expect(
             t.getCenter(find.byIcon(Icons.add)).dy,
-            closeTo(t.getCenter(find.byType(Image).first).dy, 8),
+            closeTo(t.getCenter(find.byType(Image).at(row)).dy, 8),
             reason: 'the vehicle and its price in one line',
           );
         }
+
+        oneLine(0);
+        english();
+        // A vehicle with nobody online has more words beside its price.
+        final car = find.bySemanticsLabel(RegExp(tr('عربية'))).last;
+        await t.ensureVisible(car);
+        await t.pumpAndSettle();
+        await t.tap(car);
+        await t.pumpAndSettle();
+        await checkScreen(t, 'ride-$name-4');
+        oneLine(1);
         english();
       }
       await close(t, api);
