@@ -41,6 +41,7 @@ const screens = [
   { href: '/finance/settlements', label: msg('تسويات المندوبين'), short: msg('التسويات'), icon: 'settle', roles: [...staff, 'FINANCE'] },
   { href: '/finance/sales', label: msg('مبيعات المحلات'), short: msg('المبيعات'), icon: 'chart', roles: [...staff, 'FINANCE'] },
   { href: '/vendors', label: msg('المحلات'), icon: 'store', roles: staff },
+  { href: '/categories', label: msg('الأقسام والأنواع'), icon: 'menu', roles: staff },
   { href: '/riders', label: msg('المندوبين'), icon: 'rider', roles: staff },
   { href: '/join-requests', label: msg('طلبات الانضمام'), icon: 'people', roles: [...staff, 'SUPPORT'] },
   { href: '/accounts', label: msg('الحسابات'), icon: 'people', roles: staff },
@@ -75,7 +76,7 @@ const sections = [
   { label: msg('التشغيل'), hrefs: ['/overview', '/search', '/operations', '/orders', '/anything', '/parcels', '/rides', '/merchant', '/merchant/returns'] },
   { label: msg('العملاء'), hrefs: ['/support', '/support/chats', '/support/reports', '/recovery', '/support/reviews', '/merchant/pharmacy-chats', '/merchant/invoices'] },
   { label: msg('الفلوس'), hrefs: ['/commission', '/finance', '/finance/payments', '/finance/live', '/finance/settlements', '/finance/sales', '/merchant/statement', '/merchant/sales'] },
-  { label: msg('الناس'), hrefs: ['/vendors', '/catalog', '/riders', '/join-requests', '/accounts', '/merchant/promotions', '/merchant/reviews'] },
+  { label: msg('الناس'), hrefs: ['/vendors', '/catalog', '/categories', '/riders', '/join-requests', '/accounts', '/merchant/promotions', '/merchant/reviews'] },
   { label: msg('الإعدادات'), hrefs: ['/regions', '/rollout', '/pricing', '/banners', '/promotions', '/home-rows', '/referrals', '/merchant/hours', '/merchant/settings', '/merchant/help'] },
   { label: msg('النظام'), hrefs: ['/health', '/backups', '/audit'] },
 ];

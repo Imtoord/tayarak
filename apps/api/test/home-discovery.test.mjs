@@ -72,7 +72,7 @@ describe('Customer home discovery', { concurrency: false }, () => {
     for (const actor of [L.merchants[0], L.support, shopper]) assert.equal((await L.api(actor, `/admin/regions/${L.region.id}/product-categories`)).status, 403);
     for (const actor of [L.merchants[0], L.admin]) assert.equal((await L.api(actor, `/catalog/home?regionId=${L.region.id}`)).status, 403);
     assert.equal((await L.api(shopper, '/catalog/categories/missing/products')).status, 404);
-    assert.deepEqual((await home(shopper, 'elsewhere')).body, { categories: [], featured: [], offers: { enabled: false, items: [] } });
+    assert.deepEqual((await home(shopper, 'elsewhere')).body, { categories: [], shopKinds: [], featured: [], offers: { enabled: false, items: [] } });
   });
 
   it('shows a category product as its own shop does, by the price a customer can pay, and never cuts an open shop out', async () => {

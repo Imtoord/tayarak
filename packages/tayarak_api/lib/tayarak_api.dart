@@ -1726,13 +1726,24 @@ class TayarakApi {
     String region, {
     String? cursor,
     String? cuisine,
+    String? kind,
   }) async => objects(
     await _request(
       'GET',
       'catalog/branches',
-      query: {'regionId': region, 'cursor': ?cursor, 'cuisine': ?cuisine},
+      query: {
+        'regionId': region,
+        'cursor': ?cursor,
+        'cuisine': ?cuisine,
+        'kind': ?kind,
+      },
     ),
   ).map(Branch.fromJson).toList();
+
+  /// The kinds of shop the staff added that have a shop to order from in the region.
+  Future<List<ShopKind>> shopKinds(String region) async => objects(
+    await _request('GET', 'catalog/shop-kinds', query: {'regionId': region}),
+  ).map(ShopKind.fromJson).toList();
   Future<List<Product>> products(String branch, {String? cursor}) async =>
       objects(
         await _request(
