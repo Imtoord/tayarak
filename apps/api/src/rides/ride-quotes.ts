@@ -5,6 +5,7 @@ import { AttemptLimit, Principal } from '../identity/identity';
 import { currentCustomer } from '../commerce/access';
 import { assertInsideRegion } from '../commerce/service-area';
 import { regionAdmin, vehicle } from '../logistics/controls';
+import { DirectionsRouting } from '../logistics/directions';
 import { routableVehicle, vehicleOrder as vehicles, vehiclesOnline } from '../logistics/region-vehicles';
 import { RoadRouting } from '../logistics/routing';
 import { tariffPrice } from '../logistics/tariff-math';
@@ -32,14 +33,19 @@ export const rideCommission = (fare: number, bps: number) => Number(BigInt(fare)
 export const currentRideTariff = (db: Db, regionId: string, vehicleType: VehicleType) =>
   db.rideTariff.findFirst({ where: { regionId, vehicleType, effectiveFrom: { lte: new Date() } }, orderBy: { version: 'desc' } });
 
-function point(input: Record<string, unknown>, name: 'pickup' | 'destination') {
-  return { text: text(input[`${name}Text`], `${name}Text`, 500), lat: coordinate(input[`${name}Lat`], `${name}Lat`, 90), lng: coordinate(input[`${name}Lng`], `${name}Lng`, 180) };
-}
+type Place = { lat: number; lng: number };
+const place = (input: Record<string, unknown>, name: 'pickup' | 'destination'): Place => ({ lat: coordinate(input[`${name}Lat`], `${name}Lat`, 90), lng: coordinate(input[`${name}Lng`], `${name}Lng`, 180) });
+const point = (input: Record<string, unknown>, name: 'pickup' | 'destination') => ({ text: text(input[`${name}Text`], `${name}Text`, 500), ...place(input, name) });
+/** About a metre: what a phone can draw, and much less to send. */
+const drawn = (line: [number, number][]) => line.map(([lng, lat]) => [Number(lng.toFixed(5)), Number(lat.toFixed(5))]).filter((at, i, all) => !i || at[0] !== all[i - 1][0] || at[1] !== all[i - 1][1]);
 
 @Injectable()
 export class RideQuotes {
   private readonly attempts = new AttemptLimit('ride:quote', 10, 'Too many fare requests; retry in a minute');
-  constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations) {}
+  private readonly plans = new AttemptLimit('ride:plan', 10, 'Too many fare requests; retry in a minute');
+  /** The same budget as the Rider's map (route-views.ts): a provider that charges for a line draws six a minute for one person. */
+  private readonly paidLines = new AttemptLimit('route:geometry', 6, 'Geometry refresh budget reached; retry later');
+  constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly directions: DirectionsRouting, private readonly mutations: Mutations) {}
 
   /** For the apps: whether rides are open here, for which vehicles a fare exists, and which of them have a Rider online. Never an error for a closed region. */
   async status(user: Principal, rawRegionId: string) {
@@ -59,6 +65,53 @@ export class RideQuotes {
     return { regionId, personalRide: open.length > 0, paused: !!region.livePausedAt, vehicles: open, onlineVehicles: online };
   }
 
+  /** A trip between these two places may be asked for here and now; otherwise the refusal says why not. */
+  private async assertTrip(regionId: string, pickup: Place, destination: Place) {
+    const region = await this.db.region.findFirst({ where: { id: regionId, isActive: true }, select: { livePausedAt: true } });
+    if (!region) throw new NotFoundException();
+    if (region.livePausedAt) throw new ServiceUnavailableException('New rides are paused in this region');
+    await assertInsideRegion(this.db, regionId, pickup.lat, pickup.lng);
+    await assertInsideRegion(this.db, regionId, destination.lat, destination.lng);
+  }
+
+  /**
+   * A trip before it is asked for, in one read: the road as a line, and for each vehicle open here its time and its
+   * suggested fare. Nothing is stored and no Rider is told. No fare is held either: the one that counts is the quote made
+   * when the customer asks for the ride. The line is null when the road service gives none; a price never depends on it.
+   */
+  async plan(user: Principal, body: unknown) {
+    await currentCustomer(this.db, user);
+    const input = object(body, ['regionId', 'pickupLat', 'pickupLng', 'destinationLat', 'destinationLng']);
+    const regionId = text(input.regionId, 'regionId', 64), pickup = place(input, 'pickup'), destination = place(input, 'destination');
+    const rules = assertRideRegion(regionId);
+    await assertSwitchedOn(this.db, regionId, 'RIDES', 'Personal rides are not open in this region');
+    await this.plans.hit(this.db, user.id);
+    await this.assertTrip(regionId, pickup, destination);
+    const policies = await this.db.vehiclePolicy.findMany({ where: { regionId }, select: { vehicleType: true } }), routable = routableVehicle();
+    const roads = (await Promise.all(vehicles.filter(v => routable(v) && policies.some(p => p.vehicleType === v)).map(async kind => {
+      const tariff = await currentRideTariff(this.db, regionId, kind);
+      // One vehicle without an answer does not hide the others.
+      const road = tariff && await this.routing.matrix([pickup, destination], kind).catch(() => null);
+      return tariff && { kind, road, fare: road ? rideFare(tariff, road.meters[0][1]).fare : 0 };
+    }))).filter(row => row !== null);
+    if (!roads.length) throw new ServiceUnavailableException('No ride fare is set for this vehicle here');
+    const known = roads.flatMap(({ kind, road, fare }) => road ? [{ kind, road, fare, meters: road.meters[0][1], seconds: road.seconds[0][1] }] : []);
+    if (!known.length) throw new ServiceUnavailableException('Reliable road routing unavailable');
+    if (known.every(row => row.meters <= 0)) throw new ConflictException('The pickup point and the destination are the same place');
+    const open = known.filter(row => row.meters > 0 && row.fare > 0 && row.fare <= rules.maxOrderPiasters);
+    if (!open.length) throw known.some(row => row.fare > rules.maxOrderPiasters) ? new ConflictException('This trip is longer than the cash limit allows') : new ServiceUnavailableException('No ride fare is set for this vehicle here');
+    const [{ kind, road }] = open;
+    return { regionId, currency: 'EGP', line: await this.line(user, [pickup, destination], kind, road),
+      vehicles: open.map(row => { const limits = rideFareLimits(row.fare, rules.maxOrderPiasters); return { vehicleType: row.kind, farePiasters: row.fare, minFarePiasters: limits.min, maxFarePiasters: limits.max, routeMeters: row.meters, routeSeconds: row.seconds }; }) };
+  }
+
+  private async line(user: Principal, points: Place[], kind: VehicleType, road: { profile: string; isMock: boolean }) {
+    try {
+      if (process.env.ROUTES_PROVIDER !== 'osrm') await this.paidLines.hit(this.db, user.id);
+      return drawn((await this.directions.directions(points, kind, road.profile, road.isMock)).coordinates);
+    } catch { return null; }
+  }
+
   async create(user: Principal, key: unknown, body: unknown) {
     await currentCustomer(this.db, user);
     const input = object(body, ['regionId', 'vehicleType', 'pickupText', 'pickupLat', 'pickupLng', 'destinationText', 'destinationLat', 'destinationLng', 'locationConsent']);
@@ -70,11 +123,7 @@ export class RideQuotes {
     const replay = await this.mutations.replay(user, key, 'ride:quote', body);
     if (replay) return replay;
     await this.attempts.hit(this.db, user.id);
-    const region = await this.db.region.findFirst({ where: { id: regionId, isActive: true }, select: { livePausedAt: true } });
-    if (!region) throw new NotFoundException();
-    if (region.livePausedAt) throw new ServiceUnavailableException('New rides are paused in this region');
-    await assertInsideRegion(this.db, regionId, pickup.lat, pickup.lng);
-    await assertInsideRegion(this.db, regionId, destination.lat, destination.lng);
+    await this.assertTrip(regionId, pickup, destination);
     const [policy, tariff] = await Promise.all([this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId, vehicleType: kind } } }), currentRideTariff(this.db, regionId, kind)]);
     if (!policy || !tariff) throw new ServiceUnavailableException('No ride fare is set for this vehicle here');
     const road = await this.routing.matrix([pickup, destination], kind);

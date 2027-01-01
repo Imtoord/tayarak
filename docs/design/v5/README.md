@@ -43,3 +43,12 @@ lines in `CustomerCart` (`apps/customer/lib/connected_customer.dart`).
 - Amounts on this page drop «.00» (`egpShort`); receipts and orders keep it (`egp`).
 - Pulling the page down reads the cart again, and a screen reader has the same as an action of the page. There is no
   refresh button.
+
+## The page that asks for a ride (1 January 2027)
+
+`ride-2027-01-01.jpg`: the owner's own picture («نفذ الديزاين دا»). Built in `apps/customer/lib/ride_request.dart`.
+The app differs from it in three things: a time says «حوالي», because it is an estimate; it is the time of the trip,
+not of the arrival, because nobody knows yet how long a Rider takes to come; and with both places set a small button
+beside «رايح فين؟» turns them round.
+
+`vehicles/*.svg`: the four vehicles, drawn for Tayarak; the app carries them as PNG in `apps/customer/assets/vehicles`.

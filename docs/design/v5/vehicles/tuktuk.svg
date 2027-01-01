@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 220" width="360" height="220"><defs>
+<linearGradient id="red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff4b46"/><stop offset=".45" stop-color="#e60012"/><stop offset="1" stop-color="#a5000d"/></linearGradient>
+<linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3f5f8"/><stop offset=".5" stop-color="#c5cad3"/><stop offset="1" stop-color="#8c929e"/></linearGradient>
+<linearGradient id="dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a4e59"/><stop offset="1" stop-color="#1d1f25"/></linearGradient>
+<linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b6b7d"/><stop offset=".5" stop-color="#36424f"/><stop offset="1" stop-color="#232b35"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset=".55" stop-color="#f5b81c"/><stop offset="1" stop-color="#c78a05"/></linearGradient>
+</defs><ellipse cx="184" cy="205" rx="140" ry="6" fill="#000" opacity=".12"/>
+<path d="M74 168 L96 92 C104 62 116 44 140 40 H290 C306 40 314 50 314 66 V168 Z" fill="#1d1f25"/>
+<path d="M92 40 C96 26 112 20 134 20 H292 C312 20 324 32 324 50 L322 58 H86 Z" fill="url(#dark)"/><path d="M110 34 C160 26 240 26 300 32" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="5" stroke-linecap="round"/>
+<path d="M106 62 L90 112 H150 V62 Z" fill="#aebccb"/><path d="M104 104 L118 70" stroke="#fff" stroke-opacity=".6" stroke-width="6" stroke-linecap="round"/>
+<path d="M164 62 H224 V118 H164 Z" fill="#3a3d47"/><path d="M240 62 H302 V106 H240 Z" fill="#59616d"/>
+<path d="M172 118 H226 V134 H172 Z M240 96 H300 V126 H240 Z" fill="#7a2a24"/>
+<path d="M50 146 C52 122 66 110 90 108 L150 108 L160 166 H52 Z" fill="url(#gold)"/><path d="M160 134 H226 L236 112 H322 V160 C322 168 318 170 312 170 H156 Z" fill="url(#gold)"/>
+<path d="M60 136 C90 126 120 124 150 124 M240 124 H318" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="4" stroke-linecap="round"/>
+<path d="M150 42 V166 M230 42 V134" stroke="#15161a" stroke-width="5"/><circle cx="66" cy="128" r="10" fill="#fff3c4" stroke="#9c6c04" stroke-width="2.500"/><rect x="312" y="128" width="10" height="16" rx="3" fill="#e60012"/>
+<path d="M44 176 C48 150 84 144 104 158 L108 170 C90 162 70 164 58 180 Z" fill="#c78a05"/>
+
+<circle cx="80" cy="180" r="24" fill="none" stroke="#23252b" stroke-width="11"/>
+<circle cx="80" cy="180" r="17" fill="none" stroke="#c9ccd3" stroke-width="3"/>
+<line x1="80" y1="180" x2="96.2" y2="183.3" stroke="#c9ccd3" stroke-width="1.8"/><line x1="80" y1="180" x2="89.1" y2="193.8" stroke="#c9ccd3" stroke-width="1.8"/><line x1="80" y1="180" x2="76.7" y2="196.2" stroke="#c9ccd3" stroke-width="1.8"/><line x1="80" y1="180" x2="66.2" y2="189.1" stroke="#c9ccd3" stroke-width="1.8"/><line x1="80" y1="180" x2="63.8" y2="176.7" stroke="#c9ccd3" stroke-width="1.8"/><line x1="80" y1="180" x2="70.9" y2="166.2" stroke="#c9ccd3" stroke-width="1.8"/><line x1="80" y1="180" x2="83.3" y2="163.8" stroke="#c9ccd3" stroke-width="1.8"/><line x1="80" y1="180" x2="93.8" y2="170.9" stroke="#c9ccd3" stroke-width="1.8"/>
+<circle cx="80" cy="180" r="4.800000000000001" fill="#6b707b"/><circle cx="80" cy="180" r="2.16" fill="#e6e8ec"/>
+<circle cx="282" cy="180" r="24" fill="none" stroke="#23252b" stroke-width="11"/>
+<circle cx="282" cy="180" r="17" fill="none" stroke="#c9ccd3" stroke-width="3"/>
+<line x1="282" y1="180" x2="298.2" y2="183.3" stroke="#c9ccd3" stroke-width="1.8"/><line x1="282" y1="180" x2="291.1" y2="193.8" stroke="#c9ccd3" stroke-width="1.8"/><line x1="282" y1="180" x2="278.7" y2="196.2" stroke="#c9ccd3" stroke-width="1.8"/><line x1="282" y1="180" x2="268.2" y2="189.1" stroke="#c9ccd3" stroke-width="1.8"/><line x1="282" y1="180" x2="265.8" y2="176.7" stroke="#c9ccd3" stroke-width="1.8"/><line x1="282" y1="180" x2="272.9" y2="166.2" stroke="#c9ccd3" stroke-width="1.8"/><line x1="282" y1="180" x2="285.3" y2="163.8" stroke="#c9ccd3" stroke-width="1.8"/><line x1="282" y1="180" x2="295.8" y2="170.9" stroke="#c9ccd3" stroke-width="1.8"/>
+<circle cx="282" cy="180" r="4.800000000000001" fill="#6b707b"/><circle cx="282" cy="180" r="2.16" fill="#e6e8ec"/></svg>

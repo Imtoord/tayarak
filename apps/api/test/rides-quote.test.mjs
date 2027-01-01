@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
+import { DirectionsRouting } from '../dist/logistics/directions.js';
 import { RoadRouting } from '../dist/logistics/routing.js';
 import { loadConfig } from '../dist/config.js';
 import { liveRideRegions, rideProblems } from '../dist/rides/ride-config.js';
@@ -153,6 +154,54 @@ describe('Personal ride: setting, tariff and fare quote', { concurrency: false }
     await L.db.region.update({ where: { id: L.region.id }, data: { isActive: false } });
     try { assert.equal((await ask(customer)).status, 404); } finally { await L.db.region.update({ where: { id: L.region.id }, data: { isActive: true } }); }
     assert.equal((await ask(customer)).status, 201);
+  });
+
+  it('plans a trip in one read: every vehicle with its fare and time, the road as a line, and nothing stored', async () => {
+    open();
+    const customer = await L.user('CUSTOMER'), rider = await L.rider();
+    const trip = { regionId: L.region.id, pickupLat: A.pickupLat, pickupLng: A.pickupLng, destinationLat: B.destinationLat, destinationLng: B.destinationLng };
+    const plan = (actor, extra = {}) => L.api(actor, '/live/rides/plan', 'POST', { ...trip, ...extra });
+    const roads = L.app.get(RoadRouting), lines = L.app.get(DirectionsRouting), good = roads.provider, noLine = lines.provider;
+    const line = [[31.002, 27.002], [31.0020000001, 27.0020000001], [31.0123456789, 27.0123456789], [31.02, 27.02]];
+    const drawing = lines.provider = { directions: async (points, vehicle) => ({ coordinates: line, snappedWaypoints: points.map(p => [p.lng, p.lat]), meters: 4200, seconds: 600, provider: 'test-roads', profile: `osrm-${vehicle.toLowerCase()}`, obtainedAt: Date.now(), isMock: false }) };
+    try {
+      const only = await plan(customer);
+      assert.equal(only.status, 200, JSON.stringify(only.body));
+      assert.deepEqual(only.body, { regionId: L.region.id, currency: 'EGP', line: [[31.002, 27.002], [31.01235, 27.01235], [31.02, 27.02]],
+        vehicles: [{ vehicleType: 'MOTORCYCLE', farePiasters: 3500, minFarePiasters: 2800, maxFarePiasters: 5250, routeMeters: 4200, routeSeconds: 600 }] });
+      // Another vehicle with limits and a fare of its own joins the same answer, in the apps' order.
+      const policy = await L.db.vehiclePolicy.findUniqueOrThrow({ where: { regionId_vehicleType: { regionId: L.region.id, vehicleType: 'MOTORCYCLE' } } });
+      if (!await L.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: L.region.id, vehicleType: 'CAR' } } })) { const { id, createdAt, updatedAt, ...same } = policy; await L.db.vehiclePolicy.create({ data: { ...same, vehicleType: 'CAR' } }); }
+      await L.ok(L.admin, `/admin/regions/${L.region.id}/vehicles/CAR/ride-tariffs`, 'POST', { ...tariff, basePiasters: 4000, minPiasters: 5000 });
+      assert.deepEqual((await plan(customer)).body.vehicles.map(v => [v.vehicleType, v.farePiasters]), [['MOTORCYCLE', 3500], ['CAR', 6000]]);
+      // One vehicle the road service has no answer for does not hide the other, and no line is no reason to refuse.
+      roads.provider = { matrix: (points, vehicle) => vehicle === 'MOTORCYCLE' ? Promise.reject(new Error('down')) : good.matrix(points, vehicle) };
+      lines.provider = { directions: async () => { throw new Error('down'); } };
+      const some = (await plan(customer)).body;
+      assert.deepEqual(some.vehicles.map(v => v.vehicleType), ['CAR']); assert.equal(some.line, null);
+      roads.provider = { matrix: async () => { throw new Error('down'); } };
+      assert.equal((await plan(customer)).status, 503, 'no road answer, no guessed fare');
+      roads.provider = good;
+      meters = 5_000_000;
+      try { assert.match((await plan(customer)).body.message, /cash limit/); } finally { meters = 4200; }
+      assert.match((await plan(customer, { destinationLat: A.pickupLat, destinationLng: A.pickupLng })).body.message, /same place/);
+      for (const actor of [rider, L.admin, L.merchants[0]]) assert.equal((await plan(actor)).status, 403);
+      assert.equal((await plan(null)).status, 401);
+      assert.equal((await plan(customer, { pickupLat: 91 })).status, 400);
+      assert.equal((await plan(customer, { pickupText: 'a name' })).status, 400, 'no words: nobody reads them here');
+      assert.equal((await plan(customer, { regionId: 'c'.repeat(25) })).status, 503, 'another region is closed');
+      // The fare that counts is the quote's, and it is the same one.
+      assert.equal((await ask(customer)).body.farePiasters, 3500);
+      assert.equal(await L.db.rideQuote.count({ where: { customerId: customer.id } }), 1, 'only the quote is stored');
+      assert.equal(await L.db.auditLog.count({ where: { actorId: customer.id } }), 1);
+      // Ten reads a minute; where a line costs money only six of them carry one, and the fares still come.
+      lines.provider = drawing;
+      const busy = await L.user('CUSTOMER'), answers = [];
+      for (let i = 0; i < 11; i++) answers.push(await plan(busy));
+      assert.deepEqual(answers.map(answer => answer.status), [...Array(10).fill(200), 429]);
+      assert.deepEqual(answers.slice(0, 10).map(answer => !!answer.body.line), Array.from({ length: 10 }, (_, i) => i < 6));
+      assert.ok(answers.slice(0, 10).every(answer => answer.body.vehicles.length === 2));
+    } finally { roads.provider = good; lines.provider = noLine; }
   });
 
   it('limits how often one customer may ask for a fare', async () => {

@@ -57,9 +57,23 @@ Two more settings are owner decisions with no default (D18):
 - A vehicle without a ride tariff offers no rides. There are no default numbers: the owner sets them (D18).
 - `LIVE_COD_MAX_ORDER_PIASTERS` caps a fare, because the customer owes it to the Rider in cash.
 
+## The trip before it is asked for
+
+`POST /api/live/rides/plan` (customer; a read, sent as a POST so that the two places are never part of an address):
+
+```json
+{ "regionId": "…", "pickupLat": 0, "pickupLng": 0, "destinationLat": 0, "destinationLng": 0 }
+```
+
+- The answer is everything the customer's page shows: `line`, the road as `[lng, lat]` points, and `vehicles`, each vehicle open here with its suggested fare, its lowest and highest price, distance and time, in the apps' order.
+- Nothing is stored, no Rider is told, and no fare is held: the one that counts is the quote below. The commission is never in it.
+- It is refused as a quote is: outside the boundary, the same place twice, above the cash limit (409), and while rides are closed, paused, without a fare or without a road answer (503). A vehicle the road provider has no answer for is left out; without a line `line` is null and the fares stand.
+- One customer may ask ten times a minute. Where the road provider charges for a line, six of those carry one ([ROUTING.md](ROUTING.md)).
+- The line needs `ROUTE_GEOMETRY_ENABLED=true`. Without it the app joins the two places with a dashed line.
+
 ## Fare quote
 
-`POST /api/live/rides/quotes` (customer, `Idempotency-Key`):
+The app makes it when the customer presses the button that asks for the ride. `POST /api/live/rides/quotes` (customer, `Idempotency-Key`):
 
 ```json
 { "regionId": "…", "vehicleType": "MOTORCYCLE", "pickupText": "…", "pickupLat": 0, "pickupLng": 0,
@@ -152,7 +166,7 @@ Written in-app, and pushed when push is on: to the customer when a Rider propose
 | Screen | What the customer does |
 |---|---|
 | Home tile «مشوار شخصي» | Always on the home. A guest is asked to sign in, and a customer without an area to choose it. The area is the cart's, or the one kept on the phone after an order emptied the cart. Where rides are closed a sheet says so; a read that failed says so too and offers another try. Where they are open the request opens; an open ride opens instead, also while new requests are paused. |
-| Ask for a ride | Chooses the pickup point and the destination, the vehicle when there is more than one, and agrees to share the two points. Only then is the fare asked for and shown, with the road distance, the time and "cash to the Rider at the end". The customer moves the price between its limits with «+», «−» or the line under it (`packages/tayarak_api/lib/ride_price.dart`); a number is never typed. Where rides have a motorcycle it is the one chosen first. One button asks for the ride: it stays at the foot of the page and says what is still missing. |
+| Ask for a ride | `apps/customer/lib/ride_request.dart`, after the owner's picture of 1 January 2027: the map on the whole screen with one sheet over its foot. **«رايح فين؟»**: the pickup is where the phone is, unless the customer chooses another point; the destination is one press on a place they rode to before or a saved address (with the time of an earlier ride between the two, when there was one), or any point. With both set the map shows the road and the time. **«تحب تروح بإيه؟»**: each vehicle with its time and price, the motorcycle chosen first. «+» and «−» in the chosen row move its price between the service's limits; a number is never typed. A vehicle with no Rider online says so. «اطلب موتوسيكل» asks for the ride. Back from the second question is the first. The sheet folds to its title and button when it is pulled down. |
 | Choose a point | The phone's position once (Android, with permission), a saved address, or a tap on the map. A rough position says how far off it may be, and a place in another town is said before anything is priced. Words for the Rider are optional; without them the Rider reads that the place is marked on the map. |
 | Your ride | Read at the moment something changes or the Rider moves ([LIVE_SIGNALS.md](LIVE_SIGNALS.md)), and every 5 seconds while the open line is not there. Shows the stage, the four steps, while searching the Riders' prices with one button each and the customer's own price with «زوّد السعر», the Rider's name and vehicle, the map with their position while it is fresh, the planned arrival marked as an estimate, the fare, chat when it is on, and "cancel" while cancelling is free. A finished ride offers "rate the Rider"; a cancelled one says who cancelled and that nothing is charged. |
 | Bar on the home | While a ride is in hand the home says what is happening («المندوب وصل ومستنيك») and opens it. It is read when the ride changes (every 20 seconds without the open line) and on the way back from any page, so it goes when the ride is over. |
@@ -160,8 +174,9 @@ Written in-app, and pushed when push is on: to the customer when a Rider propose
 
 Rules the screens keep:
 
-- No fare is asked for before the customer agrees to share the two points, and none is ever computed on the phone.
-- An expired fare is asked for again; the customer sees the new one before anything is sent.
+- The two places go to the service while the customer still chooses, for the road and the fares, without words. Riders see them only after the button that asks for the ride; the line under it says so, and that press is the agreement the quote records (`locationConsent`). No fare, time or road is ever computed on the phone.
+- The phone's position is read once when the page opens (Android asks the customer the first time), and again only when they press the round button. Refused, switched off or in another town, the page says nothing and the customer chooses the point. To the Rider it is a place marked on the map, not «مكانك الحالي».
+- A fare that is not the one on the screen any more is shown, never sent. A price the customer set themselves is sent as long as it is inside the new limits.
 - A ride request keeps its idempotency key, so a lost answer never asks for two rides. If the service refuses it because a ride is already open, that ride is shown.
 - A position, a price or an arrival time that the service no longer sends is removed from the screen. When the ride is no longer the customer's (signed out, another account), nothing of it stays visible.
 - Polling stops when the ride ends, the screen closes or the session changes.
@@ -203,11 +218,11 @@ While a ride is in hand the shop-order trip buttons are hidden, because a ride h
 
 ## Tests
 
-`apps/api/test/rides-quote.test.mjs` runs against a real PostgreSQL test database: closed by default, start-up checks, tariff permissions and immutability, the fare arithmetic, replays, input validation, the region boundary, a paused or inactive region, the cash limit, a failing road provider, and the rate limit.
+`apps/api/test/rides-quote.test.mjs` runs against a real PostgreSQL test database: closed by default, start-up checks, tariff permissions and immutability, the fare arithmetic, replays, input validation, the region boundary, a paused or inactive region, the cash limit, a failing road provider, the rate limit, and the plan of a trip (every vehicle, the line, a vehicle or a line without an answer, and that nothing is stored).
 
 `apps/api/test/rides.test.mjs` (30 tests, same database): closed by default; the ride's order and what the answer hides; one open ride per customer under a race; a used, expired or foreign fare; nearest first in a growing circle, staff after ten minutes while the search goes on; a restarted service continues and offers never run out; Riders who must not be asked; two Riders accepting at once; the Rider's route and the customer's view; the start without a code, also from older apps; the bargain (limits, prices, choosing, raising, a race between an acceptance and a choice); the exact fare and the two ledger rows; replays of every step; cancelling by the customer, the Rider (no-show), staff and the system; a Rider giving the ride back; permissions for every role; rides absent from shop-order lists, counts, metrics and referrals; a region closed mid-ride; the worker round and the purge of unused fares.
 
-Customer app: `packages/tayarak_api/test/ride_price_test.dart` (the price control), `packages/tayarak_api/test/rides_test.dart` (what the client sends and how it reads answers, including malformed ones), `apps/customer/test/customer_ride_test.dart` (the fare only after consent, vehicle and swap, expiry, a refused request, the point picker, every stage, cancelling, a lost connection, a ride that is no longer the customer's, my rides, the home tile for a guest, a customer without an area, an emptied cart, a failed read, a closed, a paused and an open region, and English), plus the ride screens in the accessibility and tour tests. The API test also checks that the Rider of a finished ride can be rated with the ordinary reviews.
+Customer app: `packages/tayarak_api/test/ride_price_test.dart` (the price control), `packages/tayarak_api/test/rides_test.dart` (what the client sends and how it reads answers, including malformed ones), `apps/customer/test/ride_request_test.dart` (the two questions, what is sent and when, prices, a fare that changed, a lost answer, refusals, places to choose, the phone's position, the map and its sheet, five screen sizes in both languages), `apps/customer/test/customer_ride_test.dart` (the point picker, every stage, cancelling, a lost connection, a ride that is no longer the customer's, my rides, the home tile for a guest, a customer without an area, an emptied cart, a failed read, a closed, a paused and an open region, and English), plus the ride screens in the accessibility and tour tests. The API test also checks that the Rider of a finished ride can be rated with the ordinary reviews.
 
 Rider app: `apps/rider/test/rider_ride_test.dart` (an offer and what it hides, accept, decline, a taken and an expired offer, the four steps with the exact fare and one key per step, another price and a refused one, giving back with a reason, the no-show rule, a failing rides answer, the history totals, text at twice the size on a narrow phone, and English).
 
