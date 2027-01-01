@@ -46,6 +46,15 @@ test('a form that opens above the list comes into view with the focus in its fir
   assert.equal(page.shown().length, 2); assert.match(page.words(), /إنشاء الحساب والكود/);
   await page.press('حساب جديد'); assert.equal(page.shown().length, 3); assert.match(page.shown()[2], /^حساب جديد/); assert.equal(page.focused()?.props.name, 'displayName'); page.close();
 });
+test('a shop account shows the branches as soon as its type is chosen, before anything else is typed', async () => {
+  const shop = { id: 'v1', name: 'محل تجريبي', category: 'RESTAURANT', branches: [{ id: 'b1', regionId: 'r1', label: 'الفرع الأول', addressText: 'عنوان تجريبي', readyInSeconds: null, isActive: true }] };
+  const page = await open('app/accounts/page.tsx', { session: service(path => path.startsWith('vendors') ? [shop] : { ...accounts, creatableRoles: ['SUPPORT', 'MERCHANT'] }, 'ADMIN') }), branches = /الفروع اللي هيشوفها/;
+  await page.press('حساب جديد'); assert.doesNotMatch(page.words(), branches);
+  await page.type('نوع الحساب', 'MERCHANT'); assert.match(page.words(), branches); assert.match(page.words(), /محل تجريبي/);
+  await page.type('نوع الحساب', 'SUPPORT'); assert.doesNotMatch(page.words(), branches);
+  // Closed and opened again, the form starts without a type, so without branches.
+  await page.type('نوع الحساب', 'MERCHANT'); await page.press('حساب جديد'); await page.press('حساب جديد'); assert.doesNotMatch(page.words(), branches); page.close();
+});
 test('a setup code comes into view, and so does the reason when there is none', async () => {
   // Only the button of the form: its fields come from the browser.
   const form = { default: ({ submit, onSave }) => ({ type: 'button', props: { children: submit, onClick: () => onSave({ displayName: 'سارة', phone: '01012345678' }, 'synthetic reason') } }), Field: () => null };
