@@ -215,14 +215,14 @@ void main() {
   });
 
   testWidgets(
-    'waiting for approval: the photo step stays done while the page refreshes without a network',
+    'waiting for approval: one message with nothing to do, also without a network',
     (t) async {
       var away = false;
       await show(
         t,
         status: 'INACTIVE',
         awaiting: true,
-        photo: {'inUse': false, 'waitingSince': '2026-12-19T10:00:00Z'},
+        photo: {'inUse': false},
         more: (path) {
           if (away) throw http.ClientException('no network');
           return null;
@@ -230,16 +230,19 @@ void main() {
       );
       await t.tap(find.text('الطلبات'));
       await t.pumpAndSettle();
-      void expectDone() {
-        expect(find.text('صورتك بتتراجع'), findsOneWidget);
-        expect(find.byIcon(Icons.check), findsNWidgets(2));
+      void expectMessage() {
+        expect(find.text('حسابك اتعمل'), findsOneWidget);
+        expect(find.text('هنفعّله خلال 24 ساعة'), findsOneWidget);
+        expect(find.textContaining('صورتك'), findsNothing);
+        expect(find.textContaining('ابدأ الشغل'), findsNothing);
+        expect(find.byType(FilledButton), findsNothing);
       }
 
-      expectDone();
+      expectMessage();
       away = true;
       await readPage(t);
       await t.pumpAndSettle();
-      expectDone();
+      expectMessage();
       await t.pumpWidget(const SizedBox());
     },
   );
