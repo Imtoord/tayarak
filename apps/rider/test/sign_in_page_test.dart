@@ -167,7 +167,7 @@ void main() {
         t,
         size: const Size(390, 1400),
         areas: const [
-          ['MOTORCYCLE', 'CAR'],
+          ['CAR', 'MOTORCYCLE'],
           ['BICYCLE'],
         ],
       );
@@ -179,6 +179,11 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('عربية'), findsOneWidget);
       expect(find.text('عجلة'), findsNothing);
+      // The commonest first, on the right of the row, whatever order the service sends.
+      expect(
+        t.getCenter(find.text('موتوسيكل')).dx,
+        greaterThan(t.getCenter(find.text('عربية')).dx),
+      );
       expect(
         t.getTopLeft(find.text('منطقة 0')).dy,
         lessThan(t.getTopLeft(find.byType(VehicleTiles)).dy),

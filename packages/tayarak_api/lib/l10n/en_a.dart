@@ -269,6 +269,7 @@ const enA = <String, String>{
   'لسه مش معانا؟': 'Not with us yet?',
   'سجّل كمندوب': 'Join as a Rider',
   'نسيتها؟': 'Forgot it?',
+  'إيميلك اتأكد من جوجل': 'Google confirmed your email',
   'هنكلمك عليه': 'We will call it',
   'هتوصّل بإيه؟': 'What will you deliver with?',
   '8 حروف أو أكتر': '8 characters or more',
