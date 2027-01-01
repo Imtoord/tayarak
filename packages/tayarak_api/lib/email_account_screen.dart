@@ -277,7 +277,11 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
   List<Widget> emailStep() => [
     StepHeading(
       tr('إيميلك'),
-      message: widget.recovery
+      message: widget.recovery && widget.rider
+          ? tr(
+              'هنبعت كود على الإيميل المسجل في حسابك. لو حسابك معلهوش إيميل، كلّم الإدارة.',
+            )
+          : widget.recovery
           ? tr(
               'هنبعت كود على الإيميل المسجل في حسابك. لو الإدارة هي اللي عملت حسابك، كلّمها تبعتلك كود تفعيل.',
             )
