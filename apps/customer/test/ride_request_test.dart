@@ -408,6 +408,47 @@ void main() {
   );
 
   testWidgets(
+    'when nobody was found, trying again starts at the prices of the same trip',
+    (t) async {
+      phone(t);
+      final service = Service();
+      service.ask = (_) {
+        service.active = rideAnswer({
+          'stage': 'CANCELLED',
+          'cancelledBy': 'SYSTEM',
+          'rider': null,
+          'canCancel': false,
+          'chatAvailable': false,
+          'etaAt': null,
+        });
+        return response(service.active, 201);
+      };
+      final api = await logged(service.answer);
+      await t.pumpWidget(app(request(api)));
+      await t.pumpAndSettle();
+      await bothPlaces(t);
+      await press(t, 'كمّل الطلب');
+      await press(t, 'اطلب موتوسيكل');
+      expect(find.text('ملقيناش مندوب دلوقتي'), findsOneWidget);
+      await press(t, 'جرّب تاني');
+      expect(find.byType(CustomerRideScreen), findsNothing);
+      // The two places are those of the ride, and the price is fresh.
+      expect(service.plans, hasLength(2));
+      expect(service.plans.last, {
+        'regionId': 'r1',
+        'pickupLat': 27.01,
+        'pickupLng': 31.01,
+        'destinationLat': 27.03,
+        'destinationLng': 31.03,
+      });
+      expect(find.text('45 جنيه'), findsWidgets);
+      expect(enabled(t, 'اطلب موتوسيكل'), isTrue);
+      expect(t.takeException(), isNull);
+      await close(t, api);
+    },
+  );
+
+  testWidgets(
     'a fare that changed since the plan is shown before anything is sent; a price of their own that still fits is sent',
     (t) async {
       phone(t);

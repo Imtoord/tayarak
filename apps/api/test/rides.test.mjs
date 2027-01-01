@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, afterEach, before, describe, it } from 'node:test';
+import { DirectionsRouting } from '../dist/logistics/directions.js';
 import { RoadRouting } from '../dist/logistics/routing.js';
 import { loadConfig } from '../dist/config.js';
 import { rideProblems, ridePickupWaitMinutes, rideSearchMinutes } from '../dist/rides/ride-config.js';
@@ -354,6 +355,48 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     await L.ok(rider, '/rider/location', 'POST', { latitude: 27.001, longitude: 31.001 });
     const next = await ask(customer); assert.equal(next.status, 201);
     assert.equal((await home(rider)).offers[0].rideId, next.body.id);
+  });
+
+  it('draws the road still ahead for the customer alone, and a ride never waits for it', async () => {
+    const lines = L.app.get(DirectionsRouting), noLine = lines.provider, asked = [];
+    const P = [31.002, 27.002], D = [31.02, 27.02];
+    lines.provider = { directions: async (points, vehicle) => { const coordinates = points.map(p => [p.lng, p.lat]); asked.push(coordinates); return { coordinates, snappedWaypoints: coordinates, meters: 2826, seconds: 566, provider: 'test-roads', profile: `osrm-${vehicle.toLowerCase()}`, obtainedAt: Date.now(), isMock: false }; } };
+    const line = (actor, id) => L.api(actor, `/live/rides/${id}/line`);
+    try {
+      const searching = await request();
+      assert.deepEqual((await line(searching.customer, searching.id)).body, { line: null }, 'nobody is coming yet');
+      await L.ok(searching.customer, `/live/rides/${searching.id}/cancel`, 'POST', {});
+      assert.deepEqual((await line(searching.customer, searching.id)).body, { line: null });
+      assert.deepEqual(asked, [], 'no road is asked for where none is ahead');
+
+      const { customer, rider, id } = await assigned();
+      await L.ok(rider, '/rider/location', 'POST', { latitude: 27.0040049, longitude: 31.0040049 });
+      const coming = await line(customer, id);
+      assert.equal(coming.status, 200, JSON.stringify(coming.body));
+      const place = (await view(customer, id)).riderPosition;
+      assert.deepEqual(coming.body, { line: [[place.lng, place.lat], P] }, 'from the same rounded place the customer is shown');
+      for (const other of [await L.user('CUSTOMER'), await L.rider()]) assert.ok([403, 404].includes((await line(other, id)).status));
+      assert.equal((await line(rider, id)).status, 403); assert.equal((await line(L.admin, id)).status, 403); assert.equal((await line(null, id)).status, 401);
+
+      // A Rider whose place is old: nothing to draw while they come, the whole trip once it runs.
+      const old = () => L.db.rider.updateMany({ where: { userId: rider.id }, data: { locationAt: new Date(Date.now() - 86_400_000) } });
+      await old();
+      assert.deepEqual((await line(customer, id)).body, { line: null });
+      await L.ok(rider, '/rider/location', 'POST', { latitude: 27.002, longitude: 31.002 });
+      await L.ok(rider, `/live/rides/${id}/arrived`, 'POST', {});
+      assert.deepEqual((await line(customer, id)).body, { line: null }, 'the Rider is there');
+      await L.ok(rider, `/live/rides/${id}/start`, 'POST', {});
+      await L.ok(rider, '/rider/location', 'POST', { latitude: 27.01, longitude: 31.01 });
+      assert.deepEqual((await line(customer, id)).body, { line: [[31.01, 27.01], D] });
+      await old();
+      assert.deepEqual((await line(customer, id)).body, { line: [P, D] });
+
+      // No line is never an error, and the ride itself is read as before.
+      lines.provider = { directions: async () => { throw new Error('down'); } };
+      assert.deepEqual((await line(customer, id)).body, { line: null }); assert.equal((await view(customer, id)).stage, 'STARTED');
+      lines.provider = { directions: async points => ({ coordinates: points.map(p => [p.lng, p.lat]), snappedWaypoints: points.map(p => [p.lng, p.lat]), meters: 1, seconds: 1, provider: 'test-roads', profile: 'another-graph', obtainedAt: Date.now(), isMock: false }) };
+      assert.deepEqual((await line(customer, id)).body, { line: null }, 'not the graph that priced the trip');
+    } finally { lines.provider = noLine; }
   });
 
   it('lets the customer rate the Rider of a finished ride with the ordinary reviews, and nobody after a cancelled one', async () => {

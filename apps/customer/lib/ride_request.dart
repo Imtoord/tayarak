@@ -28,9 +28,7 @@ import 'customer_design.dart' show RoundIconButton;
 import 'customer_ride.dart';
 import 'map_tiles.dart';
 import 'phone_place.dart';
-
-/// The two colours of a trip: green where it starts, red where it ends.
-const _from = successInk, _to = tayarakRed;
+import 'ride_frame.dart';
 
 class CustomerRideRequest extends StatefulWidget {
   const CustomerRideRequest({
@@ -40,10 +38,14 @@ class CustomerRideRequest extends StatefulWidget {
     required this.status,
     this.center,
     this.showMap,
+    this.same,
   });
   final TayarakApi api;
   final String regionId;
   final RideRegionStatus status;
+
+  /// A ride that found no Rider: the page opens with its two places and its prices.
+  final RideSummary? same;
 
   /// The middle of the customer's area: where the maps open until a place is known.
   final LatLng? center;
@@ -86,9 +88,6 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
   late Set<String>? online = widget.status.online;
   late final KeepFresh fresh;
 
-  final sheet = GlobalKey();
-  double sheetHeight = 0;
-
   /// The sheet is down to its title and its button, so that more of the map shows.
   bool folded = false;
 
@@ -102,7 +101,14 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
     fresh = KeepFresh(this, readOnline, every: const Duration(minutes: 1));
     readOnline().ignore();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      locate(quiet: true);
+      if (widget.same case final same?) {
+        pickup = same.pickup;
+        destination = same.destination;
+        choosing = true;
+        look();
+      } else {
+        locate(quiet: true);
+      }
       readPlaces();
     });
   }
@@ -407,25 +413,39 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
     }
   }
 
-  void _follow(String id) => Navigator.pushReplacement<void, void>(
-    context,
-    MaterialPageRoute(
-      builder: (_) => CustomerRideScreen(
-        api: widget.api,
-        rideId: id,
-        showMap: widget.showMap,
+  void _follow(String id) {
+    // The page is gone by the time the customer asks for another ride.
+    final CustomerRideRequest(:api, :regionId, :status, :center, :showMap) =
+        widget;
+    void again(BuildContext page, {CustomerRide? same}) =>
+        Navigator.pushReplacement<void, void>(
+          page,
+          MaterialPageRoute(
+            builder: (_) => CustomerRideRequest(
+              api: api,
+              regionId: regionId,
+              status: status,
+              center: center,
+              showMap: showMap,
+              same: same,
+            ),
+          ),
+        );
+    Navigator.pushReplacement<void, void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CustomerRideScreen(
+          api: api,
+          rideId: id,
+          showMap: showMap,
+          fromHere: here,
+          onAgain: again,
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   // ---- The page ----
-
-  /// How much of the map the sheet lies over, once it stands still.
-  void measure() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    final height = sheet.currentContext?.size?.height;
-    if (!mounted || height == null || (height - sheetHeight).abs() < 1) return;
-    setState(() => sheetHeight = height);
-  });
 
   void back() {
     if (busy) return;
@@ -449,7 +469,38 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
       canPop: !choosing,
       onPopInvokedWithResult: (left, _) => left ? null : back(),
       child: maps
-          ? Scaffold(body: LayoutBuilder(builder: _overMap))
+          ? Scaffold(
+              body: RideOverMap(
+                title: name,
+                heading: _heading(),
+                folded: folded,
+                onPull: (down) => setState(() => folded = down ?? !folded),
+                foot: _foot(edge: false),
+                button: phonePlaceSupported && destination == null
+                    ? RoundIconButton(
+                        icon: Icons.my_location,
+                        tooltip: tr('استخدم مكاني دلوقتي'),
+                        onPicture: true,
+                        onPressed: locating || busy ? null : locate,
+                      )
+                    : null,
+                map: (covered) => RideRequestMap(
+                  center: widget.center,
+                  pickup: pickup,
+                  destination: destination,
+                  pickupName: pickup == null
+                      ? null
+                      : called(pickup!, isPickup: true),
+                  here: here,
+                  road: plan?.line,
+                  planned: plan != null,
+                  seconds: (way ?? plan?.vehicles.first)?.routeSeconds,
+                  covered: covered,
+                  onPick: pick,
+                ),
+                children: _question(),
+              ),
+            )
           : Scaffold(
               appBar: AppBar(title: Text(name)),
               body: PageBody(
@@ -461,142 +512,6 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
               ),
               bottomNavigationBar: _foot(),
             ),
-    );
-  }
-
-  Widget _overMap(BuildContext context, BoxConstraints size) {
-    measure();
-    final still = MediaQuery.disableAnimationsOf(context);
-    final head = MediaQuery.paddingOf(context).top + 60;
-    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
-    // The map keeps a good part of a phone. With large text the words need it more, and on a phone on its side the sheet
-    // may take all but the title.
-    final most = math.max(
-      200.0,
-      math.min(
-        size.maxHeight - head,
-        math.max(340.0, size.maxHeight * (large ? .88 : .64)),
-      ),
-    );
-    final under = sheetHeight == 0 ? size.maxHeight * .45 : sheetHeight;
-    return Stack(
-      children: [
-        Positioned.fill(
-          // The same places are rows in the sheet, where a screen reader finds them.
-          child: ExcludeSemantics(
-            child: RideRequestMap(
-              center: widget.center,
-              pickup: pickup,
-              destination: destination,
-              pickupName: pickup == null
-                  ? null
-                  : called(pickup!, isPickup: true),
-              here: here,
-              road: plan?.line,
-              planned: plan != null,
-              seconds: (way ?? plan?.vehicles.first)?.routeSeconds,
-              covered: EdgeInsets.only(top: head, bottom: under),
-              onPick: pick,
-            ),
-          ),
-        ),
-        const Positioned(top: 0, left: 0, right: 0, child: _Header()),
-        if (phonePlaceSupported &&
-            destination == null &&
-            under + 72 < size.maxHeight - head)
-          PositionedDirectional(
-            end: 12 + math.max(0, (size.maxWidth - 640) / 2),
-            bottom: under + 12,
-            child: RoundIconButton(
-              icon: Icons.my_location,
-              tooltip: tr('استخدم مكاني دلوقتي'),
-              onPicture: true,
-              onPressed: locating || busy ? null : locate,
-            ),
-          ),
-        Align(
-          alignment: Alignment.bottomCenter,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: 640, maxHeight: most),
-            child: DecoratedBox(
-              key: sheet,
-              decoration: const BoxDecoration(
-                color: tayarakSurface,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Color(0x1F000000),
-                    blurRadius: 18,
-                    offset: Offset(0, -4),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    excludeFromSemantics: true,
-                    onVerticalDragEnd: (drag) {
-                      final speed = drag.primaryVelocity ?? 0;
-                      if (speed != 0) setState(() => folded = speed > 0);
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-                      child: Column(
-                        children: [
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            excludeFromSemantics: true,
-                            onTap: () => setState(() => folded = !folded),
-                            child: const SizedBox(
-                              width: 96,
-                              height: 24,
-                              child: Center(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: tayarakLine,
-                                    borderRadius: BorderRadius.all(
-                                      Radius.circular(3),
-                                    ),
-                                  ),
-                                  child: SizedBox(width: 44, height: 5),
-                                ),
-                              ),
-                            ),
-                          ),
-                          _heading(),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Flexible(
-                    child: AnimatedSize(
-                      duration: still
-                          ? Duration.zero
-                          : const Duration(milliseconds: 220),
-                      curve: Curves.easeOut,
-                      alignment: Alignment.topCenter,
-                      onEnd: measure,
-                      child: folded
-                          ? const SizedBox(width: double.infinity)
-                          : SingleChildScrollView(
-                              padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: _question(),
-                              ),
-                            ),
-                    ),
-                  ),
-                  _foot(edge: false),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 
@@ -635,7 +550,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
         child: Column(
           children: [
             _placeRow(
-              color: _from,
+              color: rideStart,
               icon: Icons.person_outline,
               label: tr('من فين؟'),
               value: pickup == null ? null : called(pickup!, isPickup: true),
@@ -644,7 +559,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
             ),
             const Divider(height: 1, indent: 64, endIndent: 16),
             _placeRow(
-              color: _to,
+              color: rideEnd,
               icon: Icons.outlined_flag,
               label: tr('على فين؟'),
               value: destination == null ? null : called(destination!),
@@ -755,7 +670,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
           padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8),
           child: Row(
             children: [
-              _Mark(icon, color),
+              RideMark(icon, color),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -801,19 +716,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
     final about = Row(
       mainAxisSize: large ? MainAxisSize.min : MainAxisSize.max,
       children: [
-        Image.asset(
-          'assets/vehicles/${kind.toLowerCase()}.png',
-          width: 58,
-          height: 36,
-          filterQuality: FilterQuality.medium,
-          excludeFromSemantics: true,
-          // A kind this app has no picture of yet.
-          errorBuilder: (_, _, _) => SizedBox(
-            width: 58,
-            height: 36,
-            child: Icon(rideVehicleIcon(kind), color: tayarakInk),
-          ),
-        ),
+        RideVehicle(kind, width: 58, height: 36),
         const SizedBox(width: 8),
         Flexible(
           child: Column(
@@ -878,7 +781,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                         excludeSemantics: true,
                         child: about,
                       ),
-                      _PriceStepper(
+                      RideFareStepper(
                         fares: fares(way),
                         value: price,
                         onChanged: busy
@@ -890,11 +793,11 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                       _under(
                         price < way.farePiasters
                             ? tr('أقل من المقترح ({fare}). ممكن تستنى أكتر.', {
-                                'fare': _pounds(way.farePiasters),
+                                'fare': ridePounds(way.farePiasters),
                               })
                             : tr(
                                 'أعلى من المقترح ({fare}). ممكن تلاقي مندوب أسرع.',
-                                {'fare': _pounds(way.farePiasters)},
+                                {'fare': ridePounds(way.farePiasters)},
                               ),
                       )
                     else if (nobody)
@@ -911,7 +814,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                 enabled: !busy,
                 inMutuallyExclusiveGroup: true,
                 selected: false,
-                label: [name, under, _pounds(price)].join(', '),
+                label: [name, under, ridePounds(price)].join(', '),
                 excludeSemantics: true,
                 onTap: busy ? null : () => _choose(kind),
                 child: InkWell(
@@ -924,7 +827,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
                         about,
                         Padding(
                           padding: const EdgeInsetsDirectional.only(end: 8),
-                          child: _Price(price),
+                          child: RideFare(price),
                         ),
                       ),
                     ),
@@ -956,88 +859,6 @@ double _apart(RidePoint a, RidePoint b) => metersBetween(
   LatLng(a.latitude, a.longitude),
   LatLng(b.latitude, b.longitude),
 );
-
-/// A fare in figures: whole pounds as they are, piasters only where there are some.
-String _figure(int piasters) => piasters % 100 == 0
-    ? '${piasters ~/ 100}'
-    : (piasters / 100).toStringAsFixed(2);
-
-String _pounds(int piasters) => tr('{n} جنيه', {'n': _figure(piasters)});
-
-/// The name of a place and what comes after it: «البيت» and «شارع 1» of «البيت • شارع 1».
-(String, String?) placeWords(String text) {
-  final cut = RegExp('\\s*[•,\u060c]\\s*').firstMatch(text);
-  if (cut == null || cut.start == 0 || cut.end == text.length) {
-    return (text, null);
-  }
-  return (text.substring(0, cut.start), text.substring(cut.end));
-}
-
-/// The way back and the name of the page, over the map.
-class _Header extends StatelessWidget {
-  const _Header();
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: [0, .6, 1],
-        colors: [Color(0xF5FFFFFF), Color(0xD9FFFFFF), Color(0x00FFFFFF)],
-      ),
-    ),
-    child: SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 18),
-        child: Row(
-          children: [
-            RoundIconButton(
-              icon: Icons.arrow_back,
-              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              onPicture: true,
-              onPressed: () => Navigator.maybePop(context),
-            ),
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    tr('مشوار شخصي'),
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 48),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// The green person and the red flag of the two places.
-class _Mark extends StatelessWidget {
-  const _Mark(this.icon, this.color, {this.size = 40});
-  final IconData icon;
-  final Color color;
-  final double size;
-  @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(size * .3),
-    ),
-    child: Icon(icon, size: size * .56, color: Colors.white),
-  );
-}
 
 /// A place to go to with one press.
 class _SuggestionRow extends StatelessWidget {
@@ -1116,82 +937,6 @@ class _SuggestionRow extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _Price extends StatelessWidget {
-  const _Price(this.piasters);
-  final int piasters;
-  @override
-  Widget build(BuildContext context) => Text.rich(
-    TextSpan(
-      children: [
-        TextSpan(
-          text: _figure(piasters),
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-        ),
-        TextSpan(
-          text: ' ${tr('جنيه')}',
-          style: const TextStyle(fontSize: 12.5, color: tayarakMuted),
-        ),
-      ],
-    ),
-    maxLines: 1,
-    semanticsLabel: _pounds(piasters),
-  );
-}
-
-/// The price between «−» and «+», in the row of its vehicle. Nobody types a number, so a price outside the service's
-/// limits cannot be made.
-class _PriceStepper extends StatelessWidget {
-  const _PriceStepper({
-    required this.fares,
-    required this.value,
-    required this.onChanged,
-  });
-
-  /// From [fareSteps]; [value] is one of them.
-  final List<int> fares;
-  final int value;
-  final ValueChanged<int>? onChanged;
-  @override
-  Widget build(BuildContext context) {
-    final at = fares.indexOf(value);
-    Widget button(IconData icon, String words, int next) => RoundIconButton(
-      icon: icon,
-      tooltip: words,
-      onPicture: true,
-      onPressed: onChanged == null || next < 0 || next >= fares.length
-          ? null
-          : () {
-              HapticFeedback.selectionClick();
-              onChanged!(fares[next]);
-            },
-    );
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      // Less on the left and more on the right, as on a ruler, in both languages.
-      textDirection: TextDirection.ltr,
-      children: [
-        button(Icons.remove, tr('قلّل السعر'), at - 1),
-        Flexible(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 56),
-            child: Semantics(
-              liveRegion: true,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Directionality(
-                  textDirection: Directionality.of(context),
-                  child: _Price(value),
-                ),
-              ),
-            ),
-          ),
-        ),
-        button(Icons.add, tr('زوّد السعر'), at + 1),
-      ],
     );
   }
 }
@@ -1360,28 +1105,28 @@ class _RideRequestMapState extends State<RideRequestMap> {
         MarkerLayer(
           markers: [
             if (a != null && widget.here && b == null) _halo(a),
-            if (a != null) _dot(a, _from),
-            if (b != null) _dot(b, _to),
+            if (a != null) rideDot(a, rideStart),
+            if (b != null) rideDot(b, rideEnd),
             if (a != null && names)
-              _name(
+              rideName(
                 a,
                 above: up,
                 side: side,
                 width: width,
                 icon: Icons.person_outline,
-                color: _from,
+                color: rideStart,
                 label: tr('هتركب من'),
                 name: widget.pickupName ?? '',
                 onTap: () => widget.onPick(true),
               ),
             if (b != null && names)
-              _name(
+              rideName(
                 b,
                 above: a == null || !up,
                 side: -side,
                 width: width,
                 icon: Icons.outlined_flag,
-                color: _to,
+                color: rideEnd,
                 label: minutes == null
                     ? tr('على فين؟')
                     : tr('المشوار {time}', {'time': minutes}),
@@ -1394,20 +1139,6 @@ class _RideRequestMapState extends State<RideRequestMap> {
     );
   }
 
-  Marker _dot(LatLng at, Color color) => Marker(
-    point: at,
-    width: 22,
-    height: 22,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-        border: Border.all(color: Colors.white, width: 4),
-        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 5)],
-      ),
-    ),
-  );
-
   /// Two soft rings around where the phone is.
   Marker _halo(LatLng at) => Marker(
     point: at,
@@ -1415,13 +1146,13 @@ class _RideRequestMapState extends State<RideRequestMap> {
     height: 92,
     child: DecoratedBox(
       decoration: BoxDecoration(
-        color: _from.withValues(alpha: .12),
+        color: rideStart.withValues(alpha: .12),
         shape: BoxShape.circle,
       ),
       child: Center(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: _from.withValues(alpha: .18),
+            color: rideStart.withValues(alpha: .18),
             shape: BoxShape.circle,
           ),
           child: const SizedBox.square(dimension: 56),
@@ -1429,87 +1160,4 @@ class _RideRequestMapState extends State<RideRequestMap> {
       ),
     ),
   );
-
-  Marker _name(
-    LatLng at, {
-    required bool above,
-    required int side,
-    required double width,
-    required IconData icon,
-    required Color color,
-    required String label,
-    required String name,
-    required VoidCallback onTap,
-  }) {
-    final wide = math.min(212.0, width / 2 + 12);
-    return Marker(
-      point: at,
-      width: wide,
-      height: 74,
-      // 30 points of it are on the other side of the place.
-      alignment: Alignment(side * (1 - 60 / wide), above ? -1 : 1),
-      child: Align(
-        alignment: Alignment(-side.toDouble(), above ? 1 : -1),
-        child: Padding(
-          padding: EdgeInsets.only(top: above ? 0 : 16, bottom: above ? 16 : 0),
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.15,
-            child: Material(
-              color: Colors.white,
-              elevation: 3,
-              shadowColor: const Color(0x66000000),
-              borderRadius: BorderRadius.circular(14),
-              child: InkWell(
-                onTap: onTap,
-                borderRadius: BorderRadius.circular(14),
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(6, 4, 4, 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _Mark(icon, color, size: 32),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: tayarakMuted,
-                                fontSize: 10.5,
-                                height: 1.4,
-                              ),
-                            ),
-                            Text(
-                              placeWords(name).$1,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                height: 1.4,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Icon(
-                        Icons.chevron_right,
-                        size: 18,
-                        color: tayarakMuted,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

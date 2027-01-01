@@ -314,6 +314,66 @@ void main() {
     api.close();
   });
 
+  test('reads the road of a ride, and nothing at all from a bad one', () async {
+    final seen = Seen();
+    Object? line = [
+      [31.002, 27.002],
+      [31, 27.01],
+    ];
+    var status = 200;
+    final api = await signedIn(seen, (_) => json({'line': line}, status));
+    final road = await api.rideLine('ride/1');
+    expect(seen.last.url.path, '/api/live/rides/ride%2F1/line');
+    expect(seen.last.method, 'GET');
+    expect(road!.map((at) => (at.latitude, at.longitude)), [
+      (27.002, 31.002),
+      (27.01, 31.0),
+    ]);
+    for (final bad in [
+      null,
+      'line',
+      [],
+      [
+        [31.002, 27.002],
+      ],
+      [
+        [31.002, 27.002],
+        [31.002],
+      ],
+      [
+        [31.002, 27.002],
+        [31.002, 95],
+      ],
+      [
+        [31.002, 27.002],
+        ['31', '27'],
+      ],
+    ]) {
+      line = bad;
+      expect(await api.rideLine('ride-1'), isNull, reason: '$bad');
+    }
+    // An older service has no such route, and a busy one may refuse.
+    line = null;
+    for (status in [404, 429, 503]) {
+      expect(await api.rideLine('ride-1'), isNull, reason: '$status');
+    }
+    api.close();
+  });
+
+  test('reads when the Rider took the ride and when it began', () {
+    final started = CustomerRide.fromJson(
+      ride({
+        'stage': 'STARTED',
+        'acceptedAt': '2026-12-11T10:00:30.000Z',
+        'startedAt': '2026-12-11T10:06:00.000Z',
+      }),
+    );
+    expect(started.acceptedAt, DateTime.utc(2026, 12, 11, 10, 0, 30));
+    expect(started.startedAt, DateTime.utc(2026, 12, 11, 10, 6));
+    final older = CustomerRide.fromJson(ride());
+    expect((older.acceptedAt, older.startedAt), (null, null));
+  });
+
   test(
     'names a price, raises it and takes one Rider\'s price exactly as shown',
     () async {

@@ -3,6 +3,7 @@ import { AuthRequest } from '../identity/identity';
 import { vehicle } from '../logistics/controls';
 import { LogisticsModule } from '../logistics/logistics.module';
 import { Mutations } from '../management/mutations';
+import { RideLines } from './ride-lines';
 import { RideQuotes } from './ride-quotes';
 import { RideService } from './rides';
 
@@ -34,6 +35,7 @@ class RidesController {
   @Get('live/rides') @Header('Cache-Control', 'no-store') mine(@Req() r: AuthRequest) { return this.rides.mine(r.principal); }
   @Get('live/rides/active') @Header('Cache-Control', 'no-store') active(@Req() r: AuthRequest) { return this.rides.active(r.principal); }
   @Get('live/rides/:id') @Header('Cache-Control', 'no-store') one(@Req() r: AuthRequest, @Param('id') id: string) { return this.rides.one(r.principal, id); }
+  @Get('live/rides/:id/line') @Header('Cache-Control', 'no-store') line(@Req() r: AuthRequest, @Param('id') id: string) { return this.rides.line(r.principal, id); }
   @Post('live/rides/:id/fare') raise(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.raise(r.principal, id, r.headers['idempotency-key'], b); }
   @Post('live/rides/:id/offers/:offer/choose') choose(@Req() r: AuthRequest, @Param('id') id: string, @Param('offer') offer: string, @Body() b: unknown) { return this.rides.choose(r.principal, id, offer, r.headers['idempotency-key'], b); }
   @Post('live/rides/:id/cancel') cancel(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.cancel(r.principal, id, r.headers['idempotency-key'], b); }
@@ -46,5 +48,5 @@ class RidesController {
   @Post('admin/rides/:id/offers') staffOffer(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.staffOffer(r.principal, id, r.headers['idempotency-key'], b); }
 }
 
-@Module({ imports: [LogisticsModule], controllers: [RidesController], providers: [RideQuotes, RideService, Mutations] })
+@Module({ imports: [LogisticsModule], controllers: [RidesController], providers: [RideLines, RideQuotes, RideService, Mutations] })
 export class RidesModule {}

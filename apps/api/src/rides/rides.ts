@@ -19,6 +19,7 @@ import { requestOrigin } from '../request-context';
 import { integer, object, text } from '../validation';
 import { ratings } from '../reviews/reviews';
 import { assertRideRegion, isRideRegion, ridePickupWaitMinutes, rideSearchMinutes } from './ride-config';
+import { RideLines } from './ride-lines';
 import { rideCommission, rideFareLimits } from './ride-quotes';
 import { assertSwitchedOn, switchedOff, withRegionChat } from '../management/region-services';
 
@@ -112,7 +113,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
   private readonly creates = new AttemptLimit('ride:create', 6, 'Too many ride requests; retry in a minute');
   private readonly views = new AttemptLimit('ride:view', 90, 'Too many requests; retry shortly');
   private readonly prices = new AttemptLimit('ride:price', 12, 'Too many prices in a minute; wait a little');
-  constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations, private readonly arrivals: LiveArrivals) {}
+  constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations, private readonly arrivals: LiveArrivals, private readonly lines: RideLines) {}
 
   onModuleInit() { if (process.env.NODE_ENV !== 'test' && process.env.DISPATCH_WORKER_ENABLED === 'true') this.startWorker(); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); if (this.ring) clearInterval(this.ring); }
@@ -251,6 +252,21 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
     const row = await this.db.ride.findFirst({ where: { orderId: text(rawId, 'rideId', 64), customerId: user.id }, include: rideInclude });
     if (!row) throw new NotFoundException();
     return this.customerView(this.db, row, true);
+  }
+
+  /**
+   * The road still ahead of this ride, for the customer's map: the Rider to the pickup, then to the destination; the whole
+   * trip once it ended. From the same rounded place of the Rider that the customer is shown. Null when nothing is ahead,
+   * when the Rider's place is not fresh, or when the road service gives no line: no time or price depends on it.
+   */
+  async line(user: Principal, rawId: string) {
+    await currentCustomer(this.db, user); await this.views.hit(this.db, user.id);
+    const row = await this.db.ride.findFirst({ where: { orderId: text(rawId, 'rideId', 64), customerId: user.id }, include: { ...rideInclude, quote: { select: { ...rideInclude.quote.select, profile: true, isMock: true } } } });
+    if (!row) throw new NotFoundException();
+    if (!['ASSIGNED', 'STARTED', 'COMPLETED'].includes(row.stage)) return { line: null };
+    const { pickup, destination, riderPosition } = await this.customerView(this.db, row);
+    const from = riderPosition ?? (row.stage === 'ASSIGNED' ? null : pickup), to = row.stage === 'ASSIGNED' ? pickup : destination;
+    return { line: from && await this.lines.between(user, [from, to].map(({ lat, lng }) => ({ lat, lng })), row.order.chosenVehicleType!, row.quote) };
   }
 
   /** Free before the trip starts. Once it started the customer asks support, as with goods already picked up. */

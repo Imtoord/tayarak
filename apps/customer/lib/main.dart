@@ -146,7 +146,12 @@ class _CustomerHomeState extends State<CustomerHome> {
         api,
         onOpen: (target) {
           if (mounted && api.authenticated) {
-            openNotifications(context, api, first: target);
+            openNotifications(
+              context,
+              api,
+              first: target,
+              onRideAgain: rideAgain,
+            );
           }
         },
       );
@@ -286,7 +291,7 @@ class _CustomerHomeState extends State<CustomerHome> {
       Navigator.push<void>(context, MaterialPageRoute(builder: (_) => page));
 
   /// Personal ride: an open ride first, wherever the customer is; a new one only where the service has rides open.
-  Future<void> openRide() async {
+  Future<void> openRide({CustomerRide? same}) async {
     final title = tr('مشوار شخصي');
     if (!api.authenticated) {
       return details(
@@ -298,7 +303,9 @@ class _CustomerHomeState extends State<CustomerHome> {
     await openService(title, () async {
       final active = await api.activeRide();
       if (active != null) {
-        return () => openPage(CustomerRideScreen(api: api, rideId: active.id));
+        return () => openPage(
+          CustomerRideScreen(api: api, rideId: active.id, onAgain: rideAgain),
+        );
       }
       return inArea(title, (area) async {
         final status = await api.rideRegion(area.id);
@@ -321,6 +328,7 @@ class _CustomerHomeState extends State<CustomerHome> {
           CustomerRideRequest(
             api: api,
             regionId: area.id,
+            same: same,
             status: status,
             center: area.centerLat == null
                 ? null
@@ -329,6 +337,12 @@ class _CustomerHomeState extends State<CustomerHome> {
         );
       });
     });
+  }
+
+  /// Another ride after one that ended, in place of its page.
+  void rideAgain(BuildContext page, {CustomerRide? same}) {
+    Navigator.pop(page);
+    openRide(same: same);
   }
 
   void details(
@@ -585,6 +599,7 @@ class _CustomerHomeState extends State<CustomerHome> {
               ordersTab when api.authenticated => CustomerOrders(
                 api: api,
                 onSignIn: askSignIn,
+                onRideAgain: rideAgain,
               ),
               ordersTab => ListView(
                 children: [
@@ -678,7 +693,7 @@ class _CustomerHomeState extends State<CustomerHome> {
           region: region,
           onRegion: chooseRegion,
           onNotifications: () => api.authenticated
-              ? openNotifications(context, api)
+              ? openNotifications(context, api, onRideAgain: rideAgain)
               : details(
                   tr('الإشعارات'),
                   tr('سجّل دخولك علشان تتابع تحديثات طلباتك.'),
@@ -779,8 +794,13 @@ class _CustomerHomeState extends State<CustomerHome> {
             child: LiveBar(
               title: tr('عندك مشوار شغال'),
               subtitle: rideStageText(ride.stage),
-              onTap: () =>
-                  openPage(CustomerRideScreen(api: api, rideId: ride.id)),
+              onTap: () => openPage(
+                CustomerRideScreen(
+                  api: api,
+                  rideId: ride.id,
+                  onAgain: rideAgain,
+                ),
+              ),
             ),
           ),
         HomeLiveBar(
