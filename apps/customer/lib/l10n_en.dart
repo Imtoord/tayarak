@@ -534,6 +534,8 @@ const customerEnglish = <String, String>{
   'النقطة دي برّه منطقة الخدمة. اختار نقطة جوّه منطقتك.': "This point is outside the service area. Choose a point inside your area.",
   'مش قادرين نسعّر المشوار ده. غيّر نقطة الركوب أو الوجهة.':
       "We cannot price this ride. Change the pickup point or the destination.",
+  'نقطة الركوب والوجهة في نفس المكان. غيّر واحدة منهم.': "The pickup point and the destination are the same place. Change one of them.",
+  'بنقرا موقعك لما تفتح صفحة المشوار أو تدوس هنا بس، ومش بنتابعه.': "We read your location only when you open the ride page or tap here, and don't track it.",
   'مفيش اتصال. جرّب تاني.': "No connection. Try again.",
   'السعر اتحدّث. راجعه وأكّد تاني.':
       "The price was updated. Check it and confirm again.",

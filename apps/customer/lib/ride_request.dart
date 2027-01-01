@@ -259,6 +259,18 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
 
   // ---- The trip and its price ----
 
+  /// Both points in one place are no trip, and the service has no road for them.
+  bool get together {
+    final from = pickup, to = destination;
+    return from != null &&
+        to != null &&
+        metersBetween(
+              LatLng(from.latitude, from.longitude),
+              LatLng(to.latitude, to.longitude),
+            ) <
+            20;
+  }
+
   /// Reads the road, the times and the fares of exactly what is on screen. A newer question replaces an older answer.
   /// With [keep] it is the same trip once more, and the prices the customer set stay where they still fit.
   Future<void> look({bool keep = false}) async {
@@ -267,11 +279,14 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
     setState(() {
       if (!keep) moved.clear();
       plan = quote = null;
-      planProblem = error = null;
-      planning = from != null && to != null;
+      error = null;
+      planProblem = together
+          ? tr('نقطة الركوب والوجهة في نفس المكان. غيّر واحدة منهم.')
+          : null;
+      planning = from != null && to != null && !together;
       folded = false;
     });
-    if (from == null || to == null) return;
+    if (from == null || to == null || together) return;
     RidePlan? next;
     String? problem;
     try {
@@ -657,13 +672,15 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
       Notice(
         planProblem!,
         tone: Tone.warning,
-        action: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton(
-            onPressed: busy ? null : () => look(keep: true),
-            child: Text(tr('جرّب تاني')),
-          ),
-        ),
+        action: together
+            ? null
+            : Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: busy ? null : () => look(keep: true),
+                  child: Text(tr('جرّب تاني')),
+                ),
+              ),
       ),
     if (choosing)
       for (final way in plan?.vehicles ?? const <RideWay>[]) _wayRow(way)
