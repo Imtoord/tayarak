@@ -11,7 +11,6 @@ import 'package:tayarak_rider/l10n_en.dart';
 import 'package:tayarak_rider/rider_design.dart';
 import 'package:tayarak_rider/rider_earnings.dart';
 import 'package:tayarak_rider/rider_home.dart';
-import 'package:tayarak_rider/rider_profile.dart' show ProfileFacts;
 
 import 'connected_test.dart' show response;
 import 'pages.dart';
