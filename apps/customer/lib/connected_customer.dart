@@ -915,6 +915,14 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
         b,
   ];
 
+  Widget addedChip(ShopKind one) => V5Chip(
+    key: ValueKey('kind-${one.id}'),
+    label: one.name,
+    emoji: one.emoji,
+    selected: kind?.id == one.id,
+    onTap: () => chooseKind('OTHER', one),
+  );
+
   Widget kinds() => restaurants
       ? ChipRow(
           key: const Key('cuisine-chips'),
@@ -936,20 +944,19 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
         )
       : ChipRow(
           children: [
-            for (final (fixed, label) in shopKinds)
+            // The kind the home opened is beside «الكل», so the chosen chip is in sight.
+            for (final (i, (fixed, label)) in shopKinds.indexed) ...[
               V5Chip(
                 label: label,
                 selected: category == fixed && kind == null,
                 onTap: () => chooseKind(fixed),
               ),
+              if (i == 0)
+                for (final one in added)
+                  if (one.id == widget.kind?.id) addedChip(one),
+            ],
             for (final one in added)
-              V5Chip(
-                key: ValueKey('kind-${one.id}'),
-                label: one.name,
-                emoji: one.emoji,
-                selected: kind?.id == one.id,
-                onTap: () => chooseKind('OTHER', one),
-              ),
+              if (one.id != widget.kind?.id) addedChip(one),
           ],
         );
 

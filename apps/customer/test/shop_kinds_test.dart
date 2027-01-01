@@ -98,6 +98,11 @@ void main() {
     expect(asked, ['k1']);
     expect(find.widgetWithText(AppBar, 'خضار وفاكهة'), findsOneWidget);
     expect(chosen(tester), isTrue);
+    expect(
+      tester.getCenter(find.byKey(const ValueKey('kind-k1'))).dx,
+      greaterThan(tester.getCenter(find.widgetWithText(V5Chip, 'مطاعم')).dx),
+      reason: 'the chosen chip is beside «الكل», not at the far end',
+    );
     expect(find.text('خضار الحاج'), findsOneWidget);
     expect(find.text('لعب النور'), findsNothing);
 
