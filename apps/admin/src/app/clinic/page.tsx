@@ -2,7 +2,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { msg } from '../../l10n/text.mjs';
 import { useI18n } from '../../l10n/provider';
-import { type Action, actionDone, actionLabels, canRestore, delays, historyLine, lineUp, localPhone, mainAction, parseQueue, type QueueRow, type QueueView, roundTheClock, rowActions, sourceLabels, stateOf, toTell, visitLabels } from '../clinic.mjs';
+import { type Action, actionDone, actionLabels, canRestore, delays, historyLine, isFull, lineUp, localPhone, mainAction, otherVisit, parseQueue, type QueueRow, type QueueView, roundTheClock, rowActions, sourceLabels, stateOf, toTell, visitLabels } from '../clinic.mjs';
 import { AskForm, useAsk } from '../inline-ask';
 import { accepted } from '../management.mjs';
 import Notifications from '../notifications';
@@ -14,6 +14,7 @@ import { useRecovery } from '../use-recovery';
 import { ApiError, type WebSession } from '../web-session.mjs';
 import AddPatient from './add-patient';
 import CloseDay, { WhoIsTold } from './close-day';
+import FinishDay from './finish-day';
 import { useClinics } from './use-clinics';
 
 const clock = { hour: 'numeric', minute: '2-digit' } as const, longDay = { weekday: 'long', day: 'numeric', month: 'long' } as const;
@@ -27,7 +28,7 @@ export default function Page() {
 function Queue({ session, expired }: { session: WebSession; expired: () => void }) {
   const { t, money, date } = useI18n(), desk = useRecovery(session, expired, accepted), { read } = desk, asking = useAsk();
   const { clinics, clinicId, find, picker } = useClinics(session), [view, setView] = useState<QueueView | null>(null), [stale, setStale] = useState(false);
-  const [tab, setTab] = useState<Tab>('line'), [sheet, setSheet] = useState<'add' | 'delay' | 'close' | null>(null), [open, setOpen] = useState('');
+  const [tab, setTab] = useState<Tab>('line'), [sheet, setSheet] = useState<'add' | 'delay' | 'close' | 'finish' | null>(null), [open, setOpen] = useState('');
   // The big button changes its patient after each press; a second press by a nervous finger must not finish the next one too.
   const [settling, setSettling] = useState(false), locked = desk.busy || desk.uncertain, reads = useRef({ asked: 0, shown: 0 });
   const load = useCallback(async (id: string) => {
@@ -56,15 +57,21 @@ function Queue({ session, expired }: { session: WebSession; expired: () => void 
   const chooseClinic = (id: string) => { setView(null); setOpen(''); setTab('line'); read(() => load(id)); };
   const finish = !next ? t('خلصت') : doctor ? t('خلصت، ابعت اللي بعده') : t('خلصت، دخّل اللي بعده');
   const rows = tab === 'line' ? [...line.waiting, ...line.coming] : line[tab], closedToday = !!view.closed, works = !!view.opensAt;
-  const canAdd = view.takesPatients && view.isActive && !closedToday && works, coming = toTell(line.coming);
+  // Past the full number only the doctor adds, and sees that it is one more.
+  const full = isFull(view), takes = view.takesPatients && view.isActive && !closedToday && works, canAdd = takes && (!full || doctor), old = view.unfinished, coming = toTell(line.coming);
   const tabs: { value: Tab; label: string; count: number }[] = [{ value: 'line', label: t('الدور'), count: line.waiting.length + line.coming.length }, { value: 'done', label: t('خلصوا'), count: line.done.length }, { value: 'noShow', label: t('ماحضروش'), count: line.noShow.length },
     ...(line.cancelled.length ? [{ value: 'cancelled' as const, label: t('اتلغوا'), count: line.cancelled.length }] : [])];
   const tiles: { label: string; value: React.ReactNode; brief: boolean }[] = [
     ...(doctor ? [{ label: t('إيراد النهارده'), value: money(view.revenuePiasters ?? 0), brief: true }] : []),
     { label: t('مستنيين'), value: view.counts.waiting, brief: true }, { label: t('لسه جايين'), value: view.counts.coming, brief: !doctor }, { label: t('خلصوا'), value: view.counts.done, brief: doctor }, { label: t('ماحضروش'), value: view.counts.noShow, brief: false },
     { label: t('محجوز النهارده'), value: <>{view.counts.booked} <small>{t('من {count}', { count: view.clinic.capacity })}</small></>, brief: !doctor }];
+  const change = (row: QueueRow) => { const other = otherVisit(row, view.clinic); if (!other) return null;
+    const words = { visit: t(visitLabels[other.visitType]), price: other.pricePiasters ? money(other.pricePiasters) : t('مجانًا') };
+    return { label: t(other.label), ask: () => asking.open({ id: row.id, label: t('زيارة {name} تبقى {visit} بـ{price}؟', { name: row.name, ...words }), submit: t('أيوه، غيّرها'), send: () => desk.send(`${path}/appointments/${row.id}/visit`, { expectedVersion: row.version, visitType: other.visitType, expectedPricePiasters: other.pricePiasters }, t('بقت {visit} بـ{price}.', words), { done: () => setOpen(''), reload }) }) }; };
+  const inside = line.inside && change(line.inside);
   const more = (row: QueueRow) => <>{rowActions[row.status].map(action => <button key={action} type="button" className={action === 'cancel' ? 'danger' : undefined} disabled={locked} onClick={() => action === 'cancel'
     ? asking.open({ id: row.id, danger: true, label: t('هتلغي حجز {name}؟', { name: row.name }), submit: t('أيوه، الغي الحجز'), send: () => step(row, action) }) : step(row, action)}>{t(actionLabels[action as Exclude<Action, 'wait'>])}</button>)}
+    {change(row) && <button type="button" disabled={locked} onClick={change(row)!.ask}>{change(row)!.label}</button>}
     {row.status === 'ARRIVED' && row !== next && <button type="button" disabled={locked} onClick={() => asking.open({ id: row.id, submit: t('أيوه، دخّله'), label: line.inside ? t('هتخلّص كشف {inside} وتدخّل {name} قبل دوره؟', { inside: line.inside.name, name: row.name }) : t('هتدخّل {name} قبل دوره؟', { name: row.name }), send: () => move(row) })}>{t('دخّله دلوقتي')}</button>}</>;
 
   return <>
@@ -75,6 +82,7 @@ function Queue({ session, expired }: { session: WebSession; expired: () => void 
     <p className="queue-day">{date(`${view.day}T12:00:00Z`, longDay)}{works && <> • {roundTheClock(view) ? t('طول اليوم') : t('من {from} لحد {to}', { from: date(view.opensAt!, clock), to: date(view.closesAt!, clock) })}</>}</p>
     {!sheet && <RecoveryStatus {...desk} />}
     {stale && <p className="quiet-note" role="status">{t('الدور مابيتحدّثش دلوقتي. راجع الإنترنت.')}</p>}
+    {old && <div className="queue-notice" data-tone="warning"><p><strong>{t('دور {day} لسه ماتقفلش', { day: date(`${old.day}T12:00:00Z`, longDay) })}</strong> • {t('ماتسجلش مين كشف: {count}', { count: old.items.length })}</p><button type="button" disabled={locked} onClick={() => setSheet('finish')}>{t('سجّل مين كشف')}</button></div>}
     {closedToday && <div className="queue-notice" data-tone="danger"><p><strong>{t('العيادة مقفولة النهارده')}</strong>{view.closed!.reason && <> • {view.closed!.reason}</>}</p><button type="button" disabled={locked} onClick={() => desk.send(`${path}/days/${view.day}/closure`, {}, t('العيادة اتفتحت. اللي اتلغوا رجّعهم من «اتلغوا».'), reload, 'DELETE')}>{t('افتح تاني')}</button></div>}
     {view.delay && <div className="queue-notice" data-tone="warning"><p>{t('الدكتور متأخر لحد {time}', { time: date(view.delay.until, clock) })}</p><button type="button" disabled={locked} onClick={() => desk.send(`${path}/delay`, { minutes: 0 }, t('التأخير اتشال.'), reload)}>{t('شيل التأخير')}</button></div>}
     {!works && !closedToday && <p className="quiet-note">{t('النهارده مش يوم شغل. الدكتور يقدر يغيّر المواعيد من «الأسعار والمواعيد».')}</p>}
@@ -88,12 +96,14 @@ function Queue({ session, expired }: { session: WebSession; expired: () => void 
       {line.inside && <div className="now-next"><span>{t('اللي بعده')}</span><strong>{next ? `${next.turnNumber} • ${next.name}` : t('محدش مستني')}</strong></div>}
       <button type="button" className="primary" disabled={locked || settling} onClick={() => move(next)}><Icon name="next" />{line.inside ? finish : t('دخّله للدكتور')}</button>
       {line.inside && <button type="button" className="link-button" disabled={locked || settling} onClick={() => step(line.inside!, 'wait')}>{t('دخل بالغلط؟ رجّعه يستنى')}</button>}
+      {line.inside && inside && <><button type="button" className="link-button" disabled={locked || settling} onClick={inside.ask}>{line.inside.visitType === 'EXAM' ? t('دي إعادة مش كشف؟') : t('ده كشف مش إعادة؟')}</button><AskForm asking={asking} id={line.inside.id} busy={locked} /></>}
     </section>}
 
     <div className="queue-tiles">{tiles.map(tile => <article key={tile.label} data-brief={tile.brief || undefined}><span>{tile.label}</span><strong>{tile.value}</strong></article>)}</div>
 
     <div className="queue-bar"><div className="queue-tabs" role="group" aria-label={t('عرض الدور')}>{tabs.map(one => <button type="button" className="chip" key={one.value} aria-pressed={tab === one.value} onClick={() => { setTab(one.value); setOpen(''); }}>{one.label} {one.count}</button>)}</div>
       <button type="button" className="primary" disabled={locked || !canAdd} onClick={() => setSheet('add')}><Icon name="userPlus" />{t('ضيف مريض')}</button></div>
+    {takes && full && <p className="quiet-note">{doctor ? t('العدد كمل النهارده. اللي هتضيفه هيبقى زيادة عن العدد.') : t('العدد كمل النهارده. الدكتور بس يقدر يضيف حد زيادة.')}</p>}
     {rows.length === 0 ? <Empty icon="queue" title={tab === 'line' ? msg('مفيش حد في الدور') : msg('مفيش حد هنا')}>{tab === 'line' && canAdd ? t('ضيف أول مريض من «ضيف مريض».') : undefined}</Empty>
     : <div className="table-card"><table className="data-table queue-table"><thead><tr><th scope="col">{t('الدور')}</th><th scope="col">{t('المريض')}</th><th scope="col">{t('الزيارة')}</th><th scope="col">{t('يدفع')}</th><th scope="col">{t('جاي منين')}</th><th scope="col">{t('الحالة')}</th><th scope="col"><span className="visually-hidden">{t('خطوات')}</span></th></tr></thead>
       <tbody>{rows.map(row => { const state = stateOf(row), main = row.status === 'CANCELLED' && !canRestore(row) ? undefined : mainAction[row.status], history = historyLine(row), extra = rowActions[row.status].length > 0;
@@ -102,11 +112,12 @@ function Queue({ session, expired }: { session: WebSession; expired: () => void 
           <td className="wide-cell">{row.visitType === 'FOLLOW_UP' ? <Badge tone="warning">{visitLabels.FOLLOW_UP}</Badge> : t(visitLabels.EXAM)}</td><td className="wide-cell"><strong>{money(row.pricePiasters)}</strong></td>
           <td className="wide-cell"><Badge tone={row.source === 'APP' ? 'info' : 'neutral'}>{sourceLabels[row.source]}</Badge></td><td className="state-cell"><Badge tone={state.tone}>{state.text}</Badge></td>
           <td className="cell-actions">{main && !(closedToday && main !== 'confirm') && <button type="button" className="arrived" disabled={locked} onClick={() => step(row, main)}>{t(actionLabels[main as Exclude<Action, 'wait'>])}</button>}
-            <a className="button icon-button call" href={`tel:${localPhone(row.phone)}`} aria-label={t('كلّم {name}', { name: row.name })}><Icon name="phone" /></a>
+            {row.phone && <a className="button icon-button call" href={`tel:${localPhone(row.phone)}`} aria-label={t('كلّم {name}', { name: row.name })}><Icon name="phone" /></a>}
             {extra && <button type="button" className="icon-button" aria-expanded={open === row.id} aria-label={t('خطوات تانية لـ{name}', { name: row.name })} onClick={() => { setOpen(open === row.id ? '' : row.id); asking.close(); }}><Icon name="dots" /></button>}</td></tr>
-          {open === row.id && <tr className="row-detail"><td colSpan={7}><p className="queue-phone">{t('الموبايل')} <bdi dir="ltr">{localPhone(row.phone)}</bdi> • {t(sourceLabels[row.source])}</p><div className="button-row">{more(row)}</div><AskForm asking={asking} id={row.id} busy={locked} /></td></tr>}</Fragment>; })}</tbody></table></div>}
+          {open === row.id && <tr className="row-detail"><td colSpan={7}><p className="queue-phone">{row.phone ? <>{t('الموبايل')} <bdi dir="ltr">{localPhone(row.phone)}</bdi></> : t('من غير موبايل')} • {t(sourceLabels[row.source])}</p><div className="button-row">{more(row)}</div><AskForm asking={asking} id={row.id} busy={locked} /></td></tr>}</Fragment>; })}</tbody></table></div>}
 
-    {sheet === 'add' && <AddPatient session={session} clinicId={clinicId} mode={view.clinic.queueMode} today={view.today} day={view.day} desk={desk} reload={reload} onClose={close} onExpired={expired} />}
+    {sheet === 'add' && <AddPatient session={session} clinicId={clinicId} mode={view.clinic.queueMode} today={view.today} day={view.day} over={full && doctor} desk={desk} reload={reload} onClose={close} onExpired={expired} />}
+    {sheet === 'finish' && old && <FinishDay desk={desk} old={old} onClose={close} send={(came, absent) => desk.send(`${path}/days/${old.day}/finish`, { came, absent }, t('اتسجل مين كشف يوم {day}.', { day: date(`${old.day}T12:00:00Z`, longDay) }), { done: close, reload })} />}
     {sheet === 'delay' && <DelaySheet desk={desk} coming={coming} onClose={close} send={minutes => desk.send(`${path}/delay`, { minutes }, t('التأخير اتسجل.'), { done: close, reload })} />}
     {sheet === 'close' && <CloseDay desk={desk} title={t('تقفل العيادة النهارده؟')} submit={t('اقفل النهارده')} coming={coming} here={line.waiting.length + (line.inside ? 1 : 0)} onClose={close} send={reason => desk.send(`${path}/days/${view.day}/closure`, reason ? { reason } : {}, coming.call ? t('العيادة اتقفلت النهارده. كلّم اللي حجزوا بالتليفون من «اتلغوا».') : t('العيادة اتقفلت النهارده.'), { done: () => { close(); if (line.coming.length) setTab('cancelled'); }, reload })} />}
   </>;

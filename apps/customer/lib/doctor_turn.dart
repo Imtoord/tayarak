@@ -82,6 +82,10 @@ class _DoctorTurnScreenState extends State<DoctorTurnScreen> with ApiWork {
       one.doctor.bookable &&
       one.personId != null;
 
+  /// Called today and nobody answered: whoever comes late still goes in with the same number.
+  bool missed(DoctorBooking one) =>
+      one.status == 'NO_SHOW' && one.day == one.today;
+
   Future<void> read() async {
     final next = await widget.api.doctorBooking(id);
     if (!mounted) return;
@@ -678,6 +682,14 @@ class _DoctorTurnScreenState extends State<DoctorTurnScreen> with ApiWork {
               clinicDayText(one.day, today),
             ].join(' • '),
           )
+        : missed(one)
+        ? (
+            Icons.record_voice_over_outlined,
+            tr('الدور اتنادى ومحدش رد'),
+            tr('لو هتوصلوا متأخر، كلّموا العيادة. رقمكم {n} لسه محفوظ.', {
+              'n': one.turnNumber,
+            }),
+          )
         : (
             Icons.event_busy_outlined,
             one.status == 'NO_SHOW'
@@ -729,6 +741,15 @@ class _DoctorTurnScreenState extends State<DoctorTurnScreen> with ApiWork {
         ),
       ),
       const SizedBox(height: 10),
+      if (missed(one) && one.doctor.phone != null) ...[
+        FilledButton.icon(
+          key: const Key('call-clinic'),
+          onPressed: () => dialPhone(context, one.doctor.phone!),
+          icon: const Icon(Icons.call_outlined, size: 20),
+          label: Text(tr('اتصل بالعيادة')),
+        ),
+        const SizedBox(height: 8),
+      ],
       if (near.isNotEmpty) ...[
         GroupTitle(tr('أقرب يوم متاح')),
         for (final other in near)
@@ -750,6 +771,7 @@ class _DoctorTurnScreenState extends State<DoctorTurnScreen> with ApiWork {
           !one.moved)
         FilledButton(
           key: const Key('book-again'),
+          style: missed(one) ? quietButton() : null,
           onPressed: () => openDoctorBooking(
             context,
             widget.api,

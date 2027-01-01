@@ -22,9 +22,13 @@ class TurnTime {
   TurnTime.fromJson(Json v)
     : at = DateTime.parse(text(v['at'])).toUtc(),
       from = DateTime.parse(text(v['from'])).toUtc(),
-      to = DateTime.parse(text(v['to'])).toUtc();
+      to = DateTime.parse(text(v['to'])).toUtc(),
+      afterClose = v['afterClose'] == true;
   static TurnTime? of(Object? v) => v is Json ? TurnTime.fromJson(v) : null;
   final DateTime at, from, to;
+
+  /// The turn comes after the clinic's closing time, so the doctor may not get to it.
+  final bool afterClose;
 }
 
 /// One working period of a week day (0 is Sunday), in minutes after its midnight; past 1440 is after midnight.

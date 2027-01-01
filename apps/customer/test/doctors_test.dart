@@ -228,6 +228,30 @@ void main() {
       await leave(t);
     });
 
+    testWidgets('a turn after closing time is said before the booking', (
+      t,
+    ) async {
+      final world = DoctorsWorld();
+      const words = 'الدور ده ممكن ييجي بعد ميعاد قفل العيادة.';
+      (world.days.first['expected']! as Map<String, Object?>)['afterClose'] =
+          true;
+      await show(
+        t,
+        world,
+        (api) => BookDoctorScreen(
+          api: api,
+          doctor: sameh(world),
+          personId: DoctorsWorld.brother,
+        ),
+      );
+      expect(find.text('نوع الزيارة واليوم'), findsOneWidget);
+      expect(says(words), findsOneWidget);
+      await press(t, key('booking-next'));
+      expect(find.text('راجع الحجز'), findsOneWidget);
+      expect(says(words), findsOneWidget);
+      await leave(t);
+    });
+
     testWidgets('a follow-up is offered only while its time lasts', (t) async {
       final world = DoctorsWorld()..allowFollowUp('2027-01-02');
       await show(
@@ -327,6 +351,25 @@ void main() {
       expect(find.text('الحجز اتلغى'), findsOneWidget);
       await press(t, key('book-again'));
       expect(find.byType(BookDoctorScreen), findsOneWidget);
+      await leave(t);
+    });
+
+    testWidgets('called and not there: the number is kept, and the clinic is '
+        'one press away', (t) async {
+      final world = DoctorsWorld();
+      world.bookings.addAll([
+        world.booking('b1', status: 'NO_SHOW'),
+        world.booking('b2', day: '2026-12-20', status: 'NO_SHOW'),
+      ]);
+      await show(t, world, (api) => DoctorTurnScreen(api: api, id: 'b1'));
+      expect(find.text('الدور اتنادى ومحدش رد'), findsOneWidget);
+      expect(says('رقمكم 8 لسه محفوظ'), findsOneWidget);
+      expect(key('call-clinic'), findsOneWidget);
+      expect(key('book-again'), findsOneWidget);
+      await leave(t);
+      await show(t, world, (api) => DoctorTurnScreen(api: api, id: 'b2'));
+      expect(find.text('العيادة سجّلت إن الزيارة ماتمتش'), findsOneWidget);
+      expect(key('call-clinic'), findsNothing);
       await leave(t);
     });
 

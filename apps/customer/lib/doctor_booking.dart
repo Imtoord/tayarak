@@ -175,7 +175,22 @@ class TurnCard extends StatelessWidget {
           style: const TextStyle(color: tayarakMuted, fontSize: 13),
         ),
       ),
+      if (day.expected?.afterClose ?? false) ...[
+        const SizedBox(height: 8),
+        const LateTurnHint(),
+      ],
     ],
+  );
+}
+
+/// So many are before this turn that it comes after the clinic's closing time: said before the booking, not at the door.
+class LateTurnHint extends StatelessWidget {
+  const LateTurnHint({super.key});
+  @override
+  Widget build(BuildContext context) => Hint(
+    tr('الدور ده ممكن ييجي بعد ميعاد قفل العيادة. يوم تاني هيبقى أضمن.'),
+    icon: Icons.schedule,
+    tone: Tone.warning,
   );
 }
 
@@ -581,6 +596,10 @@ class _BookDoctorScreenState extends State<BookDoctorScreen> with ApiWork {
         ),
       ),
       const SizedBox(height: 6),
+      if (expected?.afterClose ?? false) ...[
+        const LateTurnHint(),
+        const SizedBox(height: 8),
+      ],
       Hint(
         one.isSelf
             ? tr('العيادة هتشوف: اسمك وسنك ونوعك وموبايلك.')

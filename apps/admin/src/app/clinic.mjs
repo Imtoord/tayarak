@@ -29,13 +29,14 @@ export const clinicAccess = mine => mine.clinics.length ? { role: mine.clinics.s
 export function parseQueue(body) {
   if (!body || !body.clinic || !Object.hasOwn(memberLabels, body.role) || typeof body.takesPatients !== 'boolean' || typeof body.isActive !== 'boolean' || !Array.isArray(body.items) || !body.counts) bad();
   for (const name of ['waiting', 'coming', 'done', 'noShow', 'cancelled', 'booked']) count(body.counts[name]);
-  word(body.day); word(body.today); word(body.clinic.id); word(body.clinic.doctorName); count(body.clinic.capacity);
+  word(body.day); word(body.today); word(body.clinic.id); word(body.clinic.doctorName); count(body.clinic.capacity); count(body.clinic.examPricePiasters); count(body.clinic.followUpPricePiasters);
   if (!queueModes.some(mode => mode.value === body.clinic.queueMode)) bad();
   for (const row of body.items) {
     word(row?.id); word(row.name); word(row.phone); count(row.turnNumber); count(row.version); count(row.pricePiasters);
     if (!statuses.includes(row.status) || !Object.hasOwn(visitLabels, row.visitType) || !Object.hasOwn(sourceLabels, row.source)) bad();
   }
   if (body.role === 'DOCTOR') count(body.revenuePiasters);
+  maybe(body.unfinished, old => { word(old.day); if (!Array.isArray(old.items)) bad(); for (const row of old.items) { word(row?.id); word(row.name); count(row.turnNumber); count(row.pricePiasters); if (!statuses.includes(row.status) || !Object.hasOwn(visitLabels, row.visitType)) bad(); } });
   return body;
 }
 /** Who is inside, who is in the clinic in the order they go in, and who is still on the way. */
@@ -51,10 +52,19 @@ export const toTell = coming => { const told = coming.filter(row => row.source =
 /** The patient's own cancelling and moving are theirs: the desk does not bring those back. */
 export const canRestore = row => row.status === 'CANCELLED' && !row.cancelledByPatient && !row.moved;
 /** What the desk may do beside the row's main button. */
-export const rowActions = { REQUESTED: ['arrive', 'cancel'], CONFIRMED: ['no-show', 'cancel'], ARRIVED: ['cancel'], NO_SHOW: [], CANCELLED: [], COMPLETED: [], IN_PROGRESS: [] };
+export const rowActions = { REQUESTED: ['arrive', 'cancel'], CONFIRMED: ['no-show', 'cancel'], ARRIVED: ['not-here', 'cancel'], NO_SHOW: [], CANCELLED: [], COMPLETED: [], IN_PROGRESS: [] };
 export const mainAction = { REQUESTED: 'confirm', CONFIRMED: 'arrive', NO_SHOW: 'arrive', CANCELLED: 'restore' };
-export const actionLabels = { confirm: msg('أكّد'), arrive: msg('وصل'), restore: msg('رجّعه للدور'), 'no-show': msg('ماحضرش'), cancel: msg('إلغاء الحجز') };
-export const actionDone = { confirm: msg('الحجز اتأكد.'), arrive: msg('اتسجل إنه وصل.'), restore: msg('رجع للدور بنفس رقمه.'), 'no-show': msg('اتسجل إنه ماحضرش.'), cancel: msg('الحجز اتلغى.'), wait: msg('رجع يستنى دوره.') };
+export const actionLabels = { confirm: msg('أكّد'), arrive: msg('وصل'), restore: msg('رجّعه للدور'), 'no-show': msg('ماحضرش'), 'not-here': msg('لسه ما وصلش'), cancel: msg('إلغاء الحجز') };
+export const actionDone = { confirm: msg('الحجز اتأكد.'), arrive: msg('اتسجل إنه وصل.'), restore: msg('رجع للدور بنفس رقمه.'), 'no-show': msg('اتسجل إنه ماحضرش.'), cancel: msg('الحجز اتلغى.'), wait: msg('رجع يستنى دوره.'), 'not-here': msg('اتسجل إنه لسه ما وصلش.') };
+/** The other kind of this visit and what it costs now, while the visit is not over; the service decides whether a follow-up is allowed. */
+export function otherVisit(row, clinic) {
+  if (!['REQUESTED', 'CONFIRMED', 'ARRIVED', 'IN_PROGRESS'].includes(row.status)) return null;
+  return row.visitType === 'EXAM' ? { visitType: 'FOLLOW_UP', label: msg('خليها إعادة'), pricePiasters: clinic.followUpPricePiasters } : { visitType: 'EXAM', label: msg('خليها كشف'), pricePiasters: clinic.examPricePiasters };
+}
+/** A day that ended with people still in its queue: whoever had arrived was most likely seen. */
+export const likelySeen = items => items.filter(row => ['ARRIVED', 'IN_PROGRESS'].includes(row.status)).map(row => row.id);
+/** The day has as many as the doctor chose. */
+export const isFull = view => view.counts.booked >= view.clinic.capacity;
 export function stateOf(row) {
   switch (row.status) {
     case 'REQUESTED': return { text: msg('مستني تأكيد'), tone: 'warning' };
@@ -90,8 +100,8 @@ export function parseLookup(body) {
 }
 /** Why this visit is not a follow-up; the price beside it is the examination's. */
 export const followUpReasons = { NO_EXAM: msg('مفيش كشف قبل كده هنا'), EXPIRED: msg('مدة الإعادة خلصت'), USED: msg('الإعادة اتاخدت') };
-/** The new appointment as the service takes it. [who] is a patient's id, or 'new' with a typed name and age. */
-export function appointmentBody({ phone, found, who, name, age, sex, visitType, here, year, day }) {
+/** The new appointment as the service takes it. [who] is a patient's id, or 'new' with a typed name and age; [phone] is null for somebody without one; [over]: one more than the day holds. */
+export function appointmentBody({ phone, found, who, name, age, sex, visitType, here, year, day, over }) {
   const known = found.patients.find(row => row.id === who), person = {};
   if (known) person.patientId = known.id;
   else {
@@ -100,7 +110,7 @@ export function appointmentBody({ phone, found, who, name, age, sex, visitType, 
     if (years) { if (!/^\d{1,3}$/.test(years) || Number(years) > 120) fail('السن مش مكتوب صح.'); person.birthYear = year - Number(years); }
     if (sex) person.sex = sex;
   }
-  return { phone, ...person, visitType, here, ...(day ? { day } : {}), expectedPricePiasters: visitType === 'EXAM' ? found.examPricePiasters : found.followUpPricePiasters };
+  return { phone, ...person, visitType, here, ...(day ? { day } : {}), ...(over ? { over } : {}), expectedPricePiasters: visitType === 'EXAM' ? found.examPricePiasters : found.followUpPricePiasters };
 }
 
 export function parseSettings(body) {
@@ -108,6 +118,7 @@ export function parseSettings(body) {
   for (const name of ['version', 'examPricePiasters', 'followUpPricePiasters', 'followUpWindowDays', 'maxFollowUps', 'dailyCapacity', 'averageMinutes']) count(body[name]);
   for (const row of body.hours) if (![row?.weekday, row?.openMinute, row?.closeMinute].every(Number.isSafeInteger)) bad();
   for (const row of body.daysOff) { word(row?.day); maybe(row.reason, word); }
+  if (!Array.isArray(body.stranded)) bad(); for (const row of body.stranded) { word(row?.day); count(row.count); }
   return body;
 }
 const pounds = piasters => piasters % 100 ? (piasters / 100).toFixed(2) : String(piasters / 100);

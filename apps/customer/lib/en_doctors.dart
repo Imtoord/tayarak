@@ -72,6 +72,11 @@ const doctorsEnglish = <String, String>{
   'النهارده، {day}': 'Today, {day}',
   'تقريبًا {time}': 'Approximately {time}',
   'حوالي': 'Around',
+  'الدور اتنادى ومحدش رد': 'The turn was called and nobody answered',
+  'لو هتوصلوا متأخر، كلّموا العيادة. رقمكم {n} لسه محفوظ.':
+      'If you are coming late, call the clinic. Your number {n} is kept.',
+  'الدور ده ممكن ييجي بعد ميعاد قفل العيادة. يوم تاني هيبقى أضمن.':
+      'This turn may come after the clinic closes. Another day is safer.',
   'بين {from} و{to}': 'between {from} and {to}',
   'رقم {n}': 'Number {n}',
   'رقم {n}، {time}': 'Number {n}, {time}',

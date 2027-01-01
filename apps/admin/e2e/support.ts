@@ -16,7 +16,7 @@ export type Fixture = {
   /** For each browser: a shop with one question from a customer, in a region where shop chat is open. */
   chats: Record<'desktop' | 'mobile', { phone: string; name: string; customer: string }>;
   /** For each browser: a clinic that works all day, its doctor and its desk, with a day in progress and a complaint about yesterday. `quiet` never used its queue. */
-  clinics: { region: string; quiet: string } & Record<'desktop' | 'mobile', { name: string; doctorName: string; doctor: string; reception: string; family: string; ahead: string; complaint: string; newDoctor: string; newStaff: string }>;
+  clinics: { region: string; quiet: string } & Record<'desktop' | 'mobile', { name: string; doctorName: string; doctor: string; reception: string; family: string; ahead: string; complaint: string; newDoctor: string; newStaff: string; busy: { doctor: string; reception: string; weekday: number } }>;
   /** For each browser: a pharmacy with a prescription to answer and an ordered invoice to prepare. */
   prescriptions: Record<'desktop' | 'mobile', { phone: string; name: string; customer: string; ordered: string }>;
   /** A region with a boundary (28.0–28.2 north, 30.65–30.85 east), and a new shop without products for each browser. */
@@ -76,6 +76,8 @@ export const brokenWords = (page: Page) => page.evaluate(() => {
 /** WCAG 2.x A/AA checks by axe-core on what is on screen now, and nothing wider than the screen. */
 export async function expectAccessible(page: Page, testInfo: TestInfo, label: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways scroll on ${label}`).toBeLessThanOrEqual(0);
+  // Colours are read where they come to rest, not halfway between light and dark.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(one => one instanceof CSSTransition).map(one => one.finished.catch(() => null))));
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   const summary = result.violations.map(v => `${v.id} (${v.impact}): ${v.nodes.length} × ${v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')}`);
   if (summary.length) await testInfo.attach(`axe-${label}`, { body: JSON.stringify(result.violations, null, 2), contentType: 'application/json' });

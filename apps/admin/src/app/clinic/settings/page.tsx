@@ -48,6 +48,7 @@ function Settings({ session, expired }: { session: WebSession; expired: () => vo
   return <><TopBar>{picker(choose, typed || locked)}{saveButton('only-wide')}</TopBar>
     <RecoveryStatus {...desk} error={problem || desk.error} done={problem || typed ? '' : desk.done} />
     {!view.ready ? <p className="quiet-note">{t('حط الأسعار والمواعيد واحفظ، وبعدها طيارك تشغّل العيادة.')}</p> : !view.isActive && <p className="quiet-note">{t('العيادة جاهزة، ومستنية طيارك تشغّلها.')}</p>}
+    {view.stranded.map(row => <div className="queue-notice" data-tone="danger" key={row.day}><p><strong>{date(`${row.day}T12:00:00Z`, longDay)}</strong> • {t('فيه حجوزات في يوم مابقاش يوم شغل: {count}', { count: row.count })}</p><button type="button" disabled={locked} onClick={() => daysOff(row.day, 'POST')}>{t('الغي حجوزات اليوم ده وبلّغهم')}</button></div>)}
     <div className="clinic-settings">
       <section className="panel" aria-labelledby="prices"><h2 id="prices">{t('الأسعار')}</h2>
         <div className="field-pair">{unit(t('الكشف'), 'exam', t('ج.م'), 'decimal')}{unit(t('الإعادة'), 'followUp', t('ج.م'), 'decimal')}</div>

@@ -33,6 +33,8 @@ const texts = {
   'The clinic is done for today': msg('مواعيد النهارده خلصت.'),
   'This day has not come yet': msg('اليوم ده لسه ماجاش.'),
   'This day is over': msg('اليوم ده خلص.'),
+  'This day is not over yet': msg('اليوم ده لسه ماخلصش.'),
+  'Only the doctor adds past the full number, and only today': msg('العدد كمل. الدكتور بس يقدر يضيف حد زيادة، والنهارده بس.'),
   'This day is closed already': msg('اليوم ده متسجل إجازة بالفعل.'),
   'This day is open already': msg('اليوم ده مفتوح بالفعل.'),
   'This patient is already registered on this phone': msg('الاسم ده متسجل على الرقم ده. اختاره من القايمة.'),

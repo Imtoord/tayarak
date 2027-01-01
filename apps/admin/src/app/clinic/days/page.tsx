@@ -40,7 +40,7 @@ function Days({ session, expired }: { session: WebSession; expired: () => void }
   const day = list && view.days.find(row => row.day === list.day), line = list && lineUp(list), doctor = list?.role === 'DOCTOR';
   const booking = (row: QueueRow) => <li key={row.id}><span className="turn">{row.turnNumber}</span><span><strong>{row.name}</strong><small>{t(visitLabels[row.visitType])} • {money(row.pricePiasters)} • {t(sourceLabels[row.source])}</small>{row.status !== 'CONFIRMED' && <Badge tone={stateOf(row).tone}>{stateOf(row).text}</Badge>}</span>
     <span className="booking-steps">{row.status === 'REQUESTED' && <button type="button" className="outline" disabled={locked} onClick={() => step(row, 'confirm')}>{t(actionLabels.confirm)}</button>}{canRestore(row) && !list!.closed && <button type="button" className="outline" disabled={locked} onClick={() => step(row, 'restore')}>{t(actionLabels.restore)}</button>}
-      <a className="button icon-button call" href={`tel:${localPhone(row.phone)}`} aria-label={t('كلّم {name}', { name: row.name })}><Icon name="phone" /></a>
+      {row.phone && <a className="button icon-button call" href={`tel:${localPhone(row.phone)}`} aria-label={t('كلّم {name}', { name: row.name })}><Icon name="phone" /></a>}
       {row.status !== 'CANCELLED' && <button type="button" className="icon-button" disabled={locked} aria-label={t('الغي حجز {name}', { name: row.name })} onClick={() => asking.open({ id: row.id, danger: true, label: t('هتلغي حجز {name}؟', { name: row.name }), submit: t('أيوه، الغي الحجز'), send: () => step(row, 'cancel') })}><Icon name="close" /></button>}</span>
     <AskForm asking={asking} id={row.id} busy={locked} /></li>;
 

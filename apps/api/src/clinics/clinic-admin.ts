@@ -62,7 +62,7 @@ export class ClinicAdministration {
     return { day, openComplaints: complaints,
       totals: { clinics: clinics.length, active: clinics.filter(clinic => clinic.isActive).length, startedToday: started.size, bookedToday: count(() => true), fromAppToday: count(row => row.source === 'APP') },
       items: clinics.map(({ images, days: [today], members, hours, ...clinic }) => ({ id: clinic.id, doctorName: clinic.doctorName, specialty: clinic.specialty, title: clinic.title, phone: clinic.phone, addressText: clinic.addressText, latitude: clinic.latitude, longitude: clinic.longitude, version: clinic.version,
-        isActive: clinic.isActive, ready: !!clinic.readyAt, examPricePiasters: clinic.examPricePiasters, followUpPricePiasters: clinic.followUpPricePiasters, capacity: clinic.dailyCapacity, bookedToday: count(row => row.clinicId === clinic.id),
+        isActive: clinic.isActive, ready: !!clinic.readyAt, examPricePiasters: clinic.examPricePiasters, followUpPricePiasters: clinic.followUpPricePiasters, capacity: clinic.dailyCapacity, bookedToday: count(row => row.clinicId === clinic.id && row.status !== 'NO_SHOW'),
         state: clinicState({ ready: !!clinic.readyAt, active: clinic.isActive, now, periods: periodsOf(day, hours), closed: !!today?.closedAt, delayUntil: today?.delayUntil ?? null }), delayMinutes: today?.delayUntil && today.delayUntil > now ? today.delayMinutes : 0, opensAt: periodsOf(day, hours)[0]?.from ?? null,
         image: clinicPicture(images[0]), doctors: members.map(({ user: { passwordSetAt, ...doctor } }) => ({ ...doctor, activated: !!passwordSetAt })) })) };
   }
