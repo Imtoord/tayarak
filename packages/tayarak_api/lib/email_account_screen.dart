@@ -94,9 +94,20 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
   Timer? clock;
 
   /// The vehicles staff have set up in the chosen area.
-  List<String> get vehicles =>
-      regions.where((row) => row.id == region).firstOrNull?.vehicles ??
-      const [];
+  /// The commonest one first.
+  List<String> get vehicles {
+    final here =
+        regions.where((row) => row.id == region).firstOrNull?.vehicles ??
+        const <String>[];
+    return [
+      for (final v in _commonestFirst)
+        if (here.contains(v)) v,
+      for (final v in here)
+        if (!_commonestFirst.contains(v)) v,
+    ];
+  }
+
+  static const _commonestFirst = ['MOTORCYCLE', 'BICYCLE', 'TUKTUK', 'CAR'];
 
   void choose(String? id) {
     region = id;
@@ -294,11 +305,16 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     autofillHints: const [AutofillHints.email],
     onFieldSubmitted: joining ? null : (_) => run(sendCode),
     maxLength: 254,
-    decoration: fieldName(
-      joining ? tr('الإيميل (اختياري)') : tr('الإيميل'),
-      above: joining,
-      icon: Icons.mail_outline,
-    ).copyWith(counterText: '', hintText: joining ? 'name@gmail.com' : null),
+    decoration:
+        fieldName(
+          joining ? tr('الإيميل (اختياري)') : tr('الإيميل'),
+          above: joining,
+          icon: Icons.mail_outline,
+        ).copyWith(
+          counterText: '',
+          hintText: joining ? 'name@gmail.com' : null,
+          hintTextDirection: TextDirection.ltr,
+        ),
     autovalidateMode: recheck,
     validator: (value) =>
         joining && (value?.trim().isEmpty ?? true) ||
@@ -340,9 +356,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     return [
       if (google != null)
         Hint(
-          tr('إيميلك {email} اتأكد. كمّل بياناتك.', {
-            'email': '\u2066${google!.email}\u2069',
-          }),
+          '${tr('إيميلك اتأكد من جوجل')}\n\u2066${google!.email}\u2069',
           icon: Icons.check_circle_outline,
           tone: Tone.success,
         )
