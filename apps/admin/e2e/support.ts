@@ -76,8 +76,8 @@ export const brokenWords = (page: Page) => page.evaluate(() => {
 /** WCAG 2.x A/AA checks by axe-core on what is on screen now, and nothing wider than the screen. */
 export async function expectAccessible(page: Page, testInfo: TestInfo, label: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways scroll on ${label}`).toBeLessThanOrEqual(0);
-  // Colours are read where they come to rest, not halfway between light and dark.
-  await page.evaluate(() => Promise.all(document.getAnimations().filter(one => one instanceof CSSTransition).map(one => one.finished.catch(() => null))));
+  // Colours are read where they come to rest, not halfway between light and dark. One in a hidden part never ends, so a second is the most.
+  await page.evaluate(() => Promise.race([new Promise(done => setTimeout(done, 1000)), Promise.all(document.getAnimations().filter(one => one instanceof CSSTransition).map(one => one.finished.catch(() => null)))]));
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   const summary = result.violations.map(v => `${v.id} (${v.impact}): ${v.nodes.length} × ${v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')}`);
   if (summary.length) await testInfo.attach(`axe-${label}`, { body: JSON.stringify(result.violations, null, 2), contentType: 'application/json' });
