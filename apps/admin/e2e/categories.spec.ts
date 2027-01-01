@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { chooseRegion, expectAccessible, fixture, openScreen, pick, signIn, test, tooWide, watchConsole } from './support';
+import { chooseRegion, expectAccessible, fixture, openScreen, signIn, test, tooWide, watchConsole } from './support';
 
 // «الأقسام والأنواع» (docs/production/SHOP_KINDS.md): the owner adds a type of shop, a home category and a menu section on one page.
 test('staff add a shop type and give it to a shop, a home category, and a section of a menu', async ({ page }, testInfo) => {
@@ -9,6 +9,7 @@ test('staff add a shop type and give it to a shop, a home category, and a sectio
   await signIn(page, world.superAdmin.phone, world.password);
   await chooseRegion(page, world.region.id);
   const kind = `نوع ${tag}`, card = page.locator('.case-card').filter({ hasText: kind }), done = page.locator('.portal-success');
+  const shop = async () => { await page.getByRole('combobox', { name: 'المحل' }).click(); await page.getByRole('option', { name: world.branch }).click(); };
 
   await test.step('a new type: a name that is fixed is refused, then a picture and a save', async () => {
     await page.getByRole('button', { name: 'نوع جديد' }).click();
@@ -36,7 +37,7 @@ test('staff add a shop type and give it to a shop, a home category, and a sectio
   });
   await test.step('a section: chosen products, a new name, then none', async () => {
     await page.getByRole('button', { name: 'أقسام المنيو' }).click();
-    await pick(page, page.getByRole('combobox', { name: 'المحل' }), world.branch);
+    await shop();
     await page.getByRole('button', { name: 'قسم جديد' }).click();
     const form = page.locator('form.edit-form');
     await form.getByLabel('اسم القسم الجديد').fill(`قسم ${tag}`);
@@ -71,7 +72,7 @@ test('staff add a shop type and give it to a shop, a home category, and a sectio
     await home.getByLabel('سبب شيل الفئة').fill('اختبار'); await home.getByRole('button', { name: 'شيل', exact: true }).click();
     await expect(home).toHaveCount(0);
     await page.getByRole('button', { name: 'أقسام المنيو' }).click();
-    await pick(page, page.getByRole('combobox', { name: 'المحل' }), world.branch);
+    await shop();
     const row = page.locator('.section-list > li').filter({ hasText: tag });
     await row.getByRole('button', { name: /^شيل قسم/ }).click(); await row.getByRole('button', { name: 'شيل القسم' }).click();
     await expect(row).toHaveCount(0);

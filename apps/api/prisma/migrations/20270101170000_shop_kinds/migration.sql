@@ -1,7 +1,7 @@
 -- «أنواع المحلات» (docs/production/SHOP_KINDS.md): kinds of shop the staff add themselves, next to the five fixed ones in
 -- "VendorCategory". A shop of such a kind keeps the category OTHER, so every rule about shops and every app that is
 -- already installed goes on working. A kind is only ever taken down (removedAt), never deleted.
--- Rollback: ALTER TABLE "Vendor" DROP COLUMN "kindId"; DROP TABLE "ShopKind".
+-- Rollback: docs/production/SHOP_KINDS.md. It only adds: one table and one empty column.
 
 -- CreateTable
 CREATE TABLE "ShopKind" (
