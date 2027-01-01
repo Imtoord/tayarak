@@ -605,6 +605,105 @@ void main() {
     });
   });
 
+  testWidgets(
+    'a road is black ahead of the Rider and grey behind them, and stays in the free part of the map',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const road = [
+        LatLng(27.000, 31.000),
+        LatLng(27.010, 31.000),
+        LatLng(27.010, 31.010),
+      ];
+      const end = LatLng(27.0101, 31.0101);
+      const covered = EdgeInsets.only(top: 60, bottom: 400);
+      Future<void> show(
+        LatLng? rider, {
+        bool behind = false,
+        bool stale = false,
+        EdgeInsets covered = covered,
+      }) async {
+        await tester.pumpWidget(
+          app(
+            FollowMap(
+              rider: rider,
+              vehicle: 'MOTORCYCLE',
+              stage: behind,
+              ahead: rider == null ? [road.first, end] : const [end],
+              road: road,
+              behind: behind,
+              stale: stale,
+              dashed: true,
+              controls: false,
+              covered: covered,
+              pins: const [],
+            ),
+          ),
+        );
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(seconds: 1));
+        }
+      }
+
+      List<Polyline> lines() => [
+        for (final layer in tester.widgetList<PolylineLayer>(
+          find.byType(PolylineLayer),
+        ))
+          ...layer.polylines,
+      ];
+      bool free(LatLng at, [EdgeInsets covered = covered]) {
+        final camera = tester
+            .widget<FlutterMap>(find.byType(FlutterMap))
+            .mapController!
+            .camera;
+        return covered
+            .deflateRect(Offset.zero & camera.nonRotatedSize)
+            .contains(camera.latLngToScreenOffset(at));
+      }
+
+      await show(const LatLng(27.006, 31.000));
+      final [trail, ahead] = lines();
+      expect(trail.points, road);
+      expect(trail.color, tayarakField);
+      expect(ahead.color, tayarakInk);
+      expect(ahead.points.first.latitude, closeTo(27.006, .0001));
+      expect(ahead.points.last, end, reason: 'the door is off the street');
+      expect(ahead.points, hasLength(4));
+      expect(ahead.pattern, const StrokePattern.solid());
+      expect(road.skip(1).every(free), isTrue);
+      expect(free(road.first), isFalse, reason: 'they have been there');
+
+      await show(const LatLng(27.006, 31.000), behind: true);
+      expect(road.every(free), isTrue);
+
+      // More of the map is free: the view uses it.
+      const less = EdgeInsets.only(top: 60, bottom: 120);
+      await show(const LatLng(27.006, 31.000), behind: true, covered: less);
+      expect(road.every((at) => free(at, less)), isTrue);
+      expect(road.every(free), isFalse);
+
+      // Nobody on it: the whole trip, from its start to its end.
+      await show(null, behind: true);
+      expect(lines().single.points, [road.first, ...road, end]);
+      expect(road.every(free), isTrue);
+
+      Color pin() => tester
+          .widgetList<DecoratedBox>(
+            find.ancestor(of: riderPin, matching: find.byType(DecoratedBox)),
+          )
+          .map((box) => box.decoration)
+          .whereType<BoxDecoration>()
+          .first
+          .color!;
+      await show(const LatLng(27.006, 31.000));
+      expect(pin(), tayarakRed);
+      await show(const LatLng(27.006, 31.000), stale: true);
+      expect(pin(), tayarakMuted);
+      await close(tester);
+    },
+  );
+
   testWidgets('marks the Rider on the map only while the position is fresh', (
     tester,
   ) async {

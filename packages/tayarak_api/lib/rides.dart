@@ -107,6 +107,21 @@ class RideWay {
   final int routeMeters, routeSeconds;
 }
 
+/// A line that cannot be read is no line; nothing else of a ride depends on it.
+List<Coordinate>? _rideRoad(Object? value) {
+  if (value is! List || value.length < 2) return null;
+  final road = <Coordinate>[];
+  for (final at in value) {
+    if (at is! List || at.length != 2) return null;
+    final [lng, lat] = at;
+    if (lat is! num || lng is! num || lat.abs() > 90 || lng.abs() > 180) {
+      return null;
+    }
+    road.add(Coordinate(lat.toDouble(), lng.toDouble()));
+  }
+  return road;
+}
+
 /// A trip before it is asked for: the road and every vehicle that can do it. Nothing is stored and no Rider is told. No
 /// price is held either: that is a [RideQuote].
 class RidePlan {
@@ -114,22 +129,7 @@ class RidePlan {
   factory RidePlan.fromJson(Json v) {
     final ways = objects(v['vehicles']).map(RideWay.fromJson).toList();
     if (ways.isEmpty) _badRide();
-    return RidePlan(ways, line: _road(v['line']));
-  }
-
-  /// A line that cannot be read is no line; the fares do not depend on it.
-  static List<Coordinate>? _road(Object? value) {
-    if (value is! List || value.length < 2) return null;
-    final road = <Coordinate>[];
-    for (final at in value) {
-      if (at is! List || at.length != 2) return null;
-      final [lng, lat] = at;
-      if (lat is! num || lng is! num || lat.abs() > 90 || lng.abs() > 180) {
-        return null;
-      }
-      road.add(Coordinate(lat.toDouble(), lng.toDouble()));
-    }
-    return road;
+    return RidePlan(ways, line: _rideRoad(v['line']));
   }
 
   /// In the order the service sends them, the motorcycle first. Never empty.
@@ -165,7 +165,9 @@ class RideSummary {
       pickup = RidePoint.fromJson(v['pickup']),
       destination = RidePoint.fromJson(v['destination']),
       createdAt = _rideTime(v['createdAt']),
+      acceptedAt = _rideTime(v['acceptedAt']),
       arrivedAt = _rideTime(v['arrivedAt']),
+      startedAt = _rideTime(v['startedAt']),
       completedAt = _rideTime(v['completedAt']),
       cancelledAt = _rideTime(v['cancelledAt']),
       cancelledBy = v['cancelledBy'] as String?;
@@ -173,7 +175,8 @@ class RideSummary {
   final int version, farePiasters;
   final int? routeMeters, routeSeconds;
   final RidePoint pickup, destination;
-  final DateTime? createdAt, arrivedAt, completedAt, cancelledAt;
+  final DateTime? createdAt, acceptedAt, arrivedAt;
+  final DateTime? startedAt, completedAt, cancelledAt;
 
   /// CUSTOMER, RIDER, STAFF or SYSTEM, once cancelled.
   final String? cancelledBy;
@@ -441,6 +444,18 @@ extension RideCalls on TayarakApi {
 
   Future<CustomerRide> ride(String id) async =>
       CustomerRide.fromJson(jsonObject(await _request('GET', _ridePath(id))));
+
+  /// The road still ahead of the ride, or of the whole trip once it ended; null when there is none to show. Only the map
+  /// uses it, so whatever goes wrong here is no reason to tell the customer anything.
+  Future<List<Coordinate>?> rideLine(String id) async {
+    try {
+      return _rideRoad(
+        jsonObject(await _request('GET', _ridePath(id, 'line')))['line'],
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<List<RideSummary>> rides() async =>
       objects(jsonObject(await _request('GET', 'live/rides'))['items'])

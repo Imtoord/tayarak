@@ -5,7 +5,6 @@ import { AttemptLimit, Principal } from '../identity/identity';
 import { currentCustomer } from '../commerce/access';
 import { assertInsideRegion } from '../commerce/service-area';
 import { regionAdmin, vehicle } from '../logistics/controls';
-import { DirectionsRouting } from '../logistics/directions';
 import { routableVehicle, vehicleOrder as vehicles, vehiclesOnline } from '../logistics/region-vehicles';
 import { RoadRouting } from '../logistics/routing';
 import { tariffPrice } from '../logistics/tariff-math';
@@ -13,6 +12,7 @@ import { Mutations } from '../management/mutations';
 import { requestOrigin } from '../request-context';
 import { coordinate, integer, object, text } from '../validation';
 import { assertRideRegion, isRideRegion } from './ride-config';
+import { RideLines } from './ride-lines';
 import { assertSwitchedOn, switchedOff } from '../management/region-services';
 
 type Db = PrismaService | Prisma.TransactionClient;
@@ -36,16 +36,11 @@ export const currentRideTariff = (db: Db, regionId: string, vehicleType: Vehicle
 type Place = { lat: number; lng: number };
 const place = (input: Record<string, unknown>, name: 'pickup' | 'destination'): Place => ({ lat: coordinate(input[`${name}Lat`], `${name}Lat`, 90), lng: coordinate(input[`${name}Lng`], `${name}Lng`, 180) });
 const point = (input: Record<string, unknown>, name: 'pickup' | 'destination') => ({ text: text(input[`${name}Text`], `${name}Text`, 500), ...place(input, name) });
-/** About a metre: what a phone can draw, and much less to send. */
-const drawn = (line: [number, number][]) => line.map(([lng, lat]) => [Number(lng.toFixed(5)), Number(lat.toFixed(5))]).filter((at, i, all) => !i || at[0] !== all[i - 1][0] || at[1] !== all[i - 1][1]);
-
 @Injectable()
 export class RideQuotes {
   private readonly attempts = new AttemptLimit('ride:quote', 10, 'Too many fare requests; retry in a minute');
   private readonly plans = new AttemptLimit('ride:plan', 10, 'Too many fare requests; retry in a minute');
-  /** The same budget as the Rider's map (route-views.ts): a provider that charges for a line draws six a minute for one person. */
-  private readonly paidLines = new AttemptLimit('route:geometry', 6, 'Geometry refresh budget reached; retry later');
-  constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly directions: DirectionsRouting, private readonly mutations: Mutations) {}
+  constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly lines: RideLines, private readonly mutations: Mutations) {}
 
   /** For the apps: whether rides are open here, for which vehicles a fare exists, and which of them have a Rider online. Never an error for a closed region. */
   async status(user: Principal, rawRegionId: string) {
@@ -101,15 +96,8 @@ export class RideQuotes {
     const open = known.filter(row => row.meters > 0 && row.fare > 0 && row.fare <= rules.maxOrderPiasters);
     if (!open.length) throw known.some(row => row.fare > rules.maxOrderPiasters) ? new ConflictException('This trip is longer than the cash limit allows') : new ServiceUnavailableException('No ride fare is set for this vehicle here');
     const [{ kind, road }] = open;
-    return { regionId, currency: 'EGP', line: await this.line(user, [pickup, destination], kind, road),
+    return { regionId, currency: 'EGP', line: await this.lines.between(user, [pickup, destination], kind, road),
       vehicles: open.map(row => { const limits = rideFareLimits(row.fare, rules.maxOrderPiasters); return { vehicleType: row.kind, farePiasters: row.fare, minFarePiasters: limits.min, maxFarePiasters: limits.max, routeMeters: row.meters, routeSeconds: row.seconds }; }) };
-  }
-
-  private async line(user: Principal, points: Place[], kind: VehicleType, road: { profile: string; isMock: boolean }) {
-    try {
-      if (process.env.ROUTES_PROVIDER !== 'osrm') await this.paidLines.hit(this.db, user.id);
-      return drawn((await this.directions.directions(points, kind, road.profile, road.isMock)).coordinates);
-    } catch { return null; }
   }
 
   async create(user: Principal, key: unknown, body: unknown) {

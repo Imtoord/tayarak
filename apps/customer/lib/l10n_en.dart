@@ -572,54 +572,90 @@ const customerEnglish = <String, String>{
   'قولنا رأيك في المندوب اللي جابلك طلبك':
       "Tell us about the Rider who brought your request",
   'اطلب مشوار تاني': "Ask for another ride",
+  'وافق على {fare} من {name}': "Accept {fare} from {name}",
+  'الأسرع': "Fastest",
+  'مندوب عرض سعر': "A Rider made an offer",
+  'مندوبين عرضوا سعر': "2 Riders made offers",
+  '{n} مناديب عرضوا سعر': "{n} Riders made offers",
+  '{n} مندوب عرضوا سعر': "{n} Riders made offers",
+  'لسه بندوّر لك': "Still looking for you",
+  'بندوّر لك على مندوب': "Finding you a Rider",
+  'بنعرض طلبك على المناديب القريبين منك.':
+      "We are showing your request to the Riders near you.",
+  'مفيش نت. بنحاول نتصل تاني.': "No internet. Trying to connect again.",
+  'مفيش نت. ده آخر مكان للمندوب {ago}، وبنحاول نتصل تاني.': "No internet. This is where the Rider was {ago}. Trying to connect again.",
+  'هيوصل لكل المناديب القريبين، ومش هينفع تقلله بعدها.':
+      "Every Rider nearby will see it, and it cannot go down after that.",
+  'تقييمك للمندوب': "Your rating of the Rider",
+  'البحث طوّل شوية. ممكن سعر أعلى يجيب مندوب أسرع.':
+      "This is taking a while. A higher price may bring a Rider sooner.",
+  'البحث طوّل شوية، ولسه بنحاول.':
+      "This is taking a while. We are still trying.",
+  'ده أعلى سعر للمشوار': "This is the highest price for the ride",
+  'زوّده لو مستعجل': "Raise it if you are in a hurry",
+  'لسه بنعرضه': "Still on offer",
+  'كان {fare}': "It was {fare}",
+  'هتوصل في {time}': "You arrive in {time}",
+  'جايلك في {time}': "Arriving in {time}",
+  'الوقت هيرجع مع النت.': "The time comes back with the internet.",
+  'المشوار لسه معاه. الوقت هيرجع مع النت.':
+      "The ride is still with them. The time comes back with the internet.",
+  'كاش في الآخر': "Cash at the end",
+  'مندوب، {vehicle}': "Rider, {vehicle}",
+  'المشوار كان عامل إيه؟': "How was the ride?",
+  'المشوار مع {name} كان عامل إيه؟': "How was the ride with {name}?",
+  'مشوار {code}': "Ride {code}",
+  'الوقت تقريبي. هنبعتلك إشعار أول ما يوصل.':
+      "The time is an estimate. We will notify you when they arrive.",
+  'الوقت تقريبي حسب الطريق.': "The time is an estimate for this road.",
+  'استناه عند نقطة الركوب. هنبعتلك إشعار أول ما يوصل.':
+      "Wait at the pickup point. We will notify you when they arrive.",
+  'شكرًا إنك اخترت طيارك.': "Thank you for choosing Tayarak.",
+  'ملقيناش مندوب دلوقتي': "No Rider found right now",
+  'المشوار اتقفل ومدفعتش حاجة. جرّب تاني بسعر أعلى شوية، أو بوسيلة تانية.': "The ride was closed and you paid nothing. Try again with a slightly higher price or another vehicle.",
+  'المكان اللي حددته': "The place you marked",
+  'روح لنقطة الركوب، وهو هيبدأ المشوار لما تركب.':
+      "Go to the pickup point. They start the ride once you are in.",
+  'زوّد تعليق أو عدّل': "Add a comment or change it",
+  'اختار واحد، أو استنى حد يقبل سعرك.':
+      "Choose one, or wait for someone to take your price.",
+  'كنت هتركب من': "You were to ride from",
+  'دفعت كاش للمندوب': "You paid the Rider in cash",
+  'من: {place}': "From: {place}",
+  'إلى: {place}': "To: {place}",
+  'رايح': "Going to",
+  'وصلت هنا': "You are here",
+  'الأرخص': "Cheapest",
+  'كلّمه': "Message",
+  'في مشكلة؟': "Any problem?",
+  'كلّم الدعم': "Contact support",
+  'من غير رسوم': "free of charge",
+  'ما اتدفعش': "Not paid",
+  'سعرك': "Your price",
+  'وافق': "Accept",
+  'يوصلك في {time}': "With you in {time}",
   'بندوّر على أقرب مندوب': "Looking for the nearest Rider",
-  'البحث واخد وقت أطول من المعتاد. لسه بنحاول، وتقدر تلغي من غير رسوم.': "The search is taking longer than usual. We are still trying, and you can cancel for free.",
-  'ثواني وهنلاقيلك مندوب. خلّي الشاشة مفتوحة.':
-      "A Rider will be found in a moment. Keep this screen open.",
-  'استناه عند نقطة الركوب.': "Wait at the pickup point.",
   'المندوب وصل ومستنيك': "The Rider has arrived and is waiting",
   'في الطريق للوجهة': "On the way to the destination",
   'رحلة سعيدة.': "Have a good trip.",
   'وصلت بالسلامة': "You have arrived",
-  'شكراً إنك اخترت طيارك.': "Thank you for choosing Tayarak.",
   'إنت لغيت المشوار. مفيش أي رسوم.':
       "You cancelled the ride. There is no charge.",
   'المندوب قفل المشوار لأنه ملقاكش عند نقطة الركوب.': "The Rider closed the ride because they did not find you at the pickup point.",
-  'ملقيناش مندوب متاح في الوقت ده. جرّب تاني كمان شوية.':
-      "No Rider was free at that time. Try again in a while.",
   'خدمة العملاء لغت المشوار. مفيش أي رسوم.':
       "Customer service cancelled the ride. There is no charge.",
-  'المندوب • {vehicle}': "Rider • {vehicle}",
-  'دفعت كاش للمندوب': "You paid the Rider in cash",
-  'سعر المشوار (ما اتدفعش)': "Ride fare (not paid)",
-  'هتدفع كاش للمندوب في الآخر': "You pay the Rider in cash at the end",
   'أقل من المقترح ({fare}). ممكن تستنى أكتر.':
       "Lower than suggested ({fare}). You may wait longer.",
   'أعلى من المقترح ({fare}). ممكن تلاقي مندوب أسرع.':
       "Higher than suggested ({fare}). You may find a Rider sooner.",
-  'عارض دلوقتي {fare}. السعر الجديد هيوصل لكل المناديب القريبين.':
-      "You offer {fare} now. The new price goes to every Rider nearby.",
   'اعرض {fare}': "Offer {fare}",
-  'مناديب عارضين أسعار': "Prices from Riders",
-  'اختار سعر من اللي وصلوك، أو استنى مندوب يقبل سعرك.':
-      "Choose one of the prices below, or wait for a Rider to take yours.",
-  'المندوب مستنيك. اركب وهو هيبدأ.':
-      "The Rider is waiting. Get in and they will start.",
-  'السعر اللي عارضه': "The price you offer",
   'تقييمه {stars} من 5': "Rated {stars} out of 5",
   'لسه من غير تقييم': "No ratings yet",
-  'يوصلك في {time} تقريبًا • {distance}': "About {time} away • {distance}",
   'وافق على {fare}': "Take {fare}",
-  'لو مركبتش مع المندوب أو في مشكلة، كلّم الدعم من حسابك.': "If you are not in the ride, or something is wrong, contact support from your account.",
-  'بحث': "Search",
-  'جايلك': "Coming",
-  'الخطوة {n} من {total}: {name}': "Step {n} of {total}: {name}",
   'مشاويري': "My rides",
   'لسه مفيش مشاوير': "No rides yet",
   'أول مشوار تطلبه هيظهر هنا.': "The first ride you ask for will appear here.",
   'اطلب مشوار': "Ask for a ride",
-  'من: {place}': "From: {place}",
-  'إلى: {place}': "To: {place}",
   'سجّل دخولك علشان نشوف المشاوير متاحة في منطقتك ولا لأ.':
       "Sign in so we can check whether rides are available in your area.",
   'طلبات المشاوير واقفة مؤقتًا في منطقتك. جرّب كمان شوية.':
@@ -800,10 +836,6 @@ const customerEnglish = <String, String>{
   'هيوصل خلال {time} تقريبًا (تقدير، مش وعد)':
       'Arrives in about {time} (an estimate, not a promise)',
   'تحب تروح بإيه؟': 'How do you want to go?',
-  'هيوصلك خلال {time} تقريبًا (تقدير، مش وعد).':
-      'Reaches you in about {time} (an estimate, not a promise).',
-  'هتوصل خلال {time} تقريبًا (تقدير، مش وعد).':
-      'You arrive in about {time} (an estimate, not a promise).',
   'مكان المندوب مش متحدّث دلوقتي. المشوار لسه معاه.': "The Rider's location is not up to date right now. The ride is still with them.",
   'آخر مرة {ago}.': 'Last seen {ago}.',
   'مفيش اتصال بالإنترنت. آخر تحديث {ago}.':

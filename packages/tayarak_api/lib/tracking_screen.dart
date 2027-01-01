@@ -22,6 +22,7 @@ import 'basemap.dart';
 import 'l10n.dart';
 import 'live_signals.dart';
 import 'map/moving_marker.dart';
+import 'map/road_ahead.dart';
 import 'rider_kit.dart' show RoundAction;
 import 'tayarak_api.dart';
 import 'ui.dart';
@@ -740,7 +741,8 @@ Marker mapPin(LatLng at, IconData icon, Color color, String label) => Marker(
 
 /// The map on which a customer follows a Rider: an order, a ride, a parcel, «اطلب أي حاجة».
 ///
-/// - One map for the whole visit, north always up. The view holds the Rider and what is still [ahead], nothing else.
+/// - One map for the whole visit, north always up. The view holds the Rider and what is still [ahead], with the
+///   [road] to it where there is one, nothing else.
 ///   It moves only when one of them is outside it, or when everything fits at least one zoom level closer: so it comes
 ///   closer with the Rider, and not with every reading.
 /// - A customer who moved the map keeps their own view. It follows again when a Rider who was in that view leaves it,
@@ -754,10 +756,14 @@ class FollowMap extends StatefulWidget {
     this.rider,
     this.vehicle,
     this.stage,
+    this.road,
+    this.behind = false,
+    this.stale = false,
     this.dashed = false,
     this.oneFinger = true,
     this.controls = true,
     this.covered = EdgeInsets.zero,
+    this.room = EdgeInsets.zero,
   });
 
   /// The places still to come, in their order; the last one is where it ends.
@@ -771,6 +777,15 @@ class FollowMap extends StatefulWidget {
   /// Another value starts with a fresh view, whatever the customer did to the last one.
   final Object? stage;
 
+  /// The road that leads to the last of [ahead]: black from the Rider on, grey where they have been.
+  final List<LatLng>? road;
+
+  /// The view also holds the part of [road] where they have been.
+  final bool behind;
+
+  /// The Rider may be somewhere else by now: their pin is grey.
+  final bool stale;
+
   /// Joins the Rider and what is ahead with a dashed line. It is not the road.
   final bool dashed;
 
@@ -783,6 +798,9 @@ class FollowMap extends StatefulWidget {
 
   /// How much of the map's edges the page lies over.
   final EdgeInsets covered;
+
+  /// More free space around what is in view, such as for a name that stands over a place.
+  final EdgeInsets room;
   @override
   State<FollowMap> createState() => _FollowMapState();
 }
@@ -809,9 +827,19 @@ class _FollowMapState extends State<FollowMap>
       // Not from the page: it has already taken the room of its own bar away.
       : MediaQueryData.fromView(View.of(context)).padding;
 
+  /// What the view holds.
+  List<LatLng> get places => [
+    ?widget.rider,
+    ...widget.ahead,
+    if (widget.road case final road?)
+      ...widget.behind || widget.rider == null
+          ? road
+          : roadAhead(road, widget.rider!).points,
+  ];
+
   CameraFit fit([LatLng? also]) => _RoomyFit(
-    [?widget.rider, ...widget.ahead, ?also],
-    covered,
+    [...places, ?also],
+    covered + widget.room,
     // The buttons are at the end of the foot.
     widget.controls ? Directionality.of(context) : null,
   );
@@ -823,10 +851,18 @@ class _FollowMapState extends State<FollowMap>
       held = false;
       return showAll();
     }
+    // The page took or gave back some of the map.
+    if (!held && !full && old.covered != widget.covered) return showAll();
     final rider = widget.rider, before = old.rider;
-    if (rider == before && listEquals(old.ahead, widget.ahead)) return;
+    if (rider == before &&
+        listEquals(old.ahead, widget.ahead) &&
+        listEquals(old.road, widget.road)) {
+      return;
+    }
     afterLayout((camera) {
-      bool seen(LatLng at) => camera.visibleBounds.contains(at);
+      // What lies under the page is not seen.
+      final free = covered.deflateRect(Offset.zero & camera.nonRotatedSize);
+      bool seen(LatLng at) => free.contains(camera.latLngToScreenOffset(at));
       if (held) {
         // Only a Rider who was in the customer's own view is followed out of it.
         if (rider == null || seen(rider)) return;
@@ -840,8 +876,7 @@ class _FollowMapState extends State<FollowMap>
             ? before
             : null,
       ).fit(camera);
-      if ([?rider, ...widget.ahead].every(seen) &&
-          view.zoom < camera.zoom + 1) {
+      if (places.every(seen) && view.zoom < camera.zoom + 1) {
         return;
       }
       controller.move(view.center, view.zoom);
@@ -949,6 +984,32 @@ class _FollowMapState extends State<FollowMap>
   Widget streets() {
     final rider = widget.rider, pins = MarkerLayer(markers: widget.pins);
     Widget way(LatLng? from) {
+      if (widget.road case final road? when road.length > 1) {
+        final end = widget.ahead.last;
+        Polyline line(List<LatLng> points, Color color, double width) =>
+            Polyline(
+              points: points,
+              strokeWidth: width,
+              color: color,
+              borderStrokeWidth: 2,
+              borderColor: tayarakSurface,
+            );
+        return Stack(
+          children: [
+            PolylineLayer(
+              polylines: [
+                if (from == null)
+                  line([widget.ahead.first, ...road, end], tayarakInk, 6)
+                else ...[
+                  line(road, tayarakField, 5),
+                  line([...roadAhead(road, from).points, end], tayarakInk, 6),
+                ],
+              ],
+            ),
+            pins,
+          ],
+        );
+      }
       final points = [?from, ...widget.ahead];
       if (!widget.dashed || points.toSet().length < 2) return pins;
       return Stack(
@@ -1006,7 +1067,7 @@ class _FollowMapState extends State<FollowMap>
             child: mapPin(
               rider,
               vehicleIcons[widget.vehicle] ?? Icons.delivery_dining,
-              tayarakRed,
+              widget.stale ? tayarakMuted : tayarakRed,
               tr('المندوب'),
             ).child,
           ),

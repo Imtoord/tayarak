@@ -174,6 +174,7 @@ Future<void> openNotifications(
   BuildContext context,
   TayarakApi api, {
   PushTarget? first,
+  RideAgain? onRideAgain,
 }) => Navigator.push<void>(
   context,
   MaterialPageRoute(
@@ -205,7 +206,8 @@ Future<void> openNotifications(
       onRide: (context, id) => Navigator.push<void>(
         context,
         MaterialPageRoute(
-          builder: (_) => CustomerRideScreen(api: api, rideId: id),
+          builder: (_) =>
+              CustomerRideScreen(api: api, rideId: id, onAgain: onRideAgain),
         ),
       ),
       onAnything: (context, id) => Navigator.push<void>(
@@ -3415,11 +3417,19 @@ List<LiveCustomerOrder> movingOrders(Iterable<LiveCustomerOrder> real) =>
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
 class CustomerOrders extends StatefulWidget {
-  const CustomerOrders({super.key, required this.api, this.onSignIn});
+  const CustomerOrders({
+    super.key,
+    required this.api,
+    this.onSignIn,
+    this.onRideAgain,
+  });
   final TayarakApi api;
 
   /// Set when this is a tab, where there is no earlier page to go back to.
   final VoidCallback? onSignIn;
+
+  /// Opens a new ride in place of the page of one that ended.
+  final RideAgain? onRideAgain;
   @override
   State<CustomerOrders> createState() => _CustomerOrdersState();
 }
@@ -4135,6 +4145,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                         api: widget.api,
                         ride: ride,
                         onBack: loadRides,
+                        onAgain: widget.onRideAgain,
                       ),
                     ),
                 ] else ...[

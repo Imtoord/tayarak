@@ -10,13 +10,15 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_signals.dart';
 import 'package:tayarak_api/map/moving_marker.dart';
 import 'package:tayarak_api/recently_viewed.dart' show MemoryRecentStorage;
-import 'package:tayarak_api/reviews_screen.dart';
+import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/tracking_screen.dart' show FollowMap;
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_customer/connected_customer.dart';
 import 'package:tayarak_customer/customer_ride.dart';
 import 'package:tayarak_customer/l10n_en.dart';
 import 'package:tayarak_customer/main.dart';
+import 'package:tayarak_customer/ride_follow.dart' show RidePriceRow;
 import 'package:tayarak_customer/ride_request.dart';
 import 'package:tayarak_customer/saved_area.dart';
 
@@ -72,6 +74,12 @@ Future<void> close(WidgetTester t, TayarakApi api) async {
   api.close();
 }
 
+/// The quiet way out at the foot of the ride.
+final giveUp = find.textContaining(
+  'إلغاء المشوار من غير رسوم',
+  findRichText: true,
+);
+
 void main() {
   setUpAll(() => addEnglish(customerEnglish));
   tearDown(() => appLanguage.value = AppLanguage.ar);
@@ -107,6 +115,7 @@ void main() {
           price('offer-2', 'علي', 3200),
         ],
       });
+      final semantics = t.ensureSemantics();
       var current = searching();
       final posts = <http.Request>[];
       final api = await logged((request) async {
@@ -137,42 +146,56 @@ void main() {
         app(CustomerRideScreen(api: api, rideId: 'ride-1', showMap: false)),
       );
       await settle();
-      expect(find.byType(RidePriceCard), findsNWidgets(2));
-      expect(find.text('4.8 (12)'), findsOneWidget);
-      expect(find.text('لسه من غير تقييم'), findsOneWidget);
+      expect(find.text('مندوبين عرضوا سعر'), findsOneWidget);
+      expect(find.byType(RidePriceRow), findsNWidgets(2));
+      expect(find.text('4.8'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('علي, لسه من غير تقييم, .*32 جنيه')),
+        findsOneWidget,
+      );
       expect(find.textContaining('يوصلك في'), findsNWidgets(2));
       expect(
-        find.text('هتدفع كاش للمندوب في الآخر'),
+        find.text('كاش في الآخر'),
         findsNothing,
         reason: 'one amount of their own at a time',
       );
-      // Raising: one step up is where it starts.
-      await t.tap(find.text('زوّد السعر'));
+      expect(find.text('لسه بنعرضه'), findsOneWidget);
+      // Looking at a higher price tells nobody; «−» brings the first one back, and there is nothing under it.
+      await t.tap(find.byTooltip('زوّد السعر'));
       await settle();
-      await t.tap(find.text('اعرض ${egp(2600)}'));
+      expect(find.text('كان 25 جنيه'), findsOneWidget);
+      await t.tap(find.byTooltip('قلّل السعر'));
       await settle();
-      expect(posts.last.url.path, '/api/live/rides/ride-1/fare');
+      expect(find.textContaining('اعرض'), findsNothing);
+      await t.tap(find.byTooltip('زوّد السعر'));
+      await settle();
+      expect(posts, isEmpty);
+      await t.tap(find.text('اعرض 26 جنيه'));
+      await settle();
+      expect(posts.single.url.path, '/api/live/rides/ride-1/fare');
       expect(jsonDecode(posts.last.body), {'farePiasters': 2600});
-      expect(find.text(egp(2600)), findsOneWidget);
+      expect(find.textContaining('26 جنيه', findRichText: true), findsOne);
+      expect(find.textContaining('اعرض'), findsNothing);
       // A Rider who is busy by now: the reason, and the others are still there.
-      await t.tap(find.text('وافق على ${egp(3000)}'));
+      await t.tap(find.bySemanticsLabel('وافق على 30 جنيه من محمود'));
       await settle();
       expect(
         find.text('المندوب ده بقى مشغول. اختار مندوب تاني.'),
         findsOneWidget,
       );
-      await t.tap(find.text('وافق على ${egp(3200)}'));
+      await t.tap(find.bySemanticsLabel('وافق على 32 جنيه من علي'));
       await settle();
       expect(
         posts.last.url.path,
         '/api/live/rides/ride-1/offers/offer-2/choose',
       );
       expect(jsonDecode(posts.last.body), {'farePiasters': 3200});
-      expect(find.text('المندوب جايلك'), findsWidgets);
-      expect(find.byType(RidePriceCard), findsNothing);
-      expect(find.text('زوّد السعر'), findsNothing);
-      expect(find.textContaining('32.00'), findsOneWidget);
+      expect(find.textContaining('جايلك في'), findsWidgets);
+      expect(find.byType(RidePriceRow), findsNothing);
+      expect(find.byTooltip('زوّد السعر'), findsNothing);
+      expect(find.textContaining('32 جنيه', findRichText: true), findsOne);
       expect(t.takeException(), isNull);
+      semantics.dispose();
       await close(t, api);
     },
   );
@@ -283,8 +306,8 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(reads, 1);
-      expect(find.text('#RD42XZ'), findsOneWidget);
-      expect(find.text('المندوب جايلك'), findsWidgets);
+      expect(find.textContaining('#RD42XZ'), findsOneWidget);
+      expect(find.textContaining('جايلك في'), findsWidgets);
       // The service still sends a code for older apps; nobody is asked for it.
       expect(find.text('4'), findsNothing);
       expect(find.textContaining('كود'), findsNothing);
@@ -293,7 +316,10 @@ void main() {
         findsOneWidget,
       );
       expect(find.byTooltip('كلّم المندوب'), findsOneWidget);
-      expect(find.textContaining('123,456.75'), findsOneWidget);
+      expect(
+        find.textContaining('123456.75 جنيه', findRichText: true),
+        findsOne,
+      );
       // It reads again by itself, at the pace the service asked for.
       await t.pump(const Duration(seconds: 5));
       await t.pumpAndSettle();
@@ -303,26 +329,26 @@ void main() {
       await t.pump(const Duration(seconds: 5));
       await t.pumpAndSettle();
       expect(find.text('المندوب وصل ومستنيك'), findsOneWidget);
-      expect(find.text('المندوب مستنيك. اركب وهو هيبدأ.'), findsOneWidget);
+      expect(
+        find.text('روح لنقطة الركوب، وهو هيبدأ المشوار لما تركب.'),
+        findsOneWidget,
+      );
 
-      await t.tap(find.widgetWithText(OutlinedButton, 'إلغاء المشوار'));
+      await t.tap(giveUp);
       await t.pumpAndSettle();
       expect(find.text('تلغي المشوار؟'), findsOneWidget);
       await t.tap(find.text('خلّي المشوار'));
       await t.pumpAndSettle();
       expect(cancels, isEmpty, reason: 'nothing is cancelled without a yes');
-      await t.tap(find.widgetWithText(OutlinedButton, 'إلغاء المشوار'));
+      await t.tap(giveUp);
       await t.pumpAndSettle();
       await t.tap(find.widgetWithText(FilledButton, 'إلغاء المشوار'));
       await t.pumpAndSettle();
       expect(cancels.single.headers['Idempotency-Key'], isNotEmpty);
       expect(find.text('المشوار اتلغى'), findsOneWidget);
       expect(find.text('إنت لغيت المشوار. مفيش أي رسوم.'), findsOneWidget);
-      expect(
-        find.widgetWithText(OutlinedButton, 'إلغاء المشوار'),
-        findsNothing,
-      );
-      expect(find.text('سعر المشوار (ما اتدفعش)'), findsOneWidget);
+      expect(giveUp, findsNothing);
+      expect(find.text('ما اتدفعش'), findsOneWidget);
       // A finished ride is not read again.
       final after = reads;
       await t.pump(const Duration(minutes: 2));
@@ -349,29 +375,27 @@ void main() {
             ? response(current)
             : response({'items': []}),
       );
-      var again = 0;
+      final again = <CustomerRide?>[];
       await t.pumpWidget(
         app(
           CustomerRideScreen(
             api: api,
             rideId: 'ride-1',
             showMap: false,
-            onAgain: () => again++,
+            onAgain: (_, {same}) => again.add(same),
           ),
         ),
       );
       // Searching animates for as long as it lasts, so the screen never settles.
       await t.pump();
       await t.pump(const Duration(milliseconds: 100));
-      expect(find.text('بندوّر على أقرب مندوب'), findsOneWidget);
+      expect(find.text('لسه بندوّر لك'), findsOneWidget);
       expect(
-        find.textContaining('البحث واخد وقت أطول من المعتاد'),
+        find.text('البحث طوّل شوية، ولسه بنحاول.'),
         findsOneWidget,
+        reason: 'no word about a price that cannot be raised',
       );
-      expect(
-        find.widgetWithText(OutlinedButton, 'إلغاء المشوار'),
-        findsOneWidget,
-      );
+      expect(giveUp, findsOneWidget);
       expect(find.text('اطلب مشوار تاني'), findsNothing);
 
       current = rideAnswer({
@@ -382,15 +406,20 @@ void main() {
       });
       await t.pump(const Duration(seconds: 5));
       await t.pumpAndSettle();
-      expect(find.text('في الطريق للوجهة'), findsOneWidget);
-      expect(
-        find.widgetWithText(OutlinedButton, 'إلغاء المشوار'),
-        findsNothing,
+      expect(find.textContaining('هتوصل في'), findsOneWidget);
+      expect(giveUp, findsNothing);
+      await t.tap(
+        find.textContaining('في مشكلة؟ كلّم الدعم', findRichText: true),
       );
+      await t.pumpAndSettle();
       expect(
-        find.text('لو مركبتش مع المندوب أو في مشكلة، كلّم الدعم من حسابك.'),
-        findsOneWidget,
+        t
+            .widget<SupportRequestScreen>(find.byType(SupportRequestScreen))
+            .orderId,
+        'ride-1',
       );
+      Navigator.of(t.element(find.byType(SupportRequestScreen))).pop();
+      await t.pumpAndSettle();
 
       current = rideAnswer({
         'stage': 'COMPLETED',
@@ -405,16 +434,8 @@ void main() {
       expect(find.text('وصلت بالسلامة'), findsOneWidget);
       expect(find.text('دفعت كاش للمندوب'), findsOneWidget);
       expect(find.byTooltip('كلّم المندوب'), findsNothing);
-      expect(find.byType(RideSteps), findsNothing);
       await t.tap(find.text('اطلب مشوار تاني'));
-      expect(again, 1);
-      await t.tap(find.text('قيّم المندوب'));
-      await t.pumpAndSettle();
-      expect(find.byType(ReviewOrderScreen), findsOneWidget);
-      expect(
-        t.widget<ReviewOrderScreen>(find.byType(ReviewOrderScreen)).orderId,
-        'ride-1',
-      );
+      expect(again, [null]);
       await close(t, api);
     },
   );
@@ -437,7 +458,10 @@ void main() {
     );
     for (final (who, words) in [
       ('RIDER', 'المندوب قفل المشوار لأنه ملقاكش عند نقطة الركوب.'),
-      ('SYSTEM', 'ملقيناش مندوب متاح في الوقت ده. جرّب تاني كمان شوية.'),
+      (
+        'SYSTEM',
+        'المشوار اتقفل ومدفعتش حاجة. جرّب تاني بسعر أعلى شوية، أو بوسيلة تانية.',
+      ),
       ('STAFF', 'خدمة العملاء لغت المشوار. مفيش أي رسوم.'),
     ]) {
       by = who;
@@ -471,12 +495,12 @@ void main() {
         app(CustomerRideScreen(api: api, rideId: 'ride-1', showMap: false)),
       );
       await t.pumpAndSettle();
-      expect(find.text('المندوب جايلك'), findsWidgets);
+      expect(find.textContaining('جايلك في'), findsWidgets);
       gone = true;
       await t.pump(const Duration(seconds: 5));
       await t.pumpAndSettle();
       expect(
-        find.text('المندوب جايلك'),
+        find.textContaining('جايلك في'),
         findsNothing,
         reason: 'an old state is not left on screen',
       );
@@ -504,7 +528,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(Notice), findsOneWidget);
     expect(
-      find.text('المندوب جايلك'),
+      find.textContaining('جايلك في'),
       findsWidgets,
       reason: 'the ride is still there',
     );
@@ -540,6 +564,8 @@ void main() {
 
     Future<TayarakApi> open(WidgetTester t) async {
       phone(t);
+      // The map fills the screen, so its height is a real one: the closest it comes is fixed.
+      t.view.physicalSize = const Size(400, 844);
       reads = 0;
       down = false;
       now = DateTime.utc(2026, 12, 3, 13);
@@ -617,7 +643,7 @@ void main() {
         now = DateTime.utc(2026, 12, 3, 13);
         change = place(27.0190, 31.0090);
         final api = await open(t);
-        await t.drag(find.byType(FlutterMap), const Offset(-330, 0));
+        await t.dragFrom(const Offset(365, 200), const Offset(-330, 0));
         await t.pump();
         await t.pump(const Duration(seconds: 1));
         final view = (camera(t).center, camera(t).zoom);
@@ -629,58 +655,6 @@ void main() {
         await t.pump();
         await t.pump();
         expect(shows(t, const LatLng(27.0170, 31.0092)), isTrue);
-        expect(find.byTooltip('رجّع الخريطة للمندوب'), findsNothing);
-        await close(t, api);
-      },
-    );
-
-    testWidgets('fills the screen, and the back button ends that first', (
-      t,
-    ) async {
-      now = DateTime.utc(2026, 12, 3, 13);
-      change = place(27.0190, 31.0090);
-      final api = await open(t);
-      final map = find.byType(FlutterMap), small = t.getSize(map);
-      await t.tap(find.byTooltip('الخريطة على الشاشة كلها'));
-      await t.pump();
-      await t.pump();
-      expect(t.getSize(map), const Size(400, 2400));
-      await t.binding.handlePopRoute();
-      await t.pump();
-      expect(t.getSize(map), small);
-      expect(find.byType(CustomerRideScreen), findsOneWidget);
-      await close(t, api);
-    });
-
-    testWidgets(
-      'the whole screen stays the map when something new shows above it, and everything is in view after a turn',
-      (t) async {
-        now = DateTime.utc(2026, 12, 3, 13);
-        change = place(27.0190, 31.0090);
-        final api = await open(t);
-        final map = find.byType(FlutterMap), element = t.element(map);
-        await t.tap(find.byTooltip('الخريطة على الشاشة كلها'));
-        await t.pump();
-        await t.pump();
-        down = true;
-        await wait(t, const Duration(seconds: 5));
-        expect(t.element(map), same(element));
-        expect(t.getSize(map), const Size(400, 2400));
-        down = false;
-        await wait(t, const Duration(seconds: 5));
-        expect(t.element(map), same(element));
-        t.view.physicalSize = const Size(800, 360);
-        await t.pump();
-        await t.pump();
-        await t.pump();
-        // Its place in the page is out of sight now, and the finder leaves that out with all in it.
-        final turned = find.byType(FlutterMap, skipOffstage: false);
-        expect(t.element(turned), same(element));
-        expect(t.getRect(turned), const Rect.fromLTWH(0, 0, 800, 360));
-        final smaller = find.byTooltip('صغّر الخريطة', skipOffstage: false);
-        expect(smaller.hitTestable(), findsOneWidget);
-        expect(shows(t, pickup), isTrue);
-        expect(shows(t, const LatLng(27.0190, 31.0090)), isTrue);
         await close(t, api);
       },
     );
@@ -700,20 +674,31 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(MovingMarker), findsNothing);
-      expect(shows(t, pickup) && shows(t, destination), isTrue);
+      expect(shows(t, pickup), isTrue);
 
-      // The same without a network: the last place stays for two minutes, and with it the arrival.
-      change = place(27.0190, 31.0090);
+      // Without a network it says so at once. The last place stays, and after two minutes it is grey and has no arrival.
+      change = {
+        ...place(27.0190, 31.0090),
+        'etaAt': now.add(const Duration(minutes: 9)).toIso8601String(),
+      };
       await wait(t, const Duration(seconds: 5));
       expect(lost, findsNothing);
+      FollowMap map() => t.widget<FollowMap>(find.byType(FollowMap));
       down = true;
       await wait(t, const Duration(seconds: 5));
-      expect(find.byType(MovingMarker), findsOneWidget);
-      expect(find.textContaining('هيوصلك خلال'), findsOneWidget);
+      expect(find.text('مفيش نت. بنحاول نتصل تاني.'), findsOneWidget);
+      expect(find.textContaining('جايلك في'), findsOneWidget);
+      expect(map().stale, isFalse);
       await wait(t, const Duration(seconds: 115));
-      expect(find.byType(MovingMarker), findsNothing);
-      expect(find.textContaining('هيوصلك خلال'), findsNothing);
-      expect(lost, findsOneWidget);
+      expect(find.byType(MovingMarker), findsOneWidget);
+      expect(map().stale, isTrue);
+      expect(find.textContaining('جايلك في'), findsNothing);
+      expect(
+        find.text(
+          'مفيش نت. ده آخر مكان للمندوب من دقيقتين، وبنحاول نتصل تاني.',
+        ),
+        findsOneWidget,
+      );
       // While a Rider is looked for there is no place to miss.
       down = false;
       change = {'stage': 'SEARCHING', 'rider': null, 'etaAt': null};
@@ -727,21 +712,12 @@ void main() {
     ) async {
       change = const {'etaAt': '2026-12-03T13:07:20.000Z'};
       final api = await open(t);
-      expect(
-        find.text('هيوصلك خلال 8 دقايق تقريبًا (تقدير، مش وعد).'),
-        findsOneWidget,
-      );
+      expect(find.text('جايلك في 8 دقايق'), findsOneWidget);
       await wait(t, const Duration(minutes: 8));
-      expect(
-        find.text('هيوصلك خلال دقيقة تقريبًا (تقدير، مش وعد).'),
-        findsOneWidget,
-      );
+      expect(find.text('جايلك في دقيقة'), findsOneWidget);
       change = const {'etaAt': '2026-12-03T13:20:00.000Z', 'stage': 'STARTED'};
       await wait(t, const Duration(seconds: 5));
-      expect(
-        find.text('هتوصل خلال 12 دقيقة تقريبًا (تقدير، مش وعد).'),
-        findsOneWidget,
-      );
+      expect(find.text('هتوصل في 12 دقيقة'), findsOneWidget);
       await close(t, api);
     });
 
@@ -1106,6 +1082,7 @@ void main() {
           (text) =>
               !fromServer.contains(text) &&
               !text.contains('مندوب تجريبي') &&
+              text != 'م' &&
               !text.contains('صيدلية') &&
               !text.contains('موقف'),
         )
@@ -1126,7 +1103,7 @@ void main() {
       english(CustomerRideScreen(api: api, rideId: 'ride-1', showMap: false)),
     );
     await t.pumpAndSettle();
-    expect(find.text('The Rider is coming'), findsWidgets);
+    expect(find.textContaining('Arriving in'), findsWidgets);
     expect(find.textContaining('code'), findsNothing);
     expect(left(), isEmpty);
 
