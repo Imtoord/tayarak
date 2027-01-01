@@ -19,6 +19,7 @@ How a name is matched (`apps/api/src/maps/place-index.ts`):
 
 - One spelling for the ways people type the same Arabic: «الجمهورية», «جمهوريه» and «ش الجمهورية» are one street. Latin letters work where the map has a Latin name.
 - From two letters on, each word may be only begun. When nothing fits as it is written, one wrong letter is forgiven.
+- «صيدلية», «مدرسة» or «محطة» alone is a question for the nearest of that kind, whatever it is called; streets of that name come after.
 - The better fit first, and the nearer before the farther. Nothing outside the region's boundary is shown, because the ride would be refused.
 - A place found by another of its names says both: «شارع الجيش», under it «شارع المحطة».
 

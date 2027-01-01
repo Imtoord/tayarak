@@ -27,7 +27,7 @@ const names = (typed, options = {}) => PlaceIndex.find([index], typed, { near, .
 describe('Places by name: the words', () => {
   it('reads the ways one Arabic name is typed as one', () => {
     assert.equal(plain('الجُمهُورِيَّة'), plain('الجمهوريه')); assert.equal(plain('مُسْتَشْفَى'), 'مستشفي'); assert.equal(plain('٦ أُكتوبر'), '6 اكتوبر');
-    assert.deepEqual(words('ش. الجمهورية'), ['شارع', 'جمهوريه']); assert.deepEqual(words('جامع النور'), ['مسجد', 'نور']); assert.deepEqual(words('  ،، '), []);
+    assert.deepEqual(words('ش. الجمهورية'), ['شارع', 'جمهوريه']); assert.deepEqual(words('جامع النور'), ['مسجد', 'نور']); assert.deepEqual(words('الجامع الكبير'), ['مسجد', 'كبير']); assert.deepEqual(words('  ،، '), []);
   });
 
   it('forgives one letter and no more', () => {
@@ -45,6 +45,17 @@ describe('Places by name: the words', () => {
     const both = new PlaceIndex(['شارع جمال', 'شارع الجمهورية'].map((name, i) => ({ name, other: [], kind: 'STREET', lat: near[0] + i * .01, lng: near[1] })));
     assert.deepEqual(PlaceIndex.find([both], 'الجم', { near }).map(one => one.name), ['شارع الجمهورية', 'شارع جمال'], 'as it is typed, before nearer ones');
     for (const typed of ['زحل', 'شارع زحل', '؟', 'كريم النور']) assert.deepEqual(names(typed), [], typed);
+  });
+
+  it('takes the word for a kind as a question for the nearest of it', () => {
+    const more = new PlaceIndex([
+      ['شارع الصيدلية', 'STREET', 50], ['العزبي', 'PHARMACY', 900], ['شارع المدرسة', 'STREET', 60], ['محطة ديروط', 'STATION', 800],
+    ].map(([name, kind, north]) => ({ name, other: [], kind, lat: near[0] + north / 111195, lng: near[1], ...(kind === 'STREET' ? { lines: [[at(north, 0), at(north, 50)]] } : {}) })));
+    const of = typed => PlaceIndex.find([index, more], typed, { near }).map(one => one.name);
+    assert.deepEqual(of('صيدلية'), ['صيدلية الشفاء', 'العزبي', 'شارع الصيدلية'], 'also one that does not say it in its name');
+    assert.equal(PlaceIndex.find([new PlaceIndex(['مركز الأسنان', 'مستشفى ديروط العام'].map((name, i) => ({ name, other: [], kind: 'HEALTH', lat: near[0] + i * .005, lng: near[1] })))], 'مستشفى', { near })[0].name, 'مستشفى ديروط العام', 'the one that is called so');
+    assert.deepEqual(of('صيدل'), of('الصيدلية')); assert.equal(of('المحطة')[0], 'محطة ديروط'); assert.equal(of('جامع')[0], 'مسجد النور'); assert.equal(of('مدرسة')[0], 'مدرسة ٦ أكتوبر');
+    assert.equal(of('شارع الصيدلية')[0], 'شارع الصيدلية'); assert.deepEqual(of('صيدلية الشفاء'), ['صيدلية الشفاء'], 'a name is a name');
   });
 
   it('puts the exact and the near first, and leaves another town out', () => {
