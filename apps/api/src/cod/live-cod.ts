@@ -392,7 +392,7 @@ export class LiveCodService {
     const rows = await this.db.order.findMany({ where: { id, customerId: user.id, isSandbox: false, kind: 'STORE', ride: null }, orderBy: { createdAt: 'desc' }, take: 50,
       select: { id: true, status: true, version: true, regionId: true, createdAt: true, fulfilment: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, goodsDiscountPiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true, photos: deliveryPhotos,
         vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, shopDiscountPiasters: true, expectedReadyAt: true, readyAt: true, branch: { select: { label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } },
-          items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
+          items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true, pharmacyInvoice: { select: { id: true, number: true } } } } } },
         substitutions: { orderBy: { createdAt: 'desc' }, select: proposalView }, dispatchAssignment: { select: { active: true } } } });
     const now = new Date(), chat = liveChatEnabled(), chatOff = await regionsSwitchedOff(this.db, 'CHAT');
     const returns = liveReturnWindowHours() !== null;

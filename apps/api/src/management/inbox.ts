@@ -15,19 +15,19 @@ import { WebPushSender } from '../notifications/web-push';
  *   that waited before the release, or while the worker was down, stays in the bell without an alert. A support ticket
  *   alerts again each time the customer writes while it waits.
  */
-export const inboxKinds = ['joinRequests', 'riderPhotos', 'shopImages', 'productsToReview', 'needsDispatch', 'cancellations', 'liveReturns', 'supportOpen', 'chatReports', 'reviewAppeals'] as const;
+export const inboxKinds = ['joinRequests', 'riderPhotos', 'shopImages', 'productsToReview', 'needsDispatch', 'cancellations', 'liveReturns', 'supportOpen', 'chatReports', 'reviewAppeals', 'clinicComplaints'] as const;
 export type InboxKind = typeof inboxKinds[number];
 
 /** What the alert says, by kind; `RIDER` and `SHOP` name a join request. */
 export const inboxAlertTitles: Record<string, string> = {
   RIDER: 'مندوب جديد عايز ينضم لطيارك', SHOP: 'محل جديد عايز ينضم لطيارك', riderPhotos: 'صورة مندوب مستنية موافقتك', shopImages: 'صورة محل مستنية موافقتك',
   product: 'منتج مستني المراجعة', productImage: 'صورة منتج مستنية المراجعة', needsDispatch: 'طلب محتاج توزيع يدوي', cancellations: 'طلب إلغاء جديد',
-  liveReturns: 'طلب مرتجع مستني موافقتك', supportOpen: 'رسالة مساعدة مستنية ردك', chatReports: 'بلاغ جديد على محادثة', reviewAppeals: 'اعتراض جديد على تقييم',
+  liveReturns: 'طلب مرتجع مستني موافقتك', supportOpen: 'رسالة مساعدة مستنية ردك', chatReports: 'بلاغ جديد على محادثة', reviewAppeals: 'اعتراض جديد على تقييم', clinicComplaints: 'شكوى جديدة من عيادة',
 };
 /** The screen where the item is decided; the browser opens it from the alert. */
 export const inboxPages: Record<InboxKind, string> = {
   joinRequests: '/join-requests', riderPhotos: '/riders', shopImages: '/vendors', productsToReview: '/catalog', needsDispatch: '/operations',
-  cancellations: '/recovery', liveReturns: '/recovery', supportOpen: '/support', chatReports: '/support/reports', reviewAppeals: '/support/reviews',
+  cancellations: '/recovery', liveReturns: '/recovery', supportOpen: '/support', chatReports: '/support/reports', reviewAppeals: '/support/reviews', clinicComplaints: '/clinics/complaints',
 };
 
 type Waiting = { kind: InboxKind; id: string; regionIds: string[]; at: Date; title: string };
@@ -52,6 +52,7 @@ const waiting = Prisma.sql`WITH waiting(kind, id, "regionId", at, title) AS (
     UNION ALL SELECT 'supportOpen', t.id || ':' || (extract(epoch FROM t."lastMessageAt") * 1000)::bigint, t."regionId", t."lastMessageAt", 'supportOpen' FROM "SupportTicket" t WHERE t.status='OPEN'
     UNION ALL SELECT 'chatReports', r.id, r."regionId", r."createdAt", 'chatReports' FROM ${openReports} r WHERE r.status='OPEN'
     UNION ALL SELECT 'reviewAppeals', a.id, v."regionId", a."createdAt", 'reviewAppeals' FROM "ReviewAppeal" a JOIN "Review" v ON v.id=a."reviewId" WHERE a.status='OPEN'
+    UNION ALL SELECT 'clinicComplaints', k.id, c."regionId", k."createdAt", 'clinicComplaints' FROM "ClinicComplaint" k JOIN "Clinic" c ON c.id=k."clinicId" WHERE k."answeredAt" IS NULL
   )`;
 /** One count per kind: the bell and the overview's «محتاج تدخل منك» both read this, so they cannot disagree. */
 export const countWaiting = (db: PrismaService, where = Prisma.empty) =>

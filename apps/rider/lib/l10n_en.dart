@@ -31,7 +31,8 @@ const riderEnglish = <String, String>{
   'فلوسي': "My money",
   'حسابي': "My account",
   'جاري التحديث': "Updating",
-  'أهلاً بيك يا كابتن': "Welcome, Captain",
+  'أهلاً بيك يا كابتن، وصّل واكسب كل يوم':
+      "Welcome, Captain. Deliver and earn every day",
   'مستني الموافقة': "Waiting for approval",
   'المسار ماتحدثش: {problem} العروض شغالة عادي.':
       "The route didn't update: {problem} Offers still work as usual.",
@@ -72,6 +73,7 @@ const riderEnglish = <String, String>{
   'مش متصل': "Offline",
   'الإدارة موقفة حسابك عن استقبال العروض. كلّمهم.': "The admin team has stopped your account from receiving offers. Contact them.",
   'مستني ردك': "Waiting for your answer",
+  'مستني العميل': "Waiting for the customer",
   'العرض انتهى • حدّث القائمة': "Offer expired • Refresh the list",
   'نصيبك': "Your share",
   'من أول محل للعميل': "From the first shop to the customer",
@@ -226,12 +228,25 @@ const riderEnglish = <String, String>{
   'مشوار شخصي': "Personal ride",
   'لنقطة الركوب': "To the pickup",
   'طول المشوار': "Ride length",
-  'العميل هيدفعلك {fare} كاش في الآخر.':
-      "The customer pays you {fare} in cash at the end.",
-  'قبول المشوار': "Accept the ride",
   'رفض': "Decline",
+  'اقترح سعر على العميل': "Propose a price",
+  'العميل عارض {fare}. لو وافق على سعرك المشوار يبقى معاك.':
+      "The customer offers {fare}. If they take your price, the ride is yours.",
+  'ابعت السعر • {fare}': "Send the price • {fare}",
+  'هتستلم من العميل كاش': "Cash from the customer",
+  'عرضت {fare} • مستنيين رد العميل':
+      "You asked for {fare} • waiting for the customer",
+  'اقبل بـ {fare}': "Accept for {fare}",
+  'اقترح سعر تاني': "Propose another price",
+  'غيّر السعر اللي عرضته': "Change the price you asked for",
+  'أكّد إن العميل دفعلك {fare} كاش. هيتسجل في حسابك.': "Confirm the customer paid you {fare} in cash. It is recorded in your account.",
+  'استنى العميل يركب': "Wait for the customer to get in",
+  'أول ما يركب معاك ابدأ المشوار. العميل هيوصله إشعار.':
+      "Start the ride as soon as they are in. The customer gets a notice.",
+  'المشاوير اللي تخلّصها هتظهر هنا.': "The rides you finish show here.",
+  'كاش استلمته من العملاء. حسابك مع طيارك في «فلوسي».': "Cash you took from customers. Your account with Tayarak is in “My money”.",
+  'المشاوير الشخصية اللي خلّصتها': "The personal rides you finished",
   'استلمت الأجرة؟': "Did you get the fare?",
-  'أكّد إن العميل دفعلك {fare} كاش. هيتسجل في حسابك ومعاه عمولة طيارك {commission}.': "Confirm the customer paid you {fare} in cash. It is recorded in your account with Tayarak's commission of {commission}.",
   'استلمت {fare}': "I got {fare}",
   'العميل مجاش؟': "The customer did not come?",
   'المشوار هيتقفل من غير أي فلوس، والعميل هيتبلغ.':
@@ -240,15 +255,10 @@ const riderEnglish = <String, String>{
   'اقفل المشوار': "Close the ride",
   'روح لنقطة الركوب': "Go to the pickup point",
   'العميل مستنيك هناك.': "The customer is waiting for you there.",
-  'خد كود البدء من العميل': "Get the start code from the customer",
-  'اطلب منه الأربع أرقام اللي على موبايله، وابدأ بعدها.':
-      "Ask for the four digits on their phone, then start.",
   'وصّل العميل للوجهة': "Take the customer to the destination",
   'في الآخر خد الأجرة كاش وأكّدها هنا.':
       "At the end, take the fare in cash and confirm it here.",
-  'نصيبك: {amount}': "Your share: {amount}",
   'وصلت لنقطة الركوب': "I reached the pickup point",
-  'ابدأ المشوار بالكود': "Start the ride with the code",
   'وصلنا • استلمت {fare}': "We arrived • I got {fare}",
   'العميل مجاش': "The customer did not come",
   'لو العميل مجاش تقدر تقفل الساعة {time}':
@@ -258,9 +268,6 @@ const riderEnglish = <String, String>{
   'وصلت': "Arrived",
   'في الطريق': "On the way",
   'الخطوة {n} من {total}: {name}': "Step {n} of {total}: {name}",
-  'كود البدء': "Start code",
-  'اكتب الأربع أرقام اللي العميل هيقولهالك.':
-      "Enter the four digits the customer tells you.",
   'ابدأ المشوار': "Start the ride",
   'تعتذر عن المشوار؟': "Give the ride back?",
   'هندوّر للعميل على مندوب تاني، والمشوار ده مش هيتعرض عليك تاني.': "We will find the customer another Rider, and this ride will not be offered to you again.",
@@ -269,15 +276,9 @@ const riderEnglish = <String, String>{
   'مفيش اتصال. جرّب تاني.': "No connection. Try again.",
   'مشاويري': "My rides",
   'لسه مفيش مشاوير': "No rides yet",
-  'المشاوير اللي تخلّصها هتظهر هنا بنصيبك منها.':
-      "The rides you finish appear here with your share.",
   'آخر {n} مشوار': "Last {n} rides",
-  'عمولة طيارك عليها: {amount}': "Tayarak's commission on them: {amount}",
-  'نصيبك {amount}': "Your share {amount}",
   'من غير فلوس': "No money",
   'المشوار اللي معاك': "Your ride",
-  'المشاوير الشخصية اللي خلّصتها ونصيبك منها':
-      "Personal rides you finished and your share",
   'صورتي': "My photo",
   'الصورة اللي العميل بيشوفها وانت شايل طلبه':
       "The photo customers see while you carry their order",
@@ -343,7 +344,9 @@ const riderEnglish = <String, String>{
   'تقييمك': "Your rating",
   'مركبتك': "Your vehicle",
   'حسابك اتعمل ومستني الموافقة': "Your account is made and waits for approval",
-  'هنكلمك على رقمك ونتأكد من بطاقتك، وهيوصلك إيميل أول ما يتفعّل.': "We'll call your number and check your ID; you'll get an email once it's active.",
+  'هنفعّله خلال 24 ساعة، وهنكلمك على رقمك.':
+      "We will turn it on within 24 hours, and call your number.",
+  'هنفعّله خلال 24 ساعة': "We will turn it on within 24 hours",
   'الإدارة موقفة حسابك عن العروض': "Staff paused your account from offers",
   'تقدر تكمّل الطلبات اللي معاك وتشوف كشوفك. كلّم الإدارة علشان ترجع تستقبل.': "You can finish the orders you carry and see your statements. Talk to staff to receive offers again.",
   'كلّم المساعدة': "Contact support",
@@ -375,13 +378,12 @@ const riderEnglish = <String, String>{
   "طلباتي الشغالة": "My active orders",
   "فيه مشكلة في الطلب؟": "A problem with the order?",
   "كشف حسابي": "My statement",
-  "لو مش هتقدر، دوس «مش هقدر» علشان العرض يروح لطيار تاني.":
-      "If you can't, tap “I can't” so the offer goes to another Rider.",
+  "لو مش هتقدر، ارفض العرض علشان يروح لطيار تاني.":
+      "If you can't, decline the offer so it goes to another Rider.",
   "متصل": "Online",
   "متصل • مستني طلبات": "Online • waiting for orders",
   "مش هقدر": "I can't",
   "هتكسب": "You'll earn",
-  "وصّل طلبات واكسب كل يوم": "Deliver orders and earn every day",
   "عرض جديد مستنيك": "A new offer is waiting",
   "عرضين جداد مستنيينك": "2 new offers waiting",
   "{n} عروض جديدة مستنياك": "{n} new offers waiting",
@@ -404,12 +406,10 @@ const riderEnglish = <String, String>{
   "انت مش متصل دلوقتي": "You're offline now",
   "بتسدّدها للمالية، مش من التطبيق":
       "You settle it with finance, not in the app",
-  "بياناتك وصلت لطيارك": "Tayarak has your details",
   "تفاصيل الطلب": "Order details",
   "تقدر تستقبل عروض": "You can receive offers",
   "حساباتك": "Your accounts",
   "حسابك اتعمل": "Your account is made",
-  "حط صورتك": "Add your photo",
   "خليك قريب من المحلات علشان العرض يوصلك أسرع":
       "Stay near shops so offers reach you sooner",
   "خُد من العميل كاش": "Take from the customer in cash",
@@ -420,14 +420,11 @@ const riderEnglish = <String, String>{
   "رسوم التوصيل اللي حصّلتها": "Delivery fee you collected",
   'سدّدها للمالية قبل {date}': 'Pay it to finance before {date}',
   "صورتك": "Your photo",
-  "صورتك بتتراجع": "Your photo is in review",
-  "صوّر صورتك": "Take your photo",
   "صوّر في نور كويس": "Take it in good light",
   "عدّى ميعادها • مش هتجيلك عروض جديدة لحد ما تسدّدها للمالية":
       "Overdue • no new offers until you settle it with finance",
   "علشان تتقبل من أول مرة": "To be approved the first time",
   "عليك عمولة {amount}": "You owe {amount} commission",
-  "عملت الحساب": "You made the account",
   "عمولة {amount}": "Commission {amount}",
   "عمولة طيارك عليها": "Tayarak's commission on it",
   "عمولة عليك": "You owe",
@@ -435,20 +432,14 @@ const riderEnglish = <String, String>{
   "كشف الحساب": "Statement",
   "كلّم الإدارة علشان ترجع تستقبل": "Contact staff to receive offers again",
   "كلّم الدعم": "Contact support",
-  "مستني موافقة الإدارة علشان تبدأ تستقبل عروض":
-      "Waiting for staff approval before you receive offers",
   "مفيش صورة": "No photo",
   "من غير نضارة شمس ولا كاب": "No sunglasses or cap",
-  "موافقة الإدارة": "Staff approval",
   "موقوف": "Paused",
   "هنقصّ الصورة مربع ونصغّرها قبل ما تتبعت.":
       "We crop the photo square and shrink it before sending.",
-  "هيكلموك على رقمك، وهيوصلك إيميل أول ما يتفعّل":
-      "They will call your number, and you'll get an email once it's active",
+  "هنتواصل معاك خلال 24 ساعة": "We will contact you within 24 hours",
   "ورسوم مخالفات: {amount}": "And fault charges: {amount}",
   "وشّك كله باين ومن قدام": "Your whole face, from the front",
-  "الأجرة كاش": "Cash fare",
-  "الأجرة كاش من العميل": "Cash fare from the customer",
   "الركوب • بعيد عنك {distance}": "Pickup • {distance} from you",
   "الوجهة • طول المشوار {distance}": "Destination • ride length {distance}",
   "هتكسب {amount}": "You'll earn {amount}",

@@ -26,12 +26,134 @@ class SplashColors {
     speed: Colors.white,
   );
   static const rider = SplashColors(
-    background: tayarakInk,
+    background: Color(0xFF2B2038),
     pin: tayarakRed,
     dot: Colors.white,
-    arc: tayarakGold,
-    speed: tayarakGold,
+    arc: Color(0xFFFFC20E),
+    speed: Color(0xFFFFC20E),
   );
+}
+
+// The mark in its own 64-unit square, as the launcher icon has it.
+Path _markArc() => Path()
+  ..moveTo(14, 44)
+  ..cubicTo(24, 51, 40, 51, 50, 43);
+Path _markPin() => Path()
+  ..moveTo(32, 12)
+  ..arcToPoint(const Offset(43, 23), radius: const Radius.circular(11))
+  ..cubicTo(43, 30, 32, 38, 32, 38)
+  ..cubicTo(32, 38, 21, 30, 21, 23)
+  ..arcToPoint(const Offset(32, 12), radius: const Radius.circular(11))
+  ..close();
+const _markSpeed = [(19.0, 9.0, 16.0), (26.0, 6.0, 15.0)];
+
+/// The app's mark at rest: the pin, the arc and the speed lines of the launcher icon. Never mirrored.
+class TayarakMark extends StatelessWidget {
+  const TayarakMark({super.key, required this.colors, required this.height});
+  final SplashColors colors;
+  final double height;
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: CustomPaint(
+      size: Size(height * 52 / 42, height),
+      painter: _MarkPainter(colors),
+    ),
+  );
+}
+
+class _MarkPainter extends CustomPainter {
+  const _MarkPainter(this.colors);
+  final SplashColors colors;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.height / 42);
+    canvas.translate(-3, -11);
+    Paint line(Color color, double width) => Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(_markArc(), line(colors.arc, 5));
+    for (final (y, from, to) in _markSpeed) {
+      canvas.drawLine(Offset(from, y), Offset(to, y), line(colors.speed, 2.6));
+    }
+    canvas.drawPath(_markPin(), Paint()..color = colors.pin);
+    canvas.drawCircle(const Offset(32, 23), 4, Paint()..color = colors.dot);
+  }
+
+  @override
+  bool shouldRepaint(_MarkPainter old) => old.colors != colors;
+}
+
+/// The top of a page in the app's own colour, under the phone's status bar. Its lower edge has the bend of the mark's
+/// arc. What is inside reads in white.
+class BrandHeader extends StatelessWidget {
+  const BrandHeader({
+    super.key,
+    required this.colors,
+    required this.child,
+    this.bend = 30,
+  });
+  final SplashColors colors;
+  final Widget child;
+
+  /// How far the middle of the edge hangs under its ends.
+  final double bend;
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: tayarakSystemBars.copyWith(
+      statusBarIconBrightness: Brightness.light,
+      statusBarBrightness: Brightness.dark,
+    ),
+    child: ClipPath(
+      clipper: _ArcEdge(bend),
+      child: ColoredBox(
+        color: colors.background,
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: bend),
+            child: Theme(
+              data: Theme.of(context).copyWith(
+                textButtonTheme: TextButtonThemeData(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    foregroundColor: Colors.white,
+                    textStyle: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              child: DefaultTextStyle.merge(
+                style: const TextStyle(color: Colors.white),
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _ArcEdge extends CustomClipper<Path> {
+  const _ArcEdge(this.bend);
+  final double bend;
+  @override
+  Path getClip(Size size) {
+    final ends = size.height - bend, low = ends + bend * 4 / 3;
+    return Path()
+      ..lineTo(0, ends)
+      ..cubicTo(size.width * .28, low, size.width * .72, low, size.width, ends)
+      ..lineTo(size.width, 0)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(_ArcEdge old) => old.bend != bend;
 }
 
 /// Shows the brand moment over [child] when the app opens, then fades away.
@@ -197,9 +319,7 @@ class _SplashPainter extends CustomPainter {
     canvas.translate(-28, -31.5);
 
     // Arc: drawn again from its start, left to right.
-    final arc = Path()
-      ..moveTo(14, 44)
-      ..cubicTo(24, 51, 40, 51, 50, 43);
+    final arc = _markArc();
     final drawn = .35 + .65 * span(.18, .5, Curves.easeOutCubic);
     final metric = arc.computeMetrics().first;
     canvas.drawPath(
@@ -242,14 +362,7 @@ class _SplashPainter extends CustomPainter {
     canvas.translate(32, 38 - hop * 7);
     canvas.scale(1 + squash, 1 - squash);
     canvas.translate(-32, -38);
-    final pin = Path()
-      ..moveTo(32, 12)
-      ..arcToPoint(const Offset(43, 23), radius: const Radius.circular(11))
-      ..cubicTo(43, 30, 32, 38, 32, 38)
-      ..cubicTo(32, 38, 21, 30, 21, 23)
-      ..arcToPoint(const Offset(32, 12), radius: const Radius.circular(11))
-      ..close();
-    canvas.drawPath(pin, Paint()..color = colors.pin);
+    canvas.drawPath(_markPin(), Paint()..color = colors.pin);
     canvas.drawCircle(const Offset(32, 23), 4, Paint()..color = colors.dot);
     canvas.restore();
 
@@ -259,7 +372,7 @@ class _SplashPainter extends CustomPainter {
       ..color = colors.speed.withValues(alpha: .8)
       ..strokeWidth = 2.6
       ..strokeCap = StrokeCap.round;
-    for (final (y, from, to) in [(19.0, 9.0, 16.0), (26.0, 6.0, 15.0)]) {
+    for (final (y, from, to) in _markSpeed) {
       final length = (to - from) * (.25 + .75 * streak);
       canvas.drawLine(Offset(to - length, y), Offset(to, y), speed);
     }

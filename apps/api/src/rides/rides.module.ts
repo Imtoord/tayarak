@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Header, Module, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Module, Param, Post, Query, Req } from '@nestjs/common';
 import { AuthRequest } from '../identity/identity';
 import { vehicle } from '../logistics/controls';
 import { LogisticsModule } from '../logistics/logistics.module';
 import { Mutations } from '../management/mutations';
+import { RideLines } from './ride-lines';
 import { RideQuotes } from './ride-quotes';
 import { RideService } from './rides';
 
@@ -12,6 +13,8 @@ class RidesController {
   constructor(private readonly quotes: RideQuotes, private readonly rides: RideService) {}
   @Get('live/rides/regions/:id/status') @Header('Cache-Control', 'no-store') status(@Req() r: AuthRequest, @Param('id') id: string) { return this.quotes.status(r.principal, id); }
   @Post('live/rides/quotes') @Header('Cache-Control', 'no-store') quote(@Req() r: AuthRequest, @Body() b: unknown) { return this.quotes.create(r.principal, r.headers['idempotency-key'], b); }
+  /** A read; a POST only so that the two places are never part of an address. */
+  @Post('live/rides/plan') @HttpCode(200) @Header('Cache-Control', 'no-store') plan(@Req() r: AuthRequest, @Body() b: unknown) { return this.quotes.plan(r.principal, b); }
   @Get('admin/regions/:id/ride-tariffs') @Header('Cache-Control', 'no-store') tariffs(@Req() r: AuthRequest, @Param('id') id: string) { return this.quotes.tariffs(r.principal, id); }
   @Post('admin/regions/:id/vehicles/:vehicle/ride-tariffs') setTariff(@Req() r: AuthRequest, @Param('id') id: string, @Param('vehicle') v: string, @Body() b: unknown) { return this.quotes.setTariff(r.principal, id, vehicle(v), r.headers['idempotency-key'], b); }
 
@@ -19,6 +22,7 @@ class RidesController {
   @Get('live/rides/rider') @Header('Cache-Control', 'no-store') riderHome(@Req() r: AuthRequest) { return this.rides.riderHome(r.principal); }
   @Get('live/rides/rider/history') @Header('Cache-Control', 'no-store') riderHistory(@Req() r: AuthRequest) { return this.rides.riderHistory(r.principal); }
   @Post('live/rides/offers/:id/accept') accept(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.accept(r.principal, id, r.headers['idempotency-key'], b); }
+  @Post('live/rides/offers/:id/propose') propose(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.propose(r.principal, id, r.headers['idempotency-key'], b); }
   @Post('live/rides/offers/:id/reject') reject(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.reject(r.principal, id, r.headers['idempotency-key'], b); }
   @Post('live/rides/:id/arrived') arrived(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.arrived(r.principal, id, r.headers['idempotency-key'], b); }
   @Post('live/rides/:id/start') start(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.start(r.principal, id, r.headers['idempotency-key'], b); }
@@ -31,6 +35,9 @@ class RidesController {
   @Get('live/rides') @Header('Cache-Control', 'no-store') mine(@Req() r: AuthRequest) { return this.rides.mine(r.principal); }
   @Get('live/rides/active') @Header('Cache-Control', 'no-store') active(@Req() r: AuthRequest) { return this.rides.active(r.principal); }
   @Get('live/rides/:id') @Header('Cache-Control', 'no-store') one(@Req() r: AuthRequest, @Param('id') id: string) { return this.rides.one(r.principal, id); }
+  @Get('live/rides/:id/line') @Header('Cache-Control', 'no-store') line(@Req() r: AuthRequest, @Param('id') id: string) { return this.rides.line(r.principal, id); }
+  @Post('live/rides/:id/fare') raise(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.raise(r.principal, id, r.headers['idempotency-key'], b); }
+  @Post('live/rides/:id/offers/:offer/choose') choose(@Req() r: AuthRequest, @Param('id') id: string, @Param('offer') offer: string, @Body() b: unknown) { return this.rides.choose(r.principal, id, offer, r.headers['idempotency-key'], b); }
   @Post('live/rides/:id/cancel') cancel(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.cancel(r.principal, id, r.headers['idempotency-key'], b); }
 
   // Staff.
@@ -41,5 +48,5 @@ class RidesController {
   @Post('admin/rides/:id/offers') staffOffer(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.rides.staffOffer(r.principal, id, r.headers['idempotency-key'], b); }
 }
 
-@Module({ imports: [LogisticsModule], controllers: [RidesController], providers: [RideQuotes, RideService, Mutations] })
+@Module({ imports: [LogisticsModule], controllers: [RidesController], providers: [RideLines, RideQuotes, RideService, Mutations] })
 export class RidesModule {}

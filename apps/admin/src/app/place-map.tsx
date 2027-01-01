@@ -12,8 +12,8 @@ const country = { center: [30.8, 27.6] as [number, number], zoom: 5 };
 const pin = 'M16 1C8 1 2 7 2 14.6 2 25 16 41 16 41s14-16 14-26.400C30 7 24 1 16 1Z';
 
 /** The street map with one pin. A drag, a tap on the map or the arrow keys on the pin move it; [onMove] gets each new place. */
-export default function PlaceMap({ place, near, boundary, onMove, onFail }: { place: Place | null; near: Place | null; boundary: Boundary | null; onMove: (place: Place) => void; onFail: () => void }) {
-  const t = useT();
+export default function PlaceMap({ place, near, boundary, onMove, onFail, say }: { place: Place | null; near: Place | null; boundary: Boundary | null; onMove: (place: Place) => void; onFail: () => void; say?: ReturnType<typeof useT> }) {
+  const own = useT(), t = say ?? own;
   const container = useRef<HTMLDivElement>(null), map = useRef<libre.Map | null>(null), marker = useRef<libre.Marker | null>(null), at = useRef(place), moved = useRef(onMove), failed = useRef(onFail), words = useRef(t), label = useRef('');
   label.current = t('مكان المحل. حرّك العلامة بالأسهم.');
   moved.current = onMove; failed.current = onFail; words.current = t;
@@ -42,7 +42,10 @@ export default function PlaceMap({ place, near, boundary, onMove, onFail }: { pl
       map.current = board; board.touchZoomRotate.disableRotation();
       board.addControl(new libre.AttributionControl({ compact: true }), 'bottom-left');
       board.addControl(new libre.NavigationControl({ showCompass: false }), 'top-left');
-      board.on('click', event => { const tapped = { lat: Math.round(event.lngLat.lat * 1e6) / 1e6, lng: Math.round(event.lngLat.lng * 1e6) / 1e6 }; show(tapped, false); moved.current(tapped); });
+      const pick = (point: libre.LngLat) => { const tapped = { lat: Math.round(point.lat * 1e6) / 1e6, lng: Math.round(point.lng * 1e6) / 1e6 }; show(tapped, false); moved.current(tapped); };
+      board.on('click', event => pick(event.lngLat));
+      // Without a mouse: the arrows move the map, and Enter puts the pin in the middle of it.
+      board.getCanvas().addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); pick(board.getCenter()); } });
       board.on('load', () => {
         if (!boundary) return;
         const ink = getComputedStyle(container.current ?? document.body).getPropertyValue('--brand').trim();

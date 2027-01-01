@@ -17,7 +17,7 @@
 - **لا تذكر قائمة Google Play ولا الشروط هذه الخدمة كخدمة متاحة.**
 - يُمنع المندوبون من نقل الركاب ضمن طيارك (اتفاقية المندوب، البند 10).
 
-عند اتخاذ القرار يُكتب لها: شروط استخدام خاصة للركاب، وملحق لاتفاقية المندوب، وتحديث لسياسة الخصوصية (موقع الراكب عند الاستلام، وكود بدء الرحلة)، وتحديث لنموذج Data safety.
+عند اتخاذ القرار يُكتب لها: شروط استخدام خاصة للركاب، وملحق لاتفاقية المندوب، وتحديث لسياسة الخصوصية (موقع الراكب عند الاستلام، والأسعار التي يعرضها الراكب والمندوب)، وتحديث لنموذج Data safety.
 
 ## English mirror
 
@@ -33,4 +33,4 @@ Until then:
 - **neither the Google Play listing nor the terms present it as an available service;**
 - Riders must not carry passengers through Tayarak (Rider agreement, clause 10).
 
-Once decided, it needs: passenger terms of use, a Rider agreement annex, a privacy policy update (the passenger's pickup position, the ride start code) and a Data safety update.
+Once decided, it needs: passenger terms of use, a Rider agreement annex, a privacy policy update (the passenger's pickup position, the prices the passenger and the Rider offer) and a Data safety update.

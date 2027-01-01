@@ -5,6 +5,7 @@ import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, Principal } from '../identity/identity';
 import { currentCustomer } from '../commerce/access';
 import { available, cartInclude, checkedMoney, lineUnitPrice, productQty } from '../commerce/cart';
+import { assertInvoicesOrderable, cartEmpty, invoiceCargo, refuseInvoices } from '../commerce/invoice-cart';
 import { tariffPrice } from './tariff-math';
 import { assertBranchOrderable } from '../commerce/hours';
 import { assertInsideRegion } from '../commerce/service-area';
@@ -17,7 +18,7 @@ import { requestOrigin } from '../request-context';
 
 type CartData = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
 export function cartFingerprint(cart: CartData): string {
-  return createHash('sha256').update(JSON.stringify({ id: cart.id, customer: cart.customerId, region: cart.regionId, version: cart.version, items: cart.items.map(l => ({ id: l.productId, qty: l.qty, price: l.observedUnitPricePiasters, ...(l.optionIds.length ? { options: l.optionIds, unit: lineUnitPrice(l) } : {}), product: { name: l.product.name, price: l.product.pricePiasters, approved: l.product.isApproved, available: l.product.isAvailable, weight: l.product.weightGrams, volume: l.product.volumeCm3, cargo: l.product.cargoClass }, branch: (({ hours, closures, ...branch }) => branch)(l.product.branch) })) })).digest('hex');
+  return createHash('sha256').update(JSON.stringify({ id: cart.id, customer: cart.customerId, region: cart.regionId, version: cart.version, items: cart.items.map(l => ({ id: l.productId, qty: l.qty, price: l.observedUnitPricePiasters, ...(l.optionIds.length ? { options: l.optionIds, unit: lineUnitPrice(l) } : {}), product: { name: l.product.name, price: l.product.pricePiasters, approved: l.product.isApproved, available: l.product.isAvailable, weight: l.product.weightGrams, volume: l.product.volumeCm3, cargo: l.product.cargoClass }, branch: (({ hours, closures, ...branch }) => branch)(l.product.branch) })), ...(cart.invoices.length ? { invoices: cart.invoices.map(i => ({ id: i.id, status: i.status, total: i.totalPiasters, branch: (({ hours, closures, ...branch }) => branch)(i.branch) })) } : {}) })).digest('hex');
 }
 
 @Injectable()
@@ -36,24 +37,33 @@ export class QuoteService {
     const replay = await this.mutations.replay(user,key,operation,body); if (replay) {await currentCustomer(this.db,user);if(syntheticOnly){assertSandboxJourney();if(typeof replay!=='object'||Array.isArray(replay)||(replay as Record<string,unknown>).isMock!==true)throw new ServiceUnavailableException('Synthetic quote required');}return replay;}
     await this.attempts.hit(this.db, user.id);
     const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, include: cartInclude });
-    if (!cart || cart.version !== version || !cart.items.length) throw new ConflictException('Cart empty or changed');
+    if (!cart || cart.version !== version || cartEmpty(cart)) throw new ConflictException('Cart empty or changed');
+    if (syntheticOnly) refuseInvoices(cart);
     await assertInsideRegion(this.db, cart.regionId, destination.lat, destination.lng);
+    await assertInvoicesOrderable(this.db, cart);
     const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: cart.regionId, vehicleType: kind } } });
     const now = Date.now();
     const tariff = await this.db.pricingRule.findFirst({ where: { regionId: cart.regionId, vehicleType: kind, effectiveFrom: { lte: new Date(now) }, OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: new Date(now) } }] }, orderBy: { version: 'desc' } });
     if (!policy || !tariff) throw new ServiceUnavailableException('Vehicle policy and approved tariff required');
     const groups = new Map<string, Stop>(); let weight = 0, volume = 0, principal = 0; const cargo = new Set<string>();
+    /** Adds one line's goods to its shop's stop; every shop is one pickup, a pharmacy like any other. */
+    const load = (branch: { id: string; latitude: unknown; longitude: unknown; readyInSeconds: number | null }, cargoClass: string, amount: number, w: number, v: number) => {
+      if (!policy.cargoClasses.includes(cargoClass)) throw new ConflictException('Vehicle cannot carry this cargo');
+      cargo.add(cargoClass); principal = checkedMoney(principal + amount);
+      weight = checkedMoney(weight + w); volume = checkedMoney(volume + v);
+      const stop = groups.get(branch.id) ?? { key: branch.id, orderId: 'quote', kind: 'PICKUP', lat: Number(branch.latitude), lng: Number(branch.longitude), weightGrams: 0, volumeCm3: 0, readyAt: now + branch.readyInSeconds! * 1000, deadline: now + policy.maxDeliverySeconds * 1000 };
+      stop.weightGrams += w; stop.volumeCm3 += v; groups.set(branch.id, stop);
+    };
     for (const line of cart.items) {
       const p = line.product;
       assertBranchOrderable(p.branch);
       const unit = lineUnitPrice(line);
       if (!available(p,productQty(cart,p.id),cart.regionId) || unit !== line.observedUnitPricePiasters || p.weightGrams === null || p.volumeCm3 === null || !p.cargoClass || p.branch.readyInSeconds === null) throw new ConflictException('Approved cargo, inventory, acknowledged prices and readiness required');
-      if (!policy.cargoClasses.includes(p.cargoClass)) throw new ConflictException('Vehicle cannot carry this cargo');
-      cargo.add(p.cargoClass); principal = checkedMoney(principal + unit * line.qty);
-      const w = checkedMoney(p.weightGrams * line.qty), v = checkedMoney(p.volumeCm3 * line.qty);
-      weight = checkedMoney(weight + w); volume = checkedMoney(volume + v);
-      const stop = groups.get(p.branchId) ?? { key: p.branchId, orderId: 'quote', kind: 'PICKUP', lat: Number(p.branch.latitude), lng: Number(p.branch.longitude), weightGrams: 0, volumeCm3: 0, readyAt: now + p.branch.readyInSeconds * 1000, deadline: now + policy.maxDeliverySeconds * 1000 };
-      stop.weightGrams += w; stop.volumeCm3 += v; groups.set(p.branchId,stop);
+      load(p.branch, p.cargoClass, unit * line.qty, checkedMoney(p.weightGrams * line.qty), checkedMoney(p.volumeCm3 * line.qty));
+    }
+    for (const invoice of cart.invoices) {
+      if (invoice.branch.readyInSeconds === null) throw new ConflictException('The pharmacy has not set how long it needs to prepare');
+      load(invoice.branch, invoiceCargo.cargoClass, invoice.totalPiasters, invoiceCargo.weightGrams, invoiceCargo.volumeCm3);
     }
     if (policy.incompatibleCargoPairs.some(pair => pair.split(':').every(c => cargo.has(c))) || principal > policy.maxCashPiasters) throw new ConflictException('Cargo compatibility or cash-exposure limit exceeded');
     const stops: Stop[] = [...groups.values(), { key: 'destination', orderId: 'quote', kind: 'DROPOFF', lat: destination.lat, lng: destination.lng, weightGrams: weight, volumeCm3: volume, readyAt: now, deadline: now + policy.maxDeliverySeconds * 1000 }];

@@ -7,6 +7,8 @@
 //   RETENTION_CHAT_DAYS             delete chat on orders and order-anything requests finished (delivered or
 //                                   cancelled) this long ago
 //   RETENTION_SUPPORT_DAYS          delete support requests resolved this long ago, with their messages
+//   RETENTION_PHARMACY_INVOICE_DAYS delete the medicines and the note of pharmacy invoices ordered or cancelled this long ago;
+//                                   the number, the total and the order stay. One the customer has not ordered yet is kept
 //   RETENTION_RECEIPTS_DAYS         delete idempotency receipts (they hold request answers) older than this
 //   RETENTION_CHALLENGES_DAYS       delete phone codes and setup codes older than this
 //   RETENTION_JOIN_REQUESTS_DAYS    delete join requests (name, phone) closed this long ago
@@ -22,6 +24,9 @@
 //                                   (docs/production/PHARMACY_CHAT.md). The one category with a default: 30 days, the
 //                                   owner's decision of 17 December 2026; the conversation row (who, which pharmacy, when)
 //                                   and reports stay
+//   RETENTION_CLINIC_DAYS           clear who a clinic's patients were (name, phones, age, sex, and which customer booked)
+//                                   this long after their last visit, and delete old booking notices and answered
+//                                   complaints (docs/production/CLINICS.md). The visits and their prices stay, as numbers
 // The photo categories clear only the picture: the row (who, when, size, SHA-256) stays as evidence that it existed,
 // and the receipt amount, cash ledger, history and audit log are untouched. The apps then say the photo was deleted.
 // Only one run works at a time: a second one, started while the first holds the lock, exits without deleting anything.
@@ -81,6 +86,14 @@ const rules = [
     const messages = await db.pharmacyChatMessage.deleteMany({ where: { id: { in: ids } } });
     return notices.count + messages.count;
   })],
+  ['RETENTION_PHARMACY_INVOICE_DAYS', 3650, 'days', db => n => inBatches(() => db.$transaction(async tx => {
+    // Marked first: the database lets go of the lines only of an invoice whose details are marked deleted.
+    const done = await tx.$queryRaw`UPDATE "PharmacyInvoice" SET note = NULL, "detailsDeletedAt" = now() WHERE id IN (
+      SELECT id FROM "PharmacyInvoice" WHERE status IN ('ORDERED', 'CANCELLED') AND "detailsDeletedAt" IS NULL AND "closedAt" < now() - make_interval(days => ${n}::int) LIMIT 500) RETURNING id`;
+    if (!done.length) return 0;
+    await tx.$executeRaw`DELETE FROM "PharmacyInvoiceLine" WHERE "invoiceId" = ANY(${done.map(r => r.id)}::text[])`;
+    return done.length;
+  }))],
   ['RETENTION_SUPPORT_DAYS', 3650, 'days', db => async n => {
     const old = await db.supportTicket.findMany({ where: { status: 'RESOLVED', lastMessageAt: { lt: new Date(Date.now() - n * 86_400_000) } }, select: { id: true }, take: 5000 });
     const ids = old.map(t => t.id);
@@ -113,6 +126,21 @@ const rules = [
         AND o."updatedAt" < now() - make_interval(days => ${n}::int) AND o."updatedAt" < now() - make_interval(hours => ${parcelPolicy.claimHours}::int)
         AND NOT EXISTS (SELECT 1 FROM "SupportTicket" t WHERE t."orderId" = o.id AND t.status <> 'RESOLVED')
       LIMIT 500)`)],
+  ['RETENTION_CLINIC_DAYS', 3650, 'days', db => async n => {
+    const before = new Date(Date.now() - n * 86_400_000);
+    const gone = (await db.clinicNotice.deleteMany({ where: { createdAt: { lt: before } } })).count + (await db.clinicComplaint.deleteMany({ where: { answeredAt: { lt: before } } })).count;
+    return gone + await inBatches(async () => {
+      const ids = (await db.$queryRaw`SELECT p.id FROM "ClinicPatient" p WHERE p."erasedAt" IS NULL AND p."createdAt" < ${before}
+        AND NOT EXISTS (SELECT 1 FROM "ClinicAppointment" a WHERE a."patientId" = p.id AND a.day >= (now() - make_interval(days => ${n}::int))::date) LIMIT 500`).map(row => row.id);
+      if (!ids.length) return 0;
+      const [, cleared] = await db.$transaction([
+        db.$executeRaw`UPDATE "ClinicAppointment" SET "bookedById" = NULL WHERE "patientId" = ANY(${ids}) AND "bookedById" IS NOT NULL`,
+        // The same words as src/clinics/clinic-leave.ts.
+        db.$executeRaw`UPDATE "ClinicPatient" SET name = 'مريض محذوف', phone = '', "ownPhone" = NULL, "birthYear" = NULL, sex = NULL, "personId" = NULL, "customerId" = NULL, "erasedAt" = now() WHERE id = ANY(${ids})`,
+      ]);
+      return cleared;
+    });
+  }],
 ];
 
 const db = new PrismaClient({ log: [] });

@@ -38,6 +38,7 @@ x-api-environment: &api-environment
   # Only Caddy can reach the API, and it replaces any X-Forwarded-For the caller sent: trust exactly one hop.
   TRUST_PROXY: "1"
   IDENTITY_MFA_KEY: ${IDENTITY_MFA_KEY:?set IDENTITY_MFA_KEY}
+  IDENTITY_STAFF_MFA_REQUIRED: ${IDENTITY_STAFF_MFA_REQUIRED:-false}
   DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
   LOG_LEVEL: ${LOG_LEVEL:-log}
   # Off unless set in deploy/.env.prod (docs/production/LIVE_COD.md, docs/production/ROUTING.md).
@@ -85,6 +86,7 @@ x-api-environment: &api-environment
   OSRM_MATRIX_BLOCK: ${OSRM_MATRIX_BLOCK:-}
   PROTOMAPS_API_KEY: ${PROTOMAPS_API_KEY:-}
   MAP_TILES_DAILY_LIMIT: ${MAP_TILES_DAILY_LIMIT:-}
+  PLACES_FILE: ${PLACES_FILE:-}
   MEDIA_STORAGE: ${MEDIA_STORAGE:-db}
   R2_ENDPOINT: ${R2_ENDPOINT:-}
   R2_BUCKET: ${R2_BUCKET:-}
@@ -96,6 +98,8 @@ x-api-environment: &api-environment
   DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-}
   DB_IDLE_TRANSACTION_TIMEOUT_MS: ${DB_IDLE_TRANSACTION_TIMEOUT_MS:-}
   LIVE_CHAT_ENABLED: ${LIVE_CHAT_ENABLED:-false}
+  CLINICS_ENABLED: ${CLINICS_ENABLED:-false}
+  PHARMACY_INVOICES_ENABLED: ${PHARMACY_INVOICES_ENABLED:-false}
   CHAT_STAFF_INBOX_ENABLED: ${CHAT_STAFF_INBOX_ENABLED:-false}
   # `retention` deletes by it; the API tells the customer and the pharmacy the same number of days.
   RETENTION_PHARMACY_CHAT_DAYS: ${RETENTION_PHARMACY_CHAT_DAYS:-}
@@ -190,6 +194,8 @@ services:
       RETENTION_ORDER_PHOTOS_DAYS: ${RETENTION_ORDER_PHOTOS_DAYS:-}
       RETENTION_PARCEL_PHOTOS_DAYS: ${RETENTION_PARCEL_PHOTOS_DAYS:-}
       RETENTION_PHARMACY_CHAT_DAYS: ${RETENTION_PHARMACY_CHAT_DAYS:-}
+      RETENTION_CLINIC_DAYS: ${RETENTION_CLINIC_DAYS:-}
+      RETENTION_PHARMACY_INVOICE_DAYS: ${RETENTION_PHARMACY_INVOICE_DAYS:-}
     networks: [db]
     depends_on:
       db-grants: { condition: service_completed_successfully }
@@ -250,6 +256,8 @@ services:
     # Secret files such as the FCM service-account key (docs/production/PUSH.md). deploy/secrets is ignored by Git.
     volumes: &secret-files
       - ./secrets:/run/secrets/tayarak:ro
+      # The names of streets and places (docs/production/PLACES.md), made on the server and not in Git.
+      - ${PLACES_DIR:-./places}:/data/places:ro
     networks: [db, web]
     depends_on:
       db-grants: { condition: service_completed_successfully }

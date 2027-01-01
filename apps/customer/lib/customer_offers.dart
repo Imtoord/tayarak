@@ -451,6 +451,7 @@ class DiscountCard extends StatelessWidget {
       button: true,
       label: tr('{headline}، {where}', {'headline': headline, 'where': where}),
       excludeSemantics: true,
+      onTap: onTap,
       child: Material(
         color: Colors.white,
         shape: RoundedRectangleBorder(
@@ -602,6 +603,7 @@ class DealCard extends StatelessWidget {
         ?closed,
       ].join(tr('، ')),
       excludeSemantics: true,
+      onTap: onTap,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
@@ -929,6 +931,7 @@ Future<void> showDiscountSheet(
               button: true,
               label: tr('انسخ الكود {code}', {'code': discount.code}),
               excludeSemantics: true,
+              onTap: copy,
               child: OutlinedButton.icon(
                 key: const ValueKey('discount-copy'),
                 style: OutlinedButton.styleFrom(

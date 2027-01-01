@@ -19,10 +19,10 @@ export function Waiting({ session, path, alt, width = 96, height = 96 }: { sessi
   // eslint-disable-next-line @next/next/no-img-element
   return url ? <img src={url} alt={alt} width={width} height={height} /> : <span className="no-picture"><Icon name="picture" /></span>;
 }
-export default function ProductPicture({ session, product, staff, desk, reload }: { session: WebSession; product: Product; staff: boolean; desk: ReturnType<typeof useRecovery>; reload: () => Promise<void> }) {
+export default function ProductPicture({ session, product, staff, waits = false, desk, reload }: { session: WebSession; product: Product; staff: boolean; /** A pharmacy's picture shows only after staff look at it. */ waits?: boolean; desk: ReturnType<typeof useRecovery>; reload: () => Promise<void> }) {
   const t = useT();
   const [problem, setProblem] = useState(''), [asking, setAsking] = useState<'' | 'REFUSE' | 'REMOVE'>(''), [reason, setReason] = useState(''), input = useId(), locked = desk.busy || desk.uncertain, path = `products/${product.id}/image`;
-  const choose = async (file?: File) => { if (!file) return; setProblem(''); try { await desk.sendPicture(path, () => preparePicture(file), staff ? t('الصورة ظهرت للعملاء.') : t('الصورة وصلت للإدارة. هتظهر للعملاء بعد المراجعة.'), reload); } catch (error) { setProblem(error instanceof Error ? error.message : t('الصورة مااتفتحتش.')); } };
+  const choose = async (file?: File) => { if (!file) return; setProblem(''); try { await desk.sendPicture(path, () => preparePicture(file), waits ? t('الصورة وصلت للإدارة. هتظهر للعملاء بعد المراجعة.') : product.isApproved ? t('الصورة ظهرت للعملاء.') : t('الصورة اتحفظت. المنتج مش ظاهر للعملاء.'), reload); } catch (error) { setProblem(error instanceof Error ? error.message : t('الصورة مااتفتحتش.')); } };
   const review = (approve: boolean, why: string) => desk.send(`product-images/${product.pendingImageId}/review`, { approve, reason: why }, approve ? t('الصورة ظهرت للعملاء.') : t('الصورة اترفضت، والمحل هيشوف السبب.'), reload);
   return <div className="product-picture">
     <div className="pictures">

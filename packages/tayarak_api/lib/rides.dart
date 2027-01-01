@@ -61,12 +61,14 @@ class RideRegionStatus {
   final Set<String>? online;
 }
 
-/// A fare the service fixed for a short time. Asking for the ride with it keeps exactly this fare.
+/// The fare the service suggests, for a short time, and how far from it the customer may go.
 class RideQuote {
   RideQuote.fromJson(Json v)
     : id = text(v['id']),
       vehicleType = text(v['vehicleType']),
       farePiasters = _piasters(v['farePiasters']),
+      minFarePiasters = _maybeFare(v['minFarePiasters']),
+      maxFarePiasters = _maybeFare(v['maxFarePiasters']),
       routeMeters = integer(v['routeMeters']),
       routeSeconds = integer(v['routeSeconds']),
       expiresAt = _rideTime(v['expiresAt']) ?? _badRide(),
@@ -74,9 +76,76 @@ class RideQuote {
       destination = RidePoint.fromJson(v['destination']);
   final String id, vehicleType;
   final int farePiasters, routeMeters, routeSeconds;
+
+  /// Null from a service that does not take a price from the customer.
+  final int? minFarePiasters, maxFarePiasters;
   final DateTime expiresAt;
   final RidePoint pickup, destination;
   bool get expired => !serviceNow().isBefore(expiresAt);
+}
+
+/// One vehicle for a trip: its time on the road, and the fare the service suggests for it.
+class RideWay {
+  RideWay.fromJson(Json v)
+    : vehicleType = text(v['vehicleType']),
+      farePiasters = _piasters(v['farePiasters']),
+      minFarePiasters = _piasters(v['minFarePiasters']),
+      maxFarePiasters = _piasters(v['maxFarePiasters']),
+      routeMeters = integer(v['routeMeters']),
+      routeSeconds = integer(v['routeSeconds']);
+
+  /// What a quote says about its vehicle. Without limits in it the suggested fare is the only price.
+  RideWay.of(RideQuote quote)
+    : vehicleType = quote.vehicleType,
+      farePiasters = quote.farePiasters,
+      minFarePiasters = quote.minFarePiasters ?? quote.farePiasters,
+      maxFarePiasters = quote.maxFarePiasters ?? quote.farePiasters,
+      routeMeters = quote.routeMeters,
+      routeSeconds = quote.routeSeconds;
+  final String vehicleType;
+  final int farePiasters, minFarePiasters, maxFarePiasters;
+  final int routeMeters, routeSeconds;
+}
+
+/// A line that cannot be read is no line; nothing else of a ride depends on it.
+List<Coordinate>? _rideRoad(Object? value) {
+  if (value is! List || value.length < 2) return null;
+  final road = <Coordinate>[];
+  for (final at in value) {
+    if (at is! List || at.length != 2) return null;
+    final [lng, lat] = at;
+    if (lat is! num || lng is! num || lat.abs() > 90 || lng.abs() > 180) {
+      return null;
+    }
+    road.add(Coordinate(lat.toDouble(), lng.toDouble()));
+  }
+  return road;
+}
+
+/// A trip before it is asked for: the road and every vehicle that can do it. Nothing is stored and no Rider is told. No
+/// price is held either: that is a [RideQuote].
+class RidePlan {
+  RidePlan(this.vehicles, {this.line});
+  factory RidePlan.fromJson(Json v) {
+    final ways = objects(v['vehicles']).map(RideWay.fromJson).toList();
+    if (ways.isEmpty) _badRide();
+    return RidePlan(ways, line: _rideRoad(v['line']));
+  }
+
+  /// In the order the service sends them, the motorcycle first. Never empty.
+  final List<RideWay> vehicles;
+
+  /// The road from the pickup to the destination; null when the service has none to show.
+  final List<Coordinate>? line;
+
+  RideWay? operator [](String vehicle) =>
+      vehicles.where((way) => way.vehicleType == vehicle).firstOrNull;
+
+  /// The same trip, with what a newer [quote] says about its vehicle.
+  RidePlan after(RideQuote quote) => RidePlan([
+    for (final way in vehicles)
+      way.vehicleType == quote.vehicleType ? RideWay.of(quote) : way,
+  ], line: line);
 }
 
 /// A ride as every party may see it. The customer's and the Rider's own extras are in [CustomerRide] and
@@ -96,7 +165,9 @@ class RideSummary {
       pickup = RidePoint.fromJson(v['pickup']),
       destination = RidePoint.fromJson(v['destination']),
       createdAt = _rideTime(v['createdAt']),
+      acceptedAt = _rideTime(v['acceptedAt']),
       arrivedAt = _rideTime(v['arrivedAt']),
+      startedAt = _rideTime(v['startedAt']),
       completedAt = _rideTime(v['completedAt']),
       cancelledAt = _rideTime(v['cancelledAt']),
       cancelledBy = v['cancelledBy'] as String?;
@@ -104,7 +175,8 @@ class RideSummary {
   final int version, farePiasters;
   final int? routeMeters, routeSeconds;
   final RidePoint pickup, destination;
-  final DateTime? createdAt, arrivedAt, completedAt, cancelledAt;
+  final DateTime? createdAt, acceptedAt, arrivedAt;
+  final DateTime? startedAt, completedAt, cancelledAt;
 
   /// CUSTOMER, RIDER, STAFF or SYSTEM, once cancelled.
   final String? cancelledBy;
@@ -113,10 +185,35 @@ class RideSummary {
   bool get open => stage != 'COMPLETED' && stage != 'CANCELLED';
 }
 
+int? _maybeFare(Object? value) => value == null ? null : _piasters(value);
+
+/// The price one Rider asks for a searching ride; the customer may take it.
+class RidePrice {
+  RidePrice.fromJson(Json v)
+    : offerId = text(v['offerId']),
+      riderName = v['riderName'] is String ? v['riderName'] as String : '',
+      vehicleType = v['vehicleType'] is String
+          ? v['vehicleType'] as String
+          : '',
+      farePiasters = _piasters(v['farePiasters']),
+      pickupMeters = integer(v['pickupMeters']),
+      pickupSeconds = integer(v['pickupSeconds']),
+      rating = v['rating'] is num ? (v['rating'] as num).toDouble() : null,
+      ratingCount = v['ratingCount'] is int ? v['ratingCount'] as int : 0;
+  final String offerId, riderName, vehicleType;
+  final int farePiasters, pickupMeters, pickupSeconds, ratingCount;
+
+  /// Out of five; null while nobody rated this Rider.
+  final double? rating;
+}
+
 /// What the customer sees of their own ride.
 class CustomerRide extends RideSummary {
   CustomerRide.fromJson(super.v)
-    : startCode = v['startCode'] is String ? v['startCode'] as String : null,
+    : maxFarePiasters = _maybeFare(v['maxFarePiasters']),
+      prices = objects(v['prices'] ?? const [])
+          .map(RidePrice.fromJson)
+          .toList(),
       canCancel = v['canCancel'] == true,
       searchSlow = v['searchSlow'] == true,
       riderName = v['rider'] is Map
@@ -145,8 +242,11 @@ class CustomerRide extends RideSummary {
     return Coordinate(lat.toDouble(), lng.toDouble());
   }
 
-  /// Four digits the customer reads to the Rider at the pickup point; only while a Rider is coming or waiting.
-  final String? startCode;
+  /// How high the customer may raise the price now; null once it is agreed.
+  final int? maxFarePiasters;
+
+  /// What the Riders ask for, the cheapest first; empty once a Rider has the ride.
+  final List<RidePrice> prices;
   final bool canCancel, searchSlow, chatAvailable;
   final String? riderName, riderVehicle;
 
@@ -156,7 +256,7 @@ class CustomerRide extends RideSummary {
   final Duration pollAfter;
 }
 
-/// A ride offered to a Rider: the two points, the road and their share. Nothing about the customer.
+/// A ride offered to a Rider: the two points, the road and what the customer pays. Nothing about the customer.
 class RideOffer {
   RideOffer.fromJson(Json v)
     : id = text(v['id']),
@@ -167,12 +267,16 @@ class RideOffer {
       routeMeters = v['routeMeters'] is int ? v['routeMeters'] as int : null,
       routeSeconds = v['routeSeconds'] is int ? v['routeSeconds'] as int : null,
       farePiasters = _piasters(v['farePiasters']),
-      earningsPiasters = _piasters(v['earningsPiasters']),
+      maxFarePiasters = _maybeFare(v['maxFarePiasters']),
+      proposedPiasters = _maybeFare(v['proposedPiasters']),
       pickup = RidePoint.fromJson(v['pickup']),
       destination = RidePoint.fromJson(v['destination']);
   final String id, rideId;
   final DateTime expiresAt;
-  final int pickupMeters, pickupSeconds, farePiasters, earningsPiasters;
+  final int pickupMeters, pickupSeconds, farePiasters;
+
+  /// How high this Rider may ask; null while the customer's app cannot answer a price. And what they asked for.
+  final int? maxFarePiasters, proposedPiasters;
   final int? routeMeters, routeSeconds;
   final RidePoint pickup, destination;
   bool get expired => !serviceNow().isBefore(expiresAt);
@@ -184,16 +288,13 @@ class RideOffer {
 /// The Rider's own ride in hand, or one from their history.
 class RiderRide extends RideSummary {
   RiderRide.fromJson(super.v)
-    : commissionPiasters = _piasters(v['commissionPiasters']),
-      earningsPiasters = _piasters(v['earningsPiasters']),
-      customerName = v['customerName'] is String
+    : customerName = v['customerName'] is String
           ? v['customerName'] as String
           : null,
       canRelease = v['canRelease'] == true,
       noShowFrom = _rideTime(v['noShowFrom']),
       chatAvailable = v['chatAvailable'] == true,
       super.fromJson();
-  final int commissionPiasters, earningsPiasters;
   final String? customerName;
   final bool canRelease, chatAvailable;
 
@@ -240,7 +341,30 @@ extension RideCalls on TayarakApi {
     }
   }
 
-  /// The fare for one trip. The customer agreed to share the two points before this is called.
+  /// The road, the time and the suggested fare of a trip for every vehicle, while the customer still chooses. The two
+  /// places go to the service only, without words; no Rider is told.
+  Future<RidePlan> ridePlan({
+    required String regionId,
+    required DeliveryPlace pickup,
+    required DeliveryPlace destination,
+  }) async => RidePlan.fromJson(
+    jsonObject(
+      await _request(
+        'POST',
+        'live/rides/plan',
+        body: {
+          'regionId': regionId,
+          'pickupLat': pickup.latitude,
+          'pickupLng': pickup.longitude,
+          'destinationLat': destination.latitude,
+          'destinationLng': destination.longitude,
+        },
+      ),
+    ),
+  );
+
+  /// The fare that counts for one trip, asked for when the customer presses the button that sends the two places to the
+  /// Riders nearby: that press is their agreement (`locationConsent`).
   Future<RideQuote> rideQuote({
     required String regionId,
     required String vehicle,
@@ -268,17 +392,41 @@ extension RideCalls on TayarakApi {
     ),
   );
 
-  Future<CustomerRide> requestRide(String quoteId, String key) async =>
-      CustomerRide.fromJson(
-        jsonObject(
-          await _request(
-            'POST',
-            'live/rides',
-            key: key,
-            body: {'quoteId': quoteId},
-          ),
-        ),
-      );
+  /// [farePiasters] is what the customer offers to pay; null takes the suggested fare as it is.
+  Future<CustomerRide> requestRide(
+    String quoteId,
+    String key, {
+    int? farePiasters,
+  }) async => CustomerRide.fromJson(
+    jsonObject(
+      await _request(
+        'POST',
+        'live/rides',
+        key: key,
+        body: {'quoteId': quoteId, 'farePiasters': ?farePiasters},
+      ),
+    ),
+  );
+
+  /// Offers the Riders more, while nobody took the ride.
+  Future<void> raiseRideFare(String id, int farePiasters, String key) async {
+    await _request(
+      'POST',
+      _ridePath(id, 'fare'),
+      key: key,
+      body: {'farePiasters': farePiasters},
+    );
+  }
+
+  /// Takes one Rider's price: the ride is theirs. The service refuses when the price is no longer the one shown.
+  Future<void> chooseRidePrice(String id, RidePrice price, String key) async {
+    await _request(
+      'POST',
+      _ridePath(id, 'offers/${Uri.encodeComponent(price.offerId)}/choose'),
+      key: key,
+      body: {'farePiasters': price.farePiasters},
+    );
+  }
 
   /// The customer's open ride, or null. Null as well when the service is closed or unreachable: the caller only
   /// decides whether to show a "your ride" shortcut.
@@ -296,6 +444,18 @@ extension RideCalls on TayarakApi {
 
   Future<CustomerRide> ride(String id) async =>
       CustomerRide.fromJson(jsonObject(await _request('GET', _ridePath(id))));
+
+  /// The road still ahead of the ride, or of the whole trip once it ended; null when there is none to show. Only the map
+  /// uses it, so whatever goes wrong here is no reason to tell the customer anything.
+  Future<List<Coordinate>?> rideLine(String id) async {
+    try {
+      return _rideRoad(
+        jsonObject(await _request('GET', _ridePath(id, 'line')))['line'],
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<List<RideSummary>> rides() async =>
       objects(jsonObject(await _request('GET', 'live/rides'))['items'])
@@ -330,6 +490,20 @@ extension RideCalls on TayarakApi {
     );
   }
 
+  /// Asks the customer for a higher price. Nothing is agreed until they take it.
+  Future<void> proposeRidePrice(
+    String offerId,
+    int farePiasters,
+    String key,
+  ) async {
+    await _request(
+      'POST',
+      'live/rides/offers/${Uri.encodeComponent(offerId)}/propose',
+      key: key,
+      body: {'farePiasters': farePiasters},
+    );
+  }
+
   Future<void> rejectRideOffer(String offerId, String key) async {
     await _request(
       'POST',
@@ -343,14 +517,9 @@ extension RideCalls on TayarakApi {
     await _request('POST', _ridePath(id, 'arrived'), key: key, body: {});
   }
 
-  /// [code] is the four digits the customer reads out. A wrong code answers 409 and changes nothing.
-  Future<void> startRide(String id, String code, String key) async {
-    await _request(
-      'POST',
-      _ridePath(id, 'start'),
-      key: key,
-      body: {'code': code},
-    );
+  /// The customer is in and the trip starts; the service tells them so.
+  Future<void> startRide(String id, String key) async {
+    await _request('POST', _ridePath(id, 'start'), key: key, body: {});
   }
 
   /// The Rider confirms the cash fare they were paid; it must be exactly the ride's fare.

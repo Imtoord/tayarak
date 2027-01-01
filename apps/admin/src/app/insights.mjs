@@ -138,7 +138,9 @@ export function dayLabel(date, locale = 'ar') {
 }
 
 export const auditLabels = {
-  VENDOR_CREATED: 'إضافة محل', BRANCH_CREATED: 'إضافة فرع', BRANCH_UPDATED: 'تعديل فرع', BRANCH_OPENED: 'فتح فرع', BRANCH_CLOSED: 'قفل فرع', BRANCH_PLACE_SET: 'تغيير مكان فرع',
+  CLINIC_CREATED: 'إضافة عيادة', CLINIC_EDITED: 'تعديل عيادة', CLINIC_SWITCHED_ON: 'تشغيل عيادة', CLINIC_SWITCHED_OFF: 'وقف عيادة', CLINIC_IMAGE_UPLOADED: 'رفع صورة لعيادة', CLINIC_IMAGE_REMOVED: 'حذف صورة لعيادة', CLINIC_PATIENT_REVEALED: 'فتح بيانات مريض في شكوى', CLINIC_COMPLAINT_ANSWERED: 'رد على شكوى من عيادة',
+  CLINIC_SETTINGS_SAVED: 'تعديل أسعار ومواعيد عيادة', CLINIC_DAY_CLOSED: 'قفل يوم في عيادة', CLINIC_DAY_OPENED: 'فتح يوم في عيادة', CLINIC_DELAY_SET: 'تسجيل تأخير في عيادة', CLINIC_STAFF_ADDED: 'إضافة موظف عيادة', CLINIC_STAFF_STARTED: 'تشغيل موظف عيادة', CLINIC_STAFF_STOPPED: 'وقف موظف عيادة',
+  VENDOR_CREATED: 'إضافة محل', VENDOR_KIND_SET: 'تحديد نوع محل', MENU_SECTION_SET: 'تعديل قسم في منيو', BRANCH_CREATED: 'إضافة فرع', BRANCH_UPDATED: 'تعديل فرع', BRANCH_OPENED: 'فتح فرع', BRANCH_CLOSED: 'قفل فرع', BRANCH_PLACE_SET: 'تغيير مكان فرع',
   PRODUCT_CREATED: 'إضافة منتج', PRODUCT_UPDATED: 'تعديل منتج', PRODUCT_IMAGE_UPLOADED: 'رفع صورة منتج', PRODUCT_IMAGE_APPROVED: 'قبول صورة منتج', PRODUCT_IMAGE_REJECTED: 'رفض صورة منتج', PRODUCT_IMAGE_REMOVED: 'حذف صورة منتج',
   SHOP_IMAGE_UPLOADED: 'رفع صورة لمحل', SHOP_IMAGE_APPROVED: 'قبول صورة لمحل', SHOP_IMAGE_REJECTED: 'رفض صورة لمحل', SHOP_IMAGE_REMOVED: 'حذف صورة لمحل', BANNER_CREATED: 'إضافة بانر', BANNER_EDITED: 'تعديل بانر', BANNER_REMOVED: 'حذف بانر',
   RIDER_PHOTO_TAKEN: 'تصوير مندوب', RIDER_PHOTO_SUBMITTED: 'مندوب بعت صورته', RIDER_PHOTO_APPROVED: 'قبول صورة لمندوب', RIDER_PHOTO_REJECTED: 'رفض صورة لمندوب', RIDER_PHOTO_REMOVED: 'حذف صورة لمندوب',
@@ -153,7 +155,7 @@ export const auditLabels = {
   LIVE_VENDOR_ORDER_REFUSED: 'المحل رفض طلب', LIVE_GOODS_HANDED_OVER: 'تسليم بضاعة للمندوب', LIVE_GOODS_RETURNED: 'رجوع بضاعة',
   PICKUP_COLLECTED_STATED_BY_SHOP: 'المحل قال إن العميل استلم ودفع', PICKUP_NO_SHOW_CANCELLED: 'المحل لغى علشان العميل ما جاش', SANDBOX_CANCELLATION_RESOLVED: 'إنهاء إلغاء تجريبي', CHAT_REPORT_REVIEWED: 'مراجعة بلاغ محادثة',
 };
-export const entityLabels = { Vendor: 'محل', VendorBranch: 'فرع', Product: 'منتج', HomeBanner: 'بانر', Logistics: 'توصيل', User: 'حساب', Region: 'منطقة', Order: 'طلب', VendorOrder: 'جزء طلب من فرع', CashLedgerEntry: 'قيد نقدي', Rider: 'مندوب', RideTariff: 'أجرة مشوار', AuditLog: 'سجل المراجعة', ChatReport: 'بلاغ محادثة', PharmacyChatReport: 'بلاغ محادثة', CancellationRequest: 'طلب إلغاء' };
+export const entityLabels = { Vendor: 'محل', VendorBranch: 'فرع', Product: 'منتج', HomeBanner: 'بانر', Logistics: 'توصيل', User: 'حساب', Region: 'منطقة', Order: 'طلب', VendorOrder: 'جزء طلب من فرع', CashLedgerEntry: 'قيد نقدي', Rider: 'مندوب', RideTariff: 'أجرة مشوار', Clinic: 'عيادة', AuditLog: 'سجل المراجعة', ChatReport: 'بلاغ محادثة', PharmacyChatReport: 'بلاغ محادثة', CancellationRequest: 'طلب إلغاء' };
 export function parseAudit(page) {
   if (!page || !Array.isArray(page.items) || !Array.isArray(page.actions) || !Array.isArray(page.entities)) bad();
   const text = value => typeof value === 'string' ? value : bad(), maybe = value => value === null ? null : text(value);

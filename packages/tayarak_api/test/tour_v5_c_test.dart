@@ -393,20 +393,16 @@ void main() {
         'v5-checkout-time': (
           (api) => _checkout(api),
           (t) async {
-            final later = find.text(tr('حدد ميعاد'));
+            final when = find.text(tr('هيوصل إمتى'));
             await t.scrollUntilVisible(
-              later,
+              when,
               200,
               scrollable: find.byType(Scrollable).first,
             );
             await t.pumpAndSettle();
-            await t.tap(later);
+            await t.tap(when);
             await t.pumpAndSettle();
-            await t.drag(
-              find.byType(Scrollable).first,
-              const Offset(0, -400),
-              warnIfMissed: false,
-            );
+            await t.tap(find.text(tr('حدد ميعاد')));
             await t.pumpAndSettle();
           },
           true,
@@ -414,7 +410,7 @@ void main() {
         'v5-checkout-pickup': (
           (api) => _checkout(api, pickup: true),
           (t) async {
-            final collect = find.text(tr('هستلم من المحل بنفسي'));
+            final collect = find.text(tr('هستلم بنفسي'));
             await t.scrollUntilVisible(
               collect,
               200,

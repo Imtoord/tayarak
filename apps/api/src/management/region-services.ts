@@ -14,15 +14,18 @@ import { Mutations } from './mutations';
  * Per-region rollout (roadmap F13.8, docs/production/REGION_ROLLOUT.md).
  *
  * Two gates, safety first:
- * 1. The server settings (LIVE_COD_REGIONS, ANYTHING_ORDERS_REGIONS, PARCEL_REGIONS, LIVE_RIDE_REGIONS, LIVE_CHAT_ENABLED)
- *    stay the outer gate. Nothing here can open a service they keep closed.
+ * 1. The server settings (LIVE_COD_REGIONS, ANYTHING_ORDERS_REGIONS, PARCEL_REGIONS, LIVE_RIDE_REGIONS, LIVE_CHAT_ENABLED,
+ *    CLINICS_ENABLED) stay the outer gate. Nothing here can open a service they keep closed.
  * 2. Inside that, a super admin can switch a service off (and back on) for one region from the portal. The switch is a
  *    RegionServiceSwitch row with a version and a reason, and every change writes a REGION_SERVICE_SET audit row.
  *
  * SHOP_PICKUP («استلام من المحل», docs/production/SHOP_PICKUP.md) is the one service that is closed by default: it stays
  * closed in a region until a super admin switches it on there, and it also needs SHOP_ORDERS open. PHARMACY_CHAT (a
  * customer's conversation with a pharmacy without an order, docs/production/PHARMACY_CHAT.md) is closed by default too,
- * and so is SHOP_CHAT (the same conversation with any other shop before an order, docs/production/SHOP_CHAT.md).
+ * and so is SHOP_CHAT (the same conversation with any other shop before an order, docs/production/SHOP_CHAT.md)
+ * and CLINICS (booking at a clinic, docs/production/CLINICS.md).
+ * PHARMACY_INVOICES (a pharmacy's priced invoice ordered from the cart, docs/production/PHARMACY_INVOICES.md) is closed by
+ * default as well, and has a server setting of its own (PHARMACY_INVOICES_ENABLED), off unless it says true.
  *
  * Switching off stops new business only (availability, quotes, new orders, rides and parcels; chat on real orders), the
  * same way removing the region from the setting does. Orders already placed finish through their normal steps.
@@ -30,9 +33,9 @@ import { Mutations } from './mutations';
  * The switches are read through a short cache (at most `cacheMs` old on another API instance; the instance that wrote
  * the change forgets its cache at once), so a change takes effect without restarting the API.
  */
-export const regionServices: RegionService[] = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT'];
+export const regionServices: RegionService[] = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT', 'CLINICS', 'PHARMACY_INVOICES'];
 /** Services that need a staff switch row with enabled=true; no row means closed (capability flags default off). */
-export const closedByDefault: RegionService[] = ['SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT'];
+export const closedByDefault: RegionService[] = ['SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT', 'CLINICS', 'PHARMACY_INVOICES'];
 export const cacheMs = 5_000;
 type Db = { regionServiceSwitch: Prisma.TransactionClient['regionServiceSwitch'] };
 
@@ -84,15 +87,18 @@ export function serverGate(service: RegionService, regionId: string): ServerGate
     case 'CHAT': return process.env.LIVE_CHAT_ENABLED === 'true' ? { open: true, reason: null } : { open: false, reason: 'NOT_IN_SERVER_SETTINGS' };
     // Pharmacy chat is real chat: the same setting is its outer gate.
     case 'PHARMACY_CHAT': return process.env.LIVE_CHAT_ENABLED === 'true' ? { open: true, reason: null } : { open: false, reason: 'NOT_IN_SERVER_SETTINGS' };
+    case 'CLINICS': return process.env.CLINICS_ENABLED === 'true' ? { open: true, reason: null } : { open: false, reason: 'NOT_IN_SERVER_SETTINGS' };
     case 'SHOP_CHAT': return process.env.LIVE_CHAT_ENABLED === 'true' ? { open: true, reason: null } : { open: false, reason: 'NOT_IN_SERVER_SETTINGS' };
+    // An invoice is written in the chat and ordered as a real shop order, so it needs its own setting and both of theirs.
+    case 'PHARMACY_INVOICES': return process.env.PHARMACY_INVOICES_ENABLED === 'true' && process.env.LIVE_CHAT_ENABLED === 'true' ? gate(listed(liveCodRegions, regionId), () => assertLiveRegion(regionId)) : { open: false, reason: 'NOT_IN_SERVER_SETTINGS' };
   }
 }
 
 /** Why a service is closed, in the order the portal explains it. */
 export type ClosedReason = 'NOT_IN_SERVER_SETTINGS' | 'SERVER_RULES_MISSING' | 'REGION_INACTIVE' | 'STAFF_SWITCH' | 'PARENT_CLOSED' | 'REGION_PAUSED';
 /** A service that works only inside another one: switched off there, it is closed too (live-cod.ts regionStatus, pharmacy-chat.ts). */
-const insideOf: Partial<Record<RegionService, RegionService>> = { SHOP_PICKUP: 'SHOP_ORDERS', PHARMACY_CHAT: 'CHAT', SHOP_CHAT: 'CHAT' };
-const pausable: RegionService[] = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'SHOP_PICKUP'];
+const insideOf: Partial<Record<RegionService, RegionService[]>> = { SHOP_PICKUP: ['SHOP_ORDERS'], PHARMACY_CHAT: ['CHAT'], SHOP_CHAT: ['CHAT'], PHARMACY_INVOICES: ['PHARMACY_CHAT', 'CHAT', 'SHOP_ORDERS'] };
+const pausable: RegionService[] = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'SHOP_PICKUP', 'PHARMACY_INVOICES'];
 
 @Injectable()
 export class RegionRolloutService {
@@ -108,9 +114,9 @@ export class RegionRolloutService {
       canSwitch: user.role === 'SUPER_ADMIN', cacheSeconds: cacheMs / 1000,
       regions: regions.map(region => ({ id: region.id, name: region.name, slug: region.slug, isActive: region.isActive, paused: !!region.livePausedAt,
         services: regionServices.map(service => {
-          const server = serverGate(service, region.id), switchOf = (name: RegionService) => region.serviceSwitches.find(s => s.service === name), row = switchOf(service), parent = insideOf[service];
-          const byDefault = closedByDefault.includes(service), enabled = row ? row.enabled : !byDefault;
-          const closedBy: ClosedReason | null = !server.open ? server.reason : !region.isActive ? 'REGION_INACTIVE' : !enabled ? 'STAFF_SWITCH' : parent && switchOf(parent)?.enabled === false ? 'PARENT_CLOSED' : region.livePausedAt && pausable.includes(service) ? 'REGION_PAUSED' : null;
+          const server = serverGate(service, region.id), switchOf = (name: RegionService) => region.serviceSwitches.find(s => s.service === name), row = switchOf(service);
+          const isOn = (name: RegionService) => switchOf(name)?.enabled ?? !closedByDefault.includes(name), byDefault = closedByDefault.includes(service), enabled = isOn(service);
+          const closedBy: ClosedReason | null = !server.open ? server.reason : !region.isActive ? 'REGION_INACTIVE' : !enabled ? 'STAFF_SWITCH' : insideOf[service]?.some(name => !isOn(name)) ? 'PARENT_CLOSED' : region.livePausedAt && pausable.includes(service) ? 'REGION_PAUSED' : null;
           return { service, open: closedBy === null, closedBy, serverOpen: server.open,
             switch: row ? { enabled: row.enabled, reason: row.reason, version: row.version, updatedAt: row.updatedAt, updatedBy: people.get(row.updatedById) ?? null } : { enabled, reason: null, version: 0, updatedAt: null, updatedBy: null }, closedByDefault: byDefault };
         }) })),

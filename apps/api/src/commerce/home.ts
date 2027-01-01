@@ -13,6 +13,7 @@ import { activeBranch, customer, shelfProduct, shelfSelect } from './access';
 import { branchesWhere, hoursInclude, openState, withOpen } from './hours';
 import { lowestPriceSql } from './options';
 import { shopPlace } from './shop-place';
+import { regionKinds } from './shop-kinds';
 
 type Db = Prisma.TransactionClient;
 /** A region curates at most this many categories; the home shows them in one row. */
@@ -99,17 +100,20 @@ export class HomeDiscovery {
   async home(user: Principal, query: unknown) {
     customer(user);
     const regionId = text(object(query, ['regionId']).regionId, 'regionId', 64), now = new Date(), enabled = promotionsApproved();
-    if (!await this.db.region.count({ where: { id: regionId, isActive: true } })) return { categories: [], featured: [], offers: { enabled, items: [] } };
-    const [categories, counts, featured, offers] = await Promise.all([
+    if (!await this.db.region.count({ where: { id: regionId, isActive: true } })) return { categories: [], shopKinds: [], featured: [], offers: { enabled, items: [] } };
+    const [categories, counts, featured, offers, shopKinds] = await Promise.all([
       this.db.productCategory.findMany({ where: { regionId, removedAt: null }, select: { id: true, nameAr: true, nameEn: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], take: maxCategories }),
       this.counts(this.db, regionId),
       this.db.featuredShop.findMany({ where: { regionId, removedAt: null, OR: [{ endsAt: null }, { endsAt: { gt: now } }], branch: { ...activeBranch, products: orderableProducts } }, select: { branch: { select: branchSelect } }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], take: maxFeatured }),
       enabled ? this.offers(regionId, now) : Promise.resolve([]),
+      regionKinds(this.db, regionId),
     ]);
     const stars = await ratings(this.db, 'SHOP', featured.map(row => row.branch.id));
     return {
       // A category with nothing to order now is left out, so a tap never opens an empty page.
       categories: categories.filter(c => (counts.get(c.id) ?? 0) > 0).map(c => ({ id: c.id, name: c.nameAr, nameEn: c.nameEn, products: counts.get(c.id) })),
+      // Kinds of shop the staff added (docs/production/SHOP_KINDS.md); an app that does not know them ignores this.
+      shopKinds,
       featured: featured.map(({ branch }) => ({ ...shown(branch, now), rating: stars.get(branch.id) })),
       // While real orders refuse codes (owner decision D12, docs/production/PROMOTIONS.md) there is no offers row at all.
       offers: { enabled, items: offers },

@@ -6,11 +6,12 @@ How Tayarak stores and serves pictures, and how the Cloudflare R2 bucket is wire
 
 | Picture | Who sends it | Where it lives | Who may see it |
 |---|---|---|---|
-| Product picture, waiting for review | shop (portal) | PostgreSQL only (`ProductImage.bytes`) | the shop, staff (`product-images/:id/preview`) |
-| Product picture, approved | shop after review, or staff | PostgreSQL in `db` mode; the public R2 bucket in `r2` mode | everyone, like a shop window |
+| Product picture, waiting for review | pharmacy (portal) | PostgreSQL only (`ProductImage.bytes`) | the shop, staff (`product-images/:id/preview`) |
+| Product picture, approved | shop or staff at once; a pharmacy after review | PostgreSQL in `db` mode; the public R2 bucket in `r2` mode | everyone, like a shop window |
 | Small copy of an approved product picture | made by the API | with the full picture | everyone |
 | Home banner (`HomeBanner`) | region staff (portal) | the database, or the bucket in `r2` mode | everyone while it is up |
 | Shop logo and cover (`ShopImage`), waiting / approved | shop (catalog page) or staff (shops page) | like product pictures: the database while waiting; the database or the bucket once approved | waiting: the shop and staff of its regions; approved: everyone, while the shop is active |
+| Clinic picture (`ClinicImage`) | staff (portal), so no review step | the database, or the bucket in `r2` mode | everyone who has its address, also while the clinic is switched off; it holds no patient |
 | Rider photo (`RiderPhoto`) | staff (portal), or the Rider (app) with staff review | PostgreSQL only | staff of the region, the Rider, the customer while the Rider carries their order |
 | "Order anything" receipt photo | Rider | PostgreSQL only (`AnythingReceiptImage`), in both modes; the picture is cleared `RETENTION_ANYTHING_RECEIPTS_DAYS` after the request finished | the customer, the Rider, staff. **Never** in the public bucket |
 | Chat picture (`ChatPhoto`, `AnythingChatPhoto`) | either side of an order conversation | PostgreSQL only, in both modes; deleted with its message (CHAT.md) | the people of that conversation while it is open to them, and staff through the inbox. **Never** in the public bucket |
@@ -22,7 +23,7 @@ Every picture is a JPEG. The client shrinks it first, to about 200 kB or less: t
 
 ## Shop logos and covers
 
-Each shop (vendor) can have one logo and one cover, each with the same review as product pictures. A shop's picture waits for an administrator of one of its regions; a picture from staff is approved at once. The portal crops in the browser before sending: logos square, covers wide (1.5 to 4 times as wide as high). The API refuses other shapes.
+Each shop (vendor) can have one logo and one cover, with the same rule as product pictures: what a shop or staff send shows at once, and only a pharmacy's waits for an administrator of one of its regions. The portal crops in the browser before sending: logos square, covers wide (1.5 to 4 times as wide as high). The API refuses other shapes.
 
 - **Customers see them:** the logo next to the shop's name in the shop list, in search and in favorites; the cover across the top of the shop's page.
 - **Payloads:** shop payloads (`catalog/branches`, `catalog/search`, favorites) carry `vendor.logo` and `vendor.cover`, each `{ imageId, imageUrl, thumbUrl }` or null.

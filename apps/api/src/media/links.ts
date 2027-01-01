@@ -4,6 +4,7 @@ export type PictureSize = 'full' | 'small';
 /** Where an approved product picture lives in the bucket. A new picture always gets a new id, so a key never changes content. */
 export const productImageKey = (imageId: string, size: PictureSize) => `products/${imageId}/${size}.jpg`;
 export const shopImageKey = (imageId: string, size: PictureSize) => `shops/${imageId}/${size}.jpg`;
+export const clinicImageKey = (imageId: string, size: PictureSize) => `clinics/${imageId}/${size}.jpg`;
 export const bannerImageKey = (bannerId: string, size: PictureSize) => `banners/${bannerId}/${size}.jpg`;
 
 /**
@@ -24,6 +25,13 @@ export function shopPicture(image?: { id: string; storedAt?: Date | null } | nul
   const link = (size: PictureSize) => (image.storedAt ? publicObjectUrl(shopImageKey(image.id, size)) : null) ?? `shop-images/${encodeURIComponent(image.id)}${size === 'small' ? '?size=small' : ''}`;
   return { imageId: image.id, imageUrl: link('full'), thumbUrl: link('small') };
 }
+/** A clinic's picture, in the same shape. */
+export function clinicPicture(image?: { id: string; storedAt?: Date | null } | null) {
+  if (!image) return null;
+  const link = (size: PictureSize) => (image.storedAt ? publicObjectUrl(clinicImageKey(image.id, size)) : null) ?? `clinic-images/${encodeURIComponent(image.id)}${size === 'small' ? '?size=small' : ''}`;
+  return { imageId: image.id, imageUrl: link('full'), thumbUrl: link('small') };
+}
+export const shownClinicImage = { where: { status: 'APPROVED' as const }, take: 1, select: { id: true, storedAt: true } };
 /** Select for a vendor's approved logo and cover. */
 export const shownShopImages = { where: { status: 'APPROVED' as const }, select: { id: true, kind: true, storedAt: true } };
 /** `logo` and `cover` of a vendor payload, from the rows of [shownShopImages]. */

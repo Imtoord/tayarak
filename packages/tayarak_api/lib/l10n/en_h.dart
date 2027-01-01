@@ -24,7 +24,7 @@ const enH = <String, String>{
   'المندوب هيكلمك على الرقم ده. الدخول بزرار جوجل.': 'The Rider will call you on this number. You sign in with the Google button.',
   'الرقم اتغير.': 'Number changed.',
   'بياناتك': 'Your details',
-  'ده حساب عميل، مش حساب مندوب. اختار «حساب مندوب جديد»، وينفع بنفس الرقم والإيميل.': 'This is a customer account, not a Rider account. Choose "New Rider account"; the same number and email will work.',
+  'ده حساب عميل، مش حساب مندوب. اختار «سجّل كمندوب»، وينفع بنفس الرقم والإيميل.': 'This is a customer account, not a Rider account. Choose "Join as a Rider"; the same number and email will work.',
   'كلمة المرور دي بتاعة حسابك في التطبيق التاني. كل حساب ليه كلمة مرور لوحده، ولو نسيتها اختار «نسيت كلمة المرور».': 'This is the password of your account in the other app. Each account has its own; if you forgot this one, choose "Forgot password".',
   'كلمة المرور فيها مسافة في الأول أو الآخر. امسحها.':
       'The password starts or ends with a space. Remove it.',

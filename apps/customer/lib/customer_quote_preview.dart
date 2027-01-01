@@ -245,7 +245,10 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
     if (!current) clear();
     final locked = busy || pending != null || openingFunding;
     final ready =
-        capabilities?.enabled == true && cart?.lines.isNotEmpty == true;
+        capabilities?.enabled == true &&
+        cart?.lines.isNotEmpty == true &&
+        // A pharmacy's invoice is only for real orders.
+        cart!.invoices.isEmpty;
     final groups = <String, List<CartLine>>{};
     for (final line in cart?.lines ?? <CartLine>[]) {
       (groups[line.branchId] ??= []).add(line);

@@ -1,7 +1,8 @@
 part of 'tayarak_api.dart';
 
 // Customer ↔ pharmacy conversation without an order (owner, 17 December 2026; docs/production/PHARMACY_CHAT.md).
-// A conversation only: pharmacy orders stay off, and nothing here sells, reserves or prices medicine.
+// A conversation only: nothing here sells, reserves or prices medicine. Where invoices are open too (closed by default,
+// pharmacy_invoice.dart) the pharmacy sends a priced invoice in it, and the customer orders that from the cart.
 
 /// The chat channel of a pharmacy conversation; its id stands in for the order id in the chat calls.
 const pharmacyChatChannel = 'pharmacy';
@@ -29,21 +30,74 @@ class PharmacyBranch {
       label = v['branchLabel'] as String? ?? '',
       address = v['addressText'] as String? ?? '',
       conversationId = v['conversationId'] as String?,
-      unread = v['unread'] is int ? v['unread'] as int : 0;
+      unread = v['unread'] is int ? v['unread'] as int : 0,
+      rating = v['rating'] is Map<String, Object?>
+          ? RatingSummary.fromJson(v['rating'] as Json)
+          : null,
+      openNow = v['openNow'] as bool?,
+      opensAt = DateTime.tryParse('${v['nextOpensAt']}'),
+      closesAt = DateTime.tryParse('${v['nextClosesAt']}'),
+      meters = v['distanceMeters'] as int?;
   final String branchId, name, label, address;
   final String? conversationId;
   final int unread;
+  final RatingSummary? rating;
+
+  /// Null from a service that does not say.
+  final bool? openNow;
+  final DateTime? opensAt, closesAt;
+
+  /// The straight line from the address the customer used last; null without one in this area.
+  final int? meters;
+
+  /// «لحد 11 م» while open, «يفتح 9 ص» or «يفتح بكرة 9 ص» while shut, on Cairo's clock; null when nobody knows.
+  String? hoursLine([DateTime? at]) {
+    final now = at ?? serviceNow();
+    if (openNow == true) {
+      final closes = closesAt;
+      return closes == null || closes.difference(now).inHours >= 24
+          ? null
+          : tr('لحد {time}', {'time': _clock(closes)});
+    }
+    final opens = opensAt;
+    if (openNow == null || opens == null) return null;
+    final day = cairoClock(opens), today = cairoClock(now);
+    final days = DateTime.utc(
+      day.year,
+      day.month,
+      day.day,
+    ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
+    return days <= 0
+        ? tr('يفتح {time}', {'time': _clock(opens)})
+        : tr('يفتح {day} {time}', {
+            'day': days == 1 ? tr('بكرة') : _weekdays[day.weekday - 1],
+            'time': _clock(opens),
+          });
+  }
+
+  static String _clock(DateTime at) {
+    final local = cairoClock(at),
+        hour = local.hour % 12 == 0 ? 12 : local.hour % 12,
+        minute = local.minute == 0
+            ? ''
+            : ':${local.minute.toString().padLeft(2, '0')}';
+    return '$hour$minute ${local.hour < 12 ? tr('ص') : tr('م')}';
+  }
 }
 
 /// The pharmacies of a region: empty and closed where staff did not open pharmacy chat.
 class PharmacyList {
   PharmacyList.fromJson(Json v)
     : open = v['open'] == true,
+      invoicesOpen = v['invoicesOpen'] == true,
       retentionDays = v['retentionDays'] is int
           ? v['retentionDays'] as int
           : 30,
       items = objects(v['items']).map(PharmacyBranch.fromJson).toList();
   final bool open;
+
+  /// Pharmacies here answer a prescription with an invoice to order (pharmacy_invoice.dart).
+  final bool invoicesOpen;
   final int retentionDays;
   final List<PharmacyBranch> items;
 }

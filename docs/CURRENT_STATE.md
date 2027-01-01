@@ -6,6 +6,52 @@ Updated 24 December 2026; each section keeps its own date. This is the checkpoin
 
 No real payment or SMS has happened, and no order from the public. Push is built for Android (PUSH.md); it is not recorded yet that a notice reached a real phone through Google. GitHub's checks have run on every pull request since 13 December 2026.
 
+## What a shop adds shows at once (1 January 2027)
+
+Asked for by the owner. Products, names, sizes and add-ons, a products file, product pictures, and the shop's logo and cover show to customers the moment the shop saves them. No migration. Branch `claude/shop-shows-at-once`, on top of `claude/shop-kinds`.
+
+- An administrator can hide a product or remove a picture afterwards, and no edit by the shop brings a hidden product back. Products that were waiting before this stay hidden until an administrator shows them.
+- A pharmacy's products and pictures still wait for staff; customers do not see its products anyway.
+- A new product without a weight and size counts as «خفيف» (1 kg, 1.5 litres), because an order without them finds no vehicle.
+- Clause 3.2 of the draft shop agreement said that staff review first; it now says what happens.
+
+## The page that asks for a ride (1 January 2027)
+
+The owner's picture, built as it is: the map on the whole screen, «رايح فين؟», then «تحب تروح بإيه؟» with a price on every vehicle. The service has one new read, `POST /api/live/rides/plan`, so **the service goes first**: on an older one the page shows no road and no fares. No migration. Details: [PERSONAL_RIDE.md](production/PERSONAL_RIDE.md#customer-app).
+
+## The page of a ride, and writing where to (1 January 2027)
+
+- «مشوارك» after the pictures the owner approved: one map and one sheet from the search to the stars. One new read, `GET /api/live/rides/:id/line`, for the road ahead; on an older service the map shows the places without it. «إلغاء المشوار» is red, and the number and the date are gone.
+- «على فين؟» is written, with the places of that name while the customer types, from open map data on our own server: [PLACES.md](production/PLACES.md). Two new routes, no migration. The server needs the file of places (`PLACES_FILE`); without it only the shops are found.
+
+## Doctors and clinics, closed by default (31 December 2026)
+
+Asked for by the owner. On a branch, not released: every part is built and tested, and nothing shows to customers until staff open a region. Three additive migrations: `20261231200000_clinics`, `20261231210000_clinic_service`, `20261231220000_clinic_patient_own_phone`. How it works, who sees what and how to open it: [CLINICS.md](production/CLINICS.md).
+
+- **Staff** add a clinic and its doctor, open the region, see who really uses the queue, and answer complaints with the patient hidden until they say why.
+- **The clinic** runs today's queue, the days ahead, patients, money (the doctor only), staff and prices in the portal.
+- **The customer** finds a doctor, books for themselves or for one of their people, follows the turn live, moves or cancels it, and after the visit gets the follow-up, a pharmacy to ask and a way to complain.
+
+## The cart page, redrawn (31 December 2026)
+
+Asked for by the owner, who approved the pictures first. Three cards («طلبك», «التوصيل», «الحساب»), a sheet behind each decision, and one red button that says the next step. Only the app changed: prices, orders, idempotency and the API are as they were, and there is no migration. Rules and a picture: [design/v5](design/v5/README.md#the-cart-page-31-december-2026).
+
+## Pharmacy invoices, closed by default (31 December 2026)
+
+Asked for by the owner, who changed the earlier decision that medicine ends at the chat. One migration, `20261231100000_pharmacy_invoices`. Released to staging the same evening with #288 (`577fc0d`; the way back is `22ea0c8`), closed there: the server setting is not set and no area has the switch. Before anyone presses that switch read "Going back to an older version" in the document below.
+
+- A customer photographs the prescription in the pharmacy chat, the pharmacy answers with a numbered, priced invoice, and the customer puts it in the normal cart from its card or by its number, with other shops in the same order: one order, one Rider, one delivery fee. Rules and data: [PHARMACY_INVOICES.md](production/PHARMACY_INVOICES.md).
+- Only its customer opens an invoice, it is ordered once, and it has no time limit. The Rider, the other shops and the staff see a number and a total, never a medicine.
+- It is off unless `PHARMACY_INVOICES_ENABLED=true` and the area's own switch are both on. It must not open to real people before a lawyer and a licensed pharmacist approve it, and before the Google Play listing says so ([OWNER_DECISIONS.md](production/OWNER_DECISIONS.md)).
+
+## Staff sign in with the password alone (31 December 2026)
+
+Asked for by the owner. Support, finance and both administrator roles type the phone number and the password, and no authenticator code, in every environment, also those who had set one up. `IDENTITY_STAFF_MFA_REQUIRED=true` brings the code back. A shop that turned it on for itself is still asked. No migration. Details: [ACCOUNTS.md](ACCOUNTS.md#two-step-sign-in).
+
+## What can be done with a chat message (29 December 2026)
+
+Asked for by the owner. Copy, share, call or copy the phone number in it, reply to it and react to it, in every conversation of the apps and in the shop's portal: [CHAT.md](production/CHAT.md#what-can-be-done-with-a-message). One additive migration, `20261229100000_chat_replies_reactions`. The service goes first: an app on an older service offers no reply and no reaction.
+
 ## The commission page and three demo shops (25 December 2026)
 
 Asked for by the owner. One migration, `20261225210000_shop_commission`.

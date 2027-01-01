@@ -9,6 +9,7 @@ import 'package:tayarak_customer/customer_addresses.dart';
 import 'package:tayarak_customer/customer_anything.dart';
 import 'package:tayarak_customer/customer_quote_preview.dart';
 import 'package:tayarak_customer/customer_ride.dart';
+import 'package:tayarak_customer/ride_request.dart';
 import 'package:tayarak_customer/customer_search.dart';
 import 'package:tayarak_customer/customer_help.dart';
 import 'package:tayarak_customer/customer_offers.dart';
@@ -282,7 +283,7 @@ final customerScreens = <String, Widget Function(TayarakApi)>{
     showMap: false,
   ),
   'ride point': (api) =>
-      RidePointPicker(api: api, isPickup: true, showMap: false),
+      RidePointPicker(api: api, regionId: 'r1', isPickup: true, showMap: false),
   'ride': (api) =>
       CustomerRideScreen(api: api, rideId: 'ride-1', showMap: false),
   'orders tab': (api) => Scaffold(

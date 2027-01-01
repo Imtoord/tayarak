@@ -7,7 +7,7 @@ import { requestOrigin } from '../request-context';
 import { assertAnythingRegion } from '../anything/anything-config';
 import { anythingNoticeTitles } from '../anything/anything-notices';
 import { switchedOff } from '../management/region-services';
-import { blockState, cairo, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, NoticeRow, photoBody, photoData, photoFile, photoUploads, preview, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
+import { blockState, cairo, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, NoticeRow, photoBody, photoData, photoFile, photoUploads, noSuchMessage, preview, reactionInput, reactionLimit, reactionsOf, replyId, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
 import { reportDecision } from './chat-reports';
 
 /**
@@ -89,11 +89,11 @@ export class AnythingChatService {
     if (recent >= 20) throw new HttpException('Message rate exceeded', 429);
   }
   private message(body: unknown, key: unknown) {
-    const input = object(body, ['text']);
+    const input = object(body, ['text', 'replyTo']);
     const message = text(input.text, 'text', 1000);
     if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‪-‮⁦-⁩]/u.test(message)) throw new BadRequestException('Unsupported control characters');
     if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new BadRequestException('Invalid Idempotency-Key');
-    return { message, key };
+    return { message, key, replyToId: replyId(input.replyTo) };
   }
 
   async history(actor: Principal, id: string, before?: string) {
@@ -107,10 +107,10 @@ export class AnythingChatService {
       return { ...state, items: page.reverse().map(row => shown(row, actor.id)), unreadCount: await this.unread(tx, actor.id, id), peerReadSequence: peer._max.lastSequence ?? 0, nextBefore: rows.length > 20 ? page[0].sequence : null, retentionHours: null, staffCanRead: staffChatEnabled() };
     }, { isolationLevel: 'Serializable' });
   }
-  async sendPhoto(actor: Principal, id: string, key: unknown, request: Upload) {
+  async sendPhoto(actor: Principal, id: string, key: unknown, request: Upload, replyTo?: string) {
     await this.db.$transaction(tx => this.access(tx, actor, id));
     await photoUploads.hit(this.db, actor.id);
-    return this.send(actor, id, key, { text: photoBody }, await chatPicture(request));
+    return this.send(actor, id, key, { text: photoBody, replyTo }, await chatPicture(request));
   }
   async photo(actor: Principal, id: string, messageId: string) {
     text(messageId, 'messageId', 64);
@@ -125,22 +125,35 @@ export class AnythingChatService {
     return this.picture(tx, id, messageId);
   }
   async send(actor: Principal, id: string, rawKey: unknown, body: unknown, picture?: ChatPicture) {
-    const { message, key } = this.message(body, rawKey);
+    const { message, key, replyToId } = this.message(body, rawKey);
     return this.db.$transaction(async tx => {
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${actor.id}))`;
       await this.lock(tx, id);
       const { state } = await this.access(tx, actor, id);
       const existing = await tx.anythingChatMessage.findUnique({ where: { senderId_clientKey: { senderId: actor.id, clientKey: key } }, include: { photo: { select: { sha256: true } } } });
       if (existing) {
-        if (existing.anythingOrderId !== id || existing.body !== message || existing.photo?.sha256 !== picture?.sha256) throw new ConflictException('Key reused');
+        if (existing.anythingOrderId !== id || existing.body !== message || existing.replyToId !== replyToId || existing.photo?.sha256 !== picture?.sha256) throw new ConflictException('Key reused');
         return { id: existing.id, sequence: existing.sequence, createdAt: existing.createdAt, isSandbox: false };
       }
       if (state.closed) throw new ConflictException('Conversation closed');
+      if (replyToId && !await tx.anythingChatMessage.findFirst({ where: { id: replyToId, anythingOrderId: id }, select: { id: true } })) throw noSuchMessage();
       await this.rate(tx, actor.id);
-      const created = await tx.anythingChatMessage.create({ data: { anythingOrderId: id, senderId: actor.id, senderRole: actor.role, clientKey: key, body: message, ...(picture ? { kind: 'PHOTO', photo: { create: photoData(picture) } } : {}) }, select: { id: true, sequence: true, createdAt: true } });
+      const created = await tx.anythingChatMessage.create({ data: { anythingOrderId: id, senderId: actor.id, senderRole: actor.role, clientKey: key, body: message, replyToId, ...(picture ? { kind: 'PHOTO', photo: { create: photoData(picture) } } : {}) }, select: { id: true, sequence: true, createdAt: true } });
       await this.notify(tx, id, created.id, (await this.recipients(tx, id)).filter(r => r !== actor.id));
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'CHAT_SENT', entityKind: 'AnythingOrder', entityId: id } });
       return { ...created, isSandbox: false };
+    });
+  }
+  /** This person's reaction to one message, as in order chat. */
+  async react(actor: Principal, id: string, body: unknown) {
+    const { messageId, emoji } = reactionInput(body);
+    await this.db.$transaction(tx => this.access(tx, actor, id));
+    await reactionLimit.hit(this.db, actor.id);
+    return this.db.$transaction(async tx => {
+      if ((await this.access(tx, actor, id)).state.closed) throw new ConflictException('Conversation closed');
+      if (!await tx.anythingChatMessage.findFirst({ where: { id: messageId, anythingOrderId: id }, select: { id: true } })) throw noSuchMessage();
+      await tx.anythingChatReaction.upsert({ where: { messageId_actorId: { messageId, actorId: actor.id } }, create: { messageId, actorId: actor.id, emoji }, update: { emoji } });
+      return { messageId, reactions: reactionsOf(await tx.anythingChatReaction.findMany({ where: { messageId } }), actor.id) };
     });
   }
   async read(actor: Principal, id: string, body: unknown) {
@@ -340,9 +353,10 @@ export class AnythingChatController {
   constructor(private readonly chat: AnythingChatService) {}
   @Get() @Header('Cache-Control', 'no-store') history(@Req() r: AuthRequest, @Param('id') id: string, @Query('before') before?: string) { return this.chat.history(r.principal, id, before); }
   @Post() @Header('Cache-Control', 'no-store') send(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.send(r.principal, id, r.headers['idempotency-key'], body); }
-  @Post('photos') @Header('Cache-Control', 'no-store') sendPhoto(@Req() r: Upload, @Param('id') id: string) { return this.chat.sendPhoto(r.principal, id, r.headers['idempotency-key'], r); }
+  @Post('photos') @Header('Cache-Control', 'no-store') sendPhoto(@Req() r: Upload, @Param('id') id: string, @Query('replyTo') replyTo?: string) { return this.chat.sendPhoto(r.principal, id, r.headers['idempotency-key'], r, replyTo); }
   @Get('photos/:messageId') @Header('Cache-Control', 'private, no-store') photo(@Req() r: AuthRequest, @Param('id') id: string, @Param('messageId') message: string) { return this.chat.photo(r.principal, id, message); }
   @Post('read') @Header('Cache-Control', 'no-store') read(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.read(r.principal, id, body); }
   @Post('block') @Header('Cache-Control', 'no-store') block(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.block(r.principal, id, body); }
   @Post('reports') @Header('Cache-Control', 'no-store') report(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.report(r.principal, id, body); }
+  @Post('reactions') @Header('Cache-Control', 'no-store') react(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.react(r.principal, id, body); }
 }

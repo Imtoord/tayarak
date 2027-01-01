@@ -60,16 +60,11 @@ const off = (value: string | undefined) => value === undefined || value.trim() =
 const production = (environment: string | undefined) => environment === 'staging' || environment === 'production';
 
 /**
- * Staff (SUPPORT, FINANCE, ADMIN, SUPER_ADMIN) must use two-step sign-in unless an opt-out is allowed:
- * - staging, production and any unknown NODE_ENV: always required; the switch is ignored.
- * - development: required unless IDENTITY_STAFF_MFA_REQUIRED=false.
- * - test: off unless IDENTITY_STAFF_MFA_REQUIRED=true, so each test suite opts in explicitly.
+ * Staff (SUPPORT, FINANCE, ADMIN, SUPER_ADMIN) sign in with the phone number and the password alone (owner, 31 December
+ * 2026), in every environment. IDENTITY_STAFF_MFA_REQUIRED=true brings the authenticator code back for all of them.
  */
 export function staffMfaRequired(env: Env = process.env): boolean {
-  const flag = env.IDENTITY_STAFF_MFA_REQUIRED?.trim().toLowerCase();
-  if (env.NODE_ENV === 'test') return flag === 'true';
-  if (env.NODE_ENV === 'development') return flag !== 'false';
-  return true;
+  return env.IDENTITY_STAFF_MFA_REQUIRED?.trim().toLowerCase() === 'true';
 }
 
 /**
@@ -131,10 +126,11 @@ export function loadConfig(env: Env = process.env): ApiConfig {
   }
 
   const mfa = staffMfaRequired(env);
-  if (production(environment) && env.IDENTITY_STAFF_MFA_REQUIRED?.trim().toLowerCase() === 'false')
-    problems.push('IDENTITY_STAFF_MFA_REQUIRED=false is allowed only in development and test');
-  if ((mfa || env.SHOP_MFA_REQUIRED === 'true') && !/^[a-f0-9]{64}$/.test(env.IDENTITY_MFA_KEY ?? ''))
-    problems.push('IDENTITY_MFA_KEY must be 64 lowercase hex characters (32 random bytes) while staff two-step sign-in is required');
+  // A mistyped value must not leave the code off without a word.
+  if (!mfa && !off(env.IDENTITY_STAFF_MFA_REQUIRED)) problems.push('IDENTITY_STAFF_MFA_REQUIRED must be true or false');
+  // Shops may turn two-step sign-in on by themselves, so a deployed server always has a key.
+  if ((mfa || env.SHOP_MFA_REQUIRED === 'true' || production(environment)) && !/^[a-f0-9]{64}$/.test(env.IDENTITY_MFA_KEY ?? ''))
+    problems.push('IDENTITY_MFA_KEY must be 64 lowercase hex characters (32 random bytes) in staging and production, and wherever two-step sign-in is required');
 
   let origins: string[] = [];
   const originSetting = env.CLIENT_ORIGINS ?? env.ADMIN_ORIGIN;

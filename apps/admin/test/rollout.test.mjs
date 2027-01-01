@@ -80,7 +80,7 @@ it('the pause button asks why on the page, posts the change, then reads the serv
 });
 
 it('names the service another one depends on when that is what closed it', () => {
-  for (const [name, parent] of [['SHOP_PICKUP', 'SHOP_ORDERS'], ['PHARMACY_CHAT', 'CHAT'], ['SHOP_CHAT', 'CHAT']]) {
+  for (const [name, parent] of [['SHOP_PICKUP', 'SHOP_ORDERS'], ['PHARMACY_CHAT', 'CHAT'], ['SHOP_CHAT', 'CHAT'], ['PHARMACY_INVOICES', 'PHARMACY_CHAT']]) {
     const b = body(), i = serviceOrder.indexOf(name);
     b.regions[0].services[i] = service(name, { closedBy: 'PARENT_CLOSED', serverOpen: true, closedByDefault: true });
     const row = parseRollout(b).regions[0].services[i];

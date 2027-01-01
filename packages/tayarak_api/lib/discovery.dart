@@ -63,6 +63,19 @@ class HomeCategory {
   String get name => isEnglish ? nameEn : nameAr;
 }
 
+/// A kind of shop the region's staff added («خضار وفاكهة»), beside the fixed ones (docs/production/SHOP_KINDS.md).
+class ShopKind {
+  ShopKind.fromJson(Json value)
+    : id = text(value['id']),
+      nameAr = text(value['nameAr']),
+      nameEn = text(value['nameEn']),
+      emoji = text(value['emoji']);
+  final String id, nameAr, nameEn, emoji;
+
+  /// The name in the language on screen.
+  String get name => isEnglish ? nameEn : nameAr;
+}
+
 /// A promotion code the home may show. Only ever sent while real orders accept codes (owner decision D12).
 class HomeOffer {
   HomeOffer.fromJson(Json value)
@@ -92,6 +105,11 @@ class HomeDiscovery {
     : categories = objects(value['categories'])
           .map(HomeCategory.fromJson)
           .toList(),
+      // A service from before the added kinds says nothing about them.
+      shopKinds = [
+        for (final kind in (value['shopKinds'] as List?) ?? const [])
+          ShopKind.fromJson(jsonObject(kind)),
+      ],
       featured = objects(value['featured']).map(Branch.fromJson).toList(),
       offersEnabled = jsonObject(value['offers'])['enabled'] == true,
       offers = jsonObject(value['offers'])['enabled'] == true
@@ -101,10 +119,14 @@ class HomeDiscovery {
           : const [];
   const HomeDiscovery.empty()
     : categories = const [],
+      shopKinds = const [],
       featured = const [],
       offersEnabled = false,
       offers = const [];
   final List<HomeCategory> categories;
+
+  /// The added kinds with a shop to order from now.
+  final List<ShopKind> shopKinds;
   final List<Branch> featured;
 
   /// False while real orders refuse codes: then [offers] is always empty and the home has no offers row.

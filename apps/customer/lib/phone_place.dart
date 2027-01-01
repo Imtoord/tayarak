@@ -7,12 +7,19 @@ import 'package:latlong2/latlong.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 
+/// A made-up place, for the local demo windows only (`--dart-define=SIMULATED_POSITION=true`, as in the Rider app): the
+/// middle of the demo map. A normal build never has it.
+const _simulated = bool.fromEnvironment('SIMULATED_POSITION');
+
 bool get phonePlaceSupported =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    _simulated || !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 /// Where the phone is, and how many metres off that may be ([rough]) when it is too far off to be a door. [refused] is
 /// said when the customer does not allow it: what they can do instead.
 Future<({LatLng at, int? rough})> phonePlace({required String refused}) async {
+  if (_simulated) {
+    return (at: LatLng(demoOrigin[0], demoOrigin[1]), rough: null);
+  }
   if (!await Geolocator.isLocationServiceEnabled()) {
     throw ApiException(0, tr('شغّل الـ GPS من إعدادات الموبايل.'));
   }

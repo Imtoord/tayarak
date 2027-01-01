@@ -119,6 +119,13 @@ String shopsText(int n) => counted(
   few: tr('{n} محلات', {'n': n}),
   many: tr('{n} محل', {'n': n}),
 );
+String pharmaciesText(int n) => counted(
+  n,
+  one: tr('صيدلية واحدة'),
+  two: tr('صيدليتين'),
+  few: tr('{n} صيدليات', {'n': n}),
+  many: tr('{n} صيدلية', {'n': n}),
+);
 String restaurantsText(int n) => counted(
   n,
   one: tr('مطعم واحد'),
@@ -132,6 +139,22 @@ String productsText(int n) => counted(
   two: tr('منتجين'),
   few: tr('{n} منتجات', {'n': n}),
   many: tr('{n} منتج', {'n': n}),
+);
+
+/// Single things in the cart, whatever they are: two of one product are two pieces.
+String piecesText(int n) => counted(
+  n,
+  one: tr('قطعة واحدة'),
+  two: tr('قطعتين'),
+  few: tr('{n} قطع', {'n': n}),
+  many: tr('{n} قطعة', {'n': n}),
+);
+String medicinesText(int n) => counted(
+  n,
+  one: tr('دوا واحد'),
+  two: tr('دوايين'),
+  few: tr('{n} أدوية', {'n': n}),
+  many: tr('{n} دوا', {'n': n}),
 );
 String offersText(int n) => counted(
   n,

@@ -37,6 +37,11 @@ class CartStore extends ChangeNotifier {
   /// Confirmations («أكّد الطلب») that got no answer, by their key: the service may have made an order of one of them.
   final Map<String, SentCheckout> _unanswered = {};
 
+  /// Changes of a pharmacy's invoice nobody answered yet, and the ones on their way.
+  final Map<String, ({bool inCart, int version, String key})> _lostInvoices =
+      {};
+  final Set<String> _moving = {};
+
   /// Products whose same quantity must still be sent (accepting a new price).
   final Set<String> _force = {};
   final _errors = StreamController<String>.broadcast();
@@ -56,6 +61,8 @@ class CartStore extends ChangeNotifier {
     _wanted.clear();
     _prices.clear();
     _lost.clear();
+    _lostInvoices.clear();
+    _moving.clear();
     _unanswered.clear();
   }
 
@@ -71,8 +78,7 @@ class CartStore extends ChangeNotifier {
   }
 
   /// The cart is empty and one of them was sent from it: the order it made may be what emptied it.
-  bool get maybeOrdered =>
-      cart?.lines.isEmpty == true && _unanswered.isNotEmpty;
+  bool get maybeOrdered => cart?.isEmpty == true && _unanswered.isNotEmpty;
 
   void keepUnanswered(SentCheckout checkout) {
     _sync();
@@ -93,7 +99,7 @@ class CartStore extends ChangeNotifier {
   /// as well be the work of an order.
   void _read(Cart value) {
     _cart = value;
-    if (value.lines.isNotEmpty) _changed(value.version);
+    if (!value.isEmpty) _changed(value.version);
   }
 
   CartLine? line(String id) =>
@@ -116,17 +122,18 @@ class CartStore extends ChangeNotifier {
       .fold(0, (sum, key) => sum + qtyOf(key));
 
   /// Units in the cart (the red counter).
-  int get count => _ids.fold(0, (sum, id) => sum + qtyOf(id));
+  int get count =>
+      _ids.fold(cart?.invoices.length ?? 0, (sum, id) => sum + qtyOf(id));
 
   /// The goods total as shown now. The service's total wins as soon as it answers.
   int get total => _ids.fold(
-    0,
+    cart?.invoices.fold<int>(0, (sum, i) => sum + i.totalPiasters) ?? 0,
     (sum, id) =>
         sum + qtyOf(id) * (line(id)?.observedPiasters ?? _prices[id] ?? 0),
   );
 
   /// True while a change has not been answered yet.
-  bool get settling => _wanted.isNotEmpty;
+  bool get settling => _wanted.isNotEmpty || _moving.isNotEmpty;
 
   /// Reads the cart from the service. Quiet: a failure goes to [errors].
   Future<void> load() async {
@@ -226,6 +233,67 @@ class CartStore extends ChangeNotifier {
     } on ApiException catch (e) {
       if ([400, 401, 403, 404, 409].contains(e.status)) _lost.remove(id);
       rethrow;
+    }
+  }
+
+  /// Puts a pharmacy's invoice in the cart, or takes it out. Null when it is done, otherwise why not. It waits its turn
+  /// behind the products; the same change that got no answer is sent again with its own key.
+  Future<String?> setInvoice(
+    String id, {
+    required bool inCart,
+    String? regionId,
+  }) {
+    _sync();
+    _moving.add(id);
+    notifyListeners();
+    final done = Completer<String?>();
+    _queue = _queue.then((_) async {
+      final problem = await _moveInvoice(id, inCart, regionId);
+      _moving.remove(id);
+      if (problem == null && inCart) bumps++;
+      notifyListeners();
+      done.complete(problem);
+    });
+    return done.future;
+  }
+
+  Future<String?> _moveInvoice(String id, bool inCart, String? region) async {
+    try {
+      var command = _lostInvoices[id];
+      if (command == null || command.inCart != inCart) {
+        var current = await api.cart();
+        // A customer who has not picked an area yet, or only looked at another one, has an empty cart there.
+        if (inCart &&
+            region != null &&
+            current.isEmpty &&
+            current.regionId != region) {
+          current = await api.createCart(region, mutationKey());
+        }
+        _read(current);
+        command = (
+          inCart: inCart,
+          version: current.version,
+          key: mutationKey(),
+        );
+      }
+      _lostInvoices[id] = command;
+      final answer = await api.setInvoice(
+        id,
+        command.key,
+        inCart: inCart,
+        version: command.version,
+      );
+      _lostInvoices.remove(id);
+      _cart = answer;
+      _changed(answer.version);
+      return null;
+    } on ApiException catch (e) {
+      if ([400, 401, 403, 404, 409, 503].contains(e.status)) {
+        _lostInvoices.remove(id);
+      }
+      return e.message;
+    } catch (_) {
+      return tr('حصلت مشكلة. حدّث البيانات وجرب تاني.');
     }
   }
 

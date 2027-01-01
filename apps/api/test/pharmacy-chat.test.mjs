@@ -49,7 +49,7 @@ describe('Pharmacy chat', { concurrency: false }, () => {
     const s = await service();
     assert.equal(s.closedByDefault, true); assert.equal(s.open, false); assert.equal(s.closedBy, 'STAFF_SWITCH');
     const customer = await L.user('CUSTOMER');
-    assert.deepEqual(await L.ok(customer, `/pharmacy-chats/pharmacies?regionId=${L.region.id}`), { open: false, retentionDays: 30, items: [] });
+    assert.deepEqual(await L.ok(customer, `/pharmacy-chats/pharmacies?regionId=${L.region.id}`), { open: false, invoicesOpen: false, retentionDays: 30, items: [] });
     const r = await L.api(customer, '/pharmacy-chats', 'POST', { branchId: pharmacy.id });
     assert.equal(r.status, 503); assert.match(r.body.message, /not open/);
     // Open in the switch but chat itself off on the server: still closed.
@@ -80,6 +80,25 @@ describe('Pharmacy chat', { concurrency: false }, () => {
     assert.equal((await L.ok(customer, `/catalog/branches?regionId=${L.region.id}`)).some(i => i.id === pharmacy.id), false);
   });
 
+  it('says how far each pharmacy is from the customer\'s last address, whether it is open and its rating, never the address', async () => {
+    const customer = await L.user('CUSTOMER'), path = `/pharmacy-chats/pharmacies?regionId=${L.region.id}`;
+    const far = await L.ok(customer, path);
+    assert.deepEqual(far.items.map(i => i.distanceMeters), [null, null], 'no saved address: nobody guesses');
+    assert.deepEqual(far.items.map(i => [i.openNow, i.nextOpensAt, i.nextClosesAt]), [[true, null, null], [true, null, null]], 'no weekly hours: open as before');
+    assert.deepEqual(far.items[0].rating, { average: null, count: 0 });
+    // An older address beside the first pharmacy, and the one used last beside the second.
+    const saved = (latitude, lastUsedAt) => L.db.customerAddress.create({ data: { customerId: customer.id, label: 'Synthetic', details: 'Synthetic private details', latitude, longitude: 31.002, lastUsedAt } });
+    await saved(27.002, new Date(Date.now() - 86_400_000)); await saved(27.0031, new Date());
+    await L.db.branchClosure.create({ data: { branchId: pharmacy.id, startsAt: new Date(Date.now() - 60_000), endsAt: new Date(Date.now() + 3_600_000), reason: 'Synthetic', createdById: superAdmin.id } });
+    try {
+      const near = await L.ok(customer, path);
+      assert.deepEqual(near.items.map(i => i.branchId), [otherPharmacy.id, pharmacy.id], 'the nearest first');
+      assert.ok(near.items[0].distanceMeters < 20 && near.items[1].distanceMeters > 100 && near.items[1].distanceMeters < 140, JSON.stringify(near.items));
+      assert.equal(near.items[1].openNow, false); assert.ok(near.items[1].nextOpensAt);
+      assert.ok(!JSON.stringify(near).includes('Synthetic private') && !JSON.stringify(near).includes('27.003'));
+    } finally { await L.db.branchClosure.deleteMany({ where: { branchId: pharmacy.id } }); }
+  });
+
   it('the customer and the pharmacy write text and photos; only they read them; notices and pushes go to the other side', async () => {
     const customer = await L.user('CUSTOMER'), stranger = await L.user('CUSTOMER'), rider = await L.rider();
     await L.db.deviceToken.create({ data: { userId: pharmacist.id, token: 'synthetic-pharmacist-device-' + randomUUID(), platform: 'ANDROID' } });
@@ -95,7 +114,7 @@ describe('Pharmacy chat', { concurrency: false }, () => {
     const theirs = await L.ok(pharmacist, '/pharmacy-chats');
     const row = theirs.items.find(i => i.id === c.id);
     assert.equal(row.unread, 2); assert.equal(row.customerName, customer.displayName); assert.equal(theirs.unreadTotal >= 2, true);
-    assert.deepEqual(theirs.branches, [{ id: pharmacy.id, label: pharmacy.label, pharmacyName: 'Synthetic pharmacy', category: 'PHARMACY', open: true }], 'the portal shows the screen to pharmacy staff');
+    assert.deepEqual(theirs.branches, [{ id: pharmacy.id, label: pharmacy.label, pharmacyName: 'Synthetic pharmacy', category: 'PHARMACY', open: true, invoicesOpen: false }], 'the portal shows the screen to pharmacy staff');
     assert.deepEqual((await L.ok(grocer, '/pharmacy-chats')).branches, [], 'and not to a grocery');
     const history = await L.ok(pharmacist, chat(c.id));
     assert.deepEqual(history.items.map(m => m.kind), ['TEXT', 'PHOTO']);

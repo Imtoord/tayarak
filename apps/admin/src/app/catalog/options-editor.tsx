@@ -38,7 +38,7 @@ export default function OptionsEditor({ session, expired, product, staff, onSave
     try { body = optionsBody(drafts ?? [], optionsVersion(read, product), reason); } catch (e) { setProblem(e instanceof ApiError ? e.message : t('راجع البيانات.')); return; }
     void run(async () => {
       const [saved] = parseProducts([await session.request(path, { method: 'PUT', key: crypto.randomUUID(), body })]);
-      show(saved.version, saved.optionGroups); onSaved(saved, staff || saved.isApproved ? t('الأحجام والإضافات اتحفظت.') : t('الأحجام والإضافات اتحفظت. الأسماء الجديدة بتظهر للعملاء بعد مراجعة الإدارة.'));
+      show(saved.version, saved.optionGroups); onSaved(saved, staff || saved.isApproved ? t('الأحجام والإضافات اتحفظت.') : t('الأحجام والإضافات اتحفظت. المنتج مش ظاهر للعملاء دلوقتي.'));
     });
   };
   const hasSize = drafts?.some(g => g.kind === 'SIZE');

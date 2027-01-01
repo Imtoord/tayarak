@@ -58,7 +58,7 @@ const settings = async answer => {
   const files = () => page.all().filter(n => n.type === 'input' && n.props.type === 'file');
   return { page, session, photo, files, choose: async index => { files().at(index).props.onChange({ target: { files: ['a photo'], value: 'photo.jpg' } }); await page.settle(); } };
 };
-const received = /الصورة وصلت للإدارة/;
+const received = /الصورة ظهرت للعملاء|الصورة اتحفظت\. المنتج مش ظاهر للعملاء/;
 test('while a chosen picture is made ready the page says so and its buttons wait, and then it is sent', async () => {
   const upload = later(), { page, session, photo, files, choose } = await settings(() => upload.promise), ready = new Blob(['x']);
   assert.doesNotMatch(page.words(), /بنجهّز الصورة/); await choose(0);

@@ -5,7 +5,7 @@ import { PrismaService } from '../database/prisma.service';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, object, phone, searchedPhone, text } from '../validation';
 import { AccountModule, AccountService } from './accounts';
-import { AuthRequest, endSessions, IdentityService, isAdmin, Principal, sessionStillOpen } from './identity';
+import { appRoles, AuthRequest, endSessions, IdentityService, isAdmin, Principal, secondStepAsked, sessionStillOpen } from './identity';
 import { hashPassword } from './password';
 import { emailAddress } from './mailbox';
 import { requestOrigin } from '../request-context';
@@ -15,8 +15,11 @@ const pageSize = 50;
 /** Finance is created above the region so that a regional admin cannot supply their own second approver. */
 const managedBy: Partial<Record<UserRole, readonly UserRole[]>> = { ADMIN: ['MERCHANT', 'RIDER', 'SUPPORT'], SUPER_ADMIN: ['MERCHANT', 'RIDER', 'SUPPORT', 'FINANCE', 'ADMIN', 'CUSTOMER'] };
 const select = { id: true, phone: true, displayName: true, role: true, isActive: true, version: true, createdAt: true, passwordSetAt: true, googleSub: true, email: true, mfa: { select: { enabledAt: true } }, rider: { select: { status: true } },
-  regions: { select: { region: { select: { id: true, name: true } } } }, branches: { select: { branch: { select: { id: true, label: true, regionId: true, vendor: { select: { name: true } } } } } } } satisfies Prisma.UserSelect;
+  regions: { select: { region: { select: { id: true, name: true } } } }, branches: { select: { branch: { select: { id: true, label: true, regionId: true, vendor: { select: { name: true } } } } } },
+  clinicMemberships: { select: { clinic: { select: { id: true, name: true, regionId: true } } } } } satisfies Prisma.UserSelect;
 type Row = Prisma.UserGetPayload<{ select: typeof select }>;
+/** Every region that an account reaches: its own, those of its shop branches, and those of the clinics it works at. */
+const reach = (row: Row) => [...row.regions.map(r => r.region.id), ...row.branches.map(b => b.branch.regionId), ...row.clinicMemberships.map(m => m.clinic.regionId)];
 /** A customer with an email recovers alone. One that staff made has no email, and without this no way back in. */
 const codeByStaff = (row: { role: UserRole; email: string | null }) => row.role !== 'CUSTOMER' || (process.env.CUSTOMER_STAFF_ONBOARDING === 'true' && !row.email);
 const ids = (value: unknown, name: string): string[] => {
@@ -33,13 +36,13 @@ export class AccountAdministration {
   private async ownRegions(db: Db, user: Principal): Promise<Set<string> | null> { return user.role === 'SUPER_ADMIN' ? null : new Set((await db.regionMembership.findMany({ where: { userId: user.id }, select: { regionId: true } })).map(row => row.regionId)); }
   /** A regional admin needs every region the account reaches, not only one of them. */
   private manages(user: Principal, own: Set<string> | null, row: Row) {
-    return row.id !== user.id && !!managedBy[user.role]?.includes(row.role) && (!own || (row.regions.length + row.branches.length > 0 && [...row.regions.map(r => r.region.id), ...row.branches.map(b => b.branch.regionId)].every(id => own.has(id))));
+    return row.id !== user.id && !!managedBy[user.role]?.includes(row.role) && (!own || (reach(row).length > 0 && reach(row).every(id => own.has(id))));
   }
   private view(user: Principal, own: Set<string> | null, row: Row) {
-    const { mfa, rider, regions, branches, passwordSetAt, googleSub, email, phone: number, ...rest } = row;
+    const { mfa, rider, regions, branches, clinicMemberships, passwordSetAt, googleSub, email, phone: number, ...rest } = row;
     // Customer phones are for finding an account, not for a contact list.
-    return { ...rest, phone: row.role === 'CUSTOMER' ? `${number.slice(0, 3)}•••${number.slice(-3)}` : number, activated: !!passwordSetAt || !!googleSub, mfaEnabled: !!mfa?.enabledAt, riderStatus: rider?.status ?? null, regions: regions.map(r => r.region),
-      branches: branches.map(({ branch }) => ({ id: branch.id, label: branch.label, vendorName: branch.vendor.name })), canManage: this.manages(user, own, row), canGetSetupCode: codeByStaff({ role: row.role, email }),
+    return { ...rest, phone: row.role === 'CUSTOMER' ? `${number.slice(0, 3)}•••${number.slice(-3)}` : number, activated: !!passwordSetAt || !!googleSub, mfaEnabled: !!mfa?.enabledAt, mfaOffered: !appRoles.includes(row.role) && secondStepAsked(row.role), riderStatus: rider?.status ?? null, regions: regions.map(r => r.region),
+      branches: branches.map(({ branch }) => ({ id: branch.id, label: branch.label, vendorName: branch.vendor.name })), clinics: clinicMemberships.map(({ clinic }) => ({ id: clinic.id, name: clinic.name })), canManage: this.manages(user, own, row), canGetSetupCode: codeByStaff({ role: row.role, email }),
       // Staff see the email of the accounts they keep (a customer's stays private): password and phone codes go there.
       ...(row.role === 'CUSTOMER' ? {} : { email }) };
   }
@@ -51,7 +54,7 @@ export class AccountAdministration {
     const own = await this.ownRegions(this.db, user);
     if (!regionId && own) throw new BadRequestException('Choose a region');
     if (regionId && own && !own.has(regionId)) throw new NotFoundException();
-    const inRegion: Prisma.UserWhereInput = regionId ? { OR: [{ regions: { some: { regionId } } }, { branches: { some: { branch: { regionId } } } }, { role: 'CUSTOMER', orders: { some: { regionId } } }] } : {};
+    const inRegion: Prisma.UserWhereInput = regionId ? { OR: [{ regions: { some: { regionId } } }, { branches: { some: { branch: { regionId } } } }, { clinicMemberships: { some: { clinic: { regionId } } } }, { role: 'CUSTOMER', orders: { some: { regionId } } }] } : {};
     const number = search ? searchedPhone(search, 8) : null;
     const found: Prisma.UserWhereInput = !search ? {} : number ? { phone: number } : { displayName: { contains: search, mode: 'insensitive' } };
     const rows = await this.db.user.findMany({ where: { AND: [inRegion, found, role ? { role } : {}, after ? { id: { gt: after } } : {}] }, select, orderBy: { id: 'asc' }, take: pageSize + 1 });
@@ -59,7 +62,7 @@ export class AccountAdministration {
   }
   private async target(db: Db, user: Principal, id: string) {
     const own = await this.ownRegions(db, user), row = await db.user.findUnique({ where: { id }, select });
-    if (!row || (own && ![...row.regions.map(r => r.region.id), ...row.branches.map(b => b.branch.regionId)].some(region => own.has(region)))) throw new NotFoundException();
+    if (!row || (own && !reach(row).some(region => own.has(region)))) throw new NotFoundException();
     if (!this.manages(user, own, row)) throw new ForbiddenException('This account is managed at a higher level');
     return { own, row };
   }
@@ -183,6 +186,13 @@ export class AccountAdministration {
     const rows = await this.db.authSession.findMany({ where: { userId: id, ...sessionStillOpen(new Date()) }, orderBy: { lastSeenAt: 'desc' }, take: 50, select: { id: true, createdAt: true, lastSeenAt: true, expiresAt: true, refreshExpiresAt: true, mfaAt: true, refreshHash: true } });
     return rows.map(({ refreshHash, refreshExpiresAt, ...r }) => ({ ...r, expiresAt: refreshExpiresAt ?? r.expiresAt, app: refreshHash !== null }));
   }
+  /** For a clinic (clinics/clinic-admin.ts): an account that is there already may work at it only if this person manages it. */
+  async mayJoinClinic(tx: Db, user: Principal, number: string) {
+    const row = await tx.user.findFirst({ where: { phone: number, role: { not: 'CUSTOMER' } }, select });
+    if (!row) return null;
+    if (row.role !== 'MERCHANT' || !row.isActive || !this.manages(user, await this.ownRegions(tx, user), row)) throw new ConflictException('This phone already has an account that cannot be used here');
+    return { id: row.id, displayName: row.displayName };
+  }
   /** Ends every session of the account at once (a lost phone, a suspected takeover), and what those phones receive. Audited with the reason. */
   revokeSessions(user: Principal, id: string, body: unknown) {
     return this.sensitive(user, id, body, async (tx, row, reason) => {
@@ -206,7 +216,7 @@ class AccountAdministrationController {
   @Post(':id/sessions/revoke') @HttpCode(200) @Header('Cache-Control', 'no-store') revokeSessions(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.revokeSessions(r.principal, id, b); }
   @Post(':id/mfa-reset') @HttpCode(200) resetMfa(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.resetMfa(r.principal, id, b); }
 }
-@Module({ imports: [AccountModule], controllers: [AccountAdministrationController], providers: [AccountAdministration, Mutations] })
+@Module({ imports: [AccountModule], controllers: [AccountAdministrationController], providers: [AccountAdministration, Mutations], exports: [AccountAdministration] })
 export class AccountAdministrationModule {}
 
 /** An optional email for an account staff make; empty means none. */
@@ -223,6 +233,6 @@ async function taken<T>(work: Promise<T>): Promise<T> {
 }
 
 /** One email per non-customer account (a customer account may share it: one person can be both, D10 email rules). */
-async function emailFree(tx: Db, email: string, except?: string) {
+export async function emailFree(tx: Db, email: string, except?: string) {
   if (await tx.user.findFirst({ where: { email, role: { not: 'CUSTOMER' }, ...(except ? { id: { not: except } } : {}) }, select: { id: true } })) throw new ConflictException('This email is already on another account');
 }

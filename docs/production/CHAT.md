@@ -4,6 +4,17 @@ Status: **built, off by default.** Text and pictures (owner decision, 14 Decembe
 
 **Pictures:** `POST …/chat/<channel>/photos` takes one JPEG (the shop's routes and order-anything chat have the same one) and stores it with its message in one transaction; the `Idempotency-Key` makes a retry the same message. `GET …/photos/<messageId>` answers only people who may read that conversation now, and staff through the inbox, `private, no-store`. The message body is the word «صورة», which an older app shows. The notice never carries the picture. At most 40 pictures an hour per person, inside the limit of 20 messages a minute. The picture is deleted with its message (`RETENTION_CHAT_DAYS`).
 
+## What can be done with a message
+
+Owner, 29 December 2026. A tap or a long press on a message in the apps, or «خيارات» under it in the shop's portal:
+
+- **Copy and share** (words only, not pictures). Sharing opens the phone's own share sheet (`tayarak/share` in both `MainActivity` files). Nothing is sent to the service.
+- **Phone numbers:** a number in a message is underlined; a tap opens the dialer with the number in it, and the person presses call. The menu also calls or copies just the number. An Egyptian mobile, a landline with its code or a number with a country code counts; a longer run of digits (a card, a national ID) does not. The rule is in `message_text.dart` and `chat.mjs` (`messageParts`), with the same cases tested in both.
+- **Reply:** `POST …/chat { text, replyTo }`, or `POST …/photos?replyTo=<messageId>`. The answered message must be in the same conversation (400 otherwise). Messages then carry `replyTo` (id, sender's role, kind, first 80 characters) or null. When retention deletes the answered message, the answer stays without it.
+- **Reaction:** `POST …/chat/reactions { messageId, emoji }`, one of 👍 ❤️ 😂 😮 😢 🙏 (a database check refuses others), one per person and message; `emoji: null` takes it back. The answer is `{ messageId, reactions: [{ emoji, count, mine }] }`, and messages carry `reactions`. No notice, no push and no audit row. At most 60 a minute per person.
+
+Reply and reaction follow the conversation: the same people, and only while it is open for writing. The shop's routes, order-anything requests and shop or pharmacy conversations have them too. Staff see replies and reactions in the inbox and send neither. An app that finds no `reactions` on a message is talking to an older service and offers only copy, share, call and report. Tables: `ChatReaction`, `AnythingChatReaction`, `PharmacyChatReaction` and `replyToId` on the three message tables (migration `20261229100000_chat_replies_reactions`, additive); reactions are deleted with their message.
+
 ## The three conversations
 
 | Kind | Channel | Who takes part | Opens | Closes for writing |

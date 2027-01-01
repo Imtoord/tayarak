@@ -3,11 +3,14 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_screen.dart';
+import 'checkout_parts.dart';
 import 'keep_fresh.dart';
 import 'live_return_screen.dart';
+import 'pharmacy_invoice_screen.dart';
 import 'photo.dart';
 import 'pickup_card.dart';
 import 'promotion_field.dart';
@@ -18,7 +21,6 @@ import 'substitutions_screen.dart';
 import 'slot_picker.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
-import 'vehicle_choice.dart';
 import 'l10n.dart';
 
 mixin _LiveWork<T extends StatefulWidget> on State<T> {
@@ -942,6 +944,7 @@ class _LiveOrderDetailsState extends State<LiveOrderDetails> with _LiveWork {
           child: OrderLinesList(
             lines: s.lines,
             refused: !order.billed.contains(s),
+            onInvoice: (id) => showInvoice(context, widget.api, id),
             // Owner, 17 December 2026: an item can leave the order while the shop still prepares it.
             onRemove: open && s.canRemoveItems && !busy
                 ? (line) => removeLine(s, line)
@@ -1138,7 +1141,12 @@ class SentCheckout {
   }
 }
 
-/// Places a real cash-on-delivery order: a saved address, a vehicle, a real price, then one confirmation.
+/// What [LiveCheckoutScreen.editAddress] answers when the customer asked, inside the address form, to remove it.
+const removeThisAddress = 'remove-this-address';
+
+/// Places a real cash-on-delivery order on one page of three cards (owner, 31 December 2026): what is ordered, how it is
+/// received, and what it comes to; then one confirmation. Each decision is a row that already has an answer, and opens
+/// its sheet.
 class LiveCheckoutScreen extends StatefulWidget {
   const LiveCheckoutScreen({
     super.key,
@@ -1151,8 +1159,10 @@ class LiveCheckoutScreen extends StatefulWidget {
     this.vehicles,
     this.online,
     this.items,
+    this.goods,
     this.title,
-    this.actions,
+    this.subtitle,
+    this.onRefresh,
     this.settling = false,
     this.onPlaced,
     this.onStale,
@@ -1166,9 +1176,14 @@ class LiveCheckoutScreen extends StatefulWidget {
   /// own editable cart lines, shown in place of the read-only list. A new [cart] version asks the price again.
   final Widget? items;
 
-  /// The screen's title and app bar actions; «تأكيد الطلب» when it is not the cart.
-  final String? title;
-  final List<Widget>? actions;
+  /// What the goods come to with the last change of a quantity, before the service saved it.
+  final int? goods;
+
+  /// The screen's title and the line under it; «تأكيد الطلب» when it is not the cart.
+  final String? title, subtitle;
+
+  /// Pulling the page down reads the cart again.
+  final Future<void> Function()? onRefresh;
 
   /// The cart is still saving a quantity change: the order waits for it.
   final bool settling;
@@ -1204,7 +1219,8 @@ class LiveCheckoutScreen extends StatefulWidget {
   /// (QA 1.0.0 B5: checkout used to dead-end when no address was saved).
   final Future<String?> Function(BuildContext context)? addAddress;
 
-  /// Opens the app's address form on [address]; the saved address id, or null when the customer went back.
+  /// Opens the app's address form on [address]; the saved address id, null when the customer went back, or
+  /// [removeThisAddress] when they removed it there.
   final Future<String?> Function(BuildContext context, CustomerAddress address)?
   editAddress;
   @override
@@ -1226,9 +1242,24 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   String preference = 'CONTACT_ME';
   LiveQuote? quote;
 
-  /// Scheduled orders (F10.7): "pick a time" chosen, and the slot.
-  bool later = false;
-  String? slot;
+  /// Scheduled orders (F10.7): the chosen slot, null for now; and the cart version it was last known to be free for.
+  DeliverySlot? slot;
+  int? _slotCart;
+
+  /// The chosen time cannot be had any more: another one, or now, is chosen before the order goes.
+  bool slotGone = false;
+
+  /// Something about the price or the time that moved by itself, said over the button.
+  String? moved;
+
+  /// The code's field is open.
+  bool codeOpen = false;
+
+  /// The order is on its way to the service.
+  bool placing = false;
+
+  /// The old price is for something else: it is asked again.
+  void unprice() => quote = moved = null;
 
   /// «هستلم من المحل بنفسي»: no address, no delivery price, the shop is paid at pickup.
   bool pickup = false;
@@ -1237,7 +1268,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   PromotionPreview? promotion;
 
   /// Pickup is only for a cart from one shop branch.
-  int get shopCount => widget.cart.lines.map((l) => l.branchId).toSet().length;
+  int get shopCount => widget.cart.shops().length;
   bool get oneShop => shopCount == 1;
   bool get canPickup => widget.pickupAvailable && oneShop;
 
@@ -1266,7 +1297,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     if (gone) vehicle = offered.keys.first;
     if (gone || old.cart.version != widget.cart.version) {
       setState(() {
-        quote = null;
+        unprice();
         promotion = null;
       });
       if (!collecting && !widget.settling) priceSoon();
@@ -1300,7 +1331,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
             rows.where((p) => p.id == chosen).firstOrNull ??
             rows.where((p) => p.id == place?.id).firstOrNull ??
             rows.firstOrNull;
-        quote = null;
+        unprice();
       });
     }
   }
@@ -1313,49 +1344,28 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     await price();
   }
 
-  /// The chosen address in the form, then back here with it still chosen.
-  Future<void> editPlace() async {
-    final current = place;
-    if (current == null || widget.editAddress == null) return;
-    final id = await widget.editAddress!(context, current);
+  /// A saved address in the form. The one that is chosen stays chosen.
+  Future<void> editPlace(CustomerAddress address) async {
+    final id = await widget.editAddress!(context, address);
     if (id == null || !mounted) return;
-    await work(() => readPlaces(id));
+    if (id == removeThisAddress) return removePlace(address);
+    await work(() => readPlaces(address.id == place?.id ? id : null));
     await price();
   }
 
-  /// Removes a saved address after the customer confirms it.
-  Future<void> removePlace() async {
-    final current = place;
-    if (current == null) return;
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(tr('تمسح العنوان ده؟')),
-        content: Text(current.text),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(tr('لا')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(tr('امسحه')),
-          ),
-        ],
-      ),
-    );
-    if (sure != true || !mounted) return;
+  /// Removes a saved address that the customer agreed to remove.
+  Future<void> removePlace(CustomerAddress address) async {
     await work(() async {
-      await widget.api.removeAddress(current.id);
+      await widget.api.removeAddress(address.id);
       // Gone from the page at once: when the read below fails, another address or a new one can still be chosen.
       if (mounted) {
         setState(() {
           places = [
             for (final p in places!)
-              if (p.id != current.id) p,
+              if (p.id != address.id) p,
           ];
-          place = places!.firstOrNull;
-          quote = null;
+          if (place?.id == address.id) place = places!.firstOrNull;
+          unprice();
         });
       }
       await readPlaces();
@@ -1363,137 +1373,97 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     await price();
   }
 
-  /// Another saved address, from the same sheet every choice in the app opens.
+  /// «هنوصّل فين؟»: another saved address, a change to one, or a new one.
   Future<void> choosePlace() async {
-    final picked = await showSelectSheet<String>(
+    if (places!.isEmpty) return newPlace();
+    final answer = await showPlaceSheet(
       context,
-      title: tr('هنوصّل فين؟'),
-      options: [for (final p in places!) SelectOption(p.id, p.text)],
-      selected: place?.id,
+      places: places!,
+      chosen: place?.id,
+      canAdd: widget.addAddress != null,
+      canEdit: widget.editAddress != null,
     );
-    if (picked == null || !mounted || picked.value == place?.id) return;
+    if (answer == null || !mounted) return;
+    if (answer.edit case final address?) return editPlace(address);
+    final picked = answer.pick;
+    if (picked == null) return newPlace();
+    if (picked.id == place?.id) return;
     setState(() {
-      place = places!.firstWhere((p) => p.id == picked.value);
-      quote = null;
+      place = picked;
+      unprice();
     });
     await price();
   }
 
-  /// A row of the checkout: a soft green picture box, a small label, the value, and what can be done with it.
-  Widget _row({
-    required IconData icon,
-    required Color iconColor,
-    required String label,
-    required String value,
-    Widget? trailing,
-    Key? key,
-  }) => Padding(
-    key: key,
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Row(
-      children: [
-        PicBox(icon: icon, size: 50, fill: successSoft, color: iconColor),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  color: tayarakMuted,
-                  fontSize: 12,
-                  height: 1.5,
-                ),
-              ),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  height: 1.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (trailing != null) ...[const SizedBox(width: 4), trailing],
-      ],
-    ),
-  );
+  Future<void> chooseVehicle() async {
+    final picked = await showVehicleSheet(
+      context,
+      vehicles: offered,
+      chosen: vehicle,
+      online: widget.online,
+    );
+    if (picked == null || !mounted || picked == vehicle) return;
+    if (!offered.containsKey(picked)) return;
+    setState(() {
+      vehicle = picked;
+      unprice();
+    });
+    await price();
+  }
 
-  /// «هنوصّل فين؟»: the chosen address on one row, «غيّر» for the others; edit, add and remove on one line under it.
-  Widget placePicker() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _row(
-        key: ValueKey('place:${place?.id}:${places!.length}'),
-        icon: Icons.location_on,
-        iconColor: tayarakRed,
-        label: tr('هنوصّل فين؟'),
-        value: place?.text ?? tr('اختار عنوان'),
-        trailing: places!.length > 1
-            ? TextButton(
-                onPressed: busy ? null : choosePlace,
-                child: Text(tr('غيّر')),
-              )
-            : null,
-      ),
-      Wrap(
-        spacing: 4,
-        children: [
-          if (widget.editAddress != null && place != null)
-            TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: tayarakInk),
-              onPressed: busy ? null : editPlace,
-              icon: const Icon(Icons.edit_location_alt_outlined, size: 20),
-              label: Text(tr('تعديل')),
-            ),
-          if (widget.addAddress != null)
-            TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: tayarakInk),
-              onPressed: busy ? null : newPlace,
-              icon: const Icon(Icons.add_location_alt_outlined, size: 20),
-              label: Text(tr('عنوان جديد')),
-            ),
-          if (place != null)
-            TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: tayarakMuted),
-              onPressed: busy ? null : removePlace,
-              icon: const Icon(Icons.delete_outline, size: 20),
-              label: Text(tr('مسح')),
-            ),
-        ],
-      ),
-    ],
-  );
+  Future<void> chooseMissing() async {
+    final picked = await showMissingSheet(context, chosen: preference);
+    if (picked != null && mounted) setState(() => preference = picked);
+  }
 
-  /// «نوصّل بإيه؟» as pills side by side.
-  Widget vehiclePicker() => offered.isEmpty
-      ? Notice(
-          tr('التوصيل لسه مش متاح في منطقتك. جرّب تاني بعد شوية.'),
-          tone: Tone.warning,
-        )
-      : Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            GroupTitle(tr('نوصّل بإيه؟'), small: true),
-            VehicleChoice(
-              vehicles: [...offered.keys],
-              chosen: vehicle,
-              online: widget.online,
-              onChosen: busy
-                  ? null
-                  : (chosen) {
-                      setState(() {
-                        vehicle = chosen;
-                        quote = null;
-                      });
-                      price();
-                    },
-            ),
-          ],
-        );
+  Future<void> chooseTime() async {
+    final answer = await showTimeSheet(
+      context,
+      load: widget.api.cartSlots,
+      shops: shopCount,
+      chosen: slot,
+      later: slotGone,
+      onGone: lostSlot,
+    );
+    if (answer == null || !mounted) return;
+    setState(() {
+      slot = answer.slot;
+      _slotCart = widget.cart.version;
+      slotGone = false;
+      moved = null;
+    });
+  }
+
+  /// The chosen time is not free any more; [open] when others can be chosen.
+  void lostSlot(bool open) {
+    if (!mounted) return;
+    setState(() {
+      slot = null;
+      slotGone = open;
+      moved = open
+          ? tr('الميعاد اللي اخترته مبقاش متاح.')
+          : tr('تحديد ميعاد مش متاح دلوقتي. تقدر تطلب للتوصيل دلوقتي.');
+    });
+  }
+
+  /// The chosen time fits the shops of the cart it was chosen for, so it is looked up again for another cart. When the
+  /// times do not load it stays: the service checks it with the order.
+  Future<void> checkSlot() async {
+    final chosen = slot, cart = widget.cart.version;
+    if (chosen == null || _slotCart == cart) return;
+    final SlotList list;
+    try {
+      list = await widget.api.cartSlots();
+    } catch (_) {
+      return;
+    }
+    if (!mounted || slot?.startsAt != chosen.startsAt) return;
+    _slotCart = cart;
+    final free = list.slots.any(
+      (s) => s.startsAt == chosen.startsAt && s.available,
+    );
+    if (!free) lostSlot(list.enabled);
+  }
 
   bool _again = false, _opened = false;
   Timer? _soon;
@@ -1531,6 +1501,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
       return;
     }
     _again = false;
+    unawaited(checkSlot());
     bool current() =>
         !collecting &&
         place?.id == at.id &&
@@ -1569,6 +1540,10 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   /// the cart and the price are asked again and the reason stays, so the next tap never sends the same dead price.
   Future<void> _place(Future<void> Function() send) async {
     var refused = false;
+    setState(() {
+      placing = true;
+      moved = null;
+    });
     await work(() async {
       try {
         await send();
@@ -1577,9 +1552,15 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
         rethrow;
       }
     });
-    if (!refused || !mounted) return;
+    if (!mounted) return;
+    setState(() => placing = false);
+    if (!refused) return;
     final reason = error;
-    setState(() => quote = null);
+    setState(() {
+      unprice();
+      // The hour may be what is full now.
+      _slotCart = null;
+    });
     await widget.onStale?.call();
     // The cart that was just read reaches this screen with the next frame.
     await WidgetsBinding.instance.endOfFrame;
@@ -1610,60 +1591,14 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     placed(id);
   });
 
-  /// The choice between delivery and «استلام من المحل», shown only where the region has pickup on.
-  Widget fulfilmentChoice() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      GroupTitle(tr('هتستلم إزاي؟')),
-      RadioGroup<bool>(
-        groupValue: collecting,
-        onChanged: (v) {
-          if (busy || v == null) return;
-          setState(() {
-            pickup = v && canPickup;
-            quote = null;
-          });
-          price();
-        },
-        child: Column(
-          children: [
-            RadioListTile<bool>(
-              value: false,
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                tr('توصيل لحد البيت'),
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const Divider(height: 1),
-            RadioListTile<bool>(
-              value: true,
-              enabled: canPickup,
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                tr('هستلم من المحل بنفسي'),
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              subtitle: Text(
-                canPickup
-                    ? tr('من غير توصيل. تدفع للمحل كاش لما تستلم.')
-                    : tr(
-                        'الاستلام من المحل متاح بس لما الطلب كله من محل واحد.',
-                      ),
-                style: const TextStyle(fontSize: 12.5),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ],
-  );
+  /// Brought to the door, or collected at the shop.
+  void receive(bool atShop) {
+    setState(() {
+      pickup = atShop && canPickup;
+      unprice();
+    });
+    price();
+  }
 
   /// A delivery price lives a few minutes (the region's quote time). One that ran out, or is about to, is asked again
   /// before the order is sent, so «أكّد الطلب» never keeps sending a dead price (review, 2026-12-17).
@@ -1672,11 +1607,18 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
         quote!.expiresAt.isBefore(
           serviceNow().add(const Duration(seconds: 20)),
         )) {
-      setState(() => quote = null);
+      final before = quote!.feePiasters;
+      setState(unprice);
       await price();
       if (mounted && quote != null) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(tr('حدّثنا سعر التوصيل. راجعه وأكّد تاني.'))),
+        final now = quote!.feePiasters;
+        setState(
+          () => moved = now == before
+              ? tr('حدّثنا سعر التوصيل. راجعه وأكّد تاني.')
+              : tr('سعر التوصيل بقى {now} بدل {before}. راجعه وأكّد تاني.', {
+                  'now': egpShort(now),
+                  'before': egpShort(before),
+                }),
         );
       }
       return;
@@ -1687,13 +1629,13 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   Future<void> _send() => _place(() async {
     final code = promotion?.code, at = place;
     final action =
-        'order:${quote!.id}:${slot ?? 'now'}:$preference:${code ?? ''}';
+        'order:${quote!.id}:${slot?.startsAt ?? 'now'}:$preference:${code ?? ''}';
     final id = await _confirm(
       SentCheckout(
         key: keyFor(action),
         cartVersion: widget.cart.version,
         quoteId: quote!.id,
-        scheduledFor: later ? slot : null,
+        scheduledFor: slot?.startsAt,
         preference: preference,
         promotionCode: code,
       ),
@@ -1708,23 +1650,20 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
 
   /// What the customer is ordering, line by line, so the order is clear before any price.
   Widget orderLines() {
-    final shops = <String, List<CartLine>>{};
-    for (final line in widget.cart.lines) {
-      (shops[line.shopTitle] ??= []).add(line);
-    }
+    final shops = widget.cart.shops();
     // At a large text size the price goes under the name, so the line never runs out of width.
     final big = MediaQuery.textScalerOf(context).scale(14) > 19;
     Widget cost(CartLine line) => Text(
-      egp(line.qty * line.observedPiasters),
+      egpShort(line.qty * line.observedPiasters),
       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final shop in shops.entries) ...[
+        for (final shop in shops) ...[
           Padding(
             padding: EdgeInsets.only(
-              top: shop.key == shops.keys.first ? 0 : 10,
+              top: shop == shops.first ? 0 : 10,
               bottom: 4,
             ),
             child: Row(
@@ -1737,7 +1676,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    shop.key,
+                    shop.title,
                     style: const TextStyle(
                       fontSize: 15,
                       height: 1.5,
@@ -1748,7 +1687,18 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
               ],
             ),
           ),
-          for (final line in shop.value)
+          for (final invoice in shop.invoices)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: KvRow(
+                tr('فاتورة {number} • {medicines}', {
+                  'number': isolate(invoice.number),
+                  'medicines': medicinesText(invoice.medicineCount),
+                }),
+                egpShort(invoice.totalPiasters),
+              ),
+            ),
+          for (final line in shop.lines)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(
@@ -1815,254 +1765,402 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   int get toPay =>
       quote!.totalPiasters - (promotion?.goodsDiscountPiasters ?? 0);
 
-  /// Goods, delivery and the cash to hand over, once the price is known.
-  Widget priceCard() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+  /// A quantity is on its way to the service: the price on the page is for the cart before it.
+  bool get saving => widget.settling && !review;
+
+  /// A line of the cart needs a decision before anything else.
+  bool get review => widget.settling && widget.cart.needsReview;
+
+  /// The delivery price is on its way, so its place waits for it.
+  bool get coming =>
+      !collecting &&
+      !review &&
+      offered.isNotEmpty &&
+      (places == null ? busy : place != null) &&
+      (saving || quote == null && pricing);
+
+  /// The price that stands for what is on the page now.
+  LiveQuote? get priced => saving || collecting ? null : quote;
+
+  int get goods =>
+      priced?.goodsPiasters ?? widget.goods ?? widget.cart.totalPiasters;
+
+  /// «طلبك»: the lines, and what to do when the shop does not have one of them.
+  Widget goodsCard() => CheckoutCard(
+    title: tr('طلبك'),
+    foot: DecisionRow(
+      icon: Icons.help_outline,
+      tint: RowTint.gold,
+      label: tr('لو منتج ناقص عند المحل'),
+      value: substitutionPreferenceLabels[preference],
+      enabled: !busy,
+      onOpen: chooseMissing,
+    ),
+    children: [widget.items ?? orderLines()],
+  );
+
+  /// «هنوصّل فين»: the chosen address, or what to do without one.
+  Widget placeRow() {
+    final rows = places;
+    if (rows == null) {
+      return DecisionRow(
+        icon: Icons.location_on_outlined,
+        tint: RowTint.red,
+        label: tr('هنوصّل فين'),
+        value: busy ? null : tr('العناوين ماوصلتش'),
+      );
+    }
+    final canAdd = widget.addAddress != null;
+    return DecisionRow(
+      key: ValueKey('place:${place?.id}:${rows.length}'),
+      icon: rows.isEmpty
+          ? Icons.add_location_alt_outlined
+          : Icons.location_on_outlined,
+      tint: RowTint.red,
+      label: tr('هنوصّل فين'),
+      value:
+          place?.label ?? (rows.isEmpty ? tr('ضيف عنوانك') : tr('اختار عنوان')),
+      detail: place?.details,
+      enabled: !busy,
+      onOpen: rows.isEmpty && !canAdd ? null : choosePlace,
+    );
+  }
+
+  Widget vehicleRow() {
+    final name = offered[vehicle] ?? vehicle;
+    return DecisionRow(
+      icon: vehicleIcons[vehicle] ?? Icons.two_wheeler,
+      tint: RowTint.blue,
+      label: tr('هنوصّل بإيه'),
+      value: name,
+      warning: widget.online == null || widget.online!.contains(vehicle)
+          ? null
+          : tr('مفيش {vehicle} متصل دلوقتي. ممكن تستنى أكتر.', {
+              'vehicle': name,
+            }),
+      enabled: !busy,
+      onOpen: offered.length > 1 ? chooseVehicle : null,
+    );
+  }
+
+  /// «التوصيل» or «الاستلام»: how the order is received.
+  Widget receiveCard() => CheckoutCard(
+    title: collecting ? tr('الاستلام') : tr('التوصيل'),
     children: [
-      KvRow(tr('المنتجات'), egp(quote!.goodsPiasters)),
-      if (promotion case final p?)
-        KvRow(
-          key: const ValueKey('live-promotion-discount'),
-          tr('خصم المحل بالكود {code}', {'code': isolate(p.code ?? '')}),
-          '− ${egp(p.goodsDiscountPiasters)}',
-          color: successInk,
+      if (widget.pickupAvailable) ...[
+        ReceiveSwitch(
+          collecting: collecting,
+          canCollect: canPickup,
+          onChanged: busy ? null : receive,
         ),
-      KvRow(tr('التوصيل'), egp(quote!.feePiasters)),
-      const DashedLine(space: 6),
-      TotalLine(
-        tr('هتدفع عند الاستلام {amount}', {'amount': egp(toPay)}),
-        amount: egp(toPay),
+        if (!oneShop)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 2),
+            child: Text(
+              tr('الاستلام بنفسك متاح لما الطلب كله من محل واحد.'),
+              style: const TextStyle(
+                color: tayarakMuted,
+                fontSize: 12.5,
+                height: 1.45,
+              ),
+            ),
+          ),
+      ],
+      if (collecting) ...[
+        DecisionRow(
+          icon: Icons.storefront_outlined,
+          tint: RowTint.red,
+          label: tr('هتستلم من'),
+          value: widget.cart.shops().first.title,
+          detail: tr('العنوان والخريطة هيظهروا في الطلب'),
+        ),
+        const RowDivider(),
+        DecisionRow(
+          icon: Icons.schedule,
+          tint: RowTint.gold,
+          label: tr('هيجهز إمتى'),
+          value: tr('المحل هيقولك لما يقبل الطلب'),
+        ),
+      ] else ...[
+        placeRow(),
+        if ((places?.isEmpty ?? false) && widget.addAddress == null)
+          Notice(tr('ضيف عنوان الأول من «عناويني».'), tone: Tone.warning),
+        const RowDivider(),
+        DecisionRow(
+          icon: Icons.schedule,
+          tint: RowTint.gold,
+          label: tr('هيوصل إمتى'),
+          value: slotGone
+              ? tr('اختار ميعاد تاني')
+              : slot == null
+              ? tr('دلوقتي')
+              : slotText(slot!),
+          enabled: !busy,
+          onOpen: chooseTime,
+        ),
+        const RowDivider(),
+        if (offered.isEmpty)
+          Notice(
+            tr('التوصيل لسه مش متاح في منطقتك. جرّب تاني بعد شوية.'),
+            tone: Tone.warning,
+          )
+        else
+          vehicleRow(),
+      ],
+    ],
+  );
+
+  /// «معاك كود خصم؟»: one line until it is asked for, or until a code taken from «العروض» waits for it. A code is
+  /// checked against a price, so while there is none the field waits too.
+  Widget codeField() {
+    final waiting = promotion?.code ?? ChosenPromotion.of(widget.api);
+    if (!codeOpen && waiting == null) {
+      // Large words take a line each.
+      return Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.local_offer_outlined,
+                size: 20,
+                color: tayarakMuted,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  tr('معاك كود خصم؟'),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.45,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsetsDirectional.only(start: 12),
+            ),
+            onPressed: () => setState(() => codeOpen = true),
+            child: Text(tr('اكتب الكود')),
+          ),
+        ],
+      );
+    }
+    final price = priced;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: PromotionCodeField(
+        key: ValueKey('live-code-${price?.id}'),
+        initialCode: waiting,
+        enabled: !busy && price != null,
+        preview: (code) =>
+            widget.api.promotionPreview(code, quoteId: price!.id, live: true),
+        onChanged: (p) => setState(() {
+          promotion = p;
+          codeOpen = true;
+        }),
+        onRemoved: () => ChosenPromotion.forget(widget.api),
       ),
-    ],
-  );
+    );
+  }
 
-  /// The label of the one red button, with the cash it means beside it.
-  Widget _confirmLabel(String label, int piasters) => Wrap(
-    alignment: WrapAlignment.center,
-    crossAxisAlignment: WrapCrossAlignment.center,
-    spacing: 8,
-    children: [
-      Text(label),
-      const ExcludeSemantics(child: Text('•')),
-      Text(egp(piasters)),
-    ],
-  );
+  /// «الحساب»: the goods, the delivery and the cash to hand over. Every line is there from the start; an amount that is
+  /// not known yet waits in its place, so the page never jumps.
+  Widget bill() {
+    final price = priced, discount = price == null ? null : promotion;
+    final whole = collecting || price != null || coming;
+    return ReceiptCard(
+      title: tr('الحساب'),
+      children: [
+        BillLine(tr('المنتجات'), egpShort(goods)),
+        if (discount != null)
+          BillLine(
+            key: const ValueKey('live-promotion-discount'),
+            tr('خصم المحل بالكود {code}', {
+              'code': isolate(discount.code ?? ''),
+            }),
+            '− ${egpShort(discount.goodsDiscountPiasters)}',
+            color: successInk,
+          ),
+        BillLine(
+          tr('التوصيل'),
+          collecting
+              ? tr('من غير توصيل')
+              : price != null
+              ? egpShort(price.feePiasters)
+              : coming
+              ? null
+              : places?.isEmpty ?? false
+              ? tr('بعد العنوان')
+              : tr('لسه'),
+          moving: pricing,
+        ),
+        if (widget.promotionCodes && !collecting) codeField(),
+        const DashedLine(space: 9),
+        BillLine(
+          collecting
+              ? tr('هتدفع لما تستلم')
+              : whole
+              ? tr('هتدفع عند الاستلام')
+              : tr('الإجمالي من غير التوصيل'),
+          price != null
+              ? egpShort(toPay)
+              : coming
+              ? null
+              : egpShort(goods),
+          total: true,
+          moving: pricing,
+        ),
+        const SizedBox(height: 4),
+        Hint(
+          collecting
+              ? tr('كاش للمحل. مفيش دفع دلوقتي.')
+              : tr('كاش للمندوب. مفيش دفع دلوقتي.'),
+          icon: Icons.payments_outlined,
+          tone: Tone.success,
+        ),
+      ],
+    );
+  }
 
-  /// The red button's bar. Why the last step was refused is said right above the button that was tapped: the top of the
-  /// page is off the screen by then. A line that needs a decision first is why the button is off.
-  Widget _bar({required Widget child, String? note}) {
-    final review =
-        widget.settling &&
-        widget.cart.lines.any((l) => !l.available || l.priceChanged);
+  /// The red button: what it does at the start, and the cash it means at the end.
+  Widget _button(String label, VoidCallback? onPressed, [int? piasters]) =>
+      FilledButton(
+        style: FilledButton.styleFrom(minimumSize: const Size(64, 56)),
+        onPressed: onPressed,
+        child: piasters == null
+            ? Text(label, textAlign: TextAlign.center)
+            : SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  children: [Text(label), Text(egpShort(piasters))],
+                ),
+              ),
+      );
+
+  /// The button's bar. Why the last step was refused, or what moved since, is said right above the button that was
+  /// tapped: the top of the page is off the screen by then.
+  Widget _bar(Widget button, {String? note}) {
+    final says = error ?? (collecting ? null : moved);
     return BottomBar(
-      note: review
-          ? tr('في منتج في السلة محتاج مراجعة الأول.')
-          : error == null
-          ? note
-          : null,
+      note: says == null ? note : null,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // At a large text size a long reason scrolls instead of covering the page.
-          if (error != null)
+          if (says != null)
             ConstrainedBox(
               constraints: BoxConstraints(
                 maxHeight: MediaQuery.sizeOf(context).height * .3,
               ),
-              child: SingleChildScrollView(child: Notice(error!)),
+              child: SingleChildScrollView(
+                child: Notice(
+                  says,
+                  tone: error == null ? Tone.warning : Tone.danger,
+                ),
+              ),
             ),
-          child,
+          button,
         ],
       ),
     );
   }
 
   /// The one next step, always at the bottom of the screen.
-  Widget? nextStep() {
+  Widget nextStep() {
+    if (placing) return _bar(_button(tr('بنبعت الطلب…'), null));
+    if (review) {
+      return _bar(
+        _button(tr('أكّد الطلب'), null),
+        note: tr('في منتج في السلة محتاج مراجعة الأول.'),
+      );
+    }
     if (collecting) {
       return _bar(
-        child: FilledButton(
-          onPressed: busy || widget.settling ? null : orderPickup,
-          child: _confirmLabel(tr('أكّد الطلب'), widget.cart.totalPiasters),
+        _button(
+          tr('أكّد الطلب'),
+          busy || widget.settling ? null : orderPickup,
+          goods,
         ),
+        note: tr('المحل هيأكّد الطلب الأول، وبعدها تروح تستلمه.'),
       );
+    }
+    final note = shopsAnswerFirst(shopCount);
+    if (coming) {
+      return _bar(_button(tr('بنحسب سعر التوصيل…'), null), note: note);
     }
     if (places == null) {
-      return busy
-          ? null
-          : _bar(
-              child: FilledButton(
-                onPressed: start,
-                child: Text(tr('جرّب تاني')),
-              ),
-            );
+      return _bar(_button(tr('جرّب تاني'), busy ? null : start));
     }
-    if (places!.isEmpty) return null;
+    if (places!.isEmpty) {
+      return _bar(
+        _button(
+          tr('ضيف عنوان وكمّل'),
+          busy || widget.addAddress == null ? null : newPlace,
+        ),
+        note: tr('سعر التوصيل هيظهر أول ما تضيف العنوان.'),
+      );
+    }
     if (quote == null) {
       return _bar(
-        child: FilledButton(
-          onPressed:
-              pricing || place == null || widget.settling || offered.isEmpty
-              ? null
-              : price,
-          child: Text(
-            pricing && place != null
-                ? tr('بنحسب سعر التوصيل…')
-                : tr('احسب سعر التوصيل'),
-          ),
+        _button(
+          tr('احسب سعر التوصيل'),
+          busy || place == null || offered.isEmpty ? null : price,
         ),
       );
     }
+    if (slotGone) {
+      return _bar(_button(tr('اختار ميعاد تاني'), busy ? null : chooseTime));
+    }
     return _bar(
-      note: shopsAnswerFirst(shopCount),
-      child: FilledButton(
-        onPressed: busy || widget.settling || (later && slot == null)
-            ? null
-            : order,
-        child: _confirmLabel(
-          later ? tr('أكّد الطلب في الميعاد ده') : tr('أكّد الطلب'),
-          toPay,
-        ),
+      _button(
+        slot == null ? tr('أكّد الطلب') : tr('أكّد الطلب في الميعاد ده'),
+        busy ? null : order,
+        toPay,
       ),
+      note: note,
     );
   }
 
   @override
-  Widget build(BuildContext context) {
-    final bar = nextStep();
-    return Scaffold(
-      appBar: tayarakBar(
-        context,
-        title: widget.title ?? tr('تأكيد الطلب'),
-        actions: widget.actions ?? const [],
-      ),
-      bottomNavigationBar: bar,
-      body: PageBody(
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: tayarakCanvas,
+    appBar: tayarakBar(
+      context,
+      title: widget.title ?? tr('تأكيد الطلب'),
+      subtitle: widget.subtitle,
+    ),
+    bottomNavigationBar: nextStep(),
+    body: Semantics(
+      container: true,
+      explicitChildNodes: true,
+      // Pulling down is a gesture that a screen reader takes for itself.
+      customSemanticsActions: widget.onRefresh == null
+          ? null
+          : {
+              CustomSemanticsAction(label: tr('تحديث السلة')):
+                  widget.onRefresh!,
+            },
+      child: PageBody(
+        side: 12,
+        onRefresh: widget.onRefresh,
         children: [
-          if (pricing)
-            LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
-          if (error != null && bar == null) Notice(error!),
-          if (widget.items case final items?)
-            items
-          else if (widget.cart.lines.isNotEmpty)
-            orderLines(),
-          if (widget.items != null || widget.cart.lines.isNotEmpty)
-            const Band(),
-          if (widget.pickupAvailable) ...[fulfilmentChoice(), const Band()],
-          if (collecting) ...[
-            _row(
-              icon: Icons.storefront_outlined,
-              iconColor: successInk,
-              label: tr('استلام من المحل'),
-              value: tr('هتستلم من {shop}', {
-                'shop': isolate(widget.cart.lines.first.shopTitle),
-              }),
-            ),
-            Text(
-              tr(
-                'المحل هيقولك هيبقى جاهز إمتى لما يقبل الطلب، وهتلاقي عنوانه والخريطة في «طلباتك».',
-              ),
-              style: const TextStyle(color: tayarakMuted, fontSize: 13),
-            ),
-            _row(
-              icon: Icons.payments_outlined,
-              iconColor: successInk,
-              label: tr('الدفع'),
-              value: tr(
-                'هتدفع للمحل كاش لما تستلم طلبك: تمن المنتجات بس، من غير توصيل. مفيش دفع دلوقتي.',
-              ),
-            ),
-            const Band(),
-            TotalLine(
-              tr('الإجمالي {amount}', {
-                'amount': egp(widget.cart.totalPiasters),
-              }),
-              amount: egp(widget.cart.totalPiasters),
-            ),
-            const SizedBox(height: 14),
-            SubstitutionPreferencePicker(
-              value: preference,
-              enabled: !busy,
-              compact: true,
-              onChanged: (v) => setState(() => preference = v),
-            ),
-          ],
-          if (!collecting &&
-              places != null &&
-              places!.isEmpty &&
-              widget.addAddress == null)
-            Notice(tr('ضيف عنوان الأول من «عناويني».'), tone: Tone.warning),
-          if (!collecting &&
-              places != null &&
-              places!.isEmpty &&
-              widget.addAddress != null)
-            Notice(
-              tr('محتاجين عنوان نوصّل عليه.'),
-              tone: Tone.warning,
-              action: FilledButton.icon(
-                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: busy ? null : newPlace,
-                icon: const Icon(Icons.add_location_alt_outlined),
-                label: Text(tr('ضيف عنوان')),
-              ),
-            ),
-          if (!collecting && places != null && places!.isNotEmpty) ...[
-            placePicker(),
-            vehiclePicker(),
-            const SizedBox(height: 4),
-            _row(
-              icon: Icons.payments_outlined,
-              iconColor: successInk,
-              label: tr('الدفع'),
-              value: tr('كاش للمندوب لما الطلب يوصلك. مفيش دفع دلوقتي.'),
-              trailing: const ExcludeSemantics(
-                child: Icon(Icons.check_circle, color: successInk),
-              ),
-            ),
-            if (quote != null) ...[
-              const Band(),
-              priceCard(),
-              if (widget.promotionCodes) ...[
-                const SizedBox(height: 12),
-                PromotionCodeField(
-                  key: ValueKey('live-code-${quote!.id}'),
-                  initialCode:
-                      promotion?.code ?? ChosenPromotion.of(widget.api),
-                  enabled: !busy,
-                  preview: (code) => widget.api.promotionPreview(
-                    code,
-                    quoteId: quote!.id,
-                    live: true,
-                  ),
-                  onChanged: (p) => setState(() => promotion = p),
-                  onRemoved: () => ChosenPromotion.forget(widget.api),
-                ),
-              ],
-              const Band(),
-              SubstitutionPreferencePicker(
-                value: preference,
-                enabled: !busy,
-                compact: true,
-                onChanged: (v) => setState(() => preference = v),
-              ),
-              const SizedBox(height: 10),
-              DeliveryTimeChoice(
-                enabled: !busy,
-                later: later,
-                slot: slot,
-                load: widget.api.cartSlots,
-                onChanged: (choice) => setState(() {
-                  later = choice.later;
-                  slot = choice.slot;
-                }),
-              ),
-            ],
-          ],
+          if (widget.items != null || !widget.cart.isEmpty) goodsCard(),
+          receiveCard(),
+          bill(),
         ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _RescheduleSheet extends StatefulWidget {

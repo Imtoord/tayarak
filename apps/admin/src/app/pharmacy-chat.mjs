@@ -4,12 +4,14 @@
 /** The line both sides see under the conversation. */
 export const pharmacyNote = 'المحادثة دي للأسئلة بس، ومش طلب دوا. متأكدش بيع أو حجز أو سعر من هنا. الرسايل والصور بتتمسح بعد {days} يوم.';
 export const pharmacyQuick = ['أيوه متوفر عندنا', 'مش متوفر دلوقتي', 'ممكن تعدّي على الصيدلية ونشوف معاك'];
+/** The same line where the pharmacy also sends invoices (docs/production/PHARMACY_INVOICES.md). */
+export const invoiceNote = 'رد على الروشتة بفاتورة من «اعمل فاتورة»، والعميل يطلبها من السلة. الرسايل والصور بتتمسح بعد {days} يوم.';
 /** Any other shop, before the customer orders (owner, 18 December 2026; docs/production/SHOP_CHAT.md). */
 export const shopNote = 'المحادثة دي للأسئلة قبل الطلب. الطلب والدفع من التطبيق بس. الرسايل والصور بتتمسح بعد {days} يوم.';
 /** Design v5 (owner, 19 December 2026): the shop's three quick answers; each one sends its words, nothing else. */
 export const shopQuick = ['موجود', 'خلصان النهارده', 'هيبقى جاهز خلال 15 دقيقة'];
 /** The note and the quick replies for a conversation with a shop of this category. */
-export const chatTexts = category => category === 'PHARMACY' ? { note: pharmacyNote, quick: pharmacyQuick } : { note: shopNote, quick: shopQuick };
+export const chatTexts = (category, invoices = false) => category === 'PHARMACY' ? { note: invoices ? invoiceNote : pharmacyNote, quick: pharmacyQuick } : { note: shopNote, quick: shopQuick };
 /** Whether every branch of this account is a pharmacy (the page then speaks of the pharmacy). */
 export const onlyPharmacies = page => page.branches.length > 0 && page.branches.every(b => b.category === 'PHARMACY');
 
@@ -25,7 +27,7 @@ export function parseConversations(page) {
       customerName: typeof row.customerName === 'string' && row.customerName.trim() ? row.customerName : null, category: typeof row.category === 'string' ? row.category : 'PHARMACY', unread: int(row.unread, 'unread'), closed: row.closed === true,
       last: row.last && typeof row.last.body === 'string' ? { body: row.last.body, mine: row.last.mine === true, photo: row.last.kind === 'PHOTO', createdAtCairo: typeof row.last.createdAtCairo === 'string' ? row.last.createdAtCairo : '' } : null,
     })),
-    branches: Array.isArray(page.branches) ? page.branches.map(b => ({ id: text(b.id, 'id'), label: text(b.label, 'label'), pharmacyName: text(b.pharmacyName, 'pharmacyName'), category: typeof b.category === 'string' ? b.category : 'PHARMACY', open: b.open === true })) : [],
+    branches: Array.isArray(page.branches) ? page.branches.map(b => ({ id: text(b.id, 'id'), label: text(b.label, 'label'), pharmacyName: text(b.pharmacyName, 'pharmacyName'), category: typeof b.category === 'string' ? b.category : 'PHARMACY', open: b.open === true, invoicesOpen: b.invoicesOpen === true })) : [],
     unreadTotal: Number.isInteger(page.unreadTotal) ? page.unreadTotal : 0,
     retentionDays: Number.isInteger(page.retentionDays) && page.retentionDays > 0 ? page.retentionDays : 30,
   };
@@ -33,6 +35,9 @@ export function parseConversations(page) {
 
 /** The menu shows «محادثات العملاء» to staff of a pharmacy branch, and of any shop where shop chat is open. */
 export const showsPharmacyMenu = page => !!page && Array.isArray(page.branches) && page.branches.length > 0;
+
+/** How many conversations have something this account has not read: customers, not messages (the list holds the newest 40). */
+export const peopleWaiting = page => Array.isArray(page?.items) ? page.items.filter(row => row?.unread > 0).length : 0;
 
 /** One line of the list: who (null: «عميل»), the branch, and the newest message as a text key and its values (no key: the
  * customer's own words, shown as they are). */

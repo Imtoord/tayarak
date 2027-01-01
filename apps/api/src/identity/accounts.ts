@@ -4,13 +4,14 @@ import { randomBytes } from 'node:crypto';
 import { endedOrderStatuses } from '../cod/live-config';
 import { PrismaService } from '../database/prisma.service';
 import { object, password, phone, text } from '../validation';
-import { AttemptLimit, AuthRequest, endSessions, FirstStep, forgetGuesses, guessOnPhone, IdentityService, isStaff, mfaRequired, onSide, Public, sessionStillOpen, sideOf, workerFirst } from './identity';
+import { AttemptLimit, AuthRequest, endSessions, FirstStep, forgetGuesses, guessOnPhone, IdentityService, isStaff, mfaRequired, onSide, Public, secondStepAsked, sessionStillOpen, sideOf, workerFirst } from './identity';
 import { hashPassword, hashToken, verifyPassword } from './password';
 import { emailAllowance, emailReady, passwordChanged, sendEmail } from './email';
 import { googleIdentity } from './google';
 import { base32, codeHash, matchTotp, normalCode, numberCode, sameHash, seal, spokenCode, ticket, unseal } from './secrets';
 import { requestOrigin } from '../request-context';
 import { dropRiderPhotos } from '../media/rider-photos';
+import { leaveClinics } from '../clinics/clinic-leave';
 import { longEnough, newPassword, notPhone, passwordMinimum } from './password-policy';
 
 type Db = Prisma.TransactionClient;
@@ -162,10 +163,10 @@ export class AccountService {
       sessions: { where: sessionStillOpen(new Date()), select: { id: true, createdAt: true, expiresAt: true, refreshExpiresAt: true }, orderBy: { createdAt: 'desc' }, take: 20 } } });
     const { mfa, sessions, googleSub, passwordSetAt, ...view } = user;
     // An account made with Google has no password until its owner sets one: the apps then confirm with Google instead.
-    return { ...view, google: !!googleSub, hasPassword: !googleSub || !!passwordSetAt, mfa: { available: !this.appRole(view.role), required: mfaRequired(view.role), enabled: !!mfa?.enabledAt, recoveryCodesLeft: mfa?.enabledAt ? mfa._count.codes : 0 },
+    return { ...view, google: !!googleSub, hasPassword: !googleSub || !!passwordSetAt, mfa: { available: !this.appRole(view.role) && secondStepAsked(view.role), required: mfaRequired(view.role), enabled: !!mfa?.enabledAt, recoveryCodesLeft: mfa?.enabledAt ? mfa._count.codes : 0 },
       sessions: sessions.map(({ id: session, createdAt, expiresAt, refreshExpiresAt }) => ({ createdAt, expiresAt: refreshExpiresAt ?? expiresAt, current: session === sessionId })) };
   }
-  /** The phone apps have no second step, so it is offered only to the roles of the web portal. */
+  /** The phone apps have no second step, so it is offered only to the roles of the web portal (staff: while it is asked of them). */
   private appRole(role: UserRole) { return role === 'CUSTOMER' || role === 'RIDER'; }
   /**
    * Proves that the person at the screen owns the account, not only an open session: the password, or a Google token
@@ -256,7 +257,7 @@ export class AccountService {
       await this.lockOwner(tx, user);
       // A disputed real order was delivered: it waits only for its open support request, not for ever.
       if (user.role === 'CUSTOMER' && await tx.order.count({ where: { customerId: user.id, OR: [{ status: { notIn: endedOrderStatuses } }, { status: 'DISPUTED', OR: [{ isSandbox: true }, { supportTickets: { some: { status: { not: 'RESOLVED' } } } }] }] } })) throw new ConflictException('Wait until your open orders are delivered or cancelled');
-      if (user.role === 'CUSTOMER') await this.anythingFinished(tx, user.id);
+      if (user.role === 'CUSTOMER') { await this.anythingFinished(tx, user.id); await leaveClinics(tx, user.id); }
       if (user.role === 'RIDER') {
         const rider = await tx.rider.findUnique({ where: { userId: user.id } });
         if (rider) {
@@ -281,6 +282,8 @@ export class AccountService {
       await tx.customerAddress.deleteMany({ where: { customerId: user.id } });
       await tx.favorite.deleteMany({ where: { customerId: user.id } });
       await tx.cartItem.deleteMany({ where: { cart: { customerId: user.id } } });
+      // A pharmacy's invoice nobody will order any more; its medicines go with the retention period (PHARMACY_INVOICES.md).
+      await tx.pharmacyInvoice.updateMany({ where: { customerId: user.id, status: 'SENT' }, data: { status: 'CANCELLED', cartId: null, closedAt: new Date(), version: { increment: 1 } } });
       await tx.userMfa.deleteMany({ where: { userId: user.id } });
       // Ratings stay, so a shop's average does not change; the words of the person do not.
       await tx.review.updateMany({ where: { authorId: user.id }, data: { comment: null } });
@@ -302,6 +305,7 @@ export class AccountService {
 
   async startMfa(req: AuthRequest, body: unknown) {
     if (this.appRole(req.principal.role)) throw new ForbiddenException();
+    if (!secondStepAsked(req.principal.role)) throw new ConflictException('Two-step sign-in is off for staff accounts');
     const user = await this.owner(req, object(body, ['password']).password), secret = randomBytes(20), secretBox = seal(secret, user.id);
     await this.identity.transaction(async tx => {
       await this.lockOwner(tx, user);

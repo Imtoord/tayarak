@@ -4,7 +4,7 @@ import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, isAdmin, Principal } from '../identity/identity';
 import { coordinate, integer, object, text } from '../validation';
 import { Mutations } from './mutations';
-import { branchScope, masterOrderScope } from '../commerce/access';
+import { branchScope, masterOrderScope, workplaces } from '../commerce/access';
 import { billedView, cancelling, canRequestCancellation } from '../commerce/substitution-rules';
 import { customerMayCancelPickup, pickupView } from '../commerce/pickup';
 import { OrderDiscoveryController, OrderDiscoveryService } from './order-discovery';
@@ -16,6 +16,7 @@ import { InboxController, InboxService } from './inbox';
 import { hoursSelect, withOpen } from '../commerce/hours';
 import { insideRegion } from '../commerce/service-area';
 import { cuisineList } from '../commerce/cuisines';
+import { kindSelect, liveKind } from '../commerce/shop-kinds';
 import { RegionBoundaryController, RegionBoundaryService } from './region-boundary';
 import { requestOrigin } from '../request-context';
 import { shopImageRows, shopImageState } from '../media/shop-images';
@@ -51,7 +52,7 @@ export class ManagementService {
         ...region, center: s === null || w === null || n === null || e === null ? null : { lat: Math.round((s + n) * 5e5) / 1e6, lng: Math.round((w + e) * 5e5) / 1e6 },
       }));
     }
-    const where: Prisma.RegionWhereInput = user.role === UserRole.SUPER_ADMIN ? {} : user.role === UserRole.MERCHANT ? { branches: { some: { members: { some: { userId: user.id } } } } } : { members: { some: { userId: user.id } } };
+    const where: Prisma.RegionWhereInput = user.role === UserRole.SUPER_ADMIN ? {} : user.role === UserRole.MERCHANT ? workplaces(user.id) : { members: { some: { userId: user.id } } };
     return this.db.region.findMany({ where, select: { id: true, name: true, slug: true, isActive: true }, take: 1000, orderBy: { id: 'asc' } });
   }
   async createRegion(user: Principal, key: unknown, body: unknown) {
@@ -71,22 +72,26 @@ export class ManagementService {
     const scope = this.branchWhere(user);
     const rows = await this.db.vendor.findMany({
       where: { branches: { some: { AND: [scope, regionId ? { regionId } : {}] } }, ...(cursor ? { id: { gt: cursor } } : {}) },
-      select: { id: true, name: true, category: true, cuisines: true, isActive: true, branches: { where: { AND: [scope, regionId ? { regionId } : {}] }, select: { ...branchSelect, ...hoursSelect } }, images: shopImageRows },
+      select: { id: true, name: true, category: true, kind: { select: kindSelect }, cuisines: true, isActive: true, branches: { where: { AND: [scope, regionId ? { regionId } : {}] }, select: { ...branchSelect, ...hoursSelect } }, images: shopImageRows },
       take: 50, orderBy: { id: 'asc' },
     });
     return rows.map(({ images, branches, ...vendor }) => ({ ...vendor, branches: branches.map(branch => withOpen(branch)), pictures: shopImageState(images) }));
   }
   async createVendor(user: Principal, key: unknown, body: unknown) {
     this.admin(user);
-    const input = object(body, ['name', 'category', 'branch', 'reason']);
+    const input = object(body, ['name', 'category', 'kindId', 'branch', 'reason']);
     const name = text(input.name, 'name');
     if (!Object.values(VendorCategory).includes(input.category as VendorCategory)) throw new BadRequestException('Invalid vendor category');
+    // A kind the staff added (docs/production/SHOP_KINDS.md) goes with the category OTHER only.
+    const kindId = input.kindId === undefined ? undefined : text(input.kindId, 'kindId', 64);
+    if (kindId && input.category !== 'OTHER') throw new BadRequestException('Invalid vendor category');
     const branch = this.parseBranch(input.branch);
     const reason = text(input.reason, 'reason', 500);
     await this.region(user, branch.regionId);
     return this.mutations.run(user, key, 'vendor:create', body, async tx => {
       await this.region(user, branch.regionId, tx); await this.withinBoundary(tx, branch);
-      const vendor = await tx.vendor.create({ data: { name, category: input.category as VendorCategory, branches: { create: branch } }, include: { branches: { select: branchSelect } } });
+      if (kindId) await liveKind(tx, kindId);
+      const vendor = await tx.vendor.create({ data: { name, category: input.category as VendorCategory, kindId, branches: { create: branch } }, include: { branches: { select: branchSelect } } });
       await this.audit(tx, user, 'VENDOR_CREATED', 'Vendor', vendor.id, reason);
       return vendor;
     });
@@ -206,7 +211,7 @@ export class ManagementService {
     const order = await this.db.order.findFirst({ where: { AND: [{ id }, scope, { ride: null }] }, select: {
       id: true, regionId: true, status: true, version: true, isSandbox: true, fulfilment: true, paymentMethod: true, paymentVerification: true, currency: true, productsTotalPiasters: true, deliveryFeePiasters: true, quoteId: true, chosenVehicleType: true, createdAt: true,
       cancellations: { select: { id: true, status: true, statusBefore: true, createdAt: true } },
-      vendorOrders: { select: { id: true, branchId: true, branch: { select: { label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } }, status: true, itemTotalPiasters: true, expectedReadyAt: true, readyAt: true, items: { select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
+      vendorOrders: { select: { id: true, branchId: true, branch: { select: { label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } }, status: true, itemTotalPiasters: true, expectedReadyAt: true, readyAt: true, items: { select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true, pharmacyInvoice: { select: { id: true, number: true } } } } } },
     } });
     if (!order) throw new NotFoundException();
     // The fee is fixed on the order with its quote; without one there is no fee to show, not a free delivery.
@@ -219,7 +224,7 @@ export class ManagementService {
   }
   async vendorOrder(user: Principal, id: string) {
     const scope = this.branchWhere(user);
-    const order = await this.db.vendorOrder.findFirst({ where: { AND: [{ id, branch: scope }, user.role === 'ADMIN' ? { order: masterOrderScope(user) } : {}] }, select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } }, order: { select: { status: true, isSandbox: true, _count: { select: { cancellations: { where: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } } } } } } } });
+    const order = await this.db.vendorOrder.findFirst({ where: { AND: [{ id, branch: scope }, user.role === 'ADMIN' ? { order: masterOrderScope(user) } : {}] }, select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true, pharmacyInvoice: { select: { id: true, number: true } } } }, order: { select: { status: true, isSandbox: true, _count: { select: { cancellations: { where: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } } } } } } } });
     if (!order) throw new NotFoundException();
     const { order: parent, ...child } = order;
     return { ...child, masterStatus: parent.status, isSandbox: parent.isSandbox, cancellationRequested: cancelling(parent, parent._count.cancellations) };

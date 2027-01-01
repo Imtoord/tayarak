@@ -56,9 +56,8 @@ describe('Product sizes and add-ons', { concurrency: false }, () => {
       ['SIZE', 'الحجم', 1, 1, [['صغير', 8000, true], ['وسط', 11000, true], ['كبير', 14000, true]]],
       ['ADDONS', 'إضافات', 0, 2, [['جبنة زيادة', 1500, true], ['زيتون', 700, true], ['سجق', 2500, false]]],
     ]);
-    assert.equal(saved.isApproved, false, 'new wording from a merchant waits for review');
+    assert.equal(saved.isApproved, true, 'new wording from a shop shows at once');
     assert.equal(await L.db.auditLog.count({ where: { entityId: pizza.id, action: 'PRODUCT_OPTIONS_UPDATED' } }), 1);
-    await L.ok(L.admin, `/products/${pizza.id}`, 'PATCH', { isApproved: true, expectedVersion: saved.version, reason: 'Synthetic review' });
 
     // Reorder and reprice: the same ids, new positions and prices, and the approval stays.
     const read = await L.ok(shop, `/products/${pizza.id}/options`);

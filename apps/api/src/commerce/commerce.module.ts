@@ -17,6 +17,7 @@ import { LogisticsModule } from '../logistics/logistics.module';
 import { ShopImageController, ShopImages } from '../media/shop-images';
 import { BannerController, Banners } from '../media/banners';
 import { HomeDiscovery, HomeDiscoveryController } from './home';
+import { ShopKinds, ShopKindsController } from './shop-kinds';
 import { CustomerOffers, CustomerOffersController } from './offers';
 import { cuisineFilter } from './cuisines';
 import { RiderPhotoController, RiderPhotos } from '../media/rider-photos';
@@ -24,10 +25,10 @@ import { RiderPhotoController, RiderPhotos } from '../media/rider-photos';
 @Controller('api')
 class CommerceController {
   constructor(private readonly catalog: CatalogService, private readonly cart: CartService, private readonly orders: OrdersService) {}
-  @Get('catalog/branches') browseBranches(@Req() r: AuthRequest, @Query('regionId') regionId: string, @Query('cursor') cursor?: string, @Query('cuisine') cuisine?: string) {
+  @Get('catalog/branches') browseBranches(@Req() r: AuthRequest, @Query('regionId') regionId: string, @Query('cursor') cursor?: string, @Query('cuisine') cuisine?: string, @Query('kind') kind?: string) {
     const region = text(regionId, 'regionId', 64);
     if (cursor !== undefined) text(cursor, 'cursor', 64);
-    return this.catalog.branches(r.principal, region, cursor, cuisineFilter(cuisine));
+    return this.catalog.branches(r.principal, region, cursor, cuisineFilter(cuisine), kind === undefined || kind === '' ? undefined : text(kind, 'kind', 64));
   }
   @Get('branches/:id/products') products(@Req() r: AuthRequest, @Param('id') id: string, @Query('cursor') cursor?: string) {
     if (cursor !== undefined) text(cursor, 'cursor', 64);
@@ -37,6 +38,7 @@ class CommerceController {
   @Patch('products/:id') updateProduct(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.catalog.update(r.principal, id, r.headers['idempotency-key'], body); }
   @Get('cart') getCart(@Req() r: AuthRequest) { return this.cart.get(r.principal); }
   @Post('cart') createCart(@Req() r: AuthRequest, @Body() body: unknown) { return this.cart.create(r.principal, r.headers['idempotency-key'], body); }
+  @Put('cart/invoices/:id') setInvoice(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.cart.setInvoice(r.principal, id, r.headers['idempotency-key'], body); }
   @Put('cart/items/:id') setItem(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.cart.setItem(r.principal, id, r.headers['idempotency-key'], body); }
   @Post('orders') @Header('Cache-Control', 'no-store') createOrder(@Req() r: AuthRequest, @Body() body: unknown) { return this.orders.create(r.principal, r.headers['idempotency-key'], body); }
   @Get('customer/sandbox-journey/checkout-review') @Header('Cache-Control', 'no-store') checkoutReview(@Req() r: AuthRequest, @Query() query: unknown) { return this.orders.sandboxCheckoutReview(r.principal, query); }
@@ -46,5 +48,5 @@ class CommerceController {
   @Patch('vendor-orders/:id/status') @Header('Cache-Control', 'no-store') transition(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.orders.transition(r.principal, id, r.headers['idempotency-key'], body); }
 }
 
-@Module({ imports: [LogisticsModule], controllers: [ProductOptionsController, AddressController, FavoritesController, ReorderController, CommerceController, ProductImageController, ShopImageController, BannerController, RiderPhotoController, SubstitutionsController, ItemRemovalController, ScheduledController, HomeDiscoveryController, CustomerOffersController], providers: [ProductOptions, ScheduledOrders, Favorites, Reorder, CustomerAddresses, CatalogSearch, ProductImages, ShopImages, Banners, RiderPhotos, CatalogService, CartService, OrdersService, SubstitutionsService, ItemRemovalService, Mutations, HomeDiscovery, CustomerOffers] })
+@Module({ imports: [LogisticsModule], controllers: [ProductOptionsController, AddressController, FavoritesController, ReorderController, CommerceController, ProductImageController, ShopImageController, BannerController, RiderPhotoController, SubstitutionsController, ItemRemovalController, ScheduledController, HomeDiscoveryController, CustomerOffersController, ShopKindsController], providers: [ProductOptions, ScheduledOrders, Favorites, Reorder, CustomerAddresses, CatalogSearch, ProductImages, ShopImages, Banners, RiderPhotos, CatalogService, CartService, OrdersService, SubstitutionsService, ItemRemovalService, Mutations, HomeDiscovery, CustomerOffers, ShopKinds] })
 export class CommerceModule {}

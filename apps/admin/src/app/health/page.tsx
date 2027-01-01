@@ -2,7 +2,7 @@
 import { msg } from '../../l10n/text.mjs';
 import { useI18n, useT } from '../../l10n/provider';
 import Link from 'next/link';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useEffect, useState } from 'react';
 import SessionGate from '../session-gate';
 import { usePortalTask } from '../portal-task';
 import { Badge, Icon, PageHead, Refresh } from '../ui';
@@ -19,6 +19,9 @@ type Health = { checkedAt: string; version: string | null; database: { up: boole
 const ago = (age: Age) => age ? agoText(age.seconds) : msg('ولا مرة');
 const state = (late: boolean | null, on = true) => !on ? <Badge>{msg('مقفول')}</Badge> : late === null ? <Badge tone="warning">{msg('لسه ماشتغلش')}</Badge> : late ? <Badge tone="danger">{msg('متأخر')}</Badge> : <Badge tone="success">{msg('شغال')}</Badge>;
 
+/** A long technical name may go to the next line only after an underscore. */
+const inParts = (name: string) => name.split('_').map((part, i) => <Fragment key={i}>{i > 0 && <>_<wbr /></>}{part}</Fragment>);
+
 type Part = { key: string; name: string; lines: ReactNode[]; chip: ReactNode; tone: 'success' | 'warning' | 'danger' | 'neutral'; more?: ReactNode };
 function Board({ session, expired }: { session: WebSession; expired: () => void }) {
   const { t, date } = useI18n();
@@ -29,7 +32,7 @@ function Board({ session, expired }: { session: WebSession; expired: () => void 
   const openLog = () => run(async () => setLog(parseAudit(await session.request('admin/audit')).items.slice(0, 8)));
   const tone = (late: boolean | null, on = true): Part['tone'] => !on ? 'neutral' : late === null ? 'warning' : late ? 'danger' : 'success';
   const parts: Part[] = h ? [
-    { key: 'database', name: t('قاعدة البيانات'), tone: h.database.up ? 'success' : 'danger', chip: h.database.up ? <Badge tone="success">{t('شغالة')}</Badge> : <Badge tone="danger">{t('واقفة')}</Badge>, lines: [t('زمن الرد: {ms} مللي ثانية', { ms: h.database.latencyMs }), <>{t('آخر تحديث للجداول:')} <bdi dir="ltr">{h.database.lastMigration ?? t('مش متاح لحساب التطبيق')}</bdi></>] },
+    { key: 'database', name: t('قاعدة البيانات'), tone: h.database.up ? 'success' : 'danger', chip: h.database.up ? <Badge tone="success">{t('شغالة')}</Badge> : <Badge tone="danger">{t('واقفة')}</Badge>, lines: [t('زمن الرد: {ms} مللي ثانية', { ms: h.database.latencyMs }), <>{t('آخر تحديث للجداول:')} <bdi dir="ltr">{h.database.lastMigration ? inParts(h.database.lastMigration) : t('مش متاح لحساب التطبيق')}</bdi></>] },
     { key: 'dispatch', name: t('التوزيع التلقائي'), tone: tone(h.dispatchWorker.late, h.dispatchWorker.enabled), chip: state(h.dispatchWorker.late, h.dispatchWorker.enabled), lines: [t('آخر دورة: {when}', { when: ago(h.dispatchWorker.lastRound) }), t('بيلف كل 5 ثواني لما يكون شغال.')] },
     { key: 'retention', name: t('مسح البيانات القديمة'), tone: tone(h.retention.late), chip: state(h.retention.late), lines: [t('آخر مرة: {when}', { when: ago(h.retention.lastRun) }), t('مرة في اليوم. المدد قرار صاحب المشروع.')] },
     { key: 'push', name: t('إشعارات الموبايل'), tone: 'neutral', chip: <Badge>{t('مستنية تتبعت: {count}', { count: h.push.waiting })}</Badge>, lines: [h.push.provider === 'off' ? t('الإرسال مقفول من إعدادات السيرفر') : <>{t('المزوّد:')} <bdi dir="ltr">{h.push.provider}</bdi></>] },

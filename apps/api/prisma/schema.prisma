@@ -154,6 +154,7 @@ enum LedgerEntryKind {
 }
 
 model Region {
+  clinics Clinic[]
  promotions Promotion[]
  referralCampaigns ReferralCampaign[]
  sandboxSettlements SandboxSettlement[]
@@ -214,10 +215,20 @@ model RegionBoundaryVersion {
 }
 
 model User {
+  clinicMemberships ClinicMember[]
+  people CustomerPerson[]
+  clinicPatients ClinicPatient[] @relation("ClinicPatientCustomer")
+  clinicBookings ClinicAppointment[] @relation("ClinicBooker")
+  clinicNotices ClinicNotice[] @relation("ClinicNoticeRecipient")
+  clinicComplaints ClinicComplaint[] @relation("ClinicComplaintCustomer")
+  clinicComplaintAnswers ClinicComplaint[] @relation("ClinicComplaintAnswer")
+  clinicImages ClinicImage[] @relation("ClinicImageUploader")
   shopCommissionRatesSet ShopCommissionRate[] @relation("ShopCommissionRateSetBy")
   shopCommissionEntries ShopCommissionEntry[] @relation("ShopCommissionActor")
   shopCommissionAnswers ShopCommissionAnswer[] @relation("ShopCommissionAnswerActor")
  pharmacyConversations PharmacyConversation[]
+ pharmacyInvoices PharmacyInvoice[] @relation("PharmacyInvoiceCustomer")
+ issuedPharmacyInvoices PharmacyInvoice[] @relation("PharmacyInvoiceIssuer")
  promotionsCreated Promotion[] @relation("PromotionCreator")
  personalPromotions Promotion[] @relation("PromotionOwner")
  referralCode ReferralCode?
@@ -434,6 +445,9 @@ model Vendor {
   id String @id @default(cuid())
   name String
   category VendorCategory
+  /// A kind of shop the staff added (docs/production/SHOP_KINDS.md); only with the category OTHER (a database check holds it).
+  kindId String?
+  kind ShopKind? @relation(fields: [kindId], references: [id], onDelete: Restrict)
   isActive Boolean @default(true)
   /// What the shop cooks, from the fixed list in src/commerce/cuisines.ts; at most three (a database check holds it).
   cuisines String[] @default([])
@@ -441,10 +455,30 @@ model Vendor {
   images ShopImage[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([cuisines], type: Gin)
+  @@index([kindId])
+}
+
+/// A kind of shop beside the five fixed ones («خضار وفاكهة»), for every region. Taking one down keeps who, when and why,
+/// and its shops go back to «محل تاني».
+model ShopKind {
+  id String @id @default(cuid())
+  nameAr String
+  nameEn String
+  emoji String
+  sortOrder Int @default(0)
+  version Int @default(0)
+  createdById String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  removedAt DateTime? @db.Timestamptz(3)
+  removedById String?
+  removeReason String?
+  vendors Vendor[]
+  @@index([removedAt, sortOrder])
 }
 
 model VendorBranch {
  pharmacyConversations PharmacyConversation[]
+ pharmacyInvoices PharmacyInvoice[]
  promotions Promotion[]
  cashLedgerEntries CashLedgerEntry[]
  returnCases SandboxReturnCase[]
@@ -1004,6 +1038,8 @@ model OrderItem {
   substitutionId String? @unique
   substitution SubstitutionProposal? @relation("ReplacementLine", fields: [substitutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   proposals SubstitutionProposal[] @relation("ProposalLine")
+  /// The pharmacy invoice this line stands for; its medicines are named only on the invoice.
+  pharmacyInvoice PharmacyInvoice?
   @@index([vendorOrderId])
 }
 
@@ -1253,6 +1289,8 @@ model Cart {
   version Int @default(0)
   items CartItem[]
   quotes DeliveryQuote[]
+  /// Pharmacy invoices the customer added; each goes in whole (docs/production/PHARMACY_INVOICES.md).
+  invoices PharmacyInvoice[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
@@ -1441,9 +1479,25 @@ model ChatMessage {
   /// TEXT, or PHOTO with its picture in ChatPhoto (the body is then the word «صورة»). Voice notes are on hold.
   kind String @default("TEXT")
   photo ChatPhoto?
+  /// The message of the same conversation this one answers.
+  replyToId String?
+  replyTo ChatMessage? @relation("ChatMessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies ChatMessage[] @relation("ChatMessageReply")
+  reactions ChatReaction[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([senderId, clientKey])
   @@index([orderId, channel, sequence])
+  @@index([replyToId])
+}
+
+/// One reaction per person and message; no emoji once it was taken back.
+model ChatReaction {
+  messageId String
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  actorId String
+  emoji String?
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@id([messageId, actorId])
 }
 
 model ChatRead {
@@ -2248,7 +2302,7 @@ model CashLedgerReversalRequest {
 // App crash reports (roadmap F6e). No personal data: no user, session or address, and the text is scrubbed of numbers,
 // emails, tokens and coordinates. Deleted after CLIENT_ERROR_RETENTION_DAYS.
 /// Services a region can offer (roadmap F13.8). Each is opened first by the server settings (LIVE_COD_REGIONS,
-/// ANYTHING_ORDERS_REGIONS, PARCEL_REGIONS, LIVE_RIDE_REGIONS, LIVE_CHAT_ENABLED); staff can only switch one off inside that.
+/// ANYTHING_ORDERS_REGIONS, PARCEL_REGIONS, LIVE_RIDE_REGIONS, LIVE_CHAT_ENABLED, CLINICS_ENABLED); staff can only switch one off inside that.
 enum RegionService {
   SHOP_ORDERS
   ANYTHING_ORDERS
@@ -2261,6 +2315,11 @@ enum RegionService {
   PHARMACY_CHAT
   /// Customer ↔ any other shop before an order, text and photos (docs/production/SHOP_CHAT.md). Closed until staff open it.
   SHOP_CHAT
+  /// Booking at a clinic (docs/production/CLINICS.md). Closed until staff open it.
+  CLINICS
+  /// Numbered, priced invoices a pharmacy sends in its conversation, ordered through the normal cart
+  /// (docs/production/PHARMACY_INVOICES.md). Closed until staff open it, and also behind PHARMACY_INVOICES_ENABLED.
+  PHARMACY_INVOICES
 }
 
 /// A staff switch for one service in one region (docs/production/REGION_ROLLOUT.md). No row means "not switched off":
@@ -3075,9 +3134,25 @@ model AnythingChatMessage {
   /// TEXT or PHOTO, like ChatMessage.kind.
   kind String @default("TEXT")
   photo AnythingChatPhoto?
+  /// The message of the same conversation this one answers.
+  replyToId String?
+  replyTo AnythingChatMessage? @relation("AnythingChatMessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies AnythingChatMessage[] @relation("AnythingChatMessageReply")
+  reactions AnythingChatReaction[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([senderId, clientKey])
   @@index([anythingOrderId, sequence])
+  @@index([replyToId])
+}
+
+/// One reaction per person and message; no emoji once it was taken back.
+model AnythingChatReaction {
+  messageId String
+  message AnythingChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  actorId String
+  emoji String?
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@id([messageId, actorId])
 }
 
 model AnythingChatRead {
@@ -3207,9 +3282,14 @@ model Ride {
   pickupText String
   pickupLat Decimal @db.Decimal(10, 7)
   pickupLng Decimal @db.Decimal(10, 7)
+  /// While searching: what the customer offers to pay now. Once a Rider has the ride: the agreed fare. The commission is
+  /// always this fare's, at the quote's rate.
   farePiasters Int
   commissionPiasters Int
-  /// Four digits the customer reads to the Rider at the pickup point; the trip starts only with it.
+  /// What the customer last asked to pay, so a ride given back by its Rider searches at that price again. Null: the
+  /// customer's app is from before the bargaining, and Riders are not offered to propose a price.
+  askedPiasters Int?
+  /// Four digits that apps from before 1 January 2027 still show. Nothing asks for them any more.
   startCode String
   riderId String?
   rider Rider? @relation(fields: [riderId], references: [id], onDelete: Restrict)
@@ -3246,6 +3326,8 @@ model RideOffer {
   byStaff Boolean @default(false)
   pickupMeters Int
   pickupSeconds Int
+  /// The price this Rider asks for instead of the customer's; the customer may take it while the offer is open.
+  proposedPiasters Int?
   expiresAt DateTime @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -3350,6 +3432,7 @@ model PharmacyConversation {
   blocks PharmacyChatBlock[]
   reports PharmacyChatReport[]
   notices PharmacyChatNotice[]
+  invoices PharmacyInvoice[]
   @@unique([customerId, branchId])
   @@index([branchId, lastMessageAt])
 }
@@ -3366,10 +3449,28 @@ model PharmacyChatMessage {
   body String
   kind String @default("TEXT")
   photo PharmacyChatPhoto?
+  /// kind INVOICE: the invoice this message brought.
+  invoice PharmacyInvoice?
+  /// The message of the same conversation this one answers.
+  replyToId String?
+  replyTo PharmacyChatMessage? @relation("PharmacyChatMessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies PharmacyChatMessage[] @relation("PharmacyChatMessageReply")
+  reactions PharmacyChatReaction[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([senderId, clientKey])
   @@index([conversationId, sequence])
   @@index([createdAt])
+  @@index([replyToId])
+}
+
+/// One reaction per person and message; no emoji once it was taken back.
+model PharmacyChatReaction {
+  messageId String
+  message PharmacyChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  actorId String
+  emoji String?
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@id([messageId, actorId])
 }
 
 /// The picture of one message: private (only the two sides and moderating staff), deleted with it.
@@ -3431,6 +3532,68 @@ model PharmacyChatNotice {
   @@unique([recipientId, messageId])
   @@index([pushedAt, createdAt])
   @@index([recipientId, createdAt])
+}
+
+enum PharmacyInvoiceStatus {
+  SENT
+  ORDERED
+  CANCELLED
+}
+
+/// A numbered, priced answer to a prescription (docs/production/PHARMACY_INVOICES.md). Only its customer and its pharmacy
+/// see it. No expiry; ordered once. What was sent never changes (a correction replaces it); the database enforces all of it.
+model PharmacyInvoice {
+  id String @id @default(cuid())
+  /// RX- and six digits; what the customer may type.
+  number String @unique
+  conversationId String
+  conversation PharmacyConversation @relation(fields: [conversationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// The chat message that brought it; null once that message was deleted (chat retention).
+  messageId String? @unique
+  message PharmacyChatMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  customerId String
+  customer User @relation("PharmacyInvoiceCustomer", fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branchId String
+  branch VendorBranch @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  issuedById String
+  issuedBy User @relation("PharmacyInvoiceIssuer", fields: [issuedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  status PharmacyInvoiceStatus @default(SENT)
+  version Int @default(0)
+  totalPiasters Int
+  note String?
+  replacesId String? @unique
+  replaces PharmacyInvoice? @relation("PharmacyInvoiceReplacement", fields: [replacesId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  replacedBy PharmacyInvoice? @relation("PharmacyInvoiceReplacement")
+  cartId String?
+  cart Cart? @relation(fields: [cartId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// The order line it became: «طلب صيدلية RX-…» and an amount, never a medicine's name.
+  orderItemId String? @unique
+  orderItem OrderItem? @relation(fields: [orderItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines PharmacyInvoiceLine[]
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  /// Ordered or cancelled at.
+  closedAt DateTime? @db.Timestamptz(3)
+  /// The medicines and the note were deleted (scripts/retention.mjs, RETENTION_PHARMACY_INVOICE_DAYS).
+  detailsDeletedAt DateTime? @db.Timestamptz(3)
+  @@index([branchId, createdAt])
+  @@index([customerId, createdAt])
+  @@index([conversationId])
+  @@index([cartId])
+}
+
+model PharmacyInvoiceLine {
+  id String @id @default(cuid())
+  invoiceId String
+  invoice PharmacyInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  position Int
+  name String
+  qty Int
+  unitPricePiasters Int
+  /// «بديل»: another medicine than the one written on the prescription.
+  substitute Boolean @default(false)
+  /// «مش متوفر»: named without a price, never counted.
+  unavailable Boolean @default(false)
+  @@unique([invoiceId, position])
 }
 
 // ---- The shops' commission (docs/production/SHOP_COMMISSION.md) ------------------------------------------------------
@@ -3496,4 +3659,294 @@ model ShopCommissionAnswer {
   note String?
   recordedAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
   idempotencyKey String @unique
+}
+
+/// Doctors and clinics (docs/production/CLINICS.md). A clinic is not a shop: it has its own staff, and neither a shop,
+/// a Rider nor Tayarak's own staff reads its patients.
+enum PersonRelation {
+  SELF
+  SIBLING
+  PARENT
+  CHILD
+  SPOUSE
+  OTHER
+}
+enum PersonSex {
+  MALE
+  FEMALE
+}
+enum ClinicComplaintReason {
+  LONG_WAIT
+  CLOSED
+  PRICE
+  TREATMENT
+  OTHER
+}
+enum ClinicMemberRole {
+  DOCTOR
+  RECEPTION
+}
+
+/// How the day fills: bookings and walk-ins together, bookings only, or whoever comes first.
+enum ClinicQueueMode {
+  MIXED
+  BOOKING
+  WALK_IN
+}
+
+enum ClinicVisitType {
+  EXAM
+  FOLLOW_UP
+}
+
+enum ClinicBookingSource {
+  APP
+  PHONE
+  WALK_IN
+}
+
+enum ClinicAppointmentStatus {
+  REQUESTED
+  CONFIRMED
+  ARRIVED
+  IN_PROGRESS
+  COMPLETED
+  NO_SHOW
+  CANCELLED
+}
+
+model Clinic {
+  id String @id @default(cuid())
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  name String
+  doctorName String
+  specialty String
+  addressText String
+  /// Tayarak's switch: only while it is on do patients find the clinic and may the desk add new ones. Its own staff always come in.
+  isActive Boolean @default(true)
+  /// The doctor's title («أخصائي أسنان») and the number patients call.
+  title String?
+  phone String?
+  latitude Decimal? @db.Decimal(10, 7)
+  longitude Decimal? @db.Decimal(10, 7)
+  /// When the doctor first saved prices and hours. Until then the clinic cannot be switched on.
+  readyAt DateTime? @db.Timestamptz(3)
+  examPricePiasters Int
+  /// 0 is a free follow-up.
+  followUpPricePiasters Int
+  /// Of an urgent examination, never below the ordinary one. Null: this clinic has none.
+  urgentPricePiasters Int?
+  followUpWindowDays Int @default(14)
+  maxFollowUps Int @default(1)
+  queueMode ClinicQueueMode @default(MIXED)
+  dailyCapacity Int @default(30)
+  averageMinutes Int @default(12)
+  autoConfirm Boolean @default(true)
+  /// Of the settings and the weekly hours together: they are saved with one button.
+  version Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  members ClinicMember[]
+  hours ClinicHours[]
+  days ClinicDay[]
+  patients ClinicPatient[]
+  appointments ClinicAppointment[]
+  images ClinicImage[]
+  notices ClinicNotice[]
+  complaints ClinicComplaint[]
+  @@index([regionId])
+}
+
+model ClinicMember {
+  clinicId String
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  role ClinicMemberRole
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@id([clinicId, userId])
+  @@index([userId])
+}
+
+/// Weekly hours, minutes after midnight in Cairo; weekday 0 = Sunday. A clinic's day ends at 4 in the morning, so
+/// closeMinute goes up to 1680 (04:00 of the next day) and a night clinic is one row.
+model ClinicHours {
+  clinicId String
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  weekday Int
+  openMinute Int
+  closeMinute Int
+  @@id([clinicId, weekday, openMinute])
+}
+
+/// One day of a clinic, made when the day first needs it: the last turn given, an announced delay, and whether it is closed.
+model ClinicDay {
+  clinicId String
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  day DateTime @db.Date
+  lastTurn Int @default(0)
+  delayMinutes Int @default(0)
+  delayUntil DateTime? @db.Timestamptz(3)
+  closedAt DateTime? @db.Timestamptz(3)
+  closedReason String?
+  @@id([clinicId, day])
+}
+
+/// A patient belongs to one clinic. A phone may have several patients (a parent and their children) and never links
+/// a patient to a Tayarak account by itself. No diagnosis, prescription or note is kept.
+model ClinicPatient {
+  id String @id @default(cuid())
+  clinicId String
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  name String
+  phone String
+  /// The patient's own mobile when somebody else books for them; `phone` is the one who booked.
+  ownPhone String?
+  birthYear Int?
+  sex PersonSex?
+  /// The customer who books for this patient in the app, and which of their people it is. The desk's own patients have neither.
+  customerId String?
+  customer User? @relation("ClinicPatientCustomer", fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  personId String?
+  person CustomerPerson? @relation(fields: [personId], references: [id], onDelete: SetNull, onUpdate: Restrict)
+  /// The name, phone, age and links were cleared (scripts/retention.mjs, or an account that never came). The visits stay as numbers.
+  erasedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  appointments ClinicAppointment[]
+  @@unique([id, clinicId])
+  @@unique([clinicId, personId])
+  @@index([clinicId, phone])
+  @@index([personId])
+  @@index([customerId])
+}
+
+model ClinicAppointment {
+  id String @id @default(cuid())
+  clinicId String
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  patientId String
+  /// Together with the clinic, so a patient of one clinic can never be put in another's queue.
+  patient ClinicPatient @relation(fields: [patientId, clinicId], references: [id, clinicId], onDelete: Restrict, onUpdate: Restrict)
+  day DateTime @db.Date
+  turnNumber Int
+  visitType ClinicVisitType
+  /// The price when it was booked. A later change of the clinic's prices does not touch it.
+  pricePiasters Int
+  /// What it costs when the clinic lowered or waived the price for this patient; null while the price is the full one.
+  fullPricePiasters Int?
+  /// An examination that goes in before those who wait.
+  urgent Boolean @default(false)
+  source ClinicBookingSource
+  status ClinicAppointmentStatus
+  version Int @default(0)
+  /// The examination this follow-up belongs to.
+  followsId String?
+  follows ClinicAppointment? @relation("ClinicFollowUps", fields: [followsId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  followUps ClinicAppointment[] @relation("ClinicFollowUps")
+  arrivedAt DateTime? @db.Timestamptz(3)
+  startedAt DateTime? @db.Timestamptz(3)
+  finishedAt DateTime? @db.Timestamptz(3)
+  /// The clinic closed the day, so its people have to be called; not a cancellation that the desk made for one patient.
+  cancelledByClosure Boolean @default(false)
+  /// The customer who booked it in the app; only they see it there. Null: the desk wrote it down.
+  bookedById String?
+  bookedBy User? @relation("ClinicBooker", fields: [bookedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  cancelledByPatient Boolean @default(false)
+  /// The booking that this one replaced when the patient chose another day.
+  movedFromId String? @unique
+  movedFrom ClinicAppointment? @relation("ClinicMoves", fields: [movedFromId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  movedTo ClinicAppointment? @relation("ClinicMoves")
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  events ClinicAppointmentEvent[]
+  complaint ClinicComplaint?
+  notices ClinicNotice[]
+  @@unique([clinicId, day, turnNumber])
+  @@index([patientId, status, day])
+  @@index([followsId])
+  @@index([bookedById, day])
+}
+
+/// Append-only: who moved an appointment, from what to what, and when.
+model ClinicAppointmentEvent {
+  id String @id @default(cuid())
+  appointmentId String
+  appointment ClinicAppointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  action String
+  fromStatus ClinicAppointmentStatus?
+  toStatus ClinicAppointmentStatus
+  actorId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([appointmentId, createdAt])
+}
+/// «ناسي»: the people a customer books a doctor for, the customer included (SELF, once). Only the customer sees the list; a
+/// clinic gets its own copy of one person's name, age and sex when that person is booked there.
+model CustomerPerson {
+  id String @id @default(cuid())
+  customerId String
+  customer User @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  relation PersonRelation
+  name String
+  birthYear Int
+  sex PersonSex
+  phone String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  patients ClinicPatient[]
+  @@index([customerId, createdAt])
+}
+/// What the app or the portal tells a person about a clinic booking. It holds a kind and ids, never a name.
+model ClinicNotice {
+  id String @id @default(cuid())
+  clinicId String
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  appointmentId String?
+  appointment ClinicAppointment? @relation(fields: [appointmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  recipientId String
+  recipient User @relation("ClinicNoticeRecipient", fields: [recipientId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  kind String
+  messageId String
+  readAt DateTime? @db.Timestamptz(3)
+  pushedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([recipientId, messageId])
+  @@index([pushedAt, createdAt])
+  @@index([recipientId, createdAt, id])
+  @@index([appointmentId])
+}
+/// A customer's complaint about one visit, and Tayarak's one answer. The clinic does not see it here.
+model ClinicComplaint {
+  id String @id @default(cuid())
+  clinicId String
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  appointmentId String @unique
+  appointment ClinicAppointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customerId String
+  customer User @relation("ClinicComplaintCustomer", fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reason ClinicComplaintReason
+  body String?
+  answer String?
+  answeredAt DateTime? @db.Timestamptz(3)
+  answeredById String?
+  answeredBy User? @relation("ClinicComplaintAnswer", fields: [answeredById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([clinicId, createdAt])
+  @@index([answeredAt])
+  @@index([customerId])
+}
+/// The clinic's picture, by the rules of the shop pictures (docs/production/MEDIA.md). Staff add it, so it waits for nobody.
+model ClinicImage {
+  id String @id @default(cuid())
+  clinicId String
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  status ProductImageStatus @default(APPROVED)
+  bytes Bytes?
+  smallBytes Bytes?
+  storedAt DateTime? @db.Timestamptz(3)
+  width Int
+  height Int
+  sha256 String
+  uploadedById String
+  uploadedBy User @relation("ClinicImageUploader", fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  uploadedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([clinicId, status])
 }

@@ -1,14 +1,19 @@
 /// Personal ride (مشوار شخصي), the Rider's side (docs/production/PERSONAL_RIDE.md).
 ///
-/// - [RideOfferCard]: a ride offered to this Rider: the two points on a small map, how far the pickup is, the fare and
-///   their share. Nothing about the customer until they accept.
-/// - [RiderRideCard]: the ride in hand, one clear step at a time: going to the pickup point → arrived → start with
-///   the customer's four-digit code → end and confirm the cash fare. It is on «الطلبات», and in the sheet under the
-///   trip's map, which opens by itself for a ride as it does for an order (connected_rider.dart).
-/// - [RiderRideHistory]: finished and cancelled rides with what the Rider earned.
+/// - [RideOfferCard]: a ride offered to this Rider: what they take from the customer, the two points on a small map and
+///   how far the pickup is. They take it at that price or ask for a higher one. Nothing about the customer until then.
+/// - [RiderRideCard]: the ride in hand, one clear step at a time: going to the pickup point → arrived → start when the
+///   customer is in → end and confirm the cash fare. It is on «الطلبات», and in the sheet under the trip's map, which
+///   opens by itself for a ride as it does for an order (connected_rider.dart).
+/// - [RiderRideHistory]: finished and cancelled rides with the cash of each.
+///
+/// Here the Rider sees one amount: the cash from the customer. What they owe Tayarak for it is on «فلوسي» only (owner, 31
+/// December 2026).
 ///
 /// Every step is sent once with its own idempotency key; the service decides, and the screen shows what it says.
 library;
+
+import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -17,6 +22,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/ride_price.dart';
 import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/ui.dart';
 
@@ -45,14 +51,54 @@ class RideOfferCard extends StatelessWidget {
     required this.busy,
     required this.onAccept,
     required this.onReject,
+    required this.onPropose,
     this.at,
   });
   final RideOffer offer;
   final bool busy;
   final VoidCallback onAccept, onReject;
 
+  /// Sends the price this Rider asks for instead.
+  final ValueChanged<int> onPropose;
+
   /// Where the Rider is, for the small map; null while nobody knows.
   final LatLng? at;
+
+  /// The prices above the customer's; none when there is no room or the customer's app cannot answer.
+  List<int> get higher => offer.maxFarePiasters == null
+      ? const []
+      : fareSteps(
+          min: offer.farePiasters + 1,
+          max: offer.maxFarePiasters!,
+          also: offer.proposedPiasters ?? offer.farePiasters,
+        );
+
+  /// What this Rider asked for, while it is still more than the customer pays.
+  int? get asked => (offer.proposedPiasters ?? 0) > offer.farePiasters
+      ? offer.proposedPiasters
+      : null;
+
+  Future<void> propose(BuildContext context) async {
+    final fares = higher;
+    // A tenth more is where a bargain usually starts; the Rider moves it from there.
+    final start =
+        asked ??
+        fares.firstWhere(
+          (fare) => fare * 10 >= offer.farePiasters * 11,
+          orElse: () => fares.last,
+        );
+    final fare = await pickFare(
+      context,
+      title: tr('اقترح سعر على العميل'),
+      about: tr('العميل عارض {fare}. لو وافق على سعرك المشوار يبقى معاك.', {
+        'fare': egp(offer.farePiasters),
+      }),
+      fares: fares,
+      start: start,
+      send: (fare) => tr('ابعت السعر • {fare}', {'fare': fare}),
+    );
+    if (fare != null && fare != asked) onPropose(fare);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -72,12 +118,35 @@ class RideOfferCard extends StatelessWidget {
             children: [
               SoftTag(tr('مشوار شخصي'), color: infoInk, background: infoSoft),
               if (offer.untilAnswered)
-                StatusChip(tr('مستني ردك'), tone: Tone.info)
+                StatusChip(
+                  asked == null ? tr('مستني ردك') : tr('مستني العميل'),
+                  tone: Tone.info,
+                )
               else if (left > 0)
                 OfferCountdown(seconds: left)
               else
                 StatusChip(tr('العرض انتهى • حدّث القائمة')),
             ],
+          ),
+          const SizedBox(height: 10),
+          MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr('هتستلم من العميل كاش'),
+                  style: const TextStyle(color: tayarakMuted, fontSize: 14),
+                ),
+                Text(
+                  egp(offer.farePiasters),
+                  style: const TextStyle(
+                    fontSize: 34,
+                    height: 1.3,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 14),
           LegLine(
@@ -105,26 +174,32 @@ class RideOfferCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 14),
-          TileRow(
-            children: [
-              StatTile(
-                value: egp(offer.earningsPiasters),
-                label: tr('نصيبك'),
-                good: true,
+          if (asked case final price?) ...[
+            Semantics(
+              liveRegion: true,
+              child: Hint(
+                tr('عرضت {fare} • مستنيين رد العميل', {'fare': egp(price)}),
+                icon: Icons.schedule,
+                tone: Tone.info,
               ),
-              StatTile(value: egp(offer.farePiasters), label: tr('الأجرة كاش')),
-            ],
+            ),
+            const SizedBox(height: 10),
+          ],
+          bigButton(
+            tr('اقبل بـ {fare}', {'fare': egp(offer.farePiasters)}),
+            onPressed: blocked ? null : onAccept,
           ),
-          const SizedBox(height: 14),
-          bigButton(tr('قبول المشوار'), onPressed: blocked ? null : onAccept),
+          if (higher.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            plainButton(
+              asked == null
+                  ? tr('اقترح سعر تاني')
+                  : tr('غيّر السعر اللي عرضته'),
+              icon: Icons.sell_outlined,
+              onPressed: blocked ? null : () => propose(context),
+            ),
+          ],
           quietButton(tr('رفض'), onPressed: blocked ? null : onReject),
-          Text(
-            tr('العميل هيدفعلك {fare} كاش في الآخر.', {
-              'fare': egp(offer.farePiasters),
-            }),
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: tayarakMuted, fontSize: 13),
-          ),
         ],
       ),
     );
@@ -246,6 +321,23 @@ class _RiderRideCardState extends State<RiderRideCard> {
 
   RiderRide get ride => widget.ride;
 
+  /// «ابدأ المشوار» comes where «وصلت» was: a finger still tapping there must not start the trip.
+  Timer? settling;
+
+  @override
+  void dispose() {
+    settling?.cancel();
+    super.dispose();
+  }
+
+  Future<void> arrived() async {
+    settling = Timer(const Duration(seconds: 2), () {
+      settling = null;
+      if (mounted) setState(() {});
+    });
+    await send('arrived', (k) => widget.api.rideArrived(ride.id, k));
+  }
+
   Future<void> send(String step, Future<void> Function(String key) call) =>
       widget.step(() async {
         try {
@@ -267,15 +359,8 @@ class _RiderRideCardState extends State<RiderRideCard> {
         await widget.reload();
       });
 
-  Future<void> start() async {
-    final code = await showDialog<String>(
-      context: context,
-      builder: (_) => const _CodeDialog(),
-    );
-    if (code == null || !mounted) return;
-    // A different code is a different request; the same code again after a lost answer is the same one.
-    await send('start:$code', (k) => widget.api.startRide(ride.id, code, k));
-  }
+  Future<void> start() =>
+      send('start', (k) => widget.api.startRide(ride.id, k));
 
   Future<void> complete() async {
     final agreed = await showDialog<bool>(
@@ -283,13 +368,9 @@ class _RiderRideCardState extends State<RiderRideCard> {
       builder: (context) => AlertDialog(
         title: Text(tr('استلمت الأجرة؟')),
         content: Text(
-          tr(
-            'أكّد إن العميل دفعلك {fare} كاش. هيتسجل في حسابك ومعاه عمولة طيارك {commission}.',
-            {
-              'fare': egp(ride.farePiasters),
-              'commission': egp(ride.commissionPiasters),
-            },
-          ),
+          tr('أكّد إن العميل دفعلك {fare} كاش. هيتسجل في حسابك.', {
+            'fare': egp(ride.farePiasters),
+          }),
         ),
         actions: [
           TextButton(
@@ -347,8 +428,8 @@ class _RiderRideCardState extends State<RiderRideCard> {
     final (title, hint) = switch (stage) {
       'ASSIGNED' => (tr('روح لنقطة الركوب'), tr('العميل مستنيك هناك.')),
       'ARRIVED' => (
-        tr('خد كود البدء من العميل'),
-        tr('اطلب منه الأربع أرقام اللي على موبايله، وابدأ بعدها.'),
+        tr('استنى العميل يركب'),
+        tr('أول ما يركب معاك ابدأ المشوار. العميل هيوصله إشعار.'),
       ),
       _ => (
         tr('وصّل العميل للوجهة'),
@@ -361,15 +442,8 @@ class _RiderRideCardState extends State<RiderRideCard> {
     final money = [
       const SizedBox(height: 12),
       CashRow(
-        label: tr('الأجرة كاش من العميل'),
+        label: tr('هتستلم من العميل كاش'),
         amount: egp(ride.farePiasters),
-      ),
-      Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Text(
-          tr('نصيبك: {amount}', {'amount': egp(ride.earningsPiasters)}),
-          style: const TextStyle(color: tayarakMuted),
-        ),
       ),
     ];
     final content = Column(
@@ -456,17 +530,12 @@ class _RiderRideCardState extends State<RiderRideCard> {
             'ASSIGNED' => bigButton(
               tr('وصلت لنقطة الركوب'),
               icon: Icons.flag_outlined,
-              onPressed: busy
-                  ? null
-                  : () => send(
-                      'arrived',
-                      (k) => widget.api.rideArrived(ride.id, k),
-                    ),
+              onPressed: busy ? null : arrived,
             ),
             'ARRIVED' => bigButton(
-              tr('ابدأ المشوار بالكود'),
-              icon: Icons.pin_outlined,
-              onPressed: busy ? null : start,
+              tr('ابدأ المشوار'),
+              icon: Icons.play_arrow_rounded,
+              onPressed: busy || settling != null ? null : start,
             ),
             _ => bigButton(
               tr('وصلنا • استلمت {fare}', {'fare': egp(ride.farePiasters)}),
@@ -578,73 +647,6 @@ class RideSteps extends StatelessWidget {
   }
 }
 
-/// Four digits, big, numbers only. Returns them or null.
-class _CodeDialog extends StatefulWidget {
-  const _CodeDialog();
-  @override
-  State<_CodeDialog> createState() => _CodeDialogState();
-}
-
-class _CodeDialogState extends State<_CodeDialog> {
-  final code = TextEditingController();
-  @override
-  void dispose() {
-    code.dispose();
-    super.dispose();
-  }
-
-  bool get ready => RegExp(r'^\d{4}$').hasMatch(code.text);
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(tr('كود البدء')),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(tr('اكتب الأربع أرقام اللي العميل هيقولهالك.')),
-        const SizedBox(height: 12),
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: TextField(
-            controller: code,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            textAlign: TextAlign.center,
-            maxLength: 4,
-            inputFormatters: [
-              latinDigits,
-              FilteringTextInputFormatter.digitsOnly,
-            ],
-            style: const TextStyle(
-              fontSize: 30,
-              letterSpacing: 14,
-              fontWeight: FontWeight.w900,
-            ),
-            decoration: InputDecoration(
-              labelText: tr('الكود'),
-              counterText: '',
-            ),
-            onChanged: (_) => setState(() {}),
-            onSubmitted: (_) {
-              if (ready) Navigator.pop(context, code.text);
-            },
-          ),
-        ),
-      ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(tr('رجوع')),
-      ),
-      FilledButton(
-        onPressed: ready ? () => Navigator.pop(context, code.text) : null,
-        child: Text(tr('ابدأ المشوار')),
-      ),
-    ],
-  );
-}
-
 /// Why the Rider gives the ride back. Returns the reason or null.
 class _ReasonDialog extends StatefulWidget {
   const _ReasonDialog();
@@ -735,8 +737,7 @@ class _RiderRideHistoryState extends State<RiderRideHistory> {
   @override
   Widget build(BuildContext context) {
     final done = (rows ?? []).where((r) => r.stage == 'COMPLETED');
-    final earned = done.fold(0, (sum, r) => sum + r.earningsPiasters);
-    final commission = done.fold(0, (sum, r) => sum + r.commissionPiasters);
+    final cash = done.fold(0, (sum, r) => sum + r.farePiasters);
     return Scaffold(
       appBar: riderBar(context, tr('مشاويري')),
       body: KitPage(
@@ -748,15 +749,13 @@ class _RiderRideHistoryState extends State<RiderRideHistory> {
             EmptyState(
               icon: Icons.hail,
               title: tr('لسه مفيش مشاوير'),
-              message: tr('المشاوير اللي تخلّصها هتظهر هنا بنصيبك منها.'),
+              message: tr('المشاوير اللي تخلّصها هتظهر هنا.'),
             ),
           if (rows?.isNotEmpty ?? false) ...[
             DarkCard(
               title: tr('آخر {n} مشوار', {'n': rows!.length}),
-              amount: tr('نصيبك: {amount}', {'amount': egp(earned)}),
-              note: tr('عمولة طيارك عليها: {amount}', {
-                'amount': egp(commission),
-              }),
+              amount: egp(cash),
+              note: tr('كاش استلمته من العملاء. حسابك مع طيارك في «فلوسي».'),
             ),
             const SizedBox(height: 12),
           ],
@@ -794,9 +793,7 @@ class _RiderRideHistoryState extends State<RiderRideHistory> {
                   const SizedBox(height: 6),
                   Text(
                     ride.stage == 'COMPLETED'
-                        ? tr('نصيبك {amount}', {
-                            'amount': egp(ride.earningsPiasters),
-                          })
+                        ? tr('استلمت {fare}', {'fare': egp(ride.farePiasters)})
                         : tr('من غير فلوس'),
                     style: TextStyle(
                       color: ride.stage == 'COMPLETED'

@@ -16,9 +16,11 @@
    | `SHOP_PICKUP` | `LIVE_COD_REGIONS` with its money rules (+ `SHOP_ORDERS` on) | استلام من المحل |
    | `PHARMACY_CHAT` | `LIVE_CHAT_ENABLED` (+ `CHAT` not switched off) | محادثة الصيدليات من غير طلب (PHARMACY_CHAT.md); closed until a super admin opens it, like `SHOP_PICKUP` |
    | `SHOP_CHAT` | `LIVE_CHAT_ENABLED` (+ `CHAT` not switched off) | محادثة المحلات قبل الطلب (SHOP_CHAT.md); closed until a super admin opens it, like `SHOP_PICKUP` |
+   | `CLINICS` | `CLINICS_ENABLED` (one switch for all regions) | الدكاترة والعيادات (CLINICS.md); closed until a super admin opens it, like `SHOP_PICKUP` |
+   | `PHARMACY_INVOICES` | `PHARMACY_INVOICES_ENABLED` with `LIVE_CHAT_ENABLED` and `LIVE_COD_REGIONS` (+ `PHARMACY_CHAT`, `CHAT` and `SHOP_ORDERS` on) | فواتير الصيدليات (PHARMACY_INVOICES.md); closed until a super admin opens it, and not for real people before the legal and pharmacist review |
 
    Nothing in the portal can open a service its setting keeps closed. With `LIVE_RIDE_REGIONS` empty, rides stay closed in every region whatever the portal says.
-2. **Staff switch (inner gate).** Inside that, a **super admin** can switch one service off in one region, and back on, from `/rollout`, with a reason. Admins see their own regions read-only. The switch is a `RegionServiceSwitch` row (`enabled`, `reason`, `version`, who and when); no row means "not switched off" — except `SHOP_PICKUP` (SHOP_PICKUP.md), `PHARMACY_CHAT` and `SHOP_CHAT`, which are **closed until a super admin switches them on** for a region (capability flags default off). Each change must name the version it replaces (a stale screen gets 409) and writes a `REGION_SERVICE_SET` audit row with the reason, shown in the audit explorer and the overview change log.
+2. **Staff switch (inner gate).** Inside that, a **super admin** can switch one service off in one region, and back on, from `/rollout`, with a reason. Admins see their own regions read-only. The switch is a `RegionServiceSwitch` row (`enabled`, `reason`, `version`, who and when); no row means "not switched off" — except `SHOP_PICKUP` (SHOP_PICKUP.md), `PHARMACY_CHAT`, `SHOP_CHAT` and `PHARMACY_INVOICES`, which are **closed until a super admin switches them on** for a region (capability flags default off). Each change must name the version it replaces (a stale screen gets 409) and writes a `REGION_SERVICE_SET` audit row with the reason, shown in the audit explorer and the overview change log.
 
 ## What switching off does
 

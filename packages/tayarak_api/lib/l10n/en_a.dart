@@ -248,7 +248,6 @@ const enA = <String, String>{
   'أي تحديث على طلباتك هيظهر هنا.':
       'Any update on your orders will show up here.',
   'إشعارات أقدم': 'Older notifications',
-  'حساب مندوب جديد': 'New Rider account',
   'الإيميل': 'Email',
   'اكتب إيميل زي name@gmail.com': 'Enter an email like name@gmail.com',
   'الإيميل مش مظبوط. راجعه.': 'This email is not right. Check it.',
@@ -261,11 +260,33 @@ const enA = <String, String>{
       'Check the new password, or start again if it has been a while.',
   'مفيش حساب بالإيميل ده يترجع من هنا. كلّم الإدارة.': 'No account with this email can be recovered here. Contact the admin team.',
   'هنبعت كود على الإيميل المسجل في حسابك. لو الإدارة هي اللي عملت حسابك، كلّمها تبعتلك كود تفعيل.': 'We will send a code to the email on your account. If the admin team made your account, ask them for a setup code.',
+  'هنبعت كود على الإيميل المسجل في حسابك. لو حسابك معلهوش إيميل، كلّم الإدارة.': 'We will send a code to the email on your account. If your account has no email, contact the admin team.',
   'هنبعت كود على إيميلك علشان نتأكد إنه بتاعك.':
       'We will send a code to your email to make sure it is yours.',
   'هتسجّل دخولك بالرقم ده، فراجعه كويس.':
       'You will sign in with this number, so check it.',
-  'هنبعت كود على إيميلك. بعد ما تكمّل بياناتك، الإدارة هتكلمك وتفعّل حسابك.': 'We will send a code to your email. After you fill in your details, the admin team will call you and turn your account on.',
+  'هنتواصل معاك خلال 24 ساعة': 'We will contact you within 24 hours',
+  'لسه مش معانا؟': 'Not with us yet?',
+  'سجّل كمندوب': 'Join as a Rider',
+  'نسيتها؟': 'Forgot it?',
+  'إيميلك اتأكد من جوجل': 'Google confirmed your email',
+  'هنكلمك عليه': 'We will call it',
+  'هتوصّل بإيه؟': 'What will you deliver with?',
+  '8 حروف أو أكتر': '8 characters or more',
+  '15 حرف أو أكتر': '15 characters or more',
+  'اختياري، لو نسيت كلمة المرور': 'Optional, if you forget the password',
+  'أسرع: من غير كلمة مرور': 'Faster: no password needed',
+  'أو اكتب بياناتك': 'or type your details',
+  'زرار جوجل بيشتغل على موبايل أندرويد بس.':
+      'The Google button works on an Android phone only.',
+  'الإيميل (اختياري)': 'Email (optional)',
+  'إيميل جوجل ده مش بيفتح حساب لوحده. كمّل بياناتك هنا.': 'This Google email cannot open an account on its own. Fill in your details here.',
+  'راجع البيانات. لو كلمة المرور سهلة غيّرها.':
+      'Check your details. Change the password if it is an easy one.',
+  'الرقم ده عليه حساب. سجّل دخولك.':
+      'This number already has an account. Sign in.',
+  'محاولات كتير من هنا. استنى شوية وجرّب تاني.':
+      'Too many tries from here. Wait a while and try again.',
   'بعتنا كود من 6 أرقام على {email}. لو مش لاقيه، بص في الرسايل غير المرغوبة (Spam).':
       'We sent a 6-digit code to {email}. If you cannot find it, look in Spam.',
   'تغيير الإيميل': 'Change the email',
@@ -672,10 +693,25 @@ const enA = <String, String>{
   'كلّم المحل': 'Message the shop',
   'كلّم العميل': 'Message the customer',
   'طلب {code}': 'Order {code}',
-  'اضغط علشان تبلّغ عن الرسالة': 'Tap to report this message',
+  'اضغط علشان ترد على الرسالة أو تنسخها':
+      'Tap to reply to this message or copy it',
   'الدعم هيراجعها، والطرف التاني مش هيعرف مين بلّغ.':
       'Support will review it; the other side will not know who reported it.',
-  'اضغط على أي رسالة علشان تبلّغ عنها.': 'Tap any message to report it.',
+  'اضغط على أي رسالة علشان ترد عليها أو تنسخها أو تبلّغ عنها.':
+      'Tap any message to reply to it, copy it or report it.',
+  'رد على الرسالة': 'Reply',
+  'رد على {author}: {words}': 'Reply to {author}: {words}',
+  'إلغاء الرد': 'Cancel reply',
+  'تفاعل {emoji}': 'Reaction {emoji}',
+  'التفاعل متسجلش. جرّب تاني.': 'Your reaction was not saved. Try again.',
+  'اتصل بـ {phone}': 'Call {phone}',
+  'انسخ الرقم {phone}': 'Copy the number {phone}',
+  'انسخ الرسالة': 'Copy message',
+  'شارك الرسالة': 'Share message',
+  'الرسالة اتنسخت.': 'Message copied.',
+  'الرقم اتنسخ.': 'Number copied.',
+  'المشاركة مش متاحة هنا، فالرسالة اتنسخت.':
+      'Sharing is not available here, so the message was copied.',
   'عندك طلبات لسه مفتوحة ووصلت للحد المسموح. استنى طلب منهم يخلص، أو الغيه من «طلباتي»، وبعدين أكّد تاني.': "You have reached the limit of open orders. Wait for one to finish, or cancel it in “My orders”, then confirm again.",
   'في منتج في السلة خلص أو كميته مش كفاية. ارجع للسلة وعدّلها.': "Something in your cart ran out or there is not enough of it. Go back to the cart and change it.",
   'سعر منتج في السلة اتغيّر. ارجع للسلة وراجعه قبل ما تأكّد.': "The price of something in your cart changed. Go back to the cart and check it before you confirm.",
@@ -688,4 +724,6 @@ const enA = <String, String>{
   'الطلب ده اتقبل من مندوب تاني.': 'Another Rider already took this order.',
   'العرض ده خلص وقته أو الطلب اتلغى.':
       "This offer expired or the order was cancelled.",
+  'مقدرناش نفتح الاتصال على الموبايل ده.':
+      "Couldn't open a call on this phone.",
 };

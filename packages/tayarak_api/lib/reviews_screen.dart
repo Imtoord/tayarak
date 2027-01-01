@@ -14,10 +14,15 @@ class StarRating extends StatelessWidget {
     required this.value,
     required this.label,
     this.onChanged,
+    this.size,
   });
   final int value;
   final String label;
   final ValueChanged<int>? onChanged;
+
+  /// How large one star is drawn: 36 where a thumb taps it, 16 where it is only shown.
+  final double? size;
+  double get _star => size ?? (onChanged == null ? 16 : 36);
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
@@ -41,13 +46,10 @@ class StarRating extends StatelessWidget {
                 // 48 × 48 only where a thumb taps it; shown stars stay small, so five fit beside a date on a narrow
                 // phone at large text.
                 child: SizedBox(
-                  width: onChanged == null ? 20 : 48,
-                  height: onChanged == null ? 22 : 48,
+                  width: _star + (onChanged == null ? 4 : 12),
+                  height: _star + (onChanged == null ? 6 : 12),
                   child: Center(
-                    child: Star(
-                      on: star <= value,
-                      size: onChanged == null ? 16 : 36,
-                    ),
+                    child: Star(on: star <= value, size: _star),
                   ),
                 ),
               ),

@@ -1,6 +1,6 @@
 // Starts the built API and the portal on free loopback ports, seeds a synthetic world, and stops both afterwards.
 // The API runs in development mode against the worktree's own development database (see e2e/seed.mjs for the
-// guards). Staff two-step sign-in is switched off for these runs only, as development mode allows.
+// guards). Staff sign in with the password alone, as they do everywhere (docs/ACCOUNTS.md).
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -75,7 +75,7 @@ export default async function globalSetup() {
   const apiChild = start('API', ['dist/main.js'], api, {
     NODE_ENV: 'development', API_HOST: '127.0.0.1', API_PORT: String(apiPort), CLIENT_ORIGINS: portalOrigin, ADMIN_ORIGIN: portalOrigin,
     IDENTITY_STAFF_MFA_REQUIRED: 'false', ROUTES_PROVIDER: 'disabled', DISPATCH_WORKER_ENABLED: 'false', LOGISTICS_DISPATCH_ENABLED: 'false',
-    DATABASE_URL: database, SUPPORT_DESK_ENABLED: 'true', IDENTITY_MFA_KEY: randomBytes(32).toString('hex'),
+    DATABASE_URL: database, SUPPORT_DESK_ENABLED: 'true', LIVE_CHAT_ENABLED: 'true', CLINICS_ENABLED: 'true', PHARMACY_INVOICES_ENABLED: 'true', IDENTITY_MFA_KEY: randomBytes(32).toString('hex'),
     // The street map is on in the build; support.ts answers its tiles, so no run asks the map company for anything.
     PROTOMAPS_API_KEY: '',
     // Real orders only in the seed's second region, with made-up limits.

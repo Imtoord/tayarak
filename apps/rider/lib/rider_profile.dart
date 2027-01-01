@@ -296,9 +296,7 @@ class _RiderProfileTopState extends State<RiderProfileTop> {
         tone: Tone.info,
         icon: Icons.schedule,
         title: tr('حسابك اتعمل ومستني الموافقة'),
-        message: tr(
-          'هنكلمك على رقمك ونتأكد من بطاقتك، وهيوصلك إيميل أول ما يتفعّل.',
-        ),
+        message: tr('هنفعّله خلال 24 ساعة، وهنكلمك على رقمك.'),
       );
     }
     if (!active) {

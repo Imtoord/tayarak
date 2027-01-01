@@ -15,79 +15,50 @@ class SubstitutionPreferencePicker extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.enabled = true,
-    this.compact = false,
   });
   final String value;
   final ValueChanged<String> onChanged;
   final bool enabled;
 
-  /// One drop-down instead of three long choices, for the short checkout.
-  final bool compact;
-
   @override
-  Widget build(BuildContext context) => compact
-      ? TayarakSelect<String>(
-          initialValue: value,
-          decoration: InputDecoration(
-            labelText: tr('لو منتج ناقص عند المحل؟'),
-            helperText: substitutionPreferenceHints[value],
-            helperMaxLines: 3,
-          ),
-          options: [
-            for (final e in substitutionPreferenceLabels.entries)
-              SelectOption(
-                e.key,
-                e.value,
-                subtitle: substitutionPreferenceHints[e.key],
-              ),
-          ],
-          onChanged: enabled
-              ? (v) {
-                  if (v != null) onChanged(v);
-                }
-              : null,
-        )
-      : Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      GroupTitle(tr('لو منتج ناقص عند المحل؟')),
+      RadioGroup<String>(
+        groupValue: value,
+        onChanged: (v) {
+          if (enabled && v != null) onChanged(v);
+        },
+        child: Column(
           children: [
-            GroupTitle(tr('لو منتج ناقص عند المحل؟')),
-            RadioGroup<String>(
-              groupValue: value,
-              onChanged: (v) {
-                if (enabled && v != null) onChanged(v);
-              },
-              child: Column(
-                children: [
-                  for (final e in substitutionPreferenceLabels.entries) ...[
-                    if (e.key != substitutionPreferenceLabels.keys.first)
-                      const Divider(height: 1),
-                    RadioListTile<String>(
-                      value: e.key,
-                      enabled: enabled,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        e.value,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: e.key == value
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                        ),
-                      ),
-                      subtitle: Text(
-                        substitutionPreferenceHints[e.key]!,
-                        style: const TextStyle(
-                          color: tayarakMuted,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+            for (final e in substitutionPreferenceLabels.entries) ...[
+              if (e.key != substitutionPreferenceLabels.keys.first)
+                const Divider(height: 1),
+              RadioListTile<String>(
+                value: e.key,
+                enabled: enabled,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  e.value,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: e.key == value
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                  ),
+                ),
+                subtitle: Text(
+                  substitutionPreferenceHints[e.key]!,
+                  style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+                ),
               ),
-            ),
+            ],
           ],
-        );
+        ),
+      ),
+    ],
+  );
 }
 
 /// A change waiting for the customer: the old and the new item, the price difference, the new total, and the answer.
@@ -236,12 +207,16 @@ class OrderLinesList extends StatelessWidget {
     super.key,
     required this.lines,
     this.onRemove,
+    this.onInvoice,
     this.refused = false,
   });
   final List<OrderLine> lines;
 
   /// The shop refused its part: none of these come, and nothing is paid for them. They stay, struck out.
   final bool refused;
+
+  /// Opens the medicines of a pharmacy's invoice (its customer only); null leaves the line as it is.
+  final void Function(String invoiceId)? onInvoice;
 
   /// The customer's «شيل» action on each line still in the order (owner, 17 December 2026); null hides it.
   final void Function(OrderLine line)? onRemove;
@@ -267,7 +242,7 @@ class OrderLinesList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final l in lines)
+        for (final l in lines) ...[
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 5),
             child: Row(
@@ -379,7 +354,8 @@ class OrderLinesList extends StatelessWidget {
                     child: price(l),
                   ),
                 ],
-                if (onRemove != null && !l.gone)
+                // An invoice is ordered whole; the shop's own page has no way to take a part of it out either.
+                if (onRemove != null && !l.gone && l.invoiceId == null)
                   IconButton(
                     tooltip: tr('شيل {name} من الطلب', {'name': l.name}),
                     onPressed: () => onRemove!(l),
@@ -389,6 +365,15 @@ class OrderLinesList extends StatelessWidget {
               ],
             ),
           ),
+          if (l.invoiceId case final id? when onInvoice != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => onInvoice!(id),
+                child: Text(tr('شوف الأدوية')),
+              ),
+            ),
+        ],
       ],
     );
   }

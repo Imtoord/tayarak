@@ -84,5 +84,5 @@ No advertising SDK, analytics SDK or data broker is in either app. **⚖** Couns
 7. **Done:** parcel photos are kept 90 days (`RETENTION_PARCEL_PHOTOS_DAYS=90` on the server).
 8. **Owner:** whether "order anything" or parcels open at launch. The form describes what the app can collect anyway, so keep the rows.
 9. **Owner:** the Rider app's foreground-service (location) declaration and video for Play.
-10. **⚖** Pharmacy chat (17 December 2026): whether a customer's free text or photo about a medicine counts as Health info for this form, and the Egyptian rules for sensitive (health) data under Law 151 of 2020.
+10. **⚖** Pharmacy chat (17 December 2026): whether a customer's free text or photo about a medicine counts as Health info for this form, and the Egyptian rules for sensitive (health) data under Law 151 of 2020. Pharmacy invoices (31 December 2026, closed by default) store the medicines themselves: they are not part of this form until the feature is approved, and the form and the store listing change before it opens.
 11. Re-check this form whenever a data type is added (rides, documents, SMS, a payment method).

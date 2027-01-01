@@ -137,6 +137,7 @@ void main() {
     final api = await service([], []);
     await tester.pumpWidget(app(LiveCheckoutScreen(api: api, cart: cart)));
     await tester.pumpAndSettle();
+    expect(find.text('معاك كود خصم؟'), findsNothing);
     expect(find.text('كود الخصم'), findsNothing);
   });
 
@@ -152,8 +153,12 @@ void main() {
         app(LiveCheckoutScreen(api: api, cart: cart, promotionCodes: true)),
       );
       await tester.pumpAndSettle();
-      expect(totalLine('هتدفع عند الاستلام', '61.00'), findsOneWidget);
+      expect(totalLine('هتدفع عند الاستلام', '61'), findsOneWidget);
 
+      expect(find.byType(TextField), findsNothing, reason: 'one line first');
+      await tester.ensureVisible(find.text('اكتب الكود'));
+      await tester.tap(find.text('اكتب الكود'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, 'PLATFORM10');
       await tester.tap(find.widgetWithText(FilledButton, 'تطبيق'));
       await tester.pumpAndSettle();
@@ -163,13 +168,13 @@ void main() {
         find.text('الكود ده مش شغال على الطلبات بالدفع عند الاستلام.'),
         findsOneWidget,
       );
-      expect(totalLine('هتدفع عند الاستلام', '61.00'), findsOneWidget);
+      expect(totalLine('هتدفع عند الاستلام', '61'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField).last, 'SHOP5');
       await tester.tap(find.widgetWithText(FilledButton, 'تطبيق'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('live-promotion-discount')), findsOne);
-      expect(totalLine('هتدفع عند الاستلام', '56.00'), findsOneWidget);
+      expect(totalLine('هتدفع عند الاستلام', '56'), findsOneWidget);
 
       await tester.ensureVisible(
         find.widgetWithText(FilledButton, 'أكّد الطلب'),

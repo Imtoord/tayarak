@@ -48,7 +48,10 @@ class OrderLine {
       qty = _count(v['qty'], 1),
       removedQty = _count(v['removedQty'] ?? 0),
       unitPiasters = _count(v['unitPricePiasters']),
-      replacesItemId = v['replacesItemId'] as String? {
+      replacesItemId = v['replacesItemId'] as String?,
+      invoiceId = v['pharmacyInvoice'] is Map
+          ? text((v['pharmacyInvoice'] as Map)['id'])
+          : null {
     if (removedQty > qty) _badSubstitution();
   }
   final String id, name;
@@ -57,6 +60,9 @@ class OrderLine {
   final List<String> options;
   final int qty, removedQty, unitPiasters;
   final String? replacesItemId;
+
+  /// Set for a pharmacy's invoice: one line, whose medicines only its customer reads (pharmacy_invoice.dart).
+  final String? invoiceId;
 
   /// The name with its choices: «بيتزا (كبير + جبنة)».
   String get label => options.isEmpty ? name : '$name (${options.join(' + ')})';

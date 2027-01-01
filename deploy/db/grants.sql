@@ -7,7 +7,7 @@
 -- Rules:
 --   * SELECT, INSERT and UPDATE on every table, and the sequences.
 --   * DELETE only on the tables the code deletes from (sessions, memberships, cart lines, sign-in challenges, the funnel's day-old dedupe hashes and salts,
---     two-step records, saved addresses, favorites, unused expired quotes, staff chat holds being lifted, a product's size and add-on choices, staff bell alerts older than 30 days). Nothing else, so a bug or a stolen login cannot
+--     two-step records, saved addresses, favorites, the people a customer books a doctor for and the notices of those bookings, a clinic's second record of one patient, unused expired quotes, staff chat holds being lifted, a product's size and add-on choices, staff bell alerts older than 30 days). Nothing else, so a bug or a stolen login cannot
 --     erase orders, money, custody or audit records.
 --   * No UPDATE on the append-only evidence, cash ledger and promotion, substitution and referral history tables.
 --   * Only SELECT on the retired placeholder tables (MerchantPayment, RiderSettlement, ...).
@@ -29,8 +29,8 @@ DO $$
 DECLARE
   app text := coalesce(nullif(current_setting('tayarak.app_role', true), ''), 'tayarak_app');
   s text := current_schema();
-  deletable text[] := ARRAY['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'BranchMembership', 'CartItem', 'ChatHold', 'ClientErrorReport', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'EmailChallenge', 'Favorite', 'FunnelDaySalt', 'FunnelSeen', 'IdentityChallenge', 'MfaRecoveryCode', 'ProductOption', 'ProductOptionGroup', 'RegionMembership', 'RideQuote', 'StaffAlert', 'UserMfa'];
-  append_only text[] := ARRAY['AnythingOrderEvent', 'AnythingReceiptImage', 'AnythingRefusal', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'OrderPhoto', 'ParcelPhoto', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReviewModerationEvent', 'ReviewReport', 'ReferralAlert', 'ReferralEvent', 'RideEvent', 'ShopCommissionAnswer', 'ShopCommissionEntry', 'ShopCommissionRate'];
+  deletable text[] := ARRAY['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'BranchMembership', 'CartItem', 'ChatHold', 'ClientErrorReport', 'ClinicHours', 'ClinicNotice', 'ClinicPatient', 'CustomerAddress', 'CustomerPerson', 'DeliveryQuote', 'DeviceToken', 'EmailChallenge', 'Favorite', 'FunnelDaySalt', 'FunnelSeen', 'IdentityChallenge', 'MfaRecoveryCode', 'ProductOption', 'ProductOptionGroup', 'RegionMembership', 'RideQuote', 'StaffAlert', 'UserMfa'];
+  append_only text[] := ARRAY['AnythingOrderEvent', 'AnythingReceiptImage', 'AnythingRefusal', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'ClinicAppointmentEvent', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'OrderPhoto', 'ParcelPhoto', 'PharmacyInvoiceLine', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReviewModerationEvent', 'ReviewReport', 'ReferralAlert', 'ReferralEvent', 'RideEvent', 'ShopCommissionAnswer', 'ShopCommissionEntry', 'ShopCommissionRate'];
   -- Early placeholders that no code writes; replaced by the cash ledger (docs/production/LEDGER.md). Read-only until removed.
   retired text[] := ARRAY['DeliveryStop', 'DeliveryTrip', 'MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
   -- Written only by the backup service (below); the API reads them for the staff backup page.
@@ -60,8 +60,8 @@ END $$;
 
 -- Scheduled purges (roadmap F8, apps/api/scripts/retention.mjs). tayarak_retention reads and deletes only what its
 -- purges need, and clears only the Rider's position columns and the picture of finished requests' receipt photos and
--- finished parcels' photos (the rows stay; database triggers refuse any other change). It never touches orders, the
--- cash ledger or the audit log.
+-- finished parcels' photos (the rows stay; database triggers refuse any other change), and what says who a clinic's old
+-- patients were (the visits and their prices stay). It never touches orders, the cash ledger or the audit log.
 DO $$
 DECLARE
   s text := current_schema();
@@ -92,7 +92,22 @@ BEGIN
     EXECUTE format('GRANT SELECT (id, "orderId", "bytesDeletedAt") ON %I."OrderPhoto" TO tayarak_retention', s);
     EXECUTE format('GRANT UPDATE (bytes, "bytesDeletedAt") ON %I."OrderPhoto" TO tayarak_retention', s);
   END IF;
+  -- A closed pharmacy invoice loses its medicines and its note; its number and total stay (PHARMACY_INVOICES.md).
+  IF to_regclass(format('%I."PharmacyInvoice"', s)) IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT (id, status, "closedAt", "detailsDeletedAt") ON %I."PharmacyInvoice" TO tayarak_retention', s);
+    EXECUTE format('GRANT UPDATE (note, "detailsDeletedAt") ON %I."PharmacyInvoice" TO tayarak_retention', s);
+    EXECUTE format('GRANT SELECT, DELETE ON %I."PharmacyInvoiceLine" TO tayarak_retention', s);
+  END IF;
   IF to_regclass(format('%I."LiveReturnCase"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT ("orderId", state) ON %I."LiveReturnCase" TO tayarak_retention', s); END IF;
+  -- Clinic patients (docs/production/CLINICS.md). A change of an appointment signals the queue, which reads these columns.
+  IF to_regclass(format('%I."ClinicPatient"', s)) IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT (id, "createdAt", "erasedAt") ON %I."ClinicPatient" TO tayarak_retention', s);
+    EXECUTE format('GRANT UPDATE (name, phone, "ownPhone", "birthYear", sex, "personId", "customerId", "erasedAt") ON %I."ClinicPatient" TO tayarak_retention', s);
+    EXECUTE format('GRANT SELECT (id, "clinicId", "patientId", day, status, "bookedById") ON %I."ClinicAppointment" TO tayarak_retention', s);
+    EXECUTE format('GRANT UPDATE ("bookedById") ON %I."ClinicAppointment" TO tayarak_retention', s);
+    EXECUTE format('GRANT SELECT, DELETE ON %I."ClinicNotice" TO tayarak_retention', s);
+    EXECUTE format('GRANT SELECT, DELETE ON %I."ClinicComplaint" TO tayarak_retention', s);
+  END IF;
   IF to_regclass(format('%I."ServiceHeartbeat"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT, INSERT, UPDATE ON %I."ServiceHeartbeat" TO tayarak_retention', s); END IF;
 END $$;
 

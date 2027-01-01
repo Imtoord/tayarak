@@ -6,6 +6,7 @@ import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
 import { customer, optionGroupsSelect, shownImage } from './access';
 import { cartInclude, cartView, checkedMoney } from './cart';
+import { cartEmpty } from './invoice-cart';
 import { optionKey, priceChoice } from './options';
 import { productPicture } from '../media/links';
 
@@ -38,9 +39,9 @@ export class Reorder {
   private async plan(db: Prisma.TransactionClient | PrismaService, user: Principal, orderId: string) {
     const order = await db.order.findFirst({ where: { id: orderId, customerId: user.id }, include });
     if (!order) throw new NotFoundException();
-    const cart = await db.cart.findUnique({ where: { customerId: user.id }, include: { items: true } });
+    const cart = await db.cart.findUnique({ where: { customerId: user.id }, include: { items: true, invoices: { select: { id: true } } } });
     // A cart that already holds items keeps its region; an empty or missing one can follow the old order.
-    const regionId = cart?.items.length ? cart.regionId : order.regionId;
+    const regionId = cart && !cartEmpty(cart) ? cart.regionId : order.regionId;
     // One line per product and choice of sizes and add-ons, as in the cart.
     const merged = new Map<string, { productId: string | null; optionIds: string[]; optionNames: string[]; name: string; qty: number; price: number; product: Product }>();
     // Only what the order ended with: units taken out later (by the customer, or missing at the shop) are not offered. An

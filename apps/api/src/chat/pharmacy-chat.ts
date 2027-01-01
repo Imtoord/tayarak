@@ -3,11 +3,17 @@ import { Prisma } from '@prisma/client';
 import { writeConflict } from '../database/conflicts';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
+import { hoursSelect, openState } from '../commerce/hours';
+import { pharmacyInvoicesOpen } from '../commerce/invoice-cart';
+import { insideRegion } from '../commerce/service-area';
+import { metersBetween } from '../logistics/search-radius';
 import { switchedOff } from '../management/region-services';
+import { ratings } from '../reviews/reviews';
 import { requestOrigin } from '../request-context';
 import { boolean, integer, object, text } from '../validation';
-import { blockState, cairo, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, NoticeRow, photoBody, photoData, photoFile, photoUploads, preview, rowSelect, shown, staffRoles } from './chat-common';
+import { blockState, cairo, chatPicture, ChatPicture, liveChatEnabled, NoticeCursor, noticePage, NoticeRow, photoBody, photoData, photoFile, photoUploads, noSuchMessage, preview, reactionInput, reactionLimit, reactionsOf, replyId, rowSelect, shown, staffRoles } from './chat-common';
 import { reportDecision } from './chat-reports';
+import { invoicesOfMessages } from './pharmacy-invoice-view';
 
 /**
  * Customer ↔ shop conversation before an order (owner, 18 December 2026: «يكون في شات وتقدر تبعت صور للمطاعم والمحلات
@@ -16,8 +22,9 @@ import { reportDecision } from './chat-reports';
  * with the SHOP_CHAT switch, closed by default too. Each shop's staff answer in the portal's «محادثات العملاء».
  *
  * Customer ↔ pharmacy conversation without an order (owner, 17 December 2026: «اعملها على مسؤوليتي»;
- * docs/production/PHARMACY_CHAT.md). Pharmacy ORDERS stay off: this is a conversation only. No medicine order, price,
- * reservation or checkout goes through it, and the screens say so.
+ * docs/production/PHARMACY_CHAT.md). This is a conversation only: no medicine order, price, reservation or checkout goes
+ * through it, and the screens say so. Where PHARMACY_INVOICES is open too (closed by default), the pharmacy may also send
+ * a priced invoice in it (kind INVOICE, pharmacy-invoices.ts); it is ordered from the cart, never from here.
  *
  * - On only with LIVE_CHAT_ENABLED=true and, per region, the PHARMACY_CHAT switch, which is closed until a super admin
  *   opens it at /rollout (staff switching CHAT off closes it too). Otherwise every call answers 503.
@@ -35,6 +42,8 @@ export const pharmacyChannel = 'pharmacy';
 export const pharmacyChatDays = () => { const raw = process.env.RETENTION_PHARMACY_CHAT_DAYS?.trim(); const n = Number(raw || 30); return /^\d+$/.test(raw || '30') && n >= 1 && n <= 365 ? n : 30; };
 /** Shown on both sides (the apps and the portal carry their own translated line). */
 export const pharmacyChatNote = 'المحادثة دي للأسئلة بس، ومش طلب دوا. مفيش بيع أو حجز أو دفع من هنا.';
+/** The same line where the pharmacy may send invoices (PHARMACY_INVOICES.md). */
+export const pharmacyInvoiceNote = 'ابعت صورة الروشتة، والصيدلية ترد عليك بفاتورة فيها الأدوية والسعر، وتضيفها للسلة وتطلبها مع باقي طلباتك.';
 const closedMessage = 'Pharmacy chat is not open in this region';
 const startLimit = new AttemptLimit('pharmacy-chat:start', 20, 'Too many new conversations; wait a minute');
 type Tx = Prisma.TransactionClient;
@@ -115,10 +124,10 @@ export class PharmacyChatService {
     if (await tx.chatMessage.count({ where }) + await tx.anythingChatMessage.count({ where }) + await tx.pharmacyChatMessage.count({ where }) >= 20) throw new HttpException('Message rate exceeded', 429);
   }
   private message(body: unknown, key: unknown) {
-    const message = text(object(body, ['text']).text, 'text', 1000);
+    const input = object(body, ['text', 'replyTo']), message = text(input.text, 'text', 1000);
     if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‪-‮⁦-⁩]/u.test(message)) throw new BadRequestException('Unsupported control characters');
     if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new BadRequestException('Invalid Idempotency-Key');
-    return { message, key };
+    return { message, key, replyToId: replyId(input.replyTo) };
   }
   private view(c: Conversation) {
     // `pharmacyName` is the shop's name for any kind of shop (older apps read it); `category` says which kind.
@@ -127,7 +136,11 @@ export class PharmacyChatService {
 
   // ---- Customer: pharmacies and starting a conversation -------------------------------------------------------------
 
-  /** The pharmacy branches of a region the customer may write to, with their conversation if any. */
+  /**
+   * The pharmacy branches of a region the customer may write to, with their conversation if any, their rating, and
+   * whether they are open now. `distanceMeters` is the straight line from the saved address the customer used last, when
+   * it is inside this region; without one it is null and the list is by name. The address itself is never sent.
+   */
   async pharmacies(actor: Principal, rawRegionId: unknown) {
     const regionId = text(rawRegionId, 'regionId', 64);
     if (actor.role !== 'CUSTOMER') throw new ForbiddenException();
@@ -135,15 +148,20 @@ export class PharmacyChatService {
       await this.current(tx, actor);
       const region = await tx.region.findUnique({ where: { id: regionId }, select: { isActive: true } });
       if (!region) throw new NotFoundException();
-      if (!region.isActive || !await pharmacyChatOpen(tx, regionId)) return { open: false, retentionDays: pharmacyChatDays(), items: [] };
+      if (!region.isActive || !await pharmacyChatOpen(tx, regionId)) return { open: false, invoicesOpen: false, retentionDays: pharmacyChatDays(), items: [] };
       const branches = await tx.vendorBranch.findMany({ where: { regionId, isActive: true, vendor: { isActive: true, category: 'PHARMACY' } }, orderBy: [{ vendor: { name: 'asc' } }, { id: 'asc' }], take: 100,
-        select: { id: true, label: true, addressText: true, vendor: { select: { name: true } }, pharmacyConversations: { where: { customerId: actor.id }, select: { id: true } } } });
-      const items = [];
+        select: { id: true, label: true, addressText: true, isActive: true, latitude: true, longitude: true, ...hoursSelect, vendor: { select: { name: true } }, pharmacyConversations: { where: { customerId: actor.id }, select: { id: true } } } });
+      const last = await tx.customerAddress.findFirst({ where: { customerId: actor.id }, orderBy: [{ lastUsedAt: 'desc' }, { id: 'desc' }], select: { latitude: true, longitude: true } });
+      const home = last && { lat: Number(last.latitude), lng: Number(last.longitude) }, from = home && await insideRegion(tx, regionId, home.lat, home.lng) ? home : null;
+      const stars = await ratings(tx, 'SHOP', branches.map(b => b.id)), now = new Date(), items = [];
       for (const b of branches) {
-        const own = b.pharmacyConversations[0];
-        items.push({ branchId: b.id, pharmacyName: b.vendor.name, branchLabel: b.label, addressText: b.addressText ?? '', conversationId: own?.id ?? null, unread: own ? await this.unread(tx, actor, { id: own.id, customerId: actor.id }) : 0 });
+        const own = b.pharmacyConversations[0], state = openState(b, now);
+        items.push({ branchId: b.id, pharmacyName: b.vendor.name, branchLabel: b.label, addressText: b.addressText ?? '', conversationId: own?.id ?? null, unread: own ? await this.unread(tx, actor, { id: own.id, customerId: actor.id }) : 0,
+          rating: stars.get(b.id)!, openNow: state.open, nextOpensAt: state.nextOpensAt, nextClosesAt: state.nextClosesAt,
+          distanceMeters: from ? Math.round(metersBetween(from, { lat: Number(b.latitude), lng: Number(b.longitude) })) : null });
       }
-      return { open: true, retentionDays: pharmacyChatDays(), items };
+      if (from) items.sort((a, b) => a.distanceMeters! - b.distanceMeters!);
+      return { open: true, invoicesOpen: await pharmacyInvoicesOpen(tx, regionId), retentionDays: pharmacyChatDays(), items };
     });
   }
 
@@ -197,7 +215,7 @@ export class PharmacyChatService {
       // A merchant's pharmacy branches: the portal shows «محادثات العملاء» only to pharmacy staff, and says when it is closed.
       // Every shop's staff now, each branch with whether its switch is open.
       const branches = actor.role !== 'MERCHANT' ? [] : await Promise.all((await tx.vendorBranch.findMany({ where: { members: { some: { userId: actor.id } } }, orderBy: { id: 'asc' }, take: 50, select: { id: true, label: true, regionId: true, vendor: { select: { name: true, category: true } } } }))
-        .map(async b => ({ id: b.id, label: b.label, pharmacyName: b.vendor.name, category: b.vendor.category, open: await branchChatOpen(tx, b) })))
+        .map(async b => ({ id: b.id, label: b.label, pharmacyName: b.vendor.name, category: b.vendor.category, open: await branchChatOpen(tx, b), invoicesOpen: pharmacy(b) && await pharmacyInvoicesOpen(tx, b.regionId) })))
         // A pharmacy's staff see the screen even while it is closed (it says why); other shops only once SHOP_CHAT is open.
         .then(rows => rows.filter(b => b.category === 'PHARMACY' || b.open));
       return { items, branches, unreadTotal: items.reduce((sum, i) => sum + i.unread, 0), retentionDays: pharmacyChatDays() };
@@ -227,14 +245,15 @@ export class PharmacyChatService {
     return this.db.$transaction(async tx => {
       const { c, state } = await this.access(tx, actor, id);
       const rows = await tx.pharmacyChatMessage.findMany({ where: { conversationId: id, ...(cursor ? { sequence: { lt: cursor } } : {}) }, orderBy: { sequence: 'desc' }, take: 21, select: rowSelect });
-      const page = rows.slice(0, 20);
-      return { ...state, ...this.view(c), items: page.reverse().map(row => shown(row, actor.id)), unreadCount: await this.unread(tx, actor, c), peerReadSequence: await this.peerRead(tx, actor, c),
-        nextBefore: rows.length > 20 ? page[0].sequence : null, retentionHours: null, retentionDays: pharmacyChatDays(), staffCanRead: false, note: noteOf(c.branch) };
+      const page = rows.slice(0, 20), invoices = await invoicesOfMessages(tx, page.filter(row => row.kind === 'INVOICE').map(row => row.id), actor);
+      const invoicesOpen = pharmacy(c.branch) && await pharmacyInvoicesOpen(tx, c.branch.regionId);
+      return { ...state, ...this.view(c), invoicesOpen, items: page.reverse().map(row => ({ ...shown(row, actor.id), ...(invoices.has(row.id) ? { invoice: invoices.get(row.id) } : {}) })), unreadCount: await this.unread(tx, actor, c), peerReadSequence: await this.peerRead(tx, actor, c),
+        nextBefore: rows.length > 20 ? page[0].sequence : null, retentionHours: null, retentionDays: pharmacyChatDays(), staffCanRead: false, note: invoicesOpen ? pharmacyInvoiceNote : noteOf(c.branch) };
     }, { isolationLevel: 'Serializable' });
   }
 
   async send(actor: Principal, id: string, rawKey: unknown, body: unknown, picture?: ChatPicture) {
-    const { message, key } = this.message(body, rawKey);
+    const { message, key, replyToId } = this.message(body, rawKey);
     return this.db.$transaction(async tx => {
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${actor.id}))`;
       text(id, 'id', 64);
@@ -242,23 +261,48 @@ export class PharmacyChatService {
       const { c, state } = await this.access(tx, actor, id);
       const existing = await tx.pharmacyChatMessage.findUnique({ where: { senderId_clientKey: { senderId: actor.id, clientKey: key } }, include: { photo: { select: { sha256: true } } } });
       if (existing) {
-        if (existing.conversationId !== id || existing.body !== message || existing.photo?.sha256 !== picture?.sha256) throw new ConflictException('Key reused');
+        if (existing.conversationId !== id || existing.body !== message || existing.replyToId !== replyToId || existing.photo?.sha256 !== picture?.sha256) throw new ConflictException('Key reused');
         return { id: existing.id, sequence: existing.sequence, createdAt: existing.createdAt, isSandbox: false };
       }
       if (state.closed) throw new ConflictException('Conversation closed');
+      if (replyToId && !await tx.pharmacyChatMessage.findFirst({ where: { id: replyToId, conversationId: id }, select: { id: true } })) throw noSuchMessage();
       await this.rate(tx, actor.id);
-      const created = await tx.pharmacyChatMessage.create({ data: { conversationId: id, senderId: actor.id, senderRole: actor.role, clientKey: key, body: message, ...(picture ? { kind: 'PHOTO', photo: { create: photoData(picture) } } : {}) }, select: { id: true, sequence: true, createdAt: true } });
-      await tx.pharmacyConversation.update({ where: { id }, data: { lastMessageAt: created.createdAt } });
-      const to = (await this.recipients(tx, c, actor)).filter(r => r !== actor.id);
-      if (to.length) await tx.pharmacyChatNotice.createMany({ data: to.map(recipientId => ({ conversationId: id, recipientId, messageId: created.id })), skipDuplicates: true });
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'PHARMACY_CHAT_SENT', entityKind: 'PharmacyConversation', entityId: id, detailJson: { kind: picture ? 'PHOTO' : 'TEXT' } } });
+      const created = await this.append(tx, actor, c, { clientKey: key, body: message, replyToId, kind: 'TEXT', ...(picture ? { kind: 'PHOTO' as const, photo: { create: photoData(picture) } } : {}) });
       return { ...created, isSandbox: false };
     });
   }
-  async sendPhoto(actor: Principal, id: string, key: unknown, request: Upload) {
+  /** The conversation, locked, for a side that may write in it now. */
+  async writable(tx: Tx, actor: Principal, id: string) {
+    await this.lock(tx, id);
+    const { c, state } = await this.access(tx, actor, id);
+    if (state.closed) throw new ConflictException('Conversation closed');
+    return c;
+  }
+  /** Stores one message and tells the other side. The caller checked the access and holds the conversation's lock. */
+  async append(tx: Tx, actor: Principal, c: Conversation, data: Pick<Prisma.PharmacyChatMessageUncheckedCreateInput, 'clientKey' | 'body' | 'replyToId' | 'photo'> & { kind: 'TEXT' | 'PHOTO' | 'INVOICE' }) {
+    const created = await tx.pharmacyChatMessage.create({ data: { conversationId: c.id, senderId: actor.id, senderRole: actor.role, ...data }, select: { id: true, sequence: true, createdAt: true } });
+    await tx.pharmacyConversation.update({ where: { id: c.id }, data: { lastMessageAt: created.createdAt } });
+    const to = (await this.recipients(tx, c, actor)).filter(r => r !== actor.id);
+    if (to.length) await tx.pharmacyChatNotice.createMany({ data: to.map(recipientId => ({ conversationId: c.id, recipientId, messageId: created.id })), skipDuplicates: true });
+    await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'PHARMACY_CHAT_SENT', entityKind: 'PharmacyConversation', entityId: c.id, detailJson: { kind: data.kind } } });
+    return created;
+  }
+  /** This person's reaction to one message, as in order chat. */
+  async react(actor: Principal, id: string, body: unknown) {
+    const { messageId, emoji } = reactionInput(body);
+    await this.db.$transaction(tx => this.access(tx, actor, id));
+    await reactionLimit.hit(this.db, actor.id);
+    return this.db.$transaction(async tx => {
+      if ((await this.access(tx, actor, id)).state.closed) throw new ConflictException('Conversation closed');
+      if (!await tx.pharmacyChatMessage.findFirst({ where: { id: messageId, conversationId: id }, select: { id: true } })) throw noSuchMessage();
+      await tx.pharmacyChatReaction.upsert({ where: { messageId_actorId: { messageId, actorId: actor.id } }, create: { messageId, actorId: actor.id, emoji }, update: { emoji } });
+      return { messageId, reactions: reactionsOf(await tx.pharmacyChatReaction.findMany({ where: { messageId } }), actor.id) };
+    });
+  }
+  async sendPhoto(actor: Principal, id: string, key: unknown, request: Upload, replyTo?: string) {
     await this.db.$transaction(tx => this.access(tx, actor, id));
     await photoUploads.hit(this.db, actor.id);
-    return this.send(actor, id, key, { text: photoBody }, await chatPicture(request));
+    return this.send(actor, id, key, { text: photoBody, replyTo }, await chatPicture(request));
   }
   async photo(actor: Principal, id: string, messageId: string) {
     text(messageId, 'messageId', 64);
@@ -407,11 +451,12 @@ export class PharmacyChatController {
   // The same shape as the request chat (anything-chat.ts), so the apps' chat screen works unchanged.
   @Get(':id/chat') @Header('Cache-Control', 'no-store') history(@Req() r: AuthRequest, @Param('id') id: string, @Query('before') before?: string) { return this.chat.history(r.principal, id, before); }
   @Post(':id/chat') @Header('Cache-Control', 'no-store') send(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.send(r.principal, id, r.headers['idempotency-key'], body); }
-  @Post(':id/chat/photos') @Header('Cache-Control', 'no-store') sendPhoto(@Req() r: Upload, @Param('id') id: string) { return this.chat.sendPhoto(r.principal, id, r.headers['idempotency-key'], r); }
+  @Post(':id/chat/photos') @Header('Cache-Control', 'no-store') sendPhoto(@Req() r: Upload, @Param('id') id: string, @Query('replyTo') replyTo?: string) { return this.chat.sendPhoto(r.principal, id, r.headers['idempotency-key'], r, replyTo); }
   @Get(':id/chat/photos/:messageId') @Header('Cache-Control', 'private, no-store') photo(@Req() r: AuthRequest, @Param('id') id: string, @Param('messageId') message: string) { return this.chat.photo(r.principal, id, message); }
   @Post(':id/chat/read') @Header('Cache-Control', 'no-store') read(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.read(r.principal, id, body); }
   @Post(':id/chat/block') @Header('Cache-Control', 'no-store') block(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.block(r.principal, id, body); }
   @Post(':id/chat/reports') @Header('Cache-Control', 'no-store') report(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.report(r.principal, id, body); }
+  @Post(':id/chat/reactions') @Header('Cache-Control', 'no-store') react(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.react(r.principal, id, body); }
 }
 
 @Controller('api/pharmacy-chat-reports')

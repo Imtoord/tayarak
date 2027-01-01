@@ -190,6 +190,13 @@ See [DISCOVERY_AND_ADDRESSES.md](DISCOVERY_AND_ADDRESSES.md#home-rows). Code: `a
 | `POST /api/admin/regions/:id/product-categories` | same; `Idempotency-Key` | `{nameAr (2–30), nameEn (2–30), sections: string[1–20] (each ≤ 60), sortOrder? 0–99}` → 201. 409: name taken (compared in search form) or 30 categories. Audit `CATEGORY_CREATED`. |
 | `PATCH /api/product-categories/:id` | same | the same fields + `expectedVersion`; 409 on a stale version or a taken name. Audit `CATEGORY_UPDATED`. |
 | `DELETE /api/product-categories/:id` | same | `{reason}`; 409 when already down. Kept with who, when, why. Audit `CATEGORY_REMOVED`. |
+| `GET /api/catalog/shop-kinds?regionId=` | CUSTOMER | `[{id, nameAr, nameEn, emoji}]`: added shop types with something to order; also `shopKinds` in `GET /api/catalog/home`. `GET /api/catalog/branches` takes `kind=<id>`. See [SHOP_KINDS.md](production/SHOP_KINDS.md). |
+| `GET /api/admin/shop-kinds` | ADMIN, SUPER_ADMIN | `[{id, nameAr, nameEn, emoji, sortOrder, version, shops}]` |
+| `POST /api/admin/shop-kinds` | SUPER_ADMIN; `Idempotency-Key` | `{nameAr (2–30), nameEn (2–30), emoji, sortOrder? 0–99}` → 201. 409: name taken or fixed, or 40 types. Audit `SHOP_KIND_CREATED`. |
+| `PATCH /api/admin/shop-kinds/:id` | same | the same fields + `expectedVersion`. Audit `SHOP_KIND_UPDATED`. |
+| `DELETE /api/admin/shop-kinds/:id` | same | `{reason}`; its shops go back to OTHER without a type. Audit `SHOP_KIND_REMOVED`. |
+| `PATCH /api/vendors/:id/kind` | ADMIN of the region, SUPER_ADMIN | `{kindId\|null, expectedKindId\|null, reason}`; 409 unless the category is OTHER. `POST /api/vendors` takes `kindId` with OTHER. Audit `VENDOR_KIND_SET`. |
+| `PATCH /api/branches/:id/sections` | same | `{name\|null, from \| productIds[1–500], reason}` → `{branchId, name, products}`. Audit `MENU_SECTION_SET`. |
 | `GET /api/admin/regions/:id/featured-shops` | same | `[{id, branchId, shopName, sortOrder, endsAt, createdAt, ended, shown}]` |
 | `POST /api/admin/regions/:id/featured-shops` | same; `Idempotency-Key` | `{branchId, sortOrder? 0–99, endsAt? (future ISO)}` → 201. 404: not an active, non-pharmacy shop of the region. 409: already featured or 12 featured. Audit `SHOP_FEATURED`. |
 | `DELETE /api/featured-shops/:id` | same | `{reason}`; audit `SHOP_UNFEATURED`. |

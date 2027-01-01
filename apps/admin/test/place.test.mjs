@@ -50,15 +50,15 @@ test('the form sends a place only when it is there, looked at and inside the reg
 // thrown at every drawing.
 const dynamic = load => { let first, part, failed; return props => { first ??= load().then(got => { part = got.default; }, error => { failed = error; }); if (failed) throw failed; return part ? part(props) : null; }; };
 /** The code of the street map, which comes only while `there` is true. */
-const streets = () => { const code = { there: false, asked: 0, get default() { code.asked++; if (!code.there) throw new Error('The code of the map did not come'); return () => ({ type: 'div', props: { className: 'map place-map', children: 'خريطة الشوارع' } }); } }; return code; };
+const streets = () => { const code = { there: false, asked: 0, get default() { code.asked++; if (!code.there) throw new Error('The code of the map did not come'); return props => { code.props = props; return { type: 'div', props: { className: 'map place-map', children: 'خريطة الشوارع' } }; }; } }; return code; };
 // The picker itself: without a map, as a shop with no streets sees it, or with the street map on and `map` as its code.
-const picker = async ({ geo, secure = true, role = 'ADMIN', inside = true, saved, map, outline = { regionId: 'r1', version: 0, boundary: null, history: [] } } = {}) => {
+const picker = async ({ geo, secure = true, role = 'ADMIN', inside = true, saved, map, near, outline = { regionId: 'r1', version: 0, boundary: null, history: [] } } = {}) => {
   const asked = [], old = { window: globalThis.window, navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator'), provider: process.env.NEXT_PUBLIC_MAP_PROVIDER };
   if (map) process.env.NEXT_PUBLIC_MAP_PROVIDER = 'protomaps';
   globalThis.window = { isSecureContext: secure, location: { origin: 'https://portal.test' } };
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: geo ? { geolocation: { getCurrentPosition: geo } } : {} });
   const session = service(path => { asked.push(path); return path.startsWith('admin/') ? outline : { inside }; }, role);
-  const screen = await open('app/place-picker.tsx', { session, props: { regionId: 'r1', saved }, stubs: { 'next/dynamic': { default: dynamic }, ...(map && { 'place-map': map }) } });
+  const screen = await open('app/place-picker.tsx', { session, props: { regionId: 'r1', saved, near }, stubs: { 'next/dynamic': { default: dynamic }, ...(map && { 'place-map': map }) } });
   const value = () => screen.all().find(n => n.type === 'input' && n.props.type === 'hidden').props.value;
   const wait = async () => { await new Promise(done => setTimeout(done, 300)); await screen.settle(); };
   return { screen, asked, value, wait, close: () => { screen.close(); globalThis.window = old.window; Object.defineProperty(globalThis, 'navigator', old.navigator); if (old.provider === undefined) delete process.env.NEXT_PUBLIC_MAP_PROVIDER; else process.env.NEXT_PUBLIC_MAP_PROVIDER = old.provider; } };
@@ -85,34 +85,42 @@ test('someone away from the shop pastes the place, and a saved place stays until
   await p.screen.type('المكان من خرايط جوجل', '27.5561, 30.8075'); await p.screen.press('حط العلامة'); assert.equal(p.value(), '27.5561,30.8075'); assert.match(p.screen.words(), /المكان اتحدد/); p.close();
 });
 const shown = p => p.screen.all().some(n => n.props.className?.includes('place-map'));
-test('when the code of the map does not come, the form goes on without a map and keeps the place that was taken', async () => {
-  const map = streets(), p = await picker({ map, geo: ok => ok({ coords: { latitude: 27.55611, longitude: 30.80751, accuracy: 9 } }) });
-  await p.screen.press('خد مكاني الحالي'); await p.wait();
-  assert.equal(map.asked, 1); assert.equal(shown(p), false, 'no empty box stays'); assert.match(p.screen.words(), /المكان اتاخد، بفرق أقل من 9 متر/); assert.equal(p.value(), '27.55611,30.80751');
-  // A saved place opens the map at once.
-  const at = await picker({ map, saved: { lat: 27, lng: 30 } }); await at.screen.press('غيّر المكان'); await at.wait();
-  assert.equal(map.asked, 2); assert.equal(shown(at), false); assert.equal(at.value(), 'KEEP');
-  await at.screen.type('المكان من خرايط جوجل', '27.5561, 30.8075'); await at.screen.press('حط العلامة'); assert.equal(at.value(), '27.5561,30.8075'); at.close();
-  // Somebody who is not in the shop needs the map most, so opening that part asks for the code again.
-  map.there = true; p.screen.all().find(n => n.type === 'details').props.onToggle({ currentTarget: { open: true } }); await p.wait(); assert.equal(shown(p), true); assert.equal(p.value(), '27.55611,30.80751'); p.close();
+test('the map is open from the start and a tap on it is the place; staff are not asked where they sit', async () => {
+  const map = streets(); map.there = true; const near = { lat: 27.55, lng: 30.8 }, p = await picker({ map, near, geo: () => assert.fail('nobody asked for the place of this computer') }); await p.wait();
+  assert.equal(shown(p), true); assert.match(p.screen.words(), /دوس على مكان المحل في الخريطة/); assert.ok(!p.screen.button('خد مكاني الحالي')); assert.equal(p.value(), 'NONE');
+  assert.deepEqual(map.props.near, near, 'the map opens among the shops of the region'); assert.equal(map.props.place, null, 'and no pin stands there before a tap');
+  map.props.onMove({ lat: 27.5561, lng: 30.8075 }); await p.screen.settle(); await p.wait();
+  assert.equal(p.value(), '27.5561,30.8075'); assert.match(p.screen.words(), /المكان اتحدد/); assert.ok(p.asked.includes('regions/r1/covers?lat=27.5561&lng=30.8075')); p.close();
 });
-test('a rough place waits for the map: without its code the last sure place stays, and the next press asks for the code again', async () => {
-  let metres = 900; const map = streets(), p = await picker({ map, geo: ok => ok({ coords: { latitude: 27.55611, longitude: 30.80751 + metres / 1e6, accuracy: metres } }) });
+test('a shop that places itself has the map first and may also use the place of its phone', async () => {
+  const map = streets(); map.there = true; const saved = { lat: 27, lng: 30 }, p = await picker({ map, saved, role: 'MERCHANT', geo: ok => ok({ coords: { latitude: 27.55611, longitude: 30.80751, accuracy: 9 } }) });
+  await p.screen.press('غيّر المكان'); await p.wait(); assert.equal(shown(p), true); assert.deepEqual(map.props.place, saved); assert.equal(p.value(), 'KEEP');
+  await p.screen.press('خد مكاني الحالي'); await p.wait(); assert.equal(p.value(), '27.55611,30.80751'); p.close();
+});
+test('when the code of the map does not come, the form goes on without a map, and one press asks for it again', async () => {
+  const map = streets(), p = await picker({ map, geo: ok => ok({ coords: { latitude: 27.55611, longitude: 30.80751, accuracy: 9 } }) }); await p.wait();
+  assert.equal(map.asked, 1); assert.equal(shown(p), false, 'no empty box stays'); assert.match(p.screen.words(), /الخريطة ماحمّلتش/);
+  // With no map staff may use the place of the phone too, and the place from Google Maps works as ever.
+  await p.screen.press('خد مكاني الحالي'); await p.wait(); assert.match(p.screen.words(), /المكان اتاخد، بفرق أقل من 9 متر/); assert.equal(p.value(), '27.55611,30.80751');
+  await p.screen.type('المكان من خرايط جوجل', '27.5561, 30.8075'); await p.screen.press('حط العلامة'); assert.equal(p.value(), '27.5561,30.8075');
+  map.there = true; await p.screen.press('حمّل الخريطة تاني'); await p.wait();
+  assert.equal(shown(p), true); assert.doesNotMatch(p.screen.words(), /الخريطة ماحمّلتش/); assert.equal(p.value(), '27.5561,30.8075', 'the place that was taken stays'); p.close();
+});
+test('a rough place waits for the map: without its code the last sure place stays', async () => {
+  let metres = 900; const map = streets(), p = await picker({ map, role: 'MERCHANT', geo: ok => ok({ coords: { latitude: 27.55611, longitude: 30.80751 + metres / 1e6, accuracy: metres } }) }); await p.wait();
   await p.screen.press('خد مكاني الحالي'); await p.wait();
   assert.match(p.screen.words(), /مش دقيق: ممكن يفرق لحد 900 متر/); assert.ok(!p.screen.button('العلامة صح')); assert.equal(p.value(), 'NONE');
-  metres = 9; await p.screen.press('خد مكاني الحالي'); await p.wait(); assert.equal(p.value(), '27.55611,30.807519');
-  metres = 300; await p.screen.press('خد مكاني تاني'); await p.wait(); assert.match(p.screen.words(), /مش دقيق: ممكن يفرق لحد 300 متر/); assert.equal(p.value(), '27.55611,30.807519'); assert.equal(map.asked, 3);
-  map.there = true; await p.screen.press('خد مكاني تاني'); await p.wait();
-  assert.match(p.screen.words(), /خريطة الشوارع/); assert.doesNotMatch(p.screen.words(), /مش دقيق/); assert.equal(p.value(), 'LOOK');
+  metres = 9; map.there = true; await p.screen.press('خد مكاني الحالي'); await p.wait(); assert.equal(p.value(), '27.55611,30.807519');
+  assert.match(p.screen.words(), /خريطة الشوارع/);
+  metres = 300; await p.screen.press('خد مكاني تاني'); await p.wait(); assert.doesNotMatch(p.screen.words(), /مش دقيق/); assert.equal(p.value(), 'LOOK');
   await p.screen.press('العلامة صح'); assert.equal(p.value(), '27.55611,30.80781'); p.close();
 });
 test('a rough place cannot be called right before the map is on the page', async () => {
-  const map = streets(), outline = later(), p = await picker({ map, outline: outline.promise, geo: ok => ok({ coords: { latitude: 27.5, longitude: 30.8, accuracy: 900 } }) }); map.there = true;
-  await p.screen.press('خد مكاني الحالي'); await p.wait(); assert.equal(shown(p), false); assert.ok(!p.screen.button('العلامة صح')); assert.equal(p.value(), 'LOOK');
-  outline.done({ regionId: 'r1', version: 0, boundary: null, history: [] }); await p.wait();
-  assert.equal(shown(p), true); await p.screen.press('العلامة صح'); assert.equal(p.value(), '27.5,30.8'); p.close();
+  const map = streets(), outline = later(), p = await picker({ map, outline: outline.promise, geo: ok => ok({ coords: { latitude: 27.5, longitude: 30.8, accuracy: 900 } }) }); map.there = true; await p.wait();
+  assert.ok(!map.props, 'the map waits for the outline of the region'); assert.equal(p.value(), 'NONE');
+  outline.done({ regionId: 'r1', version: 0, boundary: null, history: [] }); await p.wait(); assert.match(p.screen.words(), /خريطة الشوارع/); p.close();
 });
 test('the map is shown without the outline of the region when the outline cannot be read', async () => {
-  const map = streets(), p = await picker({ map, outline: { regionId: 'r1' }, geo: ok => ok({ coords: { latitude: 27.5, longitude: 30.8, accuracy: 9 } }) }); map.there = true;
-  await p.screen.press('خد مكاني الحالي'); await p.wait(); assert.equal(shown(p), true); assert.equal(p.value(), '27.5,30.8'); p.close();
+  const map = streets(); map.there = true; const p = await picker({ map, outline: { regionId: 'r1' } });
+  await p.wait(); assert.match(p.screen.words(), /خريطة الشوارع/); map.props.onMove({ lat: 27.5, lng: 30.8 }); await p.wait(); assert.equal(p.value(), '27.5,30.8'); p.close();
 });

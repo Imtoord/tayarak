@@ -7,7 +7,7 @@ import EditForm, { Field } from '../edit-form';
 import { accepted, type FormValues, readRiders, unscaled, vehicleKinds } from '../management.mjs';
 import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
-import { cancelledBy, eventLabel, offerStates, parseRideDetail, parseRides, parseRideTariffs, type RideDetail, type RidePage, rideFareExample, rideFilters, rideLine, rideStages, type RideTariff, rideTariffFrom, type StaffRide } from '../rides.mjs';
+import { cancelledBy, eventFare, eventLabel, offerStates, parseRideDetail, parseRides, parseRideTariffs, type RideDetail, type RidePage, rideFareExample, rideFilters, rideLine, rideStages, type RideTariff, rideTariffFrom, type StaffRide } from '../rides.mjs';
 import SessionGate from '../session-gate';
 import { useSharedSession } from '../session-provider';
 import { Badge, Empty, Icon, PageHead, RowOpen, Segments, Skeleton, TopBar } from '../ui';
@@ -30,7 +30,7 @@ function RideCard({ ride, session, region, canAct, busy, send, onChanged }: { ri
   return <article className="case-card">
     <header><div><h3>{t('مشوار #{code} • {vehicle}', { code: ride.code, vehicle: vehicleKinds[ride.vehicleType as keyof typeof vehicleKinds] ?? ride.vehicleType })}</h3><p>{t('{at} • العميل {name}', { at: date(ride.createdAt, 'dateTime'), name: ride.customerName })}</p></div><Badge tone={ride.needsStaff ? 'danger' : state.tone}>{ride.needsStaff ? t('محتاج تدخل') : t(state.label)}</Badge></header>
     <ul className="line-items"><li><span>{t('من')}</span><bdi>{ride.pickup.text}</bdi></li><li><span>{t('إلى')}</span><bdi>{ride.destination.text}</bdi></li>
-      <li><span>{t('الأجرة كاش • المسافة')}</span><bdi>{money(ride.farePiasters)} • {t(km(ride.routeMeters))}</bdi></li><li><span>{t('للمندوب • لطيارك')}</span><bdi>{money(ride.farePiasters - ride.commissionPiasters)} • {money(ride.commissionPiasters)}</bdi></li></ul>
+      <li><span>{t('الأجرة كاش • المسافة')}</span><bdi>{money(ride.farePiasters)} • {t(km(ride.routeMeters))}</bdi></li>{ride.suggestedFarePiasters !== undefined && ride.suggestedFarePiasters !== ride.farePiasters && <li><span>{t('السعر المقترح')}</span><bdi>{money(ride.suggestedFarePiasters)}</bdi></li>}<li><span>{t('للمندوب • لطيارك')}</span><bdi>{money(ride.farePiasters - ride.commissionPiasters)} • {money(ride.commissionPiasters)}</bdi></li></ul>
     <p>{t(rideLine(ride))}</p>
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
     <div className="button-row">
@@ -50,9 +50,9 @@ function RideCard({ ride, session, region, canAct, busy, send, onChanged }: { ri
       <div className="button-row"><button className="primary" disabled={busy || !rider || !reason.trim()}>{t('اعرض المشوار')}</button><button type="button" disabled={busy} onClick={() => setMode('')}>{t('رجوع')}</button></div></form>}
     {open && detail && <div className="report">
       <h4>{t('عروض المشوار')}</h4>{!detail.offers.length ? <p className="small-note">{t('لسه ماتعرضش على حد.')}</p> :
-        <div className="table-scroll" role="region" aria-label={t('عروض المشوار')} tabIndex={0}><table><thead><tr><th scope="col">{t('المندوب')}</th><th scope="col">{t('الحالة')}</th><th scope="col">{t('بعده عن الركوب')}</th><th scope="col">{t('الوقت')}</th></tr></thead>
-          <tbody>{detail.offers.map(o => <tr key={o.id}><th scope="row">{o.riderName}{o.byStaff ? t(' (من الإدارة)') : ''}</th><td>{t(offerStates[o.state])}</td><td>{t(km(o.pickupMeters))}</td><td>{date(o.createdAt, 'time')}</td></tr>)}</tbody></table></div>}
-      <h4>{t('السجل')}</h4><ol className="line-items">{detail.events.map(e => <li key={e.id}><span>{date(e.createdAt, 'time')}</span><bdi>{t(eventLabel(e.action))}</bdi></li>)}</ol>
+        <div className="table-scroll" role="region" aria-label={t('عروض المشوار')} tabIndex={0}><table><thead><tr><th scope="col">{t('المندوب')}</th><th scope="col">{t('الحالة')}</th><th scope="col">{t('السعر اللي طلبه')}</th><th scope="col">{t('بعده عن الركوب')}</th><th scope="col">{t('الوقت')}</th></tr></thead>
+          <tbody>{detail.offers.map(o => <tr key={o.id}><th scope="row">{o.riderName}{o.byStaff ? t(' (من الإدارة)') : ''}</th><td>{t(offerStates[o.state])}</td><td>{o.proposedPiasters ? <bdi>{money(o.proposedPiasters)}</bdi> : '—'}</td><td>{t(km(o.pickupMeters))}</td><td>{date(o.createdAt, 'time')}</td></tr>)}</tbody></table></div>}
+      <h4>{t('السجل')}</h4><ol className="line-items">{detail.events.map(e => <li key={e.id}><span>{date(e.createdAt, 'time')}</span><bdi>{t(eventLabel(e.action))}{eventFare(e) !== null && ` • ${money(eventFare(e)!)}`}</bdi></li>)}</ol>
       {detail.cancelledBy && <p className="small-note">{t('لغاه: {by}', { by: cancelledBy[detail.cancelledBy] })}</p>}
     </div>}
   </article>;

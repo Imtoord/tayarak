@@ -121,10 +121,27 @@ describe('Order-anything chat', { concurrency: false }, () => {
     assert.equal(pushed.length, 1); assert.ok(!JSON.stringify(pushed).includes('سخن'), 'never the message text');
     delete process.env.PUSH_PROVIDER;
 
+    // An answer to one message, and one reaction per person: changed, taken back, never a notice.
+    const quoted = await L.api(customer, chat(order.id), 'POST', { text: 'لما توصل رن على 01012345678', replyTo: reply.body.id });
+    assert.equal(quoted.status, 201, JSON.stringify(quoted.body));
+    const react = (actor, messageId, emoji) => L.api(actor, `${chat(order.id)}/reactions`, 'POST', { messageId, emoji });
+    const noticesBefore = await L.db.anythingOrderNotice.count({ where: { anythingOrderId: order.id } });
+    assert.deepEqual((await react(rider, quoted.body.id, '❤️')).body.reactions, [{ emoji: '❤️', count: 1, mine: true }]);
+    assert.deepEqual((await react(customer, quoted.body.id, '👍')).body.reactions, [{ emoji: '👍', count: 1, mine: true }, { emoji: '❤️', count: 1, mine: false }], 'on one\'s own message too');
+    assert.deepEqual((await react(rider, quoted.body.id, '👍')).body.reactions, [{ emoji: '👍', count: 2, mine: true }], 'a second choice replaces the first');
+    assert.deepEqual((await react(rider, quoted.body.id, null)).body.reactions, [{ emoji: '👍', count: 1, mine: false }]);
+    const seenByRider = (await L.ok(rider, chat(order.id))).items.at(-1);
+    assert.deepEqual([seenByRider.replyTo.id, seenByRider.replyTo.body, seenByRider.replyTo.mine, seenByRider.reactions], [reply.body.id, 'حاضر، أنا في المخبز', true, [{ emoji: '👍', count: 1, mine: false }]]);
+    assert.equal(await L.db.anythingOrderNotice.count({ where: { anythingOrderId: order.id } }), noticesBefore);
+    assert.equal((await react(rider, quoted.body.id, '🔥')).status, 400);
+    assert.equal((await react(rider, randomUUID(), '👍')).status, 400);
+    assert.equal((await react(other, quoted.body.id, '👍')).status, 404);
+
     // Block and report like order chat.
     await L.ok(rider, `${chat(order.id)}/block`, 'POST', { blocked: true });
     assert.equal((await L.ok(customer, chat(order.id))).closed, true);
     assert.equal((await say(customer, order.id, 'رد عليا')).status, 409);
+    assert.equal((await react(customer, quoted.body.id, '👍')).status, 409);
     await L.ok(rider, `${chat(order.id)}/block`, 'POST', { blocked: false });
     assert.equal((await say(customer, order.id, 'تمام')).status, 201);
     const report = await L.ok(customer, `${chat(order.id)}/reports`, 'POST', { messageId: reply.body.id, reason: 'Synthetic report' });
@@ -154,7 +171,7 @@ describe('Order-anything chat', { concurrency: false }, () => {
     assert.equal((await L.api(customer, chat(order.id))).status, 404, 'no Rider, no conversation');
     const fresh = await L.db.anythingOrder.findUniqueOrThrow({ where: { id: order.id } });
     await L.ok(other, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: fresh.version });
-    assert.equal((await L.ok(other, chat(order.id))).items.length, 3);
+    assert.equal((await L.ok(other, chat(order.id))).items.length, 4);
     assert.equal((await say(other, order.id, 'أنا المندوب الجديد')).status, 201);
     delete process.env.LIVE_CHAT_ENABLED;
   });

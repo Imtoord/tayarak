@@ -165,11 +165,30 @@ Future<TayarakApi> _api({
               'addressText': 'شارع الجمهورية، جنب المدرسة القديمة',
               'conversationId': 'c1',
               'unread': 2,
+              'rating': {'average': 4.8, 'count': 96},
+              'openNow': true,
+              'nextClosesAt': _soon(5),
+              'distanceMeters': 1200,
             },
             {
               'branchId': 'b2',
               'pharmacyName': 'صيدلية النيل',
+              'branchLabel': 'فرع الكورنيش',
               'addressText': 'شارع البحر',
+              'rating': {'average': 4.6, 'count': 41},
+              'openNow': true,
+              'nextClosesAt': _soon(4),
+              'distanceMeters': 2400,
+            },
+            {
+              'branchId': 'b3',
+              'pharmacyName': 'صيدلية الحياة',
+              'branchLabel': 'فرع الميدان',
+              'addressText': 'ميدان المحطة',
+              'rating': {'average': 4.5, 'count': 28},
+              'openNow': false,
+              'nextOpensAt': _soon(12),
+              'distanceMeters': 3100,
             },
           ],
         });
@@ -190,23 +209,18 @@ Future<void> _sendCode(WidgetTester t) async {
   await t.pump(const Duration(milliseconds: 300));
 }
 
-Future<void> _confirmCode(WidgetTester t) async {
-  await _sendCode(t);
-  await t.enterText(find.byKey(const ValueKey('code')), '123456');
-  await t.tap(find.text(tr('تأكيد الكود')));
-  await t.pump();
-  await t.pump(const Duration(milliseconds: 300));
-  // The keyboard's focus is not part of the picture.
-  FocusManager.instance.primaryFocus?.unfocus();
-  await t.pump();
-}
-
 typedef _Scene = ({
   bool signedIn,
   String role,
   Widget Function(TayarakApi api) build,
   Future<void> Function(WidgetTester t)? reach,
 });
+
+/// The next full hour, [hours] from now: a pharmacy's opening or closing time.
+String _soon(int hours) {
+  final at = DateTime.now().toUtc().add(Duration(hours: hours));
+  return DateTime.utc(at.year, at.month, at.day, at.hour).toIso8601String();
+}
 
 void main() {
   tearDown(() => appLanguage.value = AppLanguage.ar);
@@ -243,7 +257,7 @@ void main() {
       role: 'RIDER',
       build: (api) =>
           EmailAccountScreen(api: api, recovery: false, rider: true),
-      reach: _confirmCode,
+      reach: null,
     ),
     'v5-sign-up-google': (
       signedIn: false,
@@ -307,7 +321,8 @@ void main() {
     'v5-pharmacies': (
       signedIn: true,
       role: 'CUSTOMER',
-      build: (api) => PharmacyListScreen(api: api, regionId: 'r1'),
+      build: (api) =>
+          PharmacyListScreen(api: api, regionId: 'r1', area: 'ديروط'),
       reach: null,
     ),
   };

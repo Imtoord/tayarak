@@ -34,6 +34,16 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // The phone's share sheet, for a chat message (packages/tayarak_api/lib/message_text.dart).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tayarak/share").setMethodCallHandler { call, result ->
+            if (call.method == "text") {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, call.arguments as String)
+                startActivity(Intent.createChooser(send, null))
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tayarak/notices").setMethodCallHandler { call, result ->
             when (call.method) {
                 "enabled" -> result.success(Build.VERSION.SDK_INT < Build.VERSION_CODES.N || notices.areNotificationsEnabled())
