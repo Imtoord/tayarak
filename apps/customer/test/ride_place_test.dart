@@ -230,6 +230,29 @@ void main() {
     },
   );
 
+  testWidgets('the keyboard of a phone on its side never closes itself', (
+    t,
+  ) async {
+    addTearDown(t.view.reset);
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(844, 390);
+    final api = await logged(Places().answer);
+    final visit = Visit(t, api);
+    await visit.open();
+    final node = t.widget<TextField>(field).focusNode!;
+    await t.enterText(field, 'ا');
+    for (final keyboard in [220.0, 0.0, 220.0]) {
+      t.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await t.pumpAndSettle();
+      expect(node.hasFocus, isTrue);
+      expect(t.testTextInput.isVisible, isTrue);
+      expect(find.text('ا'), findsOneWidget);
+      // The title makes room for what is written.
+      expect(find.text('الوجهة'), keyboard > 0 ? findsNothing : findsOneWidget);
+    }
+    await close(t, api);
+  });
+
   testWidgets('a slower answer to older words never replaces a newer one', (
     t,
   ) async {
@@ -294,8 +317,13 @@ void main() {
       expect(find.text('دوس على الخريطة الأول وحدد المكان.'), findsNothing);
       await visit.mark(const Offset(90, -160));
       expect(places.looks, isEmpty, reason: 'it has a name');
+      // They are standing there: the place is the phone's, and the name is still theirs.
+      phoneAt(27.005, 31.005);
+      await t.tap(find.byTooltip('استخدم مكاني دلوقتي'));
+      await t.pumpAndSettle();
       await visit.press('تأكيد الوجهة');
       expect(visit.result!.text, 'بيت الحاج سيد');
+      expect(visit.result!.latitude, 27.005);
       await close(t, api);
     },
   );
