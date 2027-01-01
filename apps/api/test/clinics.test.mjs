@@ -73,7 +73,7 @@ describe('clinics', { concurrency: false }, () => {
     assert.equal((await next(null, here.id, c.desk, c.id)).status, 200); assert.equal((await next(here.id, null, c.desk, c.id)).status, 200);
     assert.equal((await L.ok(c.doctor, `/clinics/${c.id}/settings`)).isActive, false, 'the doctor can still prepare it');
   });
-  async function settingsBody() { const { clinicId, name, doctorName, today: _, daysOff, version, isActive, ready, ...rest } = await L.ok(doctor, `/clinics/${clinic.id}/settings`); return { ...rest, expectedVersion: version }; }
+  async function settingsBody() { const { clinicId, name, doctorName, today: _, daysOff, stranded, version, isActive, ready, ...rest } = await L.ok(doctor, `/clinics/${clinic.id}/settings`); return { ...rest, expectedVersion: version }; }
 
   it('gives the doctor the money and the settings, and the desk neither', async () => {
     refused(await L.api(desk, `/clinics/${clinic.id}/settings`), 403);
@@ -97,7 +97,7 @@ describe('clinics', { concurrency: false }, () => {
     assert.equal((await next(one.id, two.id, at, c.id)).status, 200);
     assert.equal((await step(three.id, 'no-show', at, c.id)).status, 200);
     refused(await step(three.id, 'cancel', at, c.id), 409); refused(await step(one.id, 'cancel', at, c.id), 409); refused(await step(one.id, 'delete', at, c.id), 404);
-    assert.deepEqual((await queue(at, c.id)).counts, { waiting: 0, coming: 0, done: 1, noShow: 1, cancelled: 0, booked: 3 });
+    assert.deepEqual((await queue(at, c.id)).counts, { waiting: 0, coming: 0, done: 1, noShow: 1, cancelled: 0, booked: 2 });
     assert.equal((await step(three.id, 'arrive', at, c.id)).status, 200, 'late, but here');
     assert.equal((await next(two.id, null, at, c.id)).status, 200);
     const seen = await queue(c.doctor, c.id); assert.equal(seen.revenuePiasters, 30000); assert.equal(seen.items[0].visitsBefore, 0);

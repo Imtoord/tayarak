@@ -6,9 +6,12 @@
 export const clinicNoticeTitles: Record<string, string> = {
   // To the customer who booked in the app.
   CLINIC_CONFIRMED: 'العيادة أكّدت الحجز',
+  CLINIC_TODAY: 'حجز الدكتور النهارده • تابع الدور من هنا',
   CLINIC_LATE: 'الدكتور متأخر النهارده • شوف الميعاد الجديد',
   CLINIC_ON_TIME: 'الدكتور مش متأخر • ارجع بص على الدور',
   CLINIC_TURN_NEAR: 'الدور قرّب • جهّز نفسك',
+  CLINIC_NO_SHOW: 'الدور اتنادى ومحدش رد • كلّم العيادة لو انت قريب',
+  CLINIC_VISIT_CHANGED: 'العيادة عدّلت نوع الزيارة • شوف السعر',
   CLINIC_CLOSED: 'العيادة قفلت اليوم ده • اختار يوم تاني',
   CLINIC_CANCELLED: 'العيادة لغت الحجز • شوف التفاصيل',
   CLINIC_RESTORED: 'الحجز رجع تاني بنفس الدور',
