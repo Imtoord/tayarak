@@ -6,6 +6,15 @@ Updated 24 December 2026; each section keeps its own date. This is the checkpoin
 
 No real payment or SMS has happened, and no order from the public. Push is built for Android (PUSH.md); it is not recorded yet that a notice reached a real phone through Google. GitHub's checks have run on every pull request since 13 December 2026.
 
+## What a shop adds shows at once (1 January 2027)
+
+Asked for by the owner. Products, names, sizes and add-ons, a products file, product pictures, and the shop's logo and cover show to customers the moment the shop saves them. No migration. Branch `claude/shop-shows-at-once`, on top of `claude/shop-kinds`.
+
+- An administrator can hide a product or remove a picture afterwards, and no edit by the shop brings a hidden product back. Products that were waiting before this stay hidden until an administrator shows them.
+- A pharmacy's products and pictures still wait for staff; customers do not see its products anyway.
+- A new product without a weight and size counts as «خفيف» (1 kg, 1.5 litres), because an order without them finds no vehicle.
+- Clause 3.2 of the draft shop agreement said that staff review first; it now says what happens.
+
 ## The page that asks for a ride (1 January 2027)
 
 The owner's picture, built as it is: the map on the whole screen, «رايح فين؟», then «تحب تروح بإيه؟» with a price on every vehicle. The service has one new read, `POST /api/live/rides/plan`, so **the service goes first**: on an older one the page shows no road and no fares. No migration. Details: [PERSONAL_RIDE.md](production/PERSONAL_RIDE.md#customer-app).

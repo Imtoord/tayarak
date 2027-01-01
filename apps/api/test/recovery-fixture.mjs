@@ -12,6 +12,13 @@ import { openOwnedFinanceSchema } from '../scripts/owned-finance-schema.mjs';
 const on = ['PHASE2_TEST_CHECKOUT', 'CUSTOMER_SANDBOX_JOURNEY_ENABLED', 'CUSTOMER_SANDBOX_CHECKOUT_ENABLED', 'FINANCE_SANDBOX_ENABLED', 'FINANCE_SANDBOX_WRITES_ENABLED', 'SANDBOX_CUSTODY_HISTORY_ENABLED', 'SANDBOX_CUSTODY_DECLARATIONS_ENABLED', 'SANDBOX_PICKUP_ACKNOWLEDGEMENTS_ENABLED', 'SANDBOX_DELIVERY_STATEMENTS_ENABLED', 'SANDBOX_DELIVERY_STATEMENTS_WRITES_ENABLED', 'SANDBOX_DELIVERY_COMPLETION_ENABLED', 'SANDBOX_DELIVERY_COMPLETION_WRITES_ENABLED', 'SANDBOX_RECOVERY_ENABLED', 'SANDBOX_RECOVERY_WRITES_ENABLED', 'FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED', 'CHAT_SANDBOX_ENABLED', 'SUPPORT_DESK_ENABLED'];
 const off = ['FINANCE_SANDBOX_OUTGOING_ENABLED', 'DISPATCH_WORKER_ENABLED', 'LOGISTICS_DISPATCH_ENABLED', 'ROUTE_GEOMETRY_ENABLED'];
 
+/** Runs [work] while the shop of this branch is a pharmacy: only a pharmacy's products and pictures wait for staff. */
+export async function asPharmacy(L, branchId, work) {
+  const { vendorId, vendor } = await L.db.vendorBranch.findUniqueOrThrow({ where: { id: branchId }, select: { vendorId: true, vendor: { select: { category: true } } } });
+  await L.db.vendor.update({ where: { id: vendorId }, data: { category: 'PHARMACY' } });
+  try { return await work(); } finally { await L.db.vendor.update({ where: { id: vendorId }, data: { category: vendor.category } }); }
+}
+
 /** One nonce-owned schema, one API and real authenticated actors. Every state
  * below is reached through the public API; nothing is seeded behind it. */
 export async function openRecoveryLab({ vendors = 4, policy: overrides = {}, http = false } = {}) {

@@ -20,7 +20,7 @@
 
 ### 3. الكتالوج والأسعار
 3.1 يضيف المحل منتجاته وأقسامها ووصفها وصورها وأسعارها ومخزونها من البوابة، أو باستيراد ملف CSV (حتى 500 صف) بعد معاينة كل صف.
-3.2 **تراجع طيارك الأسماء والأوصاف والصور قبل ظهورها**، ويجوز لها رفض أي منها مع ذكر السبب. الصور المرفوضة تُحذف.
+3.2 **تظهر الأسماء والأوصاف والصور التي يضيفها المحل للعملاء فورًا**، والمحل مسؤول عن صحتها. ويجوز لطيارك إخفاء أي منتج أو حذف أي صورة بعد ظهورها. الصور المحذوفة لا يُحتفظ بمحتواها.
 3.3 المقاسات والإضافات: لكل مقاس ولكل إضافة سعرها، ويحددها المحل لكل منتج، ويمكنه إيقاف أي خيار مؤقتًا.
 3.4 السعر الذي يحدده المحل هو ما يدفعه المندوب للمحل عن البضاعة. **⚖** [هل الأسعار شاملة ضريبة القيمة المضافة — يحدده المحاسب].
 3.5 يحدد المحل مواعيد العمل الأسبوعية والإجازات والإغلاق المؤقت، ويمكنه فتح الفرع أو إغلاقه وتحديد وقت التجهيز.
@@ -75,7 +75,7 @@ Agreement between [company legal name] ("Tayarak") and [shop name, commercial re
 
 ### 3. Catalogue and prices
 3.1 The Shop adds products, sections, descriptions, pictures, prices and stock in the portal, or imports a CSV file (up to 500 rows) after a row-by-row preview.
-3.2 **Tayarak reviews names, descriptions and pictures before they appear** and may refuse any of them with a reason. Refused pictures are deleted.
+3.2 **Names, descriptions and pictures the shop adds show to customers at once**, and the shop is responsible for them. Tayarak may hide any product or remove any picture afterwards. The content of a removed picture is not kept.
 3.3 Sizes and add-ons: each size and each add-on has its own price, set by the Shop per product; any option can be switched off for a while.
 3.4 The Shop's price is what the Rider pays the Shop for the goods. **⚖** [Whether prices include VAT — the accountant decides].
 3.5 The Shop sets weekly hours, holidays and temporary closures, can open or close the branch, and sets the preparation time.

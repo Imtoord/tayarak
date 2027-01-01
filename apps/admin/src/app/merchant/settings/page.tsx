@@ -30,7 +30,7 @@ function Shop({ session, expired }: { session: WebSession; expired: () => void }
   return <><RecoveryStatus {...desk} />
     {vendors?.map((vendor, index) => <div className="settings-layout" key={vendor.id}>
       <div className="screen-part">
-        <section className="panel" aria-label={t('صور {name}', { name: vendor.name })}><h2>{vendor.name}</h2><p className="small-note">{t('الصور بتتراجع من الإدارة قبل ما تظهر للعملاء.')}</p>
+        <section className="panel" aria-label={t('صور {name}', { name: vendor.name })}><h2>{vendor.name}</h2><p className="small-note">{vendor.category === 'PHARMACY' ? t('الصور بتتراجع من الإدارة قبل ما تظهر للعملاء.') : t('الصورة بتظهر للعملاء أول ما تضيفها.')}</p>
           <div className="shop-pictures">{(['logo', 'cover'] as const).map(kind => <ShopPicture key={kind} session={session} vendor={vendor} kind={kind} state={vendor.pictures?.[kind]} staff={false} desk={desk} reload={load} />)}</div></section>
         <section className="panel" aria-labelledby={`branches-${vendor.id}`}><h2 id={`branches-${vendor.id}`}>{t('بيانات الفرع')}</h2>
           <ul className="branch-list">{vendor.branches.map(branch => <li key={branch.id}><div><strong>{branch.label}</strong><span><Icon name="map" /> {branch.addressText}</span><span>{branch.readyInSeconds === null ? t('لسه مفيش وقت تجهيز') : t('بيجهز في {time}', { time: minutesText(Math.ceil(branch.readyInSeconds / 60)) })}</span></div><Badge tone={takesOrders(branch) ? 'success' : 'neutral'}>{takesOrders(branch) ? t('فاتح') : branch.isActive ? t('مقفول دلوقتي') : t('مقفول')}</Badge><ShopPlace session={session} branch={branch} desk={desk} reload={load} /></li>)}</ul>

@@ -252,9 +252,9 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
     await form.getByRole('button', { name: 'متوسط' }).click();
     await form.getByLabel('الكمية المتاحة').fill('7');
     await form.getByRole('button', { name: 'احفظ المنتج' }).click();
-    await expect(form.locator('.quick-done', { hasText: `${name} اتحفظ، وهيظهر للعملاء بعد مراجعة الإدارة.` })).toBeVisible();
+    await expect(form.locator('.quick-done', { hasText: `${name} ظهر للعملاء.` })).toBeVisible();
     const card = page.getByRole('row').filter({ hasText: name });
-    await expect(card).toContainText('مستني مراجعة الإدارة');
+    await expect(card).toContainText('متاح'); await expect(card).not.toContainText('مستني مراجعة الإدارة');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expectAccessible(page, testInfo, 'catalog-dark');
   });

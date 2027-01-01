@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import jpeg from 'jpeg-js';
-import { openRecoveryLab } from './recovery-fixture.mjs';
+import { asPharmacy, openRecoveryLab } from './recovery-fixture.mjs';
 
 let L, base;
 const square = name => readFileSync(new URL(`../scripts/demo-pictures/${name}.jpg`, import.meta.url));
@@ -43,12 +43,19 @@ describe('Shop logos and covers', { concurrency: false }, () => {
     assert.equal(await L.db.shopImage.count(), before);
   });
 
-  it('shows a shop logo and cover to customers only after staff approve them', async () => {
+  it('shows what a shop sends at once, in place of the one before', async () => {
+    const vendor = await vendorOf(1), merchant = L.merchants[1], o = await L.order(1), first = (await send(merchant, vendor, 'logo', square('milk'))).body, next = (await send(merchant, vendor, 'logo', square('box'))).body;
+    assert.deepEqual([first.status, next.status], ['APPROVED', 'APPROVED']); assert.equal((await shopInList(o.customer, 1)).vendor.logo.imageId, next.id); assert.equal((await get(`shop-images/${first.id}`)).status, 404); assert.equal((await get(`shop-images/${next.id}?size=small`)).status, 200);
+    assert.deepEqual(await L.ok(L.admin, `/admin/regions/${L.region.id}/shop-images-to-review`), []);
+    await L.db.shopImage.deleteMany({ where: { vendorId: vendor } });
+  });
+
+  it('shows the logo and cover of a pharmacy to customers only after staff approve them', async () => {
     const vendor = await vendorOf(0), merchant = L.merchants[0], o = await L.order(1), key = randomUUID();
-    const logo = await send(merchant, vendor, 'logo', square('bread'), { key });
+    const waits = (...sent) => asPharmacy(L, L.branches[0].id, () => send(merchant, vendor, ...sent)), logo = await waits('logo', square('bread'), { key });
     assert.equal(logo.status, 201, JSON.stringify(logo.body)); assert.deepEqual([logo.body.status, logo.body.kind], ['PENDING', 'LOGO']);
-    assert.deepEqual((await send(merchant, vendor, 'logo', square('bread'), { key })).body, logo.body, 'the same key repeats the answer');
-    const cover = await send(merchant, vendor, 'cover', wide()); assert.equal(cover.status, 201);
+    assert.deepEqual((await waits('logo', square('bread'), { key })).body, logo.body, 'the same key repeats the answer');
+    const cover = await waits('cover', wide()); assert.equal(cover.status, 201);
     assert.equal((await get(`shop-images/${logo.body.id}`)).status, 404); assert.equal((await get(`shop-images/${logo.body.id}/preview`)).status, 401);
     assert.equal((await get(`shop-images/${logo.body.id}/preview`, L.merchants[1])).status, 404); assert.equal((await get(`shop-images/${logo.body.id}/preview`, merchant)).status, 200);
     assert.deepEqual([(await shopInList(o.customer, 0)).vendor.logo, (await shopInList(o.customer, 0)).vendor.cover], [null, null]);
@@ -68,11 +75,11 @@ describe('Shop logos and covers', { concurrency: false }, () => {
   });
 
   it('replaces, refuses and removes without keeping content, and logs each step', async () => {
-    const vendor = await vendorOf(1), merchant = L.merchants[1];
+    const vendor = await vendorOf(1), merchant = L.merchants[1], waits = (...sent) => asPharmacy(L, L.branches[1].id, () => send(merchant, vendor, ...sent));
     const first = (await send(L.admin, vendor, 'logo', square('milk'))).body; assert.equal(first.status, 'APPROVED', 'staff pictures need no review');
-    const refused = (await send(merchant, vendor, 'logo', square('box'))).body; assert.equal((await review(L.admin, refused.id, false)).body.status, 'REJECTED');
+    const refused = (await waits('logo', square('box'))).body; assert.equal((await review(L.admin, refused.id, false)).body.status, 'REJECTED');
     assert.equal((await L.ok(merchant, `/vendors/${vendor}/images`)).logo.refusedBecause, 'Not the shop'); assert.equal((await get(`shop-images/${first.id}`)).status, 200, 'customers keep the old one meanwhile');
-    const next = (await send(merchant, vendor, 'logo', square('vegetables'))).body; await review(L.admin, next.id, true);
+    const next = (await waits('logo', square('vegetables'))).body; await review(L.admin, next.id, true);
     assert.equal((await get(`shop-images/${first.id}`)).status, 404); assert.equal((await get(`shop-images/${next.id}`)).status, 200);
     assert.equal((await L.api(L.merchants[0], `/vendors/${vendor}/images/logo`, 'DELETE', { reason: 'x' }, randomUUID())).status, 404);
     assert.equal((await L.api(merchant, `/vendors/${vendor}/images/logo`, 'DELETE', { reason: 'New brand' }, randomUUID())).status, 200);
@@ -87,7 +94,7 @@ describe('Shop logos and covers', { concurrency: false }, () => {
     const vendor = await vendorOf(0), { logo } = await L.ok(L.merchants[0], `/vendors/${vendor}/images`);
     await L.db.vendor.update({ where: { id: vendor }, data: { isActive: false } });
     try { assert.equal((await get(`shop-images/${logo.shown.imageId}`)).status, 404); } finally { await L.db.vendor.update({ where: { id: vendor }, data: { isActive: true } }); }
-    const waiting = (await send(L.merchants[0], vendor, 'logo', square('box'))).body;
+    const waiting = (await asPharmacy(L, L.branches[0].id, () => send(L.merchants[0], vendor, 'logo', square('box')))).body;
     await assert.rejects(L.db.shopImage.update({ where: { id: waiting.id }, data: { storedAt: new Date() } }));
     await assert.rejects(L.db.shopImage.create({ data: { vendorId: vendor, kind: 'LOGO', status: 'APPROVED', width: 600, height: 600, sha256: 'a'.repeat(64), uploadedById: L.admin.id, reviewedById: L.admin.id, reviewedAt: new Date() } }));
   });

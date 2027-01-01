@@ -39,7 +39,7 @@ Migration `20261212600100_product_options`:
 
 Editing rules:
 - The editor's request is checked as a whole; one wrong group refuses everything (400 with the reason).
-- **Review:** new wording from a merchant (a new group, a new or renamed group or option) sends the product back to review (`isApproved: false`), exactly like a product name. Prices, order, limits, availability and removals keep the approval. Staff edits never change approval.
+- **Review:** new wording from a shop shows at once. New wording from a pharmacy (a new group, a new or renamed group or option) sends the product back to review (`isApproved: false`), exactly like a product name. Prices, order, limits, availability and removals keep the approval. Staff edits never change approval.
 - `expectedVersion` is the product's version; a stale one is 409. An id that belongs to another product or another group is 400.
 
 ## Cart, quotes and checkout

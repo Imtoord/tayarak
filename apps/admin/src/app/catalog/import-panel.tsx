@@ -9,7 +9,7 @@ import { ApiError, type WebSession } from '../web-session.mjs';
 
 /**
  * Import a branch's products from a CSV with a preview first, and export them (Phase 3). Nothing is written until the
- * preview is clean and the person gives a reason. A merchant's new products and text changes wait for review again.
+ * preview is clean and the person gives a reason. A shop's products show at once; only a pharmacy's wait for staff.
  */
 type Planned = { line: number; action: 'CREATE' | 'UPDATE' | 'UNCHANGED'; name: string; changes: string[]; needsReview: boolean };
 type Preview = { counts: { create: number; update: number; unchanged: number; refused: number; needsReview: number }; planned: Planned[]; refused: RefusedRow[] };
@@ -41,7 +41,7 @@ export default function ImportPanel({ session, expired, branch, onDone }: { sess
   const apply = () => run(async () => {
     const done = await send('import', { rows, reason: reason.trim() }, key.current);
     const counts = { create: done.counts.create, update: done.counts.update, review: done.counts.needsReview };
-    setNote(done.counts.needsReview ? fill('اتحفظ: {create} جديد و{update} تعديل. {review} منهم مستنيين مراجعة الإدارة قبل ما يظهروا للعملاء.', counts) : fill('اتحفظ: {create} جديد و{update} تعديل.', counts));
+    setNote(done.counts.needsReview ? fill('اتحفظ: {create} جديد و{update} تعديل. {review} منهم مستنيين مراجعة الإدارة قبل ما يظهروا للعملاء.', counts) : counts.create && session.actor?.role === 'MERCHANT' ? fill('اتحفظ: {create} جديد و{update} تعديل. الجديد محسوب «خفيف» في التوصيل: لو فيه منتج تقيل، عدّل وزنه.', counts) : fill('اتحفظ: {create} جديد و{update} تعديل.', counts));
     setPreview(null); setRows(null); setReason(''); onDone();
   });
   const clean = preview && !preview.counts.refused && preview.counts.create + preview.counts.update > 0;

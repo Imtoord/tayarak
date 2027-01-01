@@ -7,7 +7,7 @@ import { AuthRequest, isAdmin, Principal, Public } from '../identity/identity';
 import { regionAdmin } from '../logistics/controls';
 import { Mutations } from '../management/mutations';
 import { object, text } from '../validation';
-import { branchScope, managedBranch, productSelect } from './access';
+import { branchScope, managedBranch, productSelect, waitsForStaff } from './access';
 import { cleanJpeg, maxImageBytes } from './jpeg';
 import { requestOrigin } from '../request-context';
 import { PictureSize, productImageKey, productPicture } from '../media/links';
@@ -33,9 +33,9 @@ export class ProductImages {
 
   async upload(user: Principal, productId: string, key: unknown, request: Parameters<typeof readPicture>[0]) {
     const id = text(productId, 'productId', 64);
-    await this.product(this.db, user, id);
-    const picture = cleanJpeg(await readPicture(request)), sha256 = createHash('sha256').update(picture.bytes).digest('hex'), direct = isAdmin(user);
-    // Staff pictures are approved at once and get their small copy now; a shop's gets it when staff approve it.
+    const { branchId } = await this.product(this.db, user, id);
+    const picture = cleanJpeg(await readPicture(request)), sha256 = createHash('sha256').update(picture.bytes).digest('hex'), direct = !await waitsForStaff(this.db, user, branchId);
+    // A picture shown at once gets its small copy now, and its sender stands as the reviewer; a pharmacy's gets both when staff approve it.
     const small = direct ? smallCopy(picture.bytes) : null;
     const result = await this.mutations.run(user, key, `product:${id}:image`, { sha256 }, async tx => {
       const product = await this.product(tx, user, id);
@@ -45,7 +45,7 @@ export class ProductImages {
       await this.retire(tx, { productId: id, status: 'PENDING' }, 'REMOVED');
       if (direct) await this.retire(tx, { productId: id, status: 'APPROVED' }, 'REMOVED');
       const row = await tx.productImage.create({ data: { productId: id, status: direct ? 'APPROVED' : 'PENDING', bytes: new Uint8Array(picture.bytes), ...(small ? { smallBytes: new Uint8Array(small) } : {}), width: picture.width, height: picture.height, sha256, uploadedById: user.id, ...(direct ? { reviewedById: user.id, reviewedAt: new Date() } : {}) }, select: imageView });
-      await this.audit(tx, user, 'PRODUCT_IMAGE_UPLOADED', id, { imageId: row.id, reason: direct ? 'Approved on upload' : 'Waits for review' });
+      await this.audit(tx, user, 'PRODUCT_IMAGE_UPLOADED', id, { imageId: row.id, reason: direct ? isAdmin(user) ? 'Approved on upload' : 'Shown on upload' : 'Waits for review' });
       return row;
     });
     this.media.nudge(); return result;
