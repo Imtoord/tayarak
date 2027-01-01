@@ -425,7 +425,12 @@ class _ApprovalStepsState extends State<ApprovalSteps> {
           style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
         ),
         Text(
-          tr('مستني موافقة الإدارة علشان تبدأ تستقبل عروض'),
+          tr('هنتواصل معاك خلال 24 ساعة'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+        Text(
+          tr('هنكلمك على رقمك، وبعد الموافقة تبدأ تستقبل عروض'),
           textAlign: TextAlign.center,
           style: const TextStyle(color: tayarakMuted, fontSize: 15),
         ),
@@ -446,7 +451,7 @@ class _ApprovalStepsState extends State<ApprovalSteps> {
               step(
                 3,
                 tr('موافقة الإدارة'),
-                tr('هيكلموك على رقمك، وهيوصلك إيميل أول ما يتفعّل'),
+                tr('هنكلمك على رقمك خلال 24 ساعة'),
                 done: photoDone ? null : false,
               ),
             ],

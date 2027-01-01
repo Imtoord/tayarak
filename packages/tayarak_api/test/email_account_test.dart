@@ -128,41 +128,108 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a Rider makes an account by email code and is signed in', (
-    tester,
-  ) async {
-    var done = false;
-    final client = api();
-    await open(tester, client, () => done = true);
-    // Riders sign up alone: the code staff give is not asked for in this app.
-    expect(find.text('معايا كود تفعيل'), findsNothing);
-    await tester.tap(find.text('حساب مندوب جديد'));
-    await tester.pumpAndSettle();
-    // A wrong address is stopped before anything is sent.
-    await tester.enterText(find.byKey(const ValueKey('email')), 'nope');
-    await tester.tap(find.text('إرسال الكود'));
-    await tester.pumpAndSettle();
-    expect(calls.where((call) => call.startsWith('POST')), isEmpty);
-    await code(tester);
-    await tester.enterText(find.byKey(const ValueKey('name')), 'كابتن تجريبي');
-    await tester.enterText(find.byType(PhoneField), '01012345678');
-    await tester.enterText(find.byType(PasswordField), 'جملة طويلة سهلة الحفظ');
-    // The only area and its only vehicle are chosen already.
-    expect(find.text('ديروط'), findsOneWidget);
-    expect(find.text('موتوسيكل'), findsOneWidget);
-    await tester.tap(find.text('إنشاء الحساب'));
-    await tester.pumpAndSettle();
-    expect(signUp, {
-      'ticket': 't' * 43,
-      'displayName': 'كابتن تجريبي',
-      'phone': '+201012345678',
-      'regionId': 'r1',
-      'vehicleType': 'MOTORCYCLE',
-      'password': 'جملة طويلة سهلة الحفظ',
-    });
-    expect(done, isTrue);
-    expect(client.authenticated, isTrue);
-  });
+  for (final typed in ['', 'a@b.com']) {
+    testWidgets(
+      'a Rider makes an account on one page, with no code (${typed.isEmpty ? 'no email' : 'with an email'})',
+      (tester) async {
+        var done = false;
+        final client = api();
+        await open(tester, client, () => done = true);
+        // Riders sign up alone: the code staff give is not asked for in this app.
+        expect(find.text('معايا كود تفعيل'), findsNothing);
+        await tester.tap(find.text('حساب مندوب جديد'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('خلال 24 ساعة'), findsOneWidget);
+        expect(find.text('إرسال الكود'), findsNothing);
+        expect(find.byType(AccountSteps), findsNothing);
+        await tester.enterText(
+          find.byKey(const ValueKey('name')),
+          'كابتن تجريبي',
+        );
+        await tester.enterText(find.byType(PhoneField), '01012345678');
+        await tester.enterText(
+          find.byType(PasswordField),
+          'جملة طويلة سهلة الحفظ',
+        );
+        // The only area and its only vehicle are chosen already.
+        expect(find.text('ديروط'), findsOneWidget);
+        expect(find.text('موتوسيكل'), findsOneWidget);
+        // A wrong address is stopped before anything is sent.
+        await tester.enterText(find.byKey(const ValueKey('email')), 'nope');
+        await tester.tap(find.text('إنشاء الحساب'));
+        await tester.pumpAndSettle();
+        expect(calls.where((call) => call.startsWith('POST')), isEmpty);
+        await tester.enterText(find.byKey(const ValueKey('email')), typed);
+        await tester.tap(find.text('إنشاء الحساب'));
+        await tester.pumpAndSettle();
+        expect(calls.any((call) => call.endsWith('/code')), isFalse);
+        expect(signUp, {
+          if (typed.isNotEmpty) 'email': typed,
+          'displayName': 'كابتن تجريبي',
+          'phone': '+201012345678',
+          'regionId': 'r1',
+          'vehicleType': 'MOTORCYCLE',
+          'password': 'جملة طويلة سهلة الحفظ',
+        });
+        expect(done, isTrue);
+        expect(client.authenticated, isTrue);
+      },
+    );
+  }
+
+  testWidgets(
+    'a Rider whose sign-up answer was lost is signed in by the number',
+    (tester) async {
+      var done = false, tries = 0;
+      final client = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((request) async {
+          final path = request.url.path.replaceFirst('/api/', '');
+          if (request.body.isNotEmpty) {
+            bodies[path] = jsonDecode(request.body) as Map<String, dynamic>;
+          }
+          if (path == 'auth/rider/sign-up/options') {
+            return json({
+              'enabled': false,
+              'regions': [
+                {
+                  'id': 'r1',
+                  'name': 'ديروط',
+                  'vehicles': ['MOTORCYCLE'],
+                },
+              ],
+            });
+          }
+          if (path == 'auth/rider/sign-up') {
+            if (tries++ == 0) throw http.ClientException('Connection closed');
+            return json({'message': 'taken'}, 409);
+          }
+          if (path == 'auth/login') {
+            return json({
+              'accessToken': 'A' * 43,
+              'expiresAt': DateTime.now()
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+            });
+          }
+          return json({'id': 'u1', 'displayName': 'كابتن', 'role': 'RIDER'});
+        }),
+      );
+      await open(tester, client, () => done = true);
+      await tester.tap(find.text('حساب مندوب جديد'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('name')), 'كابتن');
+      await tester.enterText(find.byType(PhoneField), '01012345678');
+      await tester.enterText(find.byType(PasswordField), 'جملة سهلة الحفظ');
+      await tester.tap(find.text('إنشاء الحساب'));
+      await tester.pumpAndSettle();
+      expect(done, isFalse);
+      await tester.tap(find.text('إنشاء الحساب'));
+      await tester.pumpAndSettle();
+      expect(bodies['auth/login']?['phone'], '+201012345678');
+      expect(done, isTrue);
+    },
+  );
 
   testWidgets(
     'a customer makes an account by email code and may order at once',
@@ -461,8 +528,13 @@ void main() {
   });
 
   testWidgets('while email is off the screen says whom to ask', (tester) async {
-    await open(tester, api(codeStatus: 503), () {});
-    await tester.tap(find.text('حساب مندوب جديد'));
+    await open(
+      tester,
+      api(codeStatus: 503, role: 'CUSTOMER'),
+      () {},
+      role: 'CUSTOMER',
+    );
+    await tester.tap(find.text('حساب جديد'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('email')), 'a@b.com');
     await tester.tap(find.text('إرسال الكود'));
@@ -511,16 +583,24 @@ void main() {
           );
         }
 
-        await start();
-        small();
-        await tester.enterText(find.byKey(const ValueKey('email')), 'a@b.com');
-        await tester.pumpAndSettle();
-        await refused('إرسال الكود', 'اتبعت كود قريب. استنى دقيقة وجرّب تاني.');
-
-        tester.view.reset();
+        final rider = role == 'RIDER';
+        if (!rider) {
+          await start();
+          small();
+          await tester.enterText(
+            find.byKey(const ValueKey('email')),
+            'a@b.com',
+          );
+          await tester.pumpAndSettle();
+          await refused(
+            'إرسال الكود',
+            'اتبعت كود قريب. استنى دقيقة وجرّب تاني.',
+          );
+          tester.view.reset();
+        }
         client = api(role: role, joinStatus: 409);
         await start();
-        await code(tester);
+        if (!rider) await code(tester);
         small();
         await tester.enterText(find.byKey(const ValueKey('name')), 'نهى');
         await tester.enterText(find.byType(PhoneField), '01012345678');
@@ -528,7 +608,9 @@ void main() {
         await tester.pumpAndSettle();
         await refused(
           'إنشاء الحساب',
-          'الرقم أو الإيميل ده عليه حساب. سجّل دخولك.',
+          rider
+              ? 'الرقم ده عليه حساب. سجّل دخولك.'
+              : 'الرقم أو الإيميل ده عليه حساب. سجّل دخولك.',
         );
         words.dispose();
       },
@@ -688,6 +770,15 @@ void main() {
                     : tr('حساب جديد'),
               ),
             );
+            if (role == 'RIDER' && !recovery) {
+              await tester.ensureVisible(find.byType(PasswordField));
+              await tester.pumpAndSettle();
+              expect(
+                find.text(tr('إنشاء الحساب')).hitTestable(),
+                findsOneWidget,
+              );
+              continue;
+            }
             await tester.enterText(
               find.byKey(const ValueKey('email')),
               'a@b.com',

@@ -209,17 +209,6 @@ Future<void> _sendCode(WidgetTester t) async {
   await t.pump(const Duration(milliseconds: 300));
 }
 
-Future<void> _confirmCode(WidgetTester t) async {
-  await _sendCode(t);
-  await t.enterText(find.byKey(const ValueKey('code')), '123456');
-  await t.tap(find.text(tr('تأكيد الكود')));
-  await t.pump();
-  await t.pump(const Duration(milliseconds: 300));
-  // The keyboard's focus is not part of the picture.
-  FocusManager.instance.primaryFocus?.unfocus();
-  await t.pump();
-}
-
 typedef _Scene = ({
   bool signedIn,
   String role,
@@ -268,7 +257,7 @@ void main() {
       role: 'RIDER',
       build: (api) =>
           EmailAccountScreen(api: api, recovery: false, rider: true),
-      reach: _confirmCode,
+      reach: null,
     ),
     'v5-sign-up-google': (
       signedIn: false,

@@ -266,7 +266,17 @@ const enA = <String, String>{
       'We will send a code to your email to make sure it is yours.',
   'هتسجّل دخولك بالرقم ده، فراجعه كويس.':
       'You will sign in with this number, so check it.',
-  'هنبعت كود على إيميلك. بعد ما تكمّل بياناتك، الإدارة هتكلمك وتفعّل حسابك.': 'We will send a code to your email. After you fill in your details, the admin team will call you and turn your account on.',
+  'اكتب بياناتك، وهنتواصل معاك خلال 24 ساعة علشان نفعّل حسابك.': 'Fill in your details. We will contact you within 24 hours to turn your account on.',
+  'الإيميل (اختياري)': 'Email (optional)',
+  'علشان ترجّع كلمة المرور لو نسيتها.':
+      'So you can get back in if you forget your password.',
+  'إيميل جوجل ده مش بيفتح حساب لوحده. كمّل بياناتك هنا.': 'This Google email cannot open an account on its own. Fill in your details here.',
+  'راجع البيانات. لو كلمة المرور سهلة غيّرها.':
+      'Check your details. Change the password if it is an easy one.',
+  'الرقم ده عليه حساب. سجّل دخولك.':
+      'This number already has an account. Sign in.',
+  'محاولات كتير من هنا. استنى شوية وجرّب تاني.':
+      'Too many tries from here. Wait a while and try again.',
   'بعتنا كود من 6 أرقام على {email}. لو مش لاقيه، بص في الرسايل غير المرغوبة (Spam).':
       'We sent a 6-digit code to {email}. If you cannot find it, look in Spam.',
   'تغيير الإيميل': 'Change the email',

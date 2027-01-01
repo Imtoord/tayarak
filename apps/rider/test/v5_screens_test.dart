@@ -229,6 +229,7 @@ void main() {
         await t.pumpAndSettle();
         expect(find.text('حسابك اتعمل'), findsOneWidget);
         expect(find.text('موافقة الإدارة'), findsOneWidget);
+        expect(find.text('هنتواصل معاك خلال 24 ساعة'), findsOneWidget);
         expect(find.text('صوّر صورتك'), button ? findsOneWidget : findsNothing);
         api.close();
       },
