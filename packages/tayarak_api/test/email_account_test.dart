@@ -137,7 +137,7 @@ void main() {
         await open(tester, client, () => done = true);
         // Riders sign up alone: the code staff give is not asked for in this app.
         expect(find.text('معايا كود تفعيل'), findsNothing);
-        await tester.tap(find.text('حساب مندوب جديد'));
+        await tester.tap(find.text('سجّل كمندوب'));
         await tester.pumpAndSettle();
         expect(find.textContaining('خلال 24 ساعة'), findsOneWidget);
         expect(find.text('إرسال الكود'), findsNothing);
@@ -216,7 +216,7 @@ void main() {
         }),
       );
       await open(tester, client, () => done = true);
-      await tester.tap(find.text('حساب مندوب جديد'));
+      await tester.tap(find.text('سجّل كمندوب'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('name')), 'كابتن');
       await tester.enterText(find.byType(PhoneField), '01012345678');
@@ -279,7 +279,7 @@ void main() {
         },
       );
       await open(tester, client, () => done = true);
-      await tester.tap(find.text('نسيت كلمة المرور'));
+      await tester.tap(find.text('نسيتها؟'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('email')), 'a@b.com');
       await tester.tap(find.text('إرسال الكود'));
@@ -441,7 +441,7 @@ void main() {
         var done = false;
         final client = afterLostAnswer(role);
         await open(tester, client, () => done = true, role: role);
-        await save(tester, 'نسيت كلمة المرور');
+        await save(tester, role == 'RIDER' ? 'نسيتها؟' : 'نسيت كلمة المرور');
         await code(tester);
         await tester.enterText(find.byType(PasswordField), 'جملة سهلة الحفظ');
         await save(tester, 'حفظ كلمة المرور');
@@ -506,7 +506,7 @@ void main() {
     var done = false;
     final client = api();
     await open(tester, client, () => done = true);
-    await tester.tap(find.text('نسيت كلمة المرور'));
+    await tester.tap(find.text('نسيتها؟'));
     await tester.pumpAndSettle();
     await code(tester);
     // A space pasted along is caught here: it would be saved and never typed again.
@@ -555,7 +555,7 @@ void main() {
           await tester.pumpWidget(const SizedBox());
           await open(tester, client, () {}, role: role);
           await tester.tap(
-            find.text(role == 'RIDER' ? 'حساب مندوب جديد' : 'حساب جديد'),
+            find.text(role == 'RIDER' ? 'سجّل كمندوب' : 'حساب جديد'),
           );
           await tester.pumpAndSettle();
         }
@@ -764,9 +764,11 @@ void main() {
             await press(
               find.text(
                 recovery
-                    ? tr('نسيت كلمة المرور')
+                    ? role == 'RIDER'
+                          ? tr('نسيتها؟')
+                          : tr('نسيت كلمة المرور')
                     : role == 'RIDER'
-                    ? tr('حساب مندوب جديد')
+                    ? tr('سجّل كمندوب')
                     : tr('حساب جديد'),
               ),
             );
