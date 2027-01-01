@@ -667,22 +667,10 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
         if (stage == 'SEARCHING' || done) apart,
         _trip(value, whole: whole),
       ],
-      if (whole && value.code.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            [
-              tr('مشوار {code}', {'code': isolate('#${value.code}')}),
-              if (value.createdAt case final at?) cairoMoment(at),
-            ].join(' • '),
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
-          ),
-        ),
       if (value.canCancel)
         _quiet(
           strong: tr('إلغاء المشوار'),
-          after: tr('من غير رسوم'),
+          color: tayarakRed,
           onPressed: working ? null : cancel,
         ),
       if (stage == 'STARTED')
@@ -1035,7 +1023,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
   Widget _quiet({
     String? before,
     required String strong,
-    String? after,
+    Color color = tayarakInk,
     required VoidCallback? onPressed,
   }) {
     const soft = TextStyle(color: tayarakMuted);
@@ -1045,7 +1033,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
         onPressed: onPressed,
         style: TextButton.styleFrom(
           minimumSize: const Size(0, 48),
-          foregroundColor: tayarakInk,
+          foregroundColor: color,
         ),
         child: Text.rich(
           TextSpan(
@@ -1053,7 +1041,6 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
             children: [
               if (before != null) TextSpan(text: '$before ', style: soft),
               TextSpan(text: strong),
-              if (after != null) TextSpan(text: ' $after', style: soft),
             ],
           ),
           textAlign: TextAlign.center,

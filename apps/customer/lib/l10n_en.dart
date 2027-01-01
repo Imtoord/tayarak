@@ -604,7 +604,6 @@ const customerEnglish = <String, String>{
   'مندوب، {vehicle}': "Rider, {vehicle}",
   'المشوار كان عامل إيه؟': "How was the ride?",
   'المشوار مع {name} كان عامل إيه؟': "How was the ride with {name}?",
-  'مشوار {code}': "Ride {code}",
   'الوقت تقريبي. هنبعتلك إشعار أول ما يوصل.':
       "The time is an estimate. We will notify you when they arrive.",
   'الوقت تقريبي حسب الطريق.': "The time is an estimate for this road.",
@@ -629,7 +628,6 @@ const customerEnglish = <String, String>{
   'كلّمه': "Message",
   'في مشكلة؟': "Any problem?",
   'كلّم الدعم': "Contact support",
-  'من غير رسوم': "free of charge",
   'ما اتدفعش': "Not paid",
   'سعرك': "Your price",
   'وافق': "Accept",

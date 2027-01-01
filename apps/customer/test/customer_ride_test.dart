@@ -75,10 +75,7 @@ Future<void> close(WidgetTester t, TayarakApi api) async {
 }
 
 /// The quiet way out at the foot of the ride.
-final giveUp = find.textContaining(
-  'إلغاء المشوار من غير رسوم',
-  findRichText: true,
-);
+final giveUp = find.widgetWithText(TextButton, 'إلغاء المشوار');
 
 void main() {
   setUpAll(() => addEnglish(customerEnglish));
@@ -306,7 +303,11 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(reads, 1);
-      expect(find.textContaining('#RD42XZ'), findsOneWidget);
+      expect(
+        find.textContaining('#RD42XZ'),
+        findsNothing,
+        reason: 'owner, 1 January 2027: a number nobody needs here',
+      );
       expect(find.textContaining('جايلك في'), findsWidgets);
       // The service still sends a code for older apps; nobody is asked for it.
       expect(find.text('4'), findsNothing);

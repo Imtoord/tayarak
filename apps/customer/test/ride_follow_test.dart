@@ -385,7 +385,7 @@ void main() {
       final service = Service(onRoad(5));
       final api = await open(t, service);
       final title = find.text('جايلك في 4 دقايق');
-      final code = find.textContaining('#RD42XZ');
+      final street = find.textContaining('شارع المحطة');
       Future<void> pull(double by) async {
         await t.fling(title, Offset(0, by), 800);
         for (var i = 0; i < 4; i++) {
@@ -396,7 +396,7 @@ void main() {
       double free() => map(t).covered.bottom;
       final usual = free();
       expect(find.text('كلّمه'), findsOneWidget);
-      expect(code, findsNothing);
+      expect(street, findsNothing);
       await pull(200);
       expect(title, findsOneWidget);
       expect(find.text('كلّمه'), findsNothing);
@@ -405,8 +405,7 @@ void main() {
       expect(find.text('كلّمه'), findsOneWidget);
       expect(free(), usual);
       await pull(-200);
-      expect(code, findsOneWidget);
-      expect(find.textContaining('محطة ديروط، شارع المحطة'), findsOneWidget);
+      expect(street, findsOneWidget);
       await pull(200);
       await pull(200);
       expect(find.text('كلّمه'), findsNothing);
@@ -434,7 +433,6 @@ void main() {
     for (var i = 0; i < 4; i++) {
       await t.pump(const Duration(milliseconds: 50));
     }
-    expect(find.textContaining('#RD42XZ'), findsOneWidget);
     expect(
       t.getSemantics(find.text('الوقت تقريبي. هنبعتلك إشعار أول ما يوصل.')),
       isSemantics(isLiveRegion: true),
