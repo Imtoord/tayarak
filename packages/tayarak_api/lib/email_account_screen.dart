@@ -8,7 +8,8 @@ import 'l10n.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
-/// Email, then code, then the last details: a Rider or a customer makes an account, or sets a new password
+/// A customer makes an account, or anybody sets a new password: email, then code, then the last details. A Rider makes
+/// an account on one page, with no code (owner, 1 January 2027); staff call them within 24 hours.
 /// (docs/production/RIDER_SIGN_UP.md, CUSTOMER_SIGN_UP.md). Pops with the phone (empty when it is not known here) when it is done.
 class EmailAccountScreen extends StatefulWidget {
   const EmailAccountScreen({
@@ -55,13 +56,15 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
   void initState() {
     super.initState();
     if (widget.google case final GoogleNeedsCode account) needsCode(account);
-    if (widget.google case final GoogleNewAccount account) {
-      fromGoogle(account);
-      if (joining) {
-        WidgetsBinding.instance.addPostFrameCallback(
-          (_) => run(loadRegions, check: false),
-        );
-      }
+    if (widget.google case final GoogleNewAccount account) fromGoogle(account);
+    if (joining) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final said = error;
+        await run(loadRegions, check: false);
+        if (mounted && said != null && error == null) {
+          setState(() => error = said);
+        }
+      });
     }
   }
 
@@ -73,8 +76,12 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
   }
 
   void needsCode(GoogleNeedsCode account) {
-    waiting = account;
     email.text = account.email;
+    if (joining) {
+      error = tr('إيميل جوجل ده مش بيفتح حساب لوحده. كمّل بياناتك هنا.');
+      return;
+    }
+    waiting = account;
     // A code that went to another address is not for this one.
     sent = null;
     code.clear();
@@ -181,7 +188,6 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     final value = await widget.api.verifyEmailCode(sent!, code.text);
     if (!mounted) return;
     setState(() => ticket = value);
-    if (joining) await loadRegions();
   }
 
   Future<void> answered(GoogleAnswer answer) async {
@@ -191,7 +197,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
         Navigator.pop(context, '');
       case GoogleNewAccount():
         setState(() => fromGoogle(answer));
-        if (joining) await loadRegions();
+        if (joining && regions.isEmpty) await loadRegions();
       case GoogleNeedsCode():
         setState(() => needsCode(answer));
     }
@@ -234,8 +240,10 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     }
     final number = phoneNumber(phone.text)!;
     if (widget.rider) {
+      final typed = plainEmail(email.text);
       await widget.api.riderSignUp(
-        ticket!,
+        ticket,
+        email: google != null || typed.isEmpty ? null : typed,
         name: name.text.trim(),
         phone: number,
         regionId: region!,
@@ -255,7 +263,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
 
   Future<String> signIn() async {
     await widget.api.login(
-      email.text,
+      joining ? phoneNumber(phone.text)! : email.text,
       password.text,
       requiredRole: widget.rider ? 'RIDER' : 'CUSTOMER',
     );
@@ -274,6 +282,33 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
   static String? required(String? value) =>
       (value?.trim().isNotEmpty ?? false) ? null : tr('الخانة دي مطلوبة');
 
+  /// A new Rider may leave it empty: nothing is sent there before staff call.
+  Widget emailField() => TextFormField(
+    key: const ValueKey('email'),
+    controller: email,
+    textDirection: TextDirection.ltr,
+    keyboardType: TextInputType.emailAddress,
+    textInputAction: joining ? TextInputAction.next : null,
+    autocorrect: false,
+    autofillHints: const [AutofillHints.email],
+    onFieldSubmitted: joining ? null : (_) => run(sendCode),
+    maxLength: 254,
+    decoration: InputDecoration(
+      labelText: joining ? tr('الإيميل (اختياري)') : tr('الإيميل'),
+      helperText: joining ? tr('علشان ترجّع كلمة المرور لو نسيتها.') : null,
+      helperMaxLines: 2,
+      counterText: '',
+      prefixIcon: const Icon(Icons.mail_outline),
+    ),
+    autovalidateMode: recheck,
+    validator: (value) =>
+        joining && (value?.trim().isEmpty ?? true) ||
+            RegExp(r'^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$')
+                .hasMatch(value?.trim() ?? '')
+        ? null
+        : tr('اكتب إيميل زي name@gmail.com'),
+  );
+
   List<Widget> emailStep() => [
     StepHeading(
       tr('إيميلك'),
@@ -285,33 +320,9 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
           ? tr(
               'هنبعت كود على الإيميل المسجل في حسابك. لو الإدارة هي اللي عملت حسابك، كلّمها تبعتلك كود تفعيل.',
             )
-          : !widget.rider
-          ? tr('هنبعت كود على إيميلك علشان نتأكد إنه بتاعك.')
-          : tr(
-              'هنبعت كود على إيميلك. بعد ما تكمّل بياناتك، الإدارة هتكلمك وتفعّل حسابك.',
-            ),
+          : tr('هنبعت كود على إيميلك علشان نتأكد إنه بتاعك.'),
     ),
-    TextFormField(
-      key: const ValueKey('email'),
-      controller: email,
-      textDirection: TextDirection.ltr,
-      keyboardType: TextInputType.emailAddress,
-      autocorrect: false,
-      autofillHints: const [AutofillHints.email],
-      onFieldSubmitted: (_) => run(sendCode),
-      maxLength: 254,
-      decoration: InputDecoration(
-        labelText: tr('الإيميل'),
-        counterText: '',
-        prefixIcon: const Icon(Icons.mail_outline),
-      ),
-      autovalidateMode: recheck,
-      validator: (value) =>
-          RegExp(r'^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$')
-              .hasMatch(value?.trim() ?? '')
-          ? null
-          : tr('اكتب إيميل زي name@gmail.com'),
-    ),
+    emailField(),
     const SizedBox(height: 18),
     if (!widget.recovery)
       GoogleEntry(
@@ -352,23 +363,27 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
   ];
 
   List<Widget> lastStep() => [
-    Hint(
-      google != null
-          ? tr('إيميلك {email} اتأكد. كمّل بياناتك.', {
-              'email': '\u2066${google!.email}\u2069',
-            })
-          : widget.recovery
-          ? tr('إيميلك اتأكد. بعد الحفظ هتخرج من كل الأجهزة.')
-          : tr('إيميلك اتأكد. كمّل بياناتك.'),
-      icon: Icons.check_circle_outline,
-      tone: Tone.success,
-    ),
+    if (google != null || !joining)
+      Hint(
+        google != null
+            ? tr('إيميلك {email} اتأكد. كمّل بياناتك.', {
+                'email': '\u2066${google!.email}\u2069',
+              })
+            : widget.recovery
+            ? tr('إيميلك اتأكد. بعد الحفظ هتخرج من كل الأجهزة.')
+            : tr('إيميلك اتأكد. كمّل بياناتك.'),
+        icon: Icons.check_circle_outline,
+        tone: Tone.success,
+      ),
     StepHeading(
       widget.recovery
           ? tr('كلمة المرور الجديدة')
-          : google != null
+          : google != null || joining
           ? tr('بياناتك')
           : tr('اسمك وكلمة المرور'),
+      message: joining
+          ? tr('اكتب بياناتك، وهنتواصل معاك خلال 24 ساعة علشان نفعّل حسابك.')
+          : null,
     ),
     if (!widget.recovery) ...[
       TextFormField(
@@ -406,7 +421,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       if (regions.isEmpty)
         OutlinedButton(
           onPressed: busy ? null : () => run(loadRegions, check: false),
-          child: Text(tr('حمّل المناطق')),
+          child: Text(busy ? tr('ثواني…') : tr('حمّل المناطق')),
         )
       else
         TayarakSelect<String>(
@@ -436,17 +451,30 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       ),
       const SizedBox(height: 12),
     ],
+    if (joining && google == null) ...[
+      emailField(),
+      const SizedBox(height: 12),
+    ],
     if (google == null)
       PasswordField(
         password,
-        label: tr('كلمة المرور الجديدة'),
+        label: joining ? tr('كلمة المرور') : tr('كلمة المرور الجديدة'),
         fresh: true,
         onDone: () => run(complete),
+      ),
+    if (joining && google == null)
+      GoogleEntry(
+        api: widget.api,
+        rider: true,
+        busy: busy,
+        run: (action) => run(action, check: false),
+        onAnswer: answered,
       ),
     const SizedBox(height: 18),
   ];
 
-  int get step => ticket != null
+  /// A new Rider has one page: the last one.
+  int get step => ticket != null || joining
       ? 3
       : sent != null
       ? 2
@@ -486,7 +514,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (google == null) AccountSteps(step: step),
+              if (google == null && !joining) AccountSteps(step: step),
               ...switch (step) {
                 1 => emailStep(),
                 2 => codeStep(),

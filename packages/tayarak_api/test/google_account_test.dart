@@ -345,6 +345,34 @@ void main() {
     );
   });
 
+  testWidgets('a new Rider at such an address fills the one page, no code', (
+    tester,
+  ) async {
+    GoogleAccounts.device = _Google('id-token');
+    await open(
+      tester,
+      api(
+        role: 'RIDER',
+        google: {'next': 'EMAIL_CODE', 'email': 'noha@example.com'},
+      ),
+      'RIDER',
+    );
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('إرسال الكود'), findsNothing);
+    expect(
+      find.text('إيميل جوجل ده مش بيفتح حساب لوحده. كمّل بياناتك هنا.'),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byKey(const ValueKey('name')), 'كابتن');
+    await tester.enterText(find.byType(PhoneField), '01012345678');
+    await tester.enterText(find.byType(PasswordField), 'جملة سهلة الحفظ');
+    await tester.tap(find.text('إنشاء الحساب'));
+    await tester.pumpAndSettle();
+    expect(bodies['auth/rider/sign-up']?['email'], 'noha@example.com');
+    expect(bodies['auth/rider/sign-up']?.containsKey('ticket'), isFalse);
+  });
+
   Future<bool> byCode(WidgetTester tester, Json verified) async {
     GoogleAccounts.device = _Google('id-token');
     var done = false;

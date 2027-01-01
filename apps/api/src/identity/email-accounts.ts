@@ -31,6 +31,9 @@ type Purpose = 'RIDER_SIGN_UP' | 'CUSTOMER_SIGN_UP' | 'RECOVER';
 type Mail = 'CODE' | 'GOOGLE_CODE' | 'TAKEN' | 'NOT_FROM_HERE' | 'ONLY_CUSTOMER' | 'ONLY_RIDER' | 'NOTHING';
 const minute = 60_000, maxAttempts = 5;
 const taken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' ? new ConflictException('This phone or email already has an account') : error;
+/** A Rider signs up without a code, so nothing but these slows a machine that makes accounts. Phones on one network share an address. */
+const signUpsHere = new AttemptLimit('rider-sign-up:address', 20, 'Too many new accounts from here; try again later', 429, 3600);
+const signUpsOfPhone = new AttemptLimit('rider-sign-up:phone', 10, 'This number has tried enough today', 429, 86_400);
 const invalidTicket = () => new BadRequestException('This step expired; start again');
 /**
  * The accounts an email code may recover: customers and Riders, never staff or shops. One email may hold one of each
@@ -139,20 +142,30 @@ export class EmailAccounts {
     return { enabled: emailReady(), regions: rows.filter(row => row.vehiclePolicies.length).map(({ vehiclePolicies, ...row }) => ({ ...row, vehicles: vehiclePolicies.map(policy => policy.vehicleType) })) };
   }
 
+  /**
+   * One page and no code (owner, 1 January 2027): name, phone, area, vehicle, password and, if they like, an email. That
+   * email is not proved, so it stays on the join request and never on the account: on the account it would keep its real
+   * owner out, or let them into a stranger's account through Google. It moves there when an administrator, who checked it
+   * on the call, accepts (management/join-requests.ts). A `ticket` still comes from Google and from older apps.
+   */
   async riderSignUp(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const input = object(body, ['ticket', 'displayName', 'phone', 'regionId', 'vehicleType', 'password', 'keepSignedIn']);
+    const input = object(body, ['ticket', 'displayName', 'phone', 'regionId', 'vehicleType', 'password', 'keepSignedIn', 'email']), direct = input.ticket === undefined;
     const displayName = text(input.displayName, 'displayName', 80), phone = joinPhone(input.phone), regionId = text(input.regionId, 'regionId', 64), vehicleType = input.vehicleType as VehicleType, keepSignedIn = staysSignedIn(input.keepSignedIn);
     if (!Object.values(VehicleType).includes(vehicleType)) throw new BadRequestException('Invalid vehicle');
+    if (!direct && input.email !== undefined) throw new BadRequestException('The ticket names the email');
+    if (direct && input.password === undefined) throw new BadRequestException('Choose a password');
+    const typed = input.email === undefined || input.email === null || input.email === '' ? null : emailAddress(input.email);
+    if (direct) { await signUpsHere.hit(this.db, ip); await signUpsOfPhone.hit(this.db, phone); }
     const chosen = await this.firstPassword(input.password, phone, 'RIDER');
     try {
       return await this.identity.transaction(async tx => {
-        const { email, ...account } = await this.newAccount(tx, input.ticket, 'RIDER_SIGN_UP', chosen);
+        const { email, ...account } = direct ? { email: null, googleSub: null, ...chosen } : await this.newAccount(tx, input.ticket, 'RIDER_SIGN_UP', chosen);
         const region = await tx.region.findFirst({ where: { id: regionId, isActive: true }, select: { vehiclePolicies: { where: { vehicleType }, select: { id: true } } } });
         if (!region) throw new NotFoundException();
         if (!region.vehiclePolicies.length) throw new BadRequestException('This vehicle does not work in this region');
         const user = await tx.user.create({ data: { phone, email, displayName, role: 'RIDER', ...account, regions: { create: { regionId } }, rider: { create: { regionId, vehicleType, status: 'INACTIVE' } } }, select: { id: true, role: true } });
-        await tx.joinRequest.create({ data: { kind: 'RIDER', regionId, name: displayName, phone, email, detail: vehicleType, userId: user.id } });
+        await tx.joinRequest.create({ data: { kind: 'RIDER', regionId, name: displayName, phone, email: email ?? typed, detail: vehicleType, userId: user.id } });
         await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'RIDER_SIGNED_UP', entityKind: 'User', entityId: user.id } });
         return this.identity.openSession(tx, user, false, 'AUTH_LOGIN', keepSignedIn);
       });

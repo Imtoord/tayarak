@@ -435,16 +435,16 @@ const riderEnglish = <String, String>{
   "كشف الحساب": "Statement",
   "كلّم الإدارة علشان ترجع تستقبل": "Contact staff to receive offers again",
   "كلّم الدعم": "Contact support",
-  "مستني موافقة الإدارة علشان تبدأ تستقبل عروض":
-      "Waiting for staff approval before you receive offers",
+  "هنكلمك على رقمك، وبعد الموافقة تبدأ تستقبل عروض":
+      "We will call your number. Once you are approved, offers start",
   "مفيش صورة": "No photo",
   "من غير نضارة شمس ولا كاب": "No sunglasses or cap",
   "موافقة الإدارة": "Staff approval",
   "موقوف": "Paused",
   "هنقصّ الصورة مربع ونصغّرها قبل ما تتبعت.":
       "We crop the photo square and shrink it before sending.",
-  "هيكلموك على رقمك، وهيوصلك إيميل أول ما يتفعّل":
-      "They will call your number, and you'll get an email once it's active",
+  "هنكلمك على رقمك خلال 24 ساعة": "We will call your number within 24 hours",
+  "هنتواصل معاك خلال 24 ساعة": "We will contact you within 24 hours",
   "ورسوم مخالفات: {amount}": "And fault charges: {amount}",
   "وشّك كله باين ومن قدام": "Your whole face, from the front",
   "الأجرة كاش": "Cash fare",

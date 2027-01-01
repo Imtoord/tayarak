@@ -286,7 +286,7 @@ The table counts the cases of the plan. The cases after number 35 (portal, and Â
 | 7 | P0 | API | Rider with kept delivery fees and all commission paid can delete the account; unpaid commission, unpaid fault charge or goods cash refuses it | `apps/api/test/anything-orders.test.mjs` |
 | 8 | P0 | API | Account deletion from the app and the web page works for a clean account and is refused with an open order | `apps/api/test/accounts.test.mjs`, `apps/api/test/live-cancellation.test.mjs` |
 | 9 | P0 | API | Customer email sign-up: code, name, phone, password, then signed in and can fill a cart | `apps/api/test/customer-sign-up.test.mjs` |
-| 10 | P0 | API | Rider email sign-up: can look but not work until approved; a declined Rider is closed | `apps/api/test/rider-sign-up.test.mjs` |
+| 10 | P0 | API | Rider sign-up on one page with no code: can look but not work until approved; a declined Rider is closed | `apps/api/test/rider-sign-up.test.mjs` |
 | 11 | P1 | API | Sign-up with keepSignedIn returns a refresh token, and reopening the app keeps the person signed in | `apps/api/test/customer-sign-up.test.mjs`, `apps/api/test/rider-sign-up.test.mjs`, `packages/tayarak_api/test/session_test.dart` |
 | 12 | P0 | API | Refresh token rotates; reuse of an old one ends the session | `apps/api/test/accounts.test.mjs` |
 | 13 | P0 | API | Codes: five wrong guesses, one a minute, daily limit per address, and parallel requests cannot pass the limits | `apps/api/test/accounts.test.mjs`, `apps/api/test/rider-sign-up.test.mjs` |

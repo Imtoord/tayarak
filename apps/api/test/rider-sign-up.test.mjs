@@ -22,12 +22,16 @@ async function ticketFor(email, path = 'auth/rider/sign-up/code') {
   const code = codeIn((await inbox(email, before + 1)).at(-1));
   return (await call('auth/email/verify', { challengeId: sent.body.challengeId, code })).body.ticket;
 }
-async function joined(extra = {}) {
-  const email = newEmail(), phone = newPhone(), password = secret();
+async function joined(extra = {}, email = newEmail()) {
+  const phone = newPhone(), password = secret();
   const r = await call('auth/rider/sign-up', { ticket: await ticketFor(email), displayName: 'كابتن تجريبي', phone, regionId: L.region.id, vehicleType: 'MOTORCYCLE', password, ...extra });
   return { ...r, email, phone: `+2${phone}`, password, token: r.body?.accessToken };
 }
 const request = async phone => (await L.ok(L.admin, `/admin/join-requests?regionId=${L.region.id}`)).find(r => r.phone === phone);
+
+/** One page, no code (1 January 2027). */
+const direct = async (extra = {}, options) => { const phone = newPhone(), password = secret(), r = await call('auth/rider/sign-up', { displayName: 'كابتن تجريبي', phone, regionId: L.region.id, vehicleType: 'MOTORCYCLE', password, ...extra }, options); return { ...r, phone: `+2${phone}`, password, token: r.body?.accessToken }; };
+const account = phone => L.db.user.findFirstOrThrow({ where: { phone }, select: { id: true, email: true } });
 
 describe('Riders sign up by email', { concurrency: false }, () => {
   before(async () => {
@@ -49,6 +53,50 @@ describe('Riders sign up by email', { concurrency: false }, () => {
     process.env.EMAIL_PROVIDER = 'fake';
     assert.equal(emailAddress(' Rider.One@Example.TEST '), 'rider.one@example.test');
     for (const bad of ['x', 'a@b', 'a b@c.com', 'a@c..com', 'a@c.com\nBcc: x@y.z', 'a@c.com,b@c.com']) assert.throws(() => emailAddress(bad), bad);
+  });
+
+  it('signs up on one page with no code, also while email is off, and waits for staff', async () => {
+    process.env.EMAIL_PROVIDER = 'disabled';
+    const r = await direct(); process.env.EMAIL_PROVIDER = 'fake';
+    assert.equal(r.status, 201); assert.equal((await account(r.phone)).email, null);
+    const self = await call('rider/self', undefined, { token: r.token, method: 'GET' }); assert.equal(self.body.awaitingApproval, true); assert.equal(self.body.rider.status, 'INACTIVE');
+    assert.equal((await call('auth/login', { phone: r.phone, password: r.password, role: 'RIDER' })).status, 200);
+    const row = await request(r.phone); assert.deepEqual([row.hasAccount, row.email, row.emailConfirmed, row.user], [true, null, false, undefined]);
+    assert.equal((await direct({ phone: r.phone })).status, 409, 'one account per phone');
+    assert.equal((await direct({ password: undefined })).status, 400, 'only Google does without a password');
+    assert.equal((await direct({ password: 'short1x' })).status, 400); assert.equal((await direct({ email: 'nope' })).status, 400); assert.equal((await direct({ regionId: 'nowhere' })).status, 404);
+    assert.equal((await direct({ ticket: 'x'.repeat(43), email: newEmail() })).status, 400, 'a ticket already names the email');
+  });
+
+  it('an email nobody proved stays off the account until an administrator accepts', async () => {
+    const email = newEmail(), r = await direct({ email }); assert.equal(r.status, 201);
+    assert.equal((await account(r.phone)).email, null, 'Google or a recovery code at this address must not reach the account');
+    const asked = await call('auth/email/recovery/code', { email, role: 'RIDER' }); assert.equal(asked.status, 200);
+    await new Promise(done => setTimeout(done, 150)); assert.equal(fakeInbox.filter(m => m.to === email).length, 0);
+    // Its real owner is not kept out: they still sign up with a code.
+    await later(email); const owner = await joined({}, email); assert.equal(owner.status, 201); assert.equal((await account(owner.phone)).email, email);
+    assert.equal((await request(owner.phone)).emailConfirmed, true);
+    const row = await request(r.phone); assert.deepEqual([row.email, row.emailConfirmed], [email, false]);
+    const before = fakeInbox.filter(m => m.to === email).length, done = await L.ok(L.admin, `/admin/join-requests/${row.id}`, 'PATCH', { status: 'ACCEPTED' });
+    assert.equal(done.emailTaken, true); assert.equal((await account(r.phone)).email, null); assert.equal((await account(owner.phone)).email, email);
+    await new Promise(wait => setTimeout(wait, 150)); assert.equal(fakeInbox.filter(m => m.to === email).length, before, 'their mailbox hears nothing of it');
+    // A free address goes on the account with the acceptance, and then a forgotten password works.
+    const mine = newEmail(), s = await direct({ email: mine }), accepted = await L.ok(L.admin, `/admin/join-requests/${(await request(s.phone)).id}`, 'PATCH', { status: 'ACCEPTED' });
+    assert.equal(accepted.emailTaken, undefined); assert.equal(accepted.mailTo, undefined); assert.equal((await account(s.phone)).email, mine);
+    assert.ok((await inbox(mine)).some(m => m.subject.includes('اتفعّل')));
+    assert.equal((await call('auth/email/recovery', { ticket: await ticketFor(mine, 'auth/email/recovery/code'), password: secret() })).status, 204);
+    // Declined: nothing is sent to an address that was never theirs.
+    const other = newEmail(), d = await direct({ email: other }); await L.ok(L.admin, `/admin/join-requests/${(await request(d.phone)).id}`, 'PATCH', { status: 'DECLINED' });
+    await new Promise(wait => setTimeout(wait, 150)); assert.equal(fakeInbox.filter(m => m.to === other).length, 0);
+    assert.equal((await direct({ phone: d.phone })).status, 201, 'the number is free again');
+  });
+
+  it('slows a machine that makes accounts from one address or on one number', async () => {
+    const ip = '203.0.113.77'; let last;
+    for (let i = 0; i < 21; i++) { await L.db.attemptCounter.deleteMany({ where: { scope: 'account' } }); last = await direct({ regionId: 'nowhere' }, { ip }); if (i < 20) assert.equal(last.status, 404); }
+    assert.equal(last.status, 429);
+    const phone = newPhone(); for (let i = 0; i < 11; i++) { last = await direct({ phone, regionId: 'nowhere' }); if (i < 10) assert.equal(last.status, 404); }
+    assert.equal(last.status, 429);
   });
 
   it('a code proves the mailbox: once, five guesses, one a minute', async () => {

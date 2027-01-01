@@ -1,6 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
-import { AttemptLimit, AuthRequest, Principal, Public } from '../identity/identity';
+import { AttemptLimit, AuthRequest, onSide, Principal, Public } from '../identity/identity';
+import { accountsAt } from '../identity/mailbox';
 import { egyptianMobile, object, plainPhone, text } from '../validation';
 import { requestOrigin } from '../request-context';
 import { tryEmail } from '../identity/email';
@@ -64,8 +65,9 @@ export class JoinRequests {
     if (status && !statuses.includes(status)) throw new BadRequestException('Invalid status');
     await this.staff(user, regionId);
     return this.db.joinRequest.findMany({ where: { regionId, ...(status ? { status } : { status: { in: ['NEW', 'CONTACTED'] } }) }, orderBy: { createdAt: 'asc' }, take: 200,
-      select: { id: true, kind: true, name: true, phone: true, detail: true, note: true, status: true, staffNote: true, createdAt: true, updatedAt: true, email: true, userId: true } })
-      .then(rows => rows.map(({ userId, ...row }) => ({ ...row, hasAccount: !!userId })));
+      select: { id: true, kind: true, name: true, phone: true, detail: true, note: true, status: true, staffNote: true, createdAt: true, updatedAt: true, email: true, userId: true, user: { select: { email: true } } } })
+      // `emailConfirmed`: a code or Google proved it. Otherwise it is only what the person typed, for staff to check on the call.
+      .then(rows => rows.map(({ userId, user, ...row }) => ({ ...row, hasAccount: !!userId, emailConfirmed: !!user?.email })));
   }
 
   async update(user: Principal, rawId: string, body: unknown) {
@@ -85,12 +87,16 @@ export class JoinRequests {
   private async decideRider(user: Principal, id: string, userId: string, accepted: boolean, staffNote: string | null) {
     if (user.role === 'SUPPORT') throw new ForbiddenException('An administrator decides about a Rider account');
     const status = accepted ? 'ACCEPTED' : 'DECLINED';
-    const { email, ...answer } = await this.db.$transaction(async tx => {
+    const { mailTo, ...answer } = await this.db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "JoinRequest" WHERE id = ${id} FOR UPDATE`;
       const row = await tx.joinRequest.findUniqueOrThrow({ where: { id }, select: { status: true, email: true } });
       if (['ACCEPTED', 'DECLINED'].includes(row.status)) throw new ConflictException('This request is already closed');
-      const rider = await tx.rider.findFirst({ where: { userId, user: { isActive: true } } });
+      const rider = await tx.rider.findFirst({ where: { userId, user: { isActive: true } }, include: { user: { select: { email: true } } } });
       if (!rider) throw new ConflictException('This account is closed');
+      // An email typed at sign-up goes on the account now, for «نسيت كلمة المرور»: staff checked it on the call. One that
+      // another Rider or shop account already has is left out, and the answer says so.
+      const typed = rider.user.email ? null : row.email, emailTaken = accepted && !!typed && (await accountsAt(tx, typed, onSide('RIDER'))).length > 0;
+      if (accepted && typed && !emailTaken) await tx.user.update({ where: { id: userId }, data: { email: typed, version: { increment: 1 } } });
       if (accepted) {
         // The region's limits for this vehicle, until staff set the Rider's own on the Riders page.
         const policy = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: rider.regionId, vehicleType: rider.vehicleType } } });
@@ -106,9 +112,10 @@ export class JoinRequests {
       }
       const updated = await tx.joinRequest.update({ where: { id }, data: { status, staffNote, decidedById: user.id }, select: { id: true, status: true, staffNote: true } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: `JOIN_REQUEST_${status}`, entityKind: 'JoinRequest', entityId: id, detailJson: { riderUserId: userId } } });
-      return { ...updated, email: row.email };
+      // Nobody is told «no» at an address that was never theirs.
+      return { ...updated, ...(emailTaken ? { emailTaken } : {}), mailTo: rider.user.email ?? (accepted && !emailTaken ? typed : null) };
     });
-    if (email) void tryEmail(accepted ? { to: email, subject: 'حسابك في طيارك اتفعّل', text: 'أهلاً بيك يا كابتن. الإدارة وافقت على حسابك، وتقدر تفتح التطبيق وتشغّل «الاستقبال».' } : { to: email, subject: 'طلبك في طيارك', text: 'شكرًا إنك قدّمت. مش هنقدر نكمّل طلبك دلوقتي، والحساب اتقفل. تقدر تقدّم تاني بنفس الإيميل.' });
+    if (mailTo) void tryEmail(accepted ? { to: mailTo, subject: 'حسابك في طيارك اتفعّل', text: 'أهلاً بيك يا كابتن. الإدارة وافقت على حسابك، وتقدر تفتح التطبيق وتشغّل «الاستقبال».' } : { to: mailTo, subject: 'طلبك في طيارك', text: 'شكرًا إنك قدّمت. مش هنقدر نكمّل طلبك دلوقتي، والحساب اتقفل. تقدر تقدّم تاني بنفس الإيميل.' });
     return answer;
   }
 }
