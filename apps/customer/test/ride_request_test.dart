@@ -698,6 +698,31 @@ void main() {
     await close(t, api);
   });
 
+  testWidgets('both points in one place are said so, and nothing is priced', (
+    t,
+  ) async {
+    phone(t);
+    // A few steps from «البيت».
+    phoneAt(27.0021, 31.002);
+    final service = Service();
+    final api = await logged(service.answer);
+    await t.pumpWidget(app(request(api)));
+    await t.pumpAndSettle();
+    await choose(t, 'حدد الوجهة', 'البيت');
+    expect(
+      find.text('نقطة الركوب والوجهة في نفس المكان. غيّر واحدة منهم.'),
+      findsOneWidget,
+    );
+    expect(find.text('جرّب تاني'), findsNothing, reason: 'nothing changes');
+    expect(enabled(t, 'كمّل الطلب'), isFalse);
+    expect(service.plans, isEmpty);
+    await choose(t, 'على فين؟', 'الشغل');
+    expect(find.textContaining('في نفس المكان'), findsNothing);
+    expect(service.plans, hasLength(1));
+    expect(enabled(t, 'كمّل الطلب'), isTrue);
+    await close(t, api);
+  });
+
   group('where the phone is', () {
     testWidgets('is where the ride starts, without a press', (t) async {
       phone(t);

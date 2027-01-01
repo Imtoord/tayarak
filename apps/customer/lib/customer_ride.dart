@@ -392,7 +392,9 @@ class _RidePointPickerState extends State<RidePointPicker> with ApiWork {
                   ),
             const SizedBox(height: 6),
             Text(
-              tr('بناخد موقعك مرة واحدة بس لما تدوس، ومش بنتابعه بعد كده.'),
+              tr(
+                'بنقرا موقعك لما تفتح صفحة المشوار أو تدوس هنا بس، ومش بنتابعه.',
+              ),
               style: const TextStyle(color: tayarakMuted, fontSize: 13),
             ),
           ],
