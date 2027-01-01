@@ -283,7 +283,7 @@ final customerScreens = <String, Widget Function(TayarakApi)>{
     showMap: false,
   ),
   'ride point': (api) =>
-      RidePointPicker(api: api, isPickup: true, showMap: false),
+      RidePointPicker(api: api, regionId: 'r1', isPickup: true, showMap: false),
   'ride': (api) =>
       CustomerRideScreen(api: api, rideId: 'ride-1', showMap: false),
   'orders tab': (api) => Scaffold(

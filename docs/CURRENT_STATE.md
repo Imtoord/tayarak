@@ -10,6 +10,11 @@ No real payment or SMS has happened, and no order from the public. Push is built
 
 The owner's picture, built as it is: the map on the whole screen, «رايح فين؟», then «تحب تروح بإيه؟» with a price on every vehicle. The service has one new read, `POST /api/live/rides/plan`, so **the service goes first**: on an older one the page shows no road and no fares. No migration. Details: [PERSONAL_RIDE.md](production/PERSONAL_RIDE.md#customer-app).
 
+## The page of a ride, and writing where to (1 January 2027)
+
+- «مشوارك» after the pictures the owner approved: one map and one sheet from the search to the stars. One new read, `GET /api/live/rides/:id/line`, for the road ahead; on an older service the map shows the places without it. «إلغاء الطلب» is red, and the number and the date are gone.
+- «على فين؟» is written, with the places of that name while the customer types, from open map data on our own server: [PLACES.md](production/PLACES.md). Two new routes, no migration. The server needs the file of places (`PLACES_FILE`); without it only the shops are found.
+
 ## Doctors and clinics, closed by default (31 December 2026)
 
 Asked for by the owner. On a branch, not released: every part is built and tested, and nothing shows to customers until staff open a region. Three additive migrations: `20261231200000_clinics`, `20261231210000_clinic_service`, `20261231220000_clinic_patient_own_phone`. How it works, who sees what and how to open it: [CLINICS.md](production/CLINICS.md).

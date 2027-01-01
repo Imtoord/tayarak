@@ -75,10 +75,7 @@ Future<void> close(WidgetTester t, TayarakApi api) async {
 }
 
 /// The quiet way out at the foot of the ride.
-final giveUp = find.textContaining(
-  'إلغاء المشوار من غير رسوم',
-  findRichText: true,
-);
+final giveUp = find.widgetWithText(TextButton, 'إلغاء المشوار');
 
 void main() {
   setUpAll(() => addEnglish(customerEnglish));
@@ -200,79 +197,6 @@ void main() {
     },
   );
 
-  testWidgets('a point needs a place; the words for the Rider are optional', (
-    t,
-  ) async {
-    phone(t);
-    final api = await logged(
-      (request) async => request.url.path.endsWith('/customer/addresses')
-          ? response(addresses)
-          : response({'items': []}),
-    );
-    RidePoint? result;
-    await t.pumpWidget(
-      app(
-        Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () async => result = await Navigator.push<RidePoint>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => RidePointPicker(
-                    api: api,
-                    isPickup: false,
-                    showMap: true,
-                    current: result,
-                  ),
-                ),
-              ),
-              child: const Text('open'),
-            ),
-          ),
-        ),
-      ),
-    );
-    await t.tap(find.text('open'));
-    await t.pumpAndSettle();
-    expect(find.text('الوجهة'), findsOneWidget);
-    await t.tap(find.text('تأكيد الوجهة'));
-    await t.pumpAndSettle();
-    expect(
-      find.text('حدد المكان على الخريطة أو اختار عنوان محفوظ.'),
-      findsOneWidget,
-    );
-    // A saved address brings its own words, and they can be changed.
-    await t.tap(find.text('الشغل'));
-    await t.pump();
-    expect(find.text('الشغل • شارع تجريبي 2'), findsOneWidget);
-    await t.enterText(find.byType(TextField), 'قدام البوابة الرئيسية');
-    await t.tap(find.text('تأكيد الوجهة'));
-    await t.pumpAndSettle();
-    expect(result!.text, 'قدام البوابة الرئيسية');
-    expect(result!.latitude, 27.02);
-    expect(result!.longitude, 31.02);
-
-    // Another place on the map: the words of the saved address do not go with it, and a pin alone is enough.
-    await t.tap(find.text('open'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('الشغل'));
-    await t.pump();
-    await t.tapAt(t.getCenter(find.byType(FlutterMap)) + const Offset(60, 40));
-    // The map waits a moment to tell a tap from a double tap.
-    await t.pumpAndSettle(const Duration(milliseconds: 400));
-    expect(find.text('الشغل • شارع تجريبي 2'), findsNothing);
-    await t.tap(find.text('تأكيد الوجهة'));
-    await t.pumpAndSettle();
-    expect(result!.text, 'المكان المحدد على الخريطة');
-    expect(result!.latitude, isNot(27.02));
-
-    // Opened again, the field is empty: those are not the customer's words.
-    await t.tap(find.text('open'));
-    await t.pumpAndSettle();
-    expect(t.widget<TextField>(find.byType(TextField)).controller!.text, '');
-    await close(t, api);
-  });
-
   testWidgets(
     'follows the ride: no code, the Rider, polling, and a cancellation the customer confirms',
     (t) async {
@@ -306,7 +230,11 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(reads, 1);
-      expect(find.textContaining('#RD42XZ'), findsOneWidget);
+      expect(
+        find.textContaining('#RD42XZ'),
+        findsNothing,
+        reason: 'owner, 1 January 2027: a number nobody needs here',
+      );
       expect(find.textContaining('جايلك في'), findsWidgets);
       // The service still sends a code for older apps; nobody is asked for it.
       expect(find.text('4'), findsNothing);
@@ -1089,14 +1017,21 @@ void main() {
         .toList();
 
     await t.pumpWidget(
-      english(RidePointPicker(api: api, isPickup: true, showMap: false)),
+      english(
+        RidePointPicker(
+          api: api,
+          regionId: 'r1',
+          isPickup: true,
+          showMap: false,
+        ),
+      ),
     );
     await t.pumpAndSettle();
     expect(
       Directionality.of(t.element(find.byType(Scaffold).first)),
       TextDirection.ltr,
     );
-    expect(find.text('Confirm the pickup point'), findsOneWidget);
+    expect(find.text('Type an address or a place'), findsOneWidget);
     expect(left(), isEmpty);
 
     await t.pumpWidget(

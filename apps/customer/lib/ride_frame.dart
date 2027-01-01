@@ -323,6 +323,97 @@ class RideMark extends StatelessWidget {
   );
 }
 
+/// A place to go to with one press, or another way to say where: its mark, its name, and a quiet word under it.
+class RidePlaceRow extends StatelessWidget {
+  const RidePlaceRow({
+    super.key,
+    required this.icon,
+    required this.name,
+    required this.onTap,
+    this.detail,
+    this.aside,
+    this.color = tayarakInk,
+    this.fill = tayarakCanvas,
+  });
+  final IconData icon;
+  final String name;
+  final String? detail;
+
+  /// At the end of the row; with large text it goes under the rest.
+  final String? aside;
+  final Color color, fill;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final detail = this.detail == null || this.detail!.isEmpty
+        ? null
+        : this.detail;
+    final beside = MediaQuery.textScalerOf(context).scale(10) <= 13;
+    const quiet = TextStyle(color: tayarakMuted, fontSize: 12.5);
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: [name, ?detail, ?aside].join(', '),
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 58),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 12, 6),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundColor: fill,
+                    child: Icon(icon, size: 19, color: color),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: beside ? 1 : 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            height: 1.4,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        if (detail != null)
+                          Text(
+                            detail,
+                            maxLines: beside ? 1 : 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: quiet,
+                          ),
+                        if (aside != null && !beside)
+                          Text(aside!, style: quiet),
+                      ],
+                    ),
+                  ),
+                  if (aside != null && beside) ...[
+                    const SizedBox(width: 8),
+                    Text(aside!, style: quiet),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A fare in figures: whole pounds as they are, piasters only where there are some.
 String rideFigure(int piasters) => piasters % 100 == 0
     ? '${piasters ~/ 100}'

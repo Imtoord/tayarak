@@ -86,6 +86,7 @@ x-api-environment: &api-environment
   OSRM_MATRIX_BLOCK: ${OSRM_MATRIX_BLOCK:-}
   PROTOMAPS_API_KEY: ${PROTOMAPS_API_KEY:-}
   MAP_TILES_DAILY_LIMIT: ${MAP_TILES_DAILY_LIMIT:-}
+  PLACES_FILE: ${PLACES_FILE:-}
   MEDIA_STORAGE: ${MEDIA_STORAGE:-db}
   R2_ENDPOINT: ${R2_ENDPOINT:-}
   R2_BUCKET: ${R2_BUCKET:-}
@@ -255,6 +256,8 @@ services:
     # Secret files such as the FCM service-account key (docs/production/PUSH.md). deploy/secrets is ignored by Git.
     volumes: &secret-files
       - ./secrets:/run/secrets/tayarak:ro
+      # The names of streets and places (docs/production/PLACES.md), made on the server and not in Git.
+      - ${PLACES_DIR:-./places}:/data/places:ro
     networks: [db, web]
     depends_on:
       db-grants: { condition: service_completed_successfully }
