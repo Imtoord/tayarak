@@ -273,7 +273,7 @@ void main() {
         done: () => done = true,
       );
       if (from != 'sign in') {
-        await tester.tap(find.text('حساب مندوب جديد'));
+        await tester.tap(find.text('سجّل كمندوب'));
         await tester.pumpAndSettle();
       }
       await tester.tap(button);

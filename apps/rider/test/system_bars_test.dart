@@ -10,11 +10,18 @@ void main() {
   ) async {
     await tester.pumpWidget(const RiderApp());
     await tester.pumpAndSettle();
-    final bars = SystemChrome.latestStyle!;
+    var bars = SystemChrome.latestStyle!;
     expect(bars.statusBarColor, const Color(0x00000000));
-    expect(bars.statusBarIconBrightness, Brightness.dark);
+    // White signs over the dark head of the sign-in page.
+    expect(bars.statusBarIconBrightness, Brightness.light);
     expect(bars.systemNavigationBarColor, tayarakSurface);
     expect(bars.systemNavigationBarIconBrightness, Brightness.dark);
+    await tester.ensureVisible(find.text('نسيتها؟'));
+    await tester.tap(find.text('نسيتها؟'));
+    await tester.pumpAndSettle();
+    bars = SystemChrome.latestStyle!;
+    expect(bars.statusBarColor, const Color(0x00000000));
+    expect(bars.statusBarIconBrightness, Brightness.dark);
     await tester.pumpWidget(const SizedBox());
   });
 }

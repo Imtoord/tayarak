@@ -248,7 +248,6 @@ const enA = <String, String>{
   'أي تحديث على طلباتك هيظهر هنا.':
       'Any update on your orders will show up here.',
   'إشعارات أقدم': 'Older notifications',
-  'حساب مندوب جديد': 'New Rider account',
   'الإيميل': 'Email',
   'اكتب إيميل زي name@gmail.com': 'Enter an email like name@gmail.com',
   'الإيميل مش مظبوط. راجعه.': 'This email is not right. Check it.',
@@ -266,10 +265,20 @@ const enA = <String, String>{
       'We will send a code to your email to make sure it is yours.',
   'هتسجّل دخولك بالرقم ده، فراجعه كويس.':
       'You will sign in with this number, so check it.',
-  'اكتب بياناتك، وهنتواصل معاك خلال 24 ساعة علشان نفعّل حسابك.': 'Fill in your details. We will contact you within 24 hours to turn your account on.',
+  'هنتواصل معاك خلال 24 ساعة': 'We will contact you within 24 hours',
+  'لسه مش معانا؟': 'Not with us yet?',
+  'سجّل كمندوب': 'Join as a Rider',
+  'نسيتها؟': 'Forgot it?',
+  'هنكلمك عليه': 'We will call it',
+  'هتوصّل بإيه؟': 'What will you deliver with?',
+  '8 حروف أو أكتر': '8 characters or more',
+  '15 حرف أو أكتر': '15 characters or more',
+  'اختياري، لو نسيت كلمة المرور': 'Optional, if you forget the password',
+  'أسرع: من غير كلمة مرور': 'Faster: no password needed',
+  'أو اكتب بياناتك': 'or type your details',
+  'زرار جوجل بيشتغل على موبايل أندرويد بس.':
+      'The Google button works on an Android phone only.',
   'الإيميل (اختياري)': 'Email (optional)',
-  'علشان ترجّع كلمة المرور لو نسيتها.':
-      'So you can get back in if you forget your password.',
   'إيميل جوجل ده مش بيفتح حساب لوحده. كمّل بياناتك هنا.': 'This Google email cannot open an account on its own. Fill in your details here.',
   'راجع البيانات. لو كلمة المرور سهلة غيّرها.':
       'Check your details. Change the password if it is an easy one.',

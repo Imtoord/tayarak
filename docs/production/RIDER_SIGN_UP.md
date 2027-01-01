@@ -4,7 +4,7 @@ Status: **one page with no code since 1 January 2027** (asked for by the owner).
 
 ## The steps
 
-1. In the Rider app: «حساب مندوب جديد». One page: name, mobile number, area, vehicle, password and, if they like, an email. Only areas and vehicles staff have set up are offered.
+1. In the Rider app: «سجّل كمندوب». One page: a Google button, or name, mobile number, vehicle, area, password and, if they like, an email. Only areas and vehicles staff have set up are offered.
 2. The account exists and the Rider is signed in, but `INACTIVE`: the app says «هنتواصل معاك خلال 24 ساعة», and going online is refused. **Staff must keep that promise**; nothing in the system calls or reminds them after 24 hours.
 3. The request shows on **طلبات الانضمام** with the mark «عمل حسابه بنفسه». Support may note the call; **only an administrator accepts or declines**.
    - **Accept:** the Rider becomes `ACTIVE` with the region's limits for that vehicle (change them on the Riders page), and gets an email if they gave one.

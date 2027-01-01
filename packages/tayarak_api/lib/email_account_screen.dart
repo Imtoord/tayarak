@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'account_screens.dart';
 import 'google_account.dart';
 import 'l10n.dart';
+import 'splash.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
@@ -293,13 +294,11 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     autofillHints: const [AutofillHints.email],
     onFieldSubmitted: joining ? null : (_) => run(sendCode),
     maxLength: 254,
-    decoration: InputDecoration(
-      labelText: joining ? tr('الإيميل (اختياري)') : tr('الإيميل'),
-      helperText: joining ? tr('علشان ترجّع كلمة المرور لو نسيتها.') : null,
-      helperMaxLines: 2,
-      counterText: '',
-      prefixIcon: const Icon(Icons.mail_outline),
-    ),
+    decoration: fieldName(
+      joining ? tr('الإيميل (اختياري)') : tr('الإيميل'),
+      above: joining,
+      icon: Icons.mail_outline,
+    ).copyWith(counterText: '', hintText: joining ? 'name@gmail.com' : null),
     autovalidateMode: recheck,
     validator: (value) =>
         joining && (value?.trim().isEmpty ?? true) ||
@@ -308,6 +307,112 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
         ? null
         : tr('اكتب إيميل زي name@gmail.com'),
   );
+
+  /// A new Rider's one page (owner, 1 January 2027): Google first, because it saves the name, the email and the
+  /// password; then only what staff need for the call.
+  List<Widget> joinPage() {
+    final area = [
+      if (regions.isEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: OutlinedButton(
+            onPressed: busy ? null : () => run(loadRegions, check: false),
+            child: Text(busy ? tr('ثواني…') : tr('حمّل المناطق')),
+          ),
+        )
+      else
+        LabelAbove(
+          tr('المنطقة'),
+          child: TayarakSelect<String>(
+            title: tr('المنطقة'),
+            initialValue: region,
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.place_outlined),
+            ),
+            options: [
+              for (final row in regions) SelectOption(row.id, row.name),
+            ],
+            onChanged: busy ? null : (value) => setState(() => choose(value)),
+            validator: required,
+          ),
+        ),
+    ];
+    return [
+      if (google != null)
+        Hint(
+          tr('إيميلك {email} اتأكد. كمّل بياناتك.', {
+            'email': '\u2066${google!.email}\u2069',
+          }),
+          icon: Icons.check_circle_outline,
+          tone: Tone.success,
+        )
+      else
+        GoogleEntry(
+          api: widget.api,
+          rider: true,
+          first: true,
+          busy: busy,
+          run: (action) => run(action, check: false),
+          onAnswer: answered,
+        ),
+      LabelAbove(
+        tr('اسمك بالكامل'),
+        child: TextFormField(
+          key: const ValueKey('name'),
+          controller: name,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.name],
+          maxLength: 80,
+          decoration: fieldName(
+            tr('اسمك بالكامل'),
+            above: true,
+            icon: Icons.person_outline,
+          ).copyWith(counterText: ''),
+          autovalidateMode: recheck,
+          validator: required,
+        ),
+      ),
+      LabelAbove(
+        tr('رقم الموبايل'),
+        note: tr('هنكلمك عليه'),
+        child: PhoneField(phone, above: true),
+      ),
+      // The area says which vehicles there are, so it comes first where there is more than one.
+      if (regions.length > 1) ...area,
+      if (vehicles.isNotEmpty)
+        LabelAbove(
+          tr('هتوصّل بإيه؟'),
+          child: VehicleTiles(
+            key: ValueKey('vehicle-$region'),
+            vehicles: vehicles,
+            initialValue: vehicle,
+            onChanged: busy ? null : (value) => vehicle = value,
+            validator: required,
+          ),
+        ),
+      if (regions.length <= 1) ...area,
+      if (google == null) ...[
+        LabelAbove(
+          tr('كلمة المرور'),
+          note: newPasswordMinimum >= 15
+              ? tr('15 حرف أو أكتر')
+              : tr('8 حروف أو أكتر'),
+          child: PasswordField(
+            password,
+            fresh: true,
+            above: true,
+            onDone: () => run(complete),
+          ),
+        ),
+        LabelAbove(
+          tr('الإيميل'),
+          note: tr('اختياري، لو نسيت كلمة المرور'),
+          child: emailField(),
+        ),
+      ],
+      const SizedBox(height: 18),
+    ];
+  }
 
   List<Widget> emailStep() => [
     StepHeading(
@@ -363,27 +468,23 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
   ];
 
   List<Widget> lastStep() => [
-    if (google != null || !joining)
-      Hint(
-        google != null
-            ? tr('إيميلك {email} اتأكد. كمّل بياناتك.', {
-                'email': '\u2066${google!.email}\u2069',
-              })
-            : widget.recovery
-            ? tr('إيميلك اتأكد. بعد الحفظ هتخرج من كل الأجهزة.')
-            : tr('إيميلك اتأكد. كمّل بياناتك.'),
-        icon: Icons.check_circle_outline,
-        tone: Tone.success,
-      ),
+    Hint(
+      google != null
+          ? tr('إيميلك {email} اتأكد. كمّل بياناتك.', {
+              'email': '\u2066${google!.email}\u2069',
+            })
+          : widget.recovery
+          ? tr('إيميلك اتأكد. بعد الحفظ هتخرج من كل الأجهزة.')
+          : tr('إيميلك اتأكد. كمّل بياناتك.'),
+      icon: Icons.check_circle_outline,
+      tone: Tone.success,
+    ),
     StepHeading(
       widget.recovery
           ? tr('كلمة المرور الجديدة')
-          : google != null || joining
+          : google != null
           ? tr('بياناتك')
           : tr('اسمك وكلمة المرور'),
-      message: joining
-          ? tr('اكتب بياناتك، وهنتواصل معاك خلال 24 ساعة علشان نفعّل حسابك.')
-          : null,
     ),
     if (!widget.recovery) ...[
       TextFormField(
@@ -393,7 +494,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
         autofillHints: const [AutofillHints.name],
         maxLength: 80,
         decoration: InputDecoration(
-          labelText: widget.rider ? tr('اسمك بالكامل') : tr('اسمك'),
+          labelText: tr('اسمك'),
           counterText: '',
           prefixIcon: const Icon(Icons.person_outline),
         ),
@@ -406,89 +507,117 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
         padding: const EdgeInsets.only(top: 6),
         child: Text(
           google != null
-              ? widget.rider
-                    ? tr('الإدارة هتكلمك على الرقم ده. الدخول بزرار جوجل.')
-                    : tr('المندوب هيكلمك على الرقم ده. الدخول بزرار جوجل.')
-              : widget.rider
-              ? tr('هتسجّل دخولك بالرقم ده، والإدارة هتكلمك عليه.')
+              ? tr('المندوب هيكلمك على الرقم ده. الدخول بزرار جوجل.')
               : tr('هتسجّل دخولك بالرقم ده، فراجعه كويس.'),
           style: const TextStyle(fontSize: 12.5, color: tayarakMuted),
         ),
       ),
       const SizedBox(height: 12),
     ],
-    if (joining) ...[
-      if (regions.isEmpty)
-        OutlinedButton(
-          onPressed: busy ? null : () => run(loadRegions, check: false),
-          child: Text(busy ? tr('ثواني…') : tr('حمّل المناطق')),
-        )
-      else
-        TayarakSelect<String>(
-          initialValue: region,
-          decoration: InputDecoration(
-            labelText: tr('المنطقة'),
-            prefixIcon: const Icon(Icons.place_outlined),
-          ),
-          options: [for (final row in regions) SelectOption(row.id, row.name)],
-          onChanged: busy ? null : (value) => setState(() => choose(value)),
-          validator: required,
-        ),
-      const SizedBox(height: 12),
-      TayarakSelect<String>(
-        key: ValueKey('vehicle-$region'),
-        initialValue: vehicle,
-        decoration: InputDecoration(
-          labelText: tr('المركبة'),
-          prefixIcon: const Icon(Icons.two_wheeler_outlined),
-        ),
-        options: [
-          for (final value in vehicles)
-            SelectOption(value, liveVehicles[value]!),
-        ],
-        onChanged: busy ? null : (value) => vehicle = value,
-        validator: required,
-      ),
-      const SizedBox(height: 12),
-    ],
-    if (joining && google == null) ...[
-      emailField(),
-      const SizedBox(height: 12),
-    ],
     if (google == null)
       PasswordField(
         password,
-        label: joining ? tr('كلمة المرور') : tr('كلمة المرور الجديدة'),
+        label: tr('كلمة المرور الجديدة'),
         fresh: true,
         onDone: () => run(complete),
-      ),
-    if (joining && google == null)
-      GoogleEntry(
-        api: widget.api,
-        rider: true,
-        busy: busy,
-        run: (action) => run(action, check: false),
-        onAnswer: answered,
       ),
     const SizedBox(height: 18),
   ];
 
-  /// A new Rider has one page: the last one.
-  int get step => ticket != null || joining
+  int get step => ticket != null
       ? 3
       : sent != null
       ? 2
       : 1;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => joining ? _join(context) : _steps();
+
+  Widget _join(BuildContext context) {
+    final side =
+        20 +
+        ((MediaQuery.sizeOf(context).width - 520) / 2).clamp(
+          0.0,
+          double.infinity,
+        );
+    return Scaffold(
+      bottomNavigationBar: BottomBar(
+        problem: error,
+        note: tr('بإنشاء الحساب بتوافق على الشروط وسياسة الخصوصية.'),
+        child: action(tr('إنشاء الحساب'), complete),
+      ),
+      body: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            BrandHeader(
+              colors: SplashColors.rider,
+              bend: 20,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(side - 4, 10, side, 10),
+                child: Row(
+                  children: [
+                    DiscButton(
+                      icon: Icons.arrow_back,
+                      tooltip: MaterialLocalizations.of(context)
+                          .backButtonTooltip,
+                      onPressed: () => Navigator.maybePop(context),
+                      fill: Colors.white12,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              tr('سجّل كمندوب'),
+                              style: const TextStyle(
+                                fontSize: 22,
+                                height: 1.35,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            tr('هنتواصل معاك خلال 24 ساعة'),
+                            style: TextStyle(
+                              color: SplashColors.rider.arc,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const TayarakMark(colors: SplashColors.rider, height: 48),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(side, 12, side, 0),
+              child: Form(
+                key: form,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: joinPage(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _steps() => Scaffold(
     appBar: tayarakBar(
       context,
-      title: widget.recovery
-          ? tr('نسيت كلمة المرور')
-          : widget.rider
-          ? tr('حساب مندوب جديد')
-          : tr('حساب جديد'),
+      title: widget.recovery ? tr('نسيت كلمة المرور') : tr('حساب جديد'),
     ),
     bottomNavigationBar: switch (step) {
       1 => BottomBar(
@@ -514,7 +643,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (google == null && !joining) AccountSteps(step: step),
+              if (google == null) AccountSteps(step: step),
               ...switch (step) {
                 1 => emailStep(),
                 2 => codeStep(),
@@ -526,4 +655,122 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       ],
     ),
   );
+}
+
+/// The vehicles to choose from, as large tiles in one row: a picture and a name, for a thumb in the street. Two in a
+/// row where the letters are large.
+class VehicleTiles extends FormField<String> {
+  VehicleTiles({
+    super.key,
+    required List<String> vehicles,
+    super.initialValue,
+    required ValueChanged<String>? onChanged,
+    super.validator,
+  }) : super(
+         autovalidateMode: recheck,
+         builder: (field) => Column(
+           crossAxisAlignment: CrossAxisAlignment.stretch,
+           children: [
+             LayoutBuilder(
+               builder: (context, room) {
+                 final large =
+                     MediaQuery.textScalerOf(context).scale(10) > 13 ||
+                     room.maxWidth < 300;
+                 final across = large ? 2 : vehicles.length.clamp(2, 4);
+                 final width = (room.maxWidth - 8 * (across - 1)) / across;
+                 return Wrap(
+                   spacing: 8,
+                   runSpacing: 8,
+                   children: [
+                     for (final v in vehicles)
+                       SizedBox(
+                         width: width.floorToDouble(),
+                         child: _VehicleTile(
+                           vehicle: v,
+                           chosen: v == field.value,
+                           wrong: field.hasError,
+                           onTap: onChanged == null
+                               ? null
+                               : () {
+                                   field.didChange(v);
+                                   onChanged(v);
+                                 },
+                         ),
+                       ),
+                   ],
+                 );
+               },
+             ),
+             if (field.errorText case final String problem)
+               Padding(
+                 padding: const EdgeInsetsDirectional.only(start: 16, top: 6),
+                 child: Semantics(
+                   liveRegion: true,
+                   child: Text(
+                     problem,
+                     style: const TextStyle(color: errorInk, fontSize: 12),
+                   ),
+                 ),
+               ),
+           ],
+         ),
+       );
+}
+
+class _VehicleTile extends StatelessWidget {
+  const _VehicleTile({
+    required this.vehicle,
+    required this.chosen,
+    required this.wrong,
+    required this.onTap,
+  });
+  final String vehicle;
+  final bool chosen, wrong;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final ink = chosen ? tayarakDeepRed : tayarakInk;
+    return Semantics(
+      button: true,
+      selected: chosen,
+      inMutuallyExclusiveGroup: true,
+      child: Material(
+        color: chosen ? tayarakRedSoft : tayarakSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: chosen
+                ? tayarakRed
+                : wrong
+                ? errorInk
+                : tayarakField,
+            width: chosen ? 2 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 76),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(vehicleIcons[vehicle], size: 28, color: ink),
+                const SizedBox(height: 4),
+                Text(
+                  liveVehicles[vehicle] ?? vehicle,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: ink,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

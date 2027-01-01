@@ -37,15 +37,22 @@ Future<T> askTwice<T>(Future<T> Function() ask) async {
   }
 }
 
+/// Only for looking at the pages in a local browser window: the button is there, and says that it needs a phone.
+const _googlePreview = kIsWeb && bool.fromEnvironment('GOOGLE_PREVIEW');
+
 class _DeviceGoogle implements GoogleAccounts {
   Future<void>? _ready;
 
   @override
   bool get available =>
+      _googlePreview ||
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   @override
   Future<String?> token(String serverClientId) async {
+    if (_googlePreview) {
+      throw ApiException(0, tr('زرار جوجل بيشتغل على موبايل أندرويد بس.'));
+    }
     final google = GoogleSignIn.instance;
     try {
       // The plugin wants this once in the life of the app.
@@ -100,7 +107,11 @@ class GoogleEntry extends StatefulWidget {
     required this.busy,
     required this.run,
     required this.onAnswer,
+    this.first = false,
   });
+
+  /// Over the form it saves, rather than under the button it stands in for.
+  final bool first;
   final TayarakApi api;
   final bool rider, busy;
 
@@ -129,7 +140,7 @@ class _GoogleEntryState extends State<GoogleEntry> {
 
   Future<void> load() async {
     if (!GoogleAccounts.device.available) return;
-    final id = await widget.api.googleClientId();
+    final id = _googlePreview ? 'preview' : await widget.api.googleClientId();
     if (mounted && id != null) setState(() => clientId = id);
   }
 
@@ -141,32 +152,41 @@ class _GoogleEntryState extends State<GoogleEntry> {
   }
 
   @override
-  Widget build(BuildContext context) => clientId == null
-      ? const SizedBox.shrink()
-      : Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Row(
-                children: [
-                  const Expanded(child: Divider(height: 1)),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Text(
-                      tr('أو'),
-                      style: const TextStyle(color: tayarakMuted),
-                    ),
-                  ),
-                  const Expanded(child: Divider(height: 1)),
-                ],
+  Widget build(BuildContext context) {
+    if (clientId == null) return const SizedBox.shrink();
+    final button = GoogleButton(
+      onPressed: widget.busy ? null : () => widget.run(start),
+    );
+    Widget or(String words) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        children: [
+          const Expanded(child: Divider(height: 1)),
+          Container(
+            constraints: const BoxConstraints(maxWidth: 240),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(words, style: const TextStyle(color: tayarakMuted)),
+          ),
+          const Expanded(child: Divider(height: 1)),
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: widget.first
+          ? [
+              button,
+              const SizedBox(height: 6),
+              Text(
+                tr('أسرع: من غير كلمة مرور'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: tayarakMuted, fontSize: 13),
               ),
-            ),
-            GoogleButton(
-              onPressed: widget.busy ? null : () => widget.run(start),
-            ),
-          ],
-        );
+              or(tr('أو اكتب بياناتك')),
+            ]
+          : [or(tr('أو')), button],
+    );
+  }
 }
 
 /// Google's button as its branding guide draws it: white, a #747775 line, #1F1F1F words and the four-colour G, which

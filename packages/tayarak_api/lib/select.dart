@@ -25,6 +25,9 @@ class TayarakSelect<T> extends FormField<T> {
     ValueChanged<T?>? onChanged,
     super.validator,
     String? hint,
+
+    /// What is asked for, where the page writes it over the field and not in it.
+    String? title,
   }) : super(
          autovalidateMode: recheck,
          enabled: onChanged != null,
@@ -35,7 +38,7 @@ class TayarakSelect<T> extends FormField<T> {
                .firstOrNull;
            final theme = Theme.of(field.context);
            final enabled = onChanged != null;
-           final label = decoration.labelText;
+           final label = title ?? decoration.labelText;
            return Semantics(
              button: true,
              enabled: enabled,

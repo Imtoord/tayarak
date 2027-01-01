@@ -31,7 +31,8 @@ const riderEnglish = <String, String>{
   'فلوسي': "My money",
   'حسابي': "My account",
   'جاري التحديث': "Updating",
-  'أهلاً بيك يا كابتن': "Welcome, Captain",
+  'أهلاً بيك يا كابتن، وصّل واكسب كل يوم':
+      "Welcome, Captain. Deliver and earn every day",
   'مستني الموافقة': "Waiting for approval",
   'المسار ماتحدثش: {problem} العروض شغالة عادي.':
       "The route didn't update: {problem} Offers still work as usual.",
@@ -381,7 +382,6 @@ const riderEnglish = <String, String>{
   "متصل • مستني طلبات": "Online • waiting for orders",
   "مش هقدر": "I can't",
   "هتكسب": "You'll earn",
-  "وصّل طلبات واكسب كل يوم": "Deliver orders and earn every day",
   "عرض جديد مستنيك": "A new offer is waiting",
   "عرضين جداد مستنيينك": "2 new offers waiting",
   "{n} عروض جديدة مستنياك": "{n} new offers waiting",

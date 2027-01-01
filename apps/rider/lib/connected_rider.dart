@@ -39,6 +39,7 @@ import 'rider_photo_screen.dart';
 import 'map_tiles.dart';
 import 'main.dart' show RiderDemo;
 import 'rider_ride.dart';
+import 'rider_sign_in.dart';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart'
@@ -1085,32 +1086,42 @@ class _ConnectedRiderState extends State<ConnectedRider>
     keepLit(signedIn && showTrip);
     if (!signedIn) {
       return Scaffold(
-        appBar: AppBar(
-          title: Text(tr('طيارك • المندوب')),
-          titleTextStyle: const TextStyle(
-            fontFamily: 'Cairo',
-            color: tayarakMuted,
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-          ),
-          actions: signedOutActions(),
-        ),
-        body: SafeArea(
-          child: api.sessionWaiting
-              ? SessionStart(api: api, role: 'RIDER', onDone: sessionStarted)
-              : ListView(
-                  key: const ValueKey(-1),
-                  padding: responsiveBodyPadding(context),
-                  children: [
-                    if (busy)
-                      LinearProgressIndicator(
-                        semanticsLabel: tr('جاري التحديث'),
-                      ),
-                    if (error != null) Notice(error!),
-                    ...signIn(),
-                  ],
+        body: api.sessionWaiting
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  RiderSignInHeader(actions: signedOutActions()),
+                  Expanded(
+                    child: SessionStart(
+                      api: api,
+                      role: 'RIDER',
+                      onDone: sessionStarted,
+                    ),
+                  ),
+                ],
+              )
+            : SignInCard(
+                api: api,
+                role: 'RIDER',
+                onSignedIn: () {
+                  // What is known about the Rider before belongs to them.
+                  profileFacts.value = ProfileFacts();
+                  ConnectedRider.offFor = null;
+                  return openForWork();
+                },
+                page: (form, join) => RiderSignInPage(
+                  actions: signedOutActions(),
+                  form: form,
+                  join: join,
+                  notice: error != null
+                      ? Notice(error!)
+                      : busy
+                      ? LinearProgressIndicator(
+                          semanticsLabel: tr('جاري التحديث'),
+                        )
+                      : null,
                 ),
-        ),
+              ),
       );
     }
     final page = RefreshIndicator(
@@ -1222,63 +1233,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
       onChanged: busy ? null : switchWork,
     );
   }
-
-  /// Sign-in (design v5 ١): the mark, one card for the number or email and the password, and the new-account way in
-  /// that the card already has.
-  List<Widget> signIn() => [
-    const SizedBox(height: 4),
-    Center(
-      child: Container(
-        width: 104,
-        height: 104,
-        decoration: BoxDecoration(
-          color: tayarakRedSoft,
-          borderRadius: BorderRadius.circular(28),
-        ),
-        child: const Icon(Icons.delivery_dining, size: 60, color: tayarakRed),
-      ),
-    ),
-    const SizedBox(height: 12),
-    Text(
-      tr('طيارك'),
-      textAlign: TextAlign.center,
-      style: const TextStyle(
-        color: tayarakDeepRed,
-        fontSize: 34,
-        fontWeight: FontWeight.w900,
-        height: 1.2,
-      ),
-    ),
-    Text(
-      tr('أهلاً بيك يا كابتن'),
-      textAlign: TextAlign.center,
-      style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
-    ),
-    Text(
-      tr('وصّل طلبات واكسب كل يوم'),
-      textAlign: TextAlign.center,
-      style: const TextStyle(color: tayarakMuted, fontSize: 15),
-    ),
-    const SizedBox(height: 16),
-    SignInCard(
-      api: api,
-      role: 'RIDER',
-      onSignedIn: () {
-        // What is known about the Rider before belongs to them.
-        profileFacts.value = ProfileFacts();
-        ConnectedRider.offFor = null;
-        return openForWork();
-      },
-    ),
-    const SizedBox(height: 8),
-    Text(
-      tr(
-        'الإدارة بتراجع كل حساب قبل ما يستقبل طلبات. موقعك بيتبعت بس وانت متصل.',
-      ),
-      textAlign: TextAlign.center,
-      style: const TextStyle(fontSize: 13, color: tayarakMuted),
-    ),
-  ];
 
   List<Widget> homeTab() {
     final offers = rider?.offers ?? const <RiderOffer>[];

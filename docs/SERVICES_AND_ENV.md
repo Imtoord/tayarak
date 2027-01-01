@@ -172,6 +172,7 @@ Fixed when the app is built, and readable by anyone who has the app.
 | `LEGAL_BASE_URL` | `apps/customer/lib/legal_links.dart`, `apps/rider/lib/legal_links.dart` | **no** | Dart define: where the terms and privacy pages are opened from. |
 | `MAP_PROVIDER` | `packages/tayarak_api/lib/basemap.dart` | **no** | Dart define: `protomaps` draws the Protomaps basemap through the API (MAPS.md). |
 | `MAP_TILE_URL` | `packages/tayarak_api/lib/basemap.dart` | **no** | Dart define: the owner's own raster tile server (`https://…`), used when `MAP_PROVIDER` is not set. |
+| `GOOGLE_PREVIEW` | `packages/tayarak_api/lib/google_account.dart` | **no** | Dart define for a web build on this computer only: shows the Google button to look at the page; pressing it says that it needs an Android phone. It does nothing in the Android apps. |
 | `SIMULATED_POSITION` | `apps/rider/lib/connected_rider.dart` | **no** | Dart define: offline demo build only; the Rider app sends a fixed synthetic position instead of GPS. |
 | `DEMO_MAP_ORIGIN` | `apps/api/scripts/owned-finance-lab.mjs`, `packages/tayarak_api/lib/customer_quote.dart` | **no** | Local demo videos only: `lat,lng` that every synthetic lab and app point is moved to (default `27,31`). Lab setting and Dart define. |
 | `DEMO_OSRM_URL` | `apps/api/scripts/owned-finance-lab.mjs` | **no** | Local demo videos only: an OSRM server that draws the road line in the lab. Times, prices and dispatch stay synthetic and marked mock; `ROUTES_PROVIDER` stays `disabled`. |

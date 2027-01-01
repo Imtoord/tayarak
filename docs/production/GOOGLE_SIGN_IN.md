@@ -4,7 +4,7 @@ Status: **on, on staging, since 23 December 2026.** Asked for by the owner that 
 
 ## What the person sees
 
-The Google button sits under «تسجيل الدخول» and on the first step of a new account, in the customer and the Rider app. The apps ask `GET /api/auth/google/options` and show it only while the service has Google on, so it can be turned on or off without a new build.
+The Google button sits under «تسجيل الدخول» and on the first step of a new account, in the customer and the Rider app. On the Rider's one-page sign-up it comes first, over the fields, because it saves the email and the password. The apps ask `GET /api/auth/google/options` and show it only while the service has Google on, so it can be turned on or off without a new build.
 
 1. They pick a Google account on the phone.
 2. **An account of this app exists** (same Google account, or same Gmail address, with or without its dots): signed in.
