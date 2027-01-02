@@ -24,6 +24,10 @@ The owner's picture, built as it is: the map on the whole screen, «رايح ف�
 - «مشوارك» after the pictures the owner approved: one map and one sheet from the search to the stars. One new read, `GET /api/live/rides/:id/line`, for the road ahead; on an older service the map shows the places without it. «إلغاء المشوار» is red, and the number and the date are gone.
 - «على فين؟» is written, with the places of that name while the customer types, from open map data on our own server: [PLACES.md](production/PLACES.md). Two new routes, no migration. The server needs the file of places (`PLACES_FILE`); without it only the shops are found.
 
+## The customer app on the iPhone (2 January 2027)
+
+Not released. `apps/customer/ios` (bundle id `com.tayarak.customer`, iPhone only, iOS 15 or newer) builds unsigned. Push is ready on both sides with one migration, `20270102120000_iphone_push`, and needs an iOS app and an APNs key in Firebase: [PUSH.md](production/PUSH.md#iphone-customer-app). Google sign-in, «استخدم مكاني» and staying signed in are still Android only.
+
 ## Doctors and clinics, closed by default (31 December 2026)
 
 Asked for by the owner. On a branch, not released: every part is built and tested, and nothing shows to customers until staff open a region. Three additive migrations: `20261231200000_clinics`, `20261231210000_clinic_service`, `20261231220000_clinic_patient_own_phone`. How it works, who sees what and how to open it: [CLINICS.md](production/CLINICS.md).

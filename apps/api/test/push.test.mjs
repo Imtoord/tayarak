@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { RoadRouting } from '../dist/logistics/routing.js';
 import { PrismaService } from '../dist/database/prisma.service.js';
-import { fakePushOutbox, pushChannel, pushProblems, pushSender, pushTag, sendPendingPushes } from '../dist/notifications/push.js';
+import { fakePushOutbox, pushApple, pushChannel, pushProblems, pushSender, pushTag, sendPendingPushes } from '../dist/notifications/push.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
 // Push notifications (D9): off by default, only real-order notices, once each, title and ids only.
@@ -44,7 +44,7 @@ describe('Push notifications', { concurrency: false }, () => {
 
   it('registers a phone, sends each real-order notice once with only a title and ids, and never a sandbox one', async () => {
     const customer = await L.user('CUSTOMER'), phone = token();
-    assert.equal((await L.api(customer, '/devices', 'POST', { token: phone, platform: 'IOS' })).status, 400);
+    assert.equal((await L.api(customer, '/devices', 'POST', { token: phone, platform: 'WINDOWS' })).status, 400);
     assert.equal((await L.ok(customer, '/devices', 'POST', { token: phone, platform: 'ANDROID', appVersion: '0.1.0' })).provider, 'OFF');
     const order = await liveOrder(customer);
     assert.equal(await sendPendingPushes(db), 0, 'off by default: nothing sent');
@@ -137,6 +137,18 @@ describe('Push notifications', { concurrency: false }, () => {
     assert.deepEqual(await mine(), [], 'staff ended every session');
   });
 
+  it('registers an iPhone and sends to it', async () => {
+    const customer = await L.user('CUSTOMER'), phone = token();
+    process.env.PUSH_PROVIDER = 'fake';
+    assert.equal((await L.ok(customer, '/devices', 'POST', { token: phone, platform: 'IOS', appVersion: '1.0.27' })).provider, 'ON');
+    assert.equal((await db.deviceToken.findUniqueOrThrow({ where: { token: phone } })).platform, 'IOS');
+    await liveOrder(customer); fakePushOutbox.length = 0;
+    await sendPendingPushes(db);
+    assert.equal(fakePushOutbox.filter(m => m.token === phone).length, 1);
+    // Apple refuses an id longer than 64, and a refused send would drop the phone.
+    assert.ok(pushApple({ orderId: 'o'.repeat(80), kind: 'CHAT_MESSAGE', noticeId: 'n', channel: 'rider' }).headers['apns-collapse-id'].length <= 64);
+  });
+
   it('talks FCM HTTP v1 with a signed service-account token (local stand-in, no Google call)', async () => {
     const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const seen = [];
@@ -165,6 +177,7 @@ describe('Push notifications', { concurrency: false }, () => {
       assert.equal(seen[1].url, '/v1/projects/tayarak-test/messages:send'); assert.equal(seen[1].auth, 'Bearer synthetic-access');
       assert.deepEqual(seen[1].body.message.data, { orderId: 'o1', kind: 'LIVE_DELIVERED', noticeId: 'n1' });
       assert.deepEqual(seen[1].body.message.android, { priority: 'high', notification: { channel_id: 'tayarak_orders', tag: 'n1', sound: 'default' } });
+      assert.deepEqual(seen[1].body.message.apns, { headers: { 'apns-priority': '10', 'apns-collapse-id': 'n1' }, payload: { aps: { sound: 'default' } } });
     } finally { server.close(); for (const n of ['FCM_PROJECT_ID', 'FCM_CREDENTIALS_FILE', 'FCM_TEST_ORIGIN']) delete process.env[n]; process.env.PUSH_PROVIDER = 'fake'; }
   });
 });

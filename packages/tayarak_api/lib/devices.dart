@@ -1,6 +1,6 @@
 part of 'tayarak_api.dart';
 
-/// This phone's push address (docs/production/PUSH.md, owner decision D9). Android only, like the server.
+/// This phone's push address (docs/production/PUSH.md, owner decision D9): Android and the iPhone.
 ///
 /// The address belongs to whoever signed in last on this phone; the server keeps five phones per person and forgets
 /// an address it has not seen for 90 days.
@@ -10,7 +10,13 @@ extension DeviceCalls on TayarakApi {
     await _request(
       'POST',
       'devices',
-      body: {'token': token, 'platform': 'ANDROID', 'appVersion': ?appVersion},
+      body: {
+        'token': token,
+        'platform': defaultTargetPlatform == TargetPlatform.iOS
+            ? 'IOS'
+            : 'ANDROID',
+        'appVersion': ?appVersion,
+      },
     );
   }
 

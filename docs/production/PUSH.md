@@ -1,13 +1,13 @@
 # Push notifications (D9)
 
-Status: **server and apps built (Android), off by default.** The apps register only when built with the Firebase flags below; the server sends only with `PUSH_PROVIDER=fcm`. The in-app notices (`ChatNotice`, `GET /api/notifications`, with `?anything=1` for order-anything requests too) stay the source of truth. A push only tells a closed app that a notice is waiting.
+Status: **server and apps built (Android, and the customer app on the iPhone), off by default.** No push has reached an iPhone yet: see «iPhone» below. The apps register only when built with the Firebase flags below; the server sends only with `PUSH_PROVIDER=fcm`. The in-app notices (`ChatNotice`, `GET /api/notifications`, with `?anything=1` for order-anything requests too) stay the source of truth. A push only tells a closed app that a notice is waiting.
 
 ## What the server does
 
-- **Devices:** `POST /api/devices {token, platform: "ANDROID", appVersion}` after sign-in and at each app start; `DELETE /api/devices {token}` at sign-out. A token belongs to whoever signed in last on that phone; five phones per person at most; account deletion removes them, and so does the end of that phone's session, by signing out on it or from elsewhere (`docs/ACCOUNTS.md`, «Sessions»); tokens not seen for 90 days are removed.
+- **Devices:** `POST /api/devices {token, platform: "ANDROID" or "IOS", appVersion}` after sign-in and at each app start; `DELETE /api/devices {token}` at sign-out. A token belongs to whoever signed in last on that phone; five phones per person at most; account deletion removes them, and so does the end of that phone's session, by signing out on it or from elsewhere (`docs/ACCOUNTS.md`, «Sessions»); tokens not seen for 90 days are removed.
 - **Sending:** a leader-locked worker round of its own (`DispatchService.pushTick`, every 5 seconds) sends each **real-order** notice once, within 15 minutes of being written, then marks it `pushedAt`. Sandbox notices are never pushed. A failed send is retried in the next round until the notice is 15 minutes old. A token FCM reports as unregistered is deleted. People are told side by side, and a phone or browser whose service does not answer within 10 seconds is left alone for half a minute (a whole service after three of them), so it holds up nobody else.
 - **Content:** the notice title (Arabic), the order id, the notice kind and the notice id. A chat push says which side wrote («رسالة جديدة من المندوب») and carries the conversation's channel, so a tap opens it. Never a chat text, a name, an amount, an address or a position. A message already read on the screen is not pushed, in an order's conversation or a request's.
-- **How loud:** chat pushes name the Android channel `tayarak_chat`, the others `tayarak_orders`. Both apps create the two at start with high importance (`MainActivity.kt`), so a notice sounds and drops down over other apps. New messages of one conversation replace each other.
+- **How loud:** chat pushes name the Android channel `tayarak_chat`, the others `tayarak_orders`. Both apps create the two at start with high importance (`MainActivity.kt`), so a notice sounds and drops down over other apps. New messages of one conversation replace each other. An iPhone gets the same through the `apns` part: the default sound, at once, and one notice per conversation (`apns-collapse-id`).
 
 ## Settings
 
@@ -50,7 +50,23 @@ On the server:
 2. In `deploy/.env.prod`: `PUSH_PROVIDER=fcm`, `FCM_PROJECT_ID=<project id>`, `FCM_CREDENTIALS_FILE=/run/secrets/tayarak/fcm-service-account.json`. The API refuses to start if the file is missing or unreadable.
 3. Start the worker, `$compose up -d worker` ([runbooks](runbooks/README.md)): it sends the pushes. Only **real-order** notices are pushed; sandbox notices never are.
 
-iOS needs a Mac, an Apple Developer account and an APNs key in Firebase; it is not built.
+## iPhone (customer app)
+
+Built on 2 January 2027, not tried on a phone. In front, `ios/Runner/AppDelegate.swift` holds each push for up to two seconds until the app says to show it; it stays quiet for the conversation already on the screen. To turn it on:
+
+1. Firebase, project `tayarak-19ed6`: the iOS app `com.tayarak.customer` was added on 2 January 2027, and the owner uploaded the Apple team's APNs key under Cloud Messaging the same day (no push sent yet). TestFlight and the App Store use the production key slot. Keep `GoogleService-Info.plist` and the key outside Git. `flutterfire configure` is not used: it writes these settings into the repository.
+2. The Apple App ID `com.tayarak.customer` needs the Push Notifications capability.
+3. The server must run a version with the migration `20270102120000_iphone_push`. An older one answers 400 to an iPhone's registration; the app then works without push and tries again by itself.
+4. Build with the iOS app's own values, not Android's:
+
+```sh
+flutter build ipa --release --dart-define=API_BASE_URL=https://<api host>/api/ \
+  $(node ../../scripts/firebase-defines.mjs <secrets>/GoogleService-Info.plist com.tayarak.customer)
+```
+
+The iPhone app has its own version, `1.0.0`, written in `ios/Runner/Info.plist` (`CFBundleShortVersionString`); `pubspec.yaml` stays Android's. Its build number is still the one after the `+` in `pubspec.yaml`, and every upload to App Store Connect needs a higher one: `--build-number=<n>`. Add `--dart-define=APP_VERSION=1.0.0` so the app shows the same version.
+
+The iPhone does not keep the session between launches yet (`session_store.dart` is Android only), so a tap that starts the closed app asks the person to sign in first.
 
 ## Browser push (the shops' portal)
 

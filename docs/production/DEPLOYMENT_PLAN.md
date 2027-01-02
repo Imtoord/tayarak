@@ -213,7 +213,7 @@ Logs:
 ## What this plan deliberately does not include
 
 - Payment providers or real money transfers.
-- iOS (there is no `ios/` folder).
+- iOS: the customer app has an `ios/` folder and builds unsigned; it is not signed, tried on a phone or published.
 - More than one region.
 - Autoscaling or Kubernetes.
 - Paid CDNs.

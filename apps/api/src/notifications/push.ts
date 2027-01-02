@@ -62,7 +62,7 @@ class FcmSender implements PushSender {
   send(message: PushMessage) { return this.patience.send('fcm', message.token, () => this.post(message)); }
   private async post(message: PushMessage) {
     const res = await fetch(`${this.origin}/v1/projects/${encodeURIComponent(this.project)}/messages:send`, { method: 'POST', headers: { authorization: `Bearer ${await this.token()}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ message: { token: message.token, notification: { title: message.title }, data: message.data, android: { priority: 'high', notification: { channel_id: pushChannel(message.data.kind), tag: pushTag(message.data), sound: 'default' } } } }), signal: AbortSignal.timeout(10_000) });
+      body: JSON.stringify({ message: { token: message.token, notification: { title: message.title }, data: message.data, android: { priority: 'high', notification: { channel_id: pushChannel(message.data.kind), tag: pushTag(message.data), sound: 'default' } }, apns: pushApple(message.data) } }), signal: AbortSignal.timeout(10_000) });
     if (res.status === 404 || res.status === 400 && /UNREGISTERED|INVALID_ARGUMENT/.test(await res.text())) return 'UNREGISTERED' as const;
     if (!res.ok) throw new Error(`FCM send failed with ${res.status}`);
     return 'SENT' as const;
@@ -88,6 +88,8 @@ const chatTitles: Partial<Record<string, string>> = { CUSTOMER: 'رسالة جد
 export const pushChannel = (kind: string) => kind === 'CHAT_MESSAGE' || kind === 'ANYTHING_CHAT_MESSAGE' || kind === 'PHARMACY_CHAT_MESSAGE' ? 'tayarak_chat' : 'tayarak_orders';
 /** New messages of one conversation replace each other on the phone instead of piling up. */
 export const pushTag = (data: PushMessage['data']) => pushChannel(data.kind) === 'tayarak_chat' ? `chat-${'orderId' in data ? data.orderId : 'anythingOrderId' in data ? data.anythingOrderId : 'pharmacyChatId' in data ? data.pharmacyChatId : ''}-${data.channel ?? ''}` : data.noticeId;
+/** The same for an iPhone (each phone reads only its own part): a sound, at once, and one notice per conversation. Apple refuses a longer id than 64. */
+export const pushApple = (data: PushMessage['data']) => ({ headers: { 'apns-priority': '10', 'apns-collapse-id': pushTag(data).slice(0, 64) }, payload: { aps: { sound: 'default' } } });
 const logger = new Logger('Push');
 
 /** A browser belongs to a shop, and these are what the shop itself just did: no alert for one's own tap. */
@@ -191,7 +193,7 @@ export class DeviceService {
   async register(user: Principal, body: unknown, sessionId: string) {
     const input = object(body, ['token', 'platform', 'appVersion']), token = text(input.token, 'token', 4096);
     if (token.length < 20 || input.platform !== 'WEB' && /\s/.test(token)) throw new BadRequestException('Invalid token');
-    if (input.platform !== 'ANDROID' && input.platform !== 'WEB') throw new BadRequestException('Only Android and browsers are supported');
+    if (input.platform !== 'ANDROID' && input.platform !== 'IOS' && input.platform !== 'WEB') throw new BadRequestException('Only Android, iPhones and browsers are supported');
     const platform = input.platform, stored = platform === 'WEB' ? browserToken(token) : token;
     const appVersion = input.appVersion === undefined || input.appVersion === null ? null : text(input.appVersion, 'appVersion', 40);
     await perUser.hit(this.db, user.id);

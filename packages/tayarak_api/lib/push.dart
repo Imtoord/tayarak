@@ -60,7 +60,7 @@ abstract class PushMessages {
   /// Starts Firebase. The others need it.
   Future<void> start();
 
-  /// Android 13 and later ask the person once; before 13 this returns at once.
+  /// Android 13 and later and the iPhone ask the person once; before Android 13 this returns at once.
   Future<void> askPermission();
 
   /// This phone's address for pushes, null while it has none, and each new one that Firebase gives it.
@@ -104,8 +104,17 @@ class _FirebaseMessages implements PushMessages {
   // Those return a Firebase Installation ID for FCM direct-send, a different target from the registration token
   // the server sends to (`message.token`, FCM HTTP v1). Moving needs the server sender changed with it.
   @override
-  // ignore: deprecated_member_use
-  Future<String?> address() => FirebaseMessaging.instance.getToken();
+  Future<String?> address() async {
+    // On an iPhone Firebase has no address before Apple gave the phone its own, which takes a moment after the start.
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      for (var i = 0; i < 20; i++) {
+        if (await FirebaseMessaging.instance.getAPNSToken() != null) break;
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+    }
+    // ignore: deprecated_member_use
+    return FirebaseMessaging.instance.getToken();
+  }
 
   @override
   Stream<String> get newAddresses =>
@@ -123,13 +132,13 @@ class _FirebaseMessages implements PushMessages {
   Stream<RemoteMessage> get arrived => FirebaseMessaging.onMessage;
 }
 
-/// Push notifications on Android (docs/production/PUSH.md, owner decision D9), with firebase_core 5.2.0 and
+/// Push notifications on Android and the iPhone (docs/production/PUSH.md, owner decision D9), with firebase_core 5.2.0 and
 /// firebase_messaging 17.1.0 (BSD-3-Clause).
 ///
 /// A push only tells a closed app that an order notice is waiting; the in-app notices stay the source of truth.
 /// Tapping one opens what it is about (a message opens its conversation) over the app's notices list.
-/// Firebase shows nothing while the app is in front, so the same notice is shown here through MainActivity.kt, except
-/// for the conversation already on the screen.
+/// Firebase shows nothing while the app is in front, so the same notice is shown here through MainActivity.kt (on the
+/// iPhone AppDelegate.swift), except for the conversation already on the screen.
 ///
 /// A registration can fail on a weak network. It is then repeated, and neither a tap nor a shown notice waits for it.
 ///
@@ -143,10 +152,11 @@ class PushNotices {
   static const _senderId = String.fromEnvironment('FIREBASE_SENDER_ID');
   static const _projectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
 
-  /// True when this build carries the Firebase settings and runs on Android.
+  /// True when this build carries the Firebase settings and runs on Android or an iPhone.
   static bool get configured =>
       !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.android &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS) &&
       _apiKey.isNotEmpty &&
       _appId.isNotEmpty &&
       _senderId.isNotEmpty &&
@@ -155,7 +165,7 @@ class PushNotices {
   static final PushMessages _firebase = _FirebaseMessages();
   static const _phone = MethodChannel('tayarak/notices');
 
-  /// Whether Android lets this app show notices. True where push is off, so nothing asks the person to change it.
+  /// Whether the phone lets this app show notices. True where push is off, so nothing asks the person to change it.
   static Future<bool> allowed() async {
     if (!configured) return true;
     try {
@@ -165,7 +175,7 @@ class PushNotices {
     }
   }
 
-  /// Opens this app's notice settings in Android.
+  /// Opens this app's notice settings in the phone.
   static Future<void> openSettings() =>
       _phone.invokeMethod<void>('openSettings');
 

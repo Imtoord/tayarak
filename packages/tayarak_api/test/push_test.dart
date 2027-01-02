@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -299,6 +300,23 @@ void main() {
       });
     },
   );
+
+  test('registers an iPhone as one', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final service = _Service();
+    final api = _api(service);
+    await api.login(
+      '+201000000000',
+      'long password!!',
+      requiredRole: 'CUSTOMER',
+    );
+    await api.registerDevice('fcm-token-4');
+    expect(service.bodies['POST devices'], {
+      'token': 'fcm-token-4',
+      'platform': 'IOS',
+    });
+  });
 
   test('a push names its conversation; anything unknown opens the list', () {
     final chat = PushTarget.from({
