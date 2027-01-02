@@ -26,7 +26,8 @@ Phase 1 implements server-owned roles, explicit region/branch grants, object own
 - Not done yet: shipping logs off the server, error tracking (GlitchTip), and logging from the portal and the phone apps. These are in F7.
 
 **Release builds name their API.** A release build may not fall back to this machine's address.
-- **Android:** a release build of either app (`flutter build apk|appbundle --release`) fails in Gradle (`preReleaseBuild`) unless `--dart-define=API_BASE_URL=` is an `https://` address that is not local and has no credentials. The shared package also refuses plain HTTP and local addresses at run time in release mode (`TayarakApi.validateBase`), which covers the web and iOS builds as well.
+- **Android:** a release build of either app (`flutter build apk|appbundle --release`) fails in Gradle (`preReleaseBuild`) unless `--dart-define=API_BASE_URL=` is an `https://` address that is not local and has no credentials. The shared package also refuses plain HTTP and local addresses at run time in release mode (`TayarakApi.validateBase`), which covers the web build as well.
+- **iPhone:** the customer app's release build fails in Xcode under the same rule — an early run-script phase on the Runner target, "Guard: Release API base" (`apps/customer/ios/scripts/guard_release_api_base.sh`), decodes `DART_DEFINES` and refuses a missing, non-`https`, local or credentialed `API_BASE_URL` (and any `ALLOW_LOCAL_API`). Without it an `.ipa` could be archived against the loopback default; `validateBase` then throws in `main()` before the first frame and the app opens to a silent black screen.
 - **Portal:** `next build` in production fails without `TAYARAK_API_ORIGIN`. CI passes a loopback origin, and the demo passes its own.
 - **Node:** `.nvmrc` and `engines` pin Node 22 or later. CI uses 22.
 
