@@ -64,6 +64,8 @@ flutter build ipa --release --dart-define=API_BASE_URL=https://<api host>/api/ \
   $(node ../../scripts/firebase-defines.mjs <secrets>/GoogleService-Info.plist com.tayarak.customer)
 ```
 
+A release build (or an Xcode Archive) without a valid `API_BASE_URL` fails at build time: the Runner target's "Guard: Release API base" phase (`ios/scripts/guard_release_api_base.sh`) refuses a missing, non-`https` or local address, the same way Android's Gradle guard does. Without that guard the `.ipa` would build and then open to a black screen, because `TayarakApi.validateBase` throws in `main()` before the first frame. When archiving from Xcode, run the `flutter build` command above first so the values are written into `ios/Flutter/Generated.xcconfig`.
+
 The iPhone app has its own version, `1.0.0`, written in `ios/Runner/Info.plist` (`CFBundleShortVersionString`); `pubspec.yaml` stays Android's. Its build number is still the one after the `+` in `pubspec.yaml`, and every upload to App Store Connect needs a higher one: `--build-number=<n>`. Add `--dart-define=APP_VERSION=1.0.0` so the app shows the same version.
 
 The iPhone does not keep the session between launches yet (`session_store.dart` is Android only), so a tap that starts the closed app asks the person to sign in first.
